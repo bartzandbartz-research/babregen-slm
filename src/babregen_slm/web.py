@@ -33,7 +33,7 @@ from babregen_slm.plan import load_study_plan
 from babregen_slm.session import SessionStore
 from babregen_slm.workflow import WorkflowEngine, command_uses_lmstudio
 
-_HTML_PAGE = """<!DOCTYPE html>
+_HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -140,56 +140,66 @@ let latestCommands = [];
 let latestDryRun = true;
 
 async function refreshAll() {
-  const [stateRes, preRes] = await Promise.all([fetch('/api/state'), fetch('/api/preflight')]);
-  const state = await stateRes.json();
-  const pre = await preRes.json();
-  latestCommands = state.next_action.commands || [];
-  latestDryRun = Boolean(state.dry_run);
+  try {
+    const stateRes = await fetch('/api/state');
+    const state = await stateRes.json();
+    latestCommands = state.next_action.commands || [];
+    latestDryRun = Boolean(state.dry_run);
 
-  const badges = [];
-  if (state.dry_run) badges.push('<span class="badge warn">DRY-RUN MODE</span>');
-  else badges.push('<span class="badge fail">LIVE MODE</span>');
-  if (!state.session_exists) badges.push('<span class="badge warn">DEFAULTS (run init)</span>');
-  if (state.blinded) badges.push('<span class="badge blind">GATE BLINDED (sealed/ locked)</span>');
-  badges.push('<span class="badge ok">Plan: ' + esc(state.plan_source_label) + '</span>');
-  badges.push('<span class="badge ok">Model: ' + esc(state.model) + '</span>');
-  document.getElementById('header-badges').innerHTML = badges.join(' ');
+    const badges = [];
+    if (state.dry_run) badges.push('<span class="badge warn">DRY-RUN MODE</span>');
+    else badges.push('<span class="badge fail">LIVE MODE</span>');
+    if (!state.session_exists) badges.push('<span class="badge warn">DEFAULTS (run init)</span>');
+    if (state.blinded) badges.push('<span class="badge blind">GATE BLINDED (sealed/ locked)</span>');
+    badges.push('<span class="badge ok">Plan: ' + esc(state.plan_source_label) + '</span>');
+    badges.push('<span class="badge ok">Model: ' + esc(state.model) + '</span>');
+    document.getElementById('header-badges').innerHTML = badges.join(' ');
 
-  document.getElementById('stages').innerHTML = state.stages.map(s => `
-    <div class="stage-item ${s.status}">
-      <div class="stage-title">${s.number}. ${esc(s.title)} <span class="badge ${badgeFor(s.status)}">${s.status}</span></div>
-      <div class="stage-detail">[${esc(s.role)}] ${esc(s.detail)}</div>
-    </div>
-  `).join('');
-
-  const a = state.next_action;
-  let html = `<h3 style="margin:4px 0 6px;">Stage ${a.stage_number}: ${esc(a.title)}</h3>`;
-  html += `<p style="margin:0 0 10px; color:var(--muted); font-size:0.88rem;">${esc(a.explanation)}</p>`;
-  if (a.blockers.length) {
-    html += `<div class="badge fail" style="margin-bottom:8px;">BLOCKED</div><ul>` +
-      a.blockers.map(b => `<li style="color:#fca5a5; font-size:0.86rem;">${esc(b)}</li>`).join('') + `</ul>`;
-  }
-  if (a.commands.length) {
-    html += a.commands.map((c, idx) => `
-      <div class="cmd-box">
-        <div class="cmd-meta">
-          <strong>${esc(c.description)}</strong>
-          <span>digest: <code>${esc(c.short_digest)}</code></span>
-        </div>
-        <code>${esc(c.display)}</code>
-        <button onclick="runCmdByIndex(${idx})">${state.dry_run ? 'Preview (Dry-Run)' : (c.mutates_state ? 'Approve &amp; Run' : 'Run Read-Only')}</button>
+    document.getElementById('stages').innerHTML = state.stages.map(s => `
+      <div class="stage-item ${s.status}">
+        <div class="stage-title">${s.number}. ${esc(s.title)} <span class="badge ${badgeFor(s.status)}">${s.status}</span></div>
+        <div class="stage-detail">[${esc(s.role)}] ${esc(s.detail)}</div>
       </div>
     `).join('');
-  }
-  document.getElementById('action-panel').innerHTML = html;
 
-  document.getElementById('preflight').innerHTML = pre.checks.map(c => `
-    <div class="check-row">
-      <span class="badge ${c.status}">${c.status.toUpperCase()}</span>
-      <strong>${esc(c.check_id)}</strong>: ${esc(c.summary)}
-      ${c.remediation ? `<div style="color:var(--muted); margin-top:2px;">Fix: ${esc(c.remediation)}</div>` : ''}
-    </div>
-  `).join('');
+    const a = state.next_action;
+    let html = `<h3 style="margin:4px 0 6px;">Stage ${a.stage_number}: ${esc(a.title)}</h3>`;
+    html += `<p style="margin:0 0 10px; color:var(--muted); font-size:0.88rem;">${esc(a.explanation)}</p>`;
+    if (a.blockers.length) {
+      html += `<div class="badge fail" style="margin-bottom:8px;">BLOCKED</div><ul>` +
+        a.blockers.map(b => `<li style="color:#fca5a5; font-size:0.86rem;">${esc(b)}</li>`).join('') + `</ul>`;
+    }
+    if (a.commands.length) {
+      html += a.commands.map((c, idx) => `
+        <div class="cmd-box">
+          <div class="cmd-meta">
+            <strong>${esc(c.description)}</strong>
+            <span>digest: <code>${esc(c.short_digest)}</code></span>
+          </div>
+          <code>${esc(c.display)}</code>
+          <button onclick="runCmdByIndex(${idx})">${state.dry_run ? 'Preview (Dry-Run)' : (c.mutates_state ? 'Approve &amp; Run' : 'Run Read-Only')}</button>
+        </div>
+      `).join('');
+    }
+    document.getElementById('action-panel').innerHTML = html;
+  } catch (err) {
+    document.getElementById('stages').innerHTML = '<pre class="out">Error loading state: ' + esc(err) + '</pre>';
+    document.getElementById('action-panel').innerHTML = '<pre class="out">Error loading action: ' + esc(err) + '</pre>';
+  }
+
+  try {
+    const preRes = await fetch('/api/preflight');
+    const pre = await preRes.json();
+    document.getElementById('preflight').innerHTML = pre.checks.map(c => `
+      <div class="check-row">
+        <span class="badge ${c.status}">${c.status.toUpperCase()}</span>
+        <strong>${esc(c.check_id)}</strong>: ${esc(c.summary)}
+        ${c.remediation ? `<div style="color:var(--muted); margin-top:2px;">Fix: ${esc(c.remediation)}</div>` : ''}
+      </div>
+    `).join('');
+  } catch (err) {
+    document.getElementById('preflight').innerHTML = '<pre class="out">Error loading preflight: ' + esc(err) + '</pre>';
+  }
 }
 
 async function runCmdByIndex(idx) {

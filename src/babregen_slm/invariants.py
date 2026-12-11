@@ -551,14 +551,28 @@ def find_matching_download(
     return (candidates[0] if candidates else None), candidates
 
 
-def _run_cmd(argv: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        argv,
-        cwd=str(cwd) if cwd is not None else None,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def _run_cmd(
+    argv: list[str],
+    cwd: Path | None = None,
+    *,
+    timeout: float = 8.0,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            argv,
+            cwd=str(cwd) if cwd is not None else None,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            args=argv,
+            returncode=124,
+            stdout="",
+            stderr=f"Command timed out after {timeout:.0f}s: {' '.join(argv)}",
+        )
 
 
 class InvariantGuard:
@@ -784,8 +798,12 @@ class InvariantGuard:
 
     def check_babregen_version(self) -> list[CheckResult]:
         root = self.session.root_path
-        if root.is_dir() and (root / "pyproject.toml").is_file() and shutil.which("uv"):
-            res = _run_cmd(["uv", "run", "babregen", "--version"], cwd=root)
+        venv_babregen = root / ".venv" / "bin" / "babregen"
+        if venv_babregen.is_file():
+            res = _run_cmd([str(venv_babregen), "--version"], cwd=root)
+            return [check_babregen_version_output(res.stdout + "\n" + res.stderr, res.returncode)]
+        if root.is_dir() and (root / ".venv").is_dir() and shutil.which("uv"):
+            res = _run_cmd(["uv", "run", "--no-sync", "babregen", "--version"], cwd=root)
             return [check_babregen_version_output(res.stdout + "\n" + res.stderr, res.returncode)]
         if shutil.which("babregen"):
             res = _run_cmd(["babregen", "--version"])

@@ -5,6 +5,9 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -14,7 +17,7 @@ from pathlib import Path
 from babregen_slm.cli import main as cli_main
 from babregen_slm.executor import ApprovalError, ApprovalExecutor, CommandSpec
 from babregen_slm.session import SessionStore, StudySession
-from babregen_slm.web import CockpitApp, make_server
+from babregen_slm.web import _HTML_PAGE, CockpitApp, make_server
 
 
 class TestExecutorCliAndWeb(unittest.TestCase):
@@ -167,6 +170,18 @@ class TestExecutorCliAndWeb(unittest.TestCase):
             status_ok, payload_ok = app.execute_payload(first_digest)
             self.assertEqual(status_ok, 200)
             self.assertTrue(payload_ok["dry_run"])
+
+    def test_cockpit_inline_javascript_is_syntactically_valid(self) -> None:
+        m = re.search(r"<script>(.*?)</script>", _HTML_PAGE, re.S)
+        self.assertIsNotNone(m)
+        js = m.group(1)
+        # Ensure Python string escaping never splits single-quoted JS strings across lines
+        self.assertNotIn("'\n", js)
+        if shutil.which("node"):
+            proc = subprocess.run(
+                ["node", "--check"], input=js, text=True, capture_output=True, check=False
+            )
+            self.assertEqual(proc.returncode, 0, msg=f"Inline JS syntax error:\n{proc.stderr}")
 
     def test_web_cockpit_http_endpoints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
