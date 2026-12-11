@@ -368,7 +368,7 @@ def test_a_gate_started_and_committed_in_the_browser_goes_on_after_the_seal_of_t
         )
         assert (
             f"babregen gate assign {rel}" in said
-            and "<form" not in waiting.split("<main>")[1]
+            and "<form" not in waiting.split("<main>")[1].split("</main>")[0]
         )
         checked = wait_job(web, web.post("/step/gate-check", {"dir": rel}))
         assert checked.summary == "reached started: 0 problems"

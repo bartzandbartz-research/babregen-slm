@@ -143,7 +143,7 @@ serves the interface on `127.0.0.1` and opens the start page. Leave this termina
 and take a second one for the lines that the pages show. Set `MODEL_FILE` there again, as
 Part 2 of the setup page says.
 
-The coach is asked through the page "Coach" at any time. It explains and decides
+The coach is asked through the panel beside every page at any time. It explains and decides
 nothing. While a step runs and while a gate is blinded, the model is not asked.
 
 ## The machine part without the model {#sec-run-machine}
@@ -211,7 +211,7 @@ directory holds and goes on with the next run.
 ## A deviation is written down when it occurs {#sec-run-deviation}
 
 Whatever happens that the record does not say is a deviation: a run that was started
-twice, a step in another order, a defect of the tool. Open "Coach" and fill the form
+twice, a step in another order, a defect of the tool. Follow "Write down a deviation" in the panel of the coach and fill the form
 "Write down a deviation": the id (`D1`, then `D2`), the number of the clause, and what
 happened, in your words. The page returns the block and the lines for a terminal that
 append it to `regen/runs/study/deviations.toml`. The interface writes no record. Type the
@@ -312,8 +312,9 @@ claim.
 
 ## If something fails
 
-- Paste the output of a failed command into the form "Explain a failed command" of the
-  page "Coach". During a blinded gate the fixed list of known failures answers, not the
+- On the page of a failed job, press "Explain this failure" in the panel of the coach.
+  For the output of a command of a terminal, follow the link at the foot of the panel
+  and paste it into the form "Explain a failed command". During a blinded gate the fixed list of known failures answers, not the
   model.
 - `uv run babregen-slm preflight` checks the tools, the pin of babregen, the settings and
   the model server.

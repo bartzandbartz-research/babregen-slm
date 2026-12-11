@@ -46,7 +46,8 @@ def test_every_step_has_a_form_with_a_token_and_a_button(client):
         reply = client.get(f"/step/{name}")
         assert reply.status == 200, name
         if steps.STEPS[name].blockers:  # local says what is missing instead of a button
-            assert "cannot start yet" in reply.body and "<button" not in reply.body
+            assert "cannot start yet" in reply.body
+            assert "<button" not in reply.body.split("</main>")[0]
             continue
         assert 'name="token"' in reply.body and f'action="/step/{name}"' in reply.body
         assert "<button" in reply.body

@@ -64,13 +64,15 @@ this by what it is given, not by a filter of file names or words.
   below `sealed/` or `proposals/`.
 - A gate counts as blinded until its ratings are complete. A gate whose status cannot be
   made counts as blinded too.
-- While a gate of the project is blinded, the output of a command is not passed to the
-  model. This holds on the page "Coach" and for `babregen-slm diagnose`.
+- While a gate of the project is blinded, nothing is passed to the model: no question
+  and no output of a command. The fixed list of known failures answers. This holds for
+  the panel of the coach, for the page of the coach, and for `babregen-slm ask` and
+  `babregen-slm diagnose`.
 - `babregen-slm diagnose FILE` refuses a file that lies below a directory named `sealed`
   or `proposals`.
 
-The rule has a limit. A question that a person types is passed to the model as it is, also
-while a gate is blinded. The coach cannot know what a person copies into a question. As in
+Up to version 0.2.0 a typed question was passed to the model also while a gate was
+blinded. The coach cannot know what a person copies into a question, so this ended. As in
 the interface, blindness rests in the end on the rater not opening the sealed files.
 
 ## The coach in a terminal

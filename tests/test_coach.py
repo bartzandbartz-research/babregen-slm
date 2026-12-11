@@ -78,9 +78,11 @@ def test_output_is_not_passed_to_the_model_while_a_gate_is_blinded():
     assert reply.source == "fallback" and "a gate is blinded" in reply.content
     assert "PROV08" in reply.content  # the fixed list still answers
     assert "the reason given" not in reply.content
-    # a question is still answered, from the page alone
-    SlmCoach(client, "m").ask("what do I do on the page?", blinded)
-    assert "sealed and unknown to you" in client.calls[0][2]
+    # a question is not passed either: the coach cannot know what was copied into it
+    asked = SlmCoach(client, "m").ask("what do I do on the page?", blinded)
+    assert client.calls == []
+    assert asked.source == "fallback" and "a gate is blinded" in asked.content
+    assert "rate the page" in asked.content  # the next action of the page answers
 
 
 def test_without_a_blinded_gate_only_the_end_of_the_output_is_passed():

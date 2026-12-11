@@ -1129,7 +1129,7 @@ def test_a_coding_of_another_version_offers_the_check_only_and_no_agent(
     assert (
         "<h2>Agent</h2>" not in page
         and "Run the proposing agent" not in page
-        and "<form" not in page.split("</nav>")[1]
+        and "<form" not in page.split("</nav>")[1].split("</main>")[0]
     )
     assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 409
     assert cweb.get(f"{address}coding-own.html").status == 409

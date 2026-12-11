@@ -229,7 +229,7 @@ def test_the_exit_code_one_is_a_result_and_two_is_a_failure(sub, tmp_path):
 
 def test_local_says_what_is_missing_instead_of_offering_the_button(browser, sub):
     page = browser.get("/step/local").body
-    assert "cannot start yet" in page and "<button" not in page
+    assert "cannot start yet" in page and "<button" not in page.split("</main>")[0]
     for missing in (
         "&quot;Model&quot; on the settings page",
         "&quot;Model SHA-256&quot; on the settings page",
@@ -896,7 +896,7 @@ def test_the_page_of_a_canary_shows_what_the_driver_recorded(sub):
 
 def test_rescore_needs_a_study_and_never_overwrites(browser, sub):
     page = browser.get("/step/rescore").body
-    assert "cannot start yet" in page and "<button" not in page
+    assert "cannot start yet" in page and "<button" not in page.split("</main>")[0]
     assert "the study directory, which is named on the start page" in page
     assert '<a href="/">start page</a>' in page and "settings page" not in page
     refused = browser.post("/step/rescore", {"phase": "preview"})

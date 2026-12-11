@@ -217,9 +217,11 @@ def test_the_overview_has_no_field_that_a_reload_could_empty(sub):
         web = Client(server)
         web.login()
         page = web.get("/overview").body
-    main = page.split("<main>", 1)[1]
+    main = page.split("<main>", 1)[1].split("</main>")[0]
     assert 'data-refresh="10"' in page
     assert not re.search(r"<(form|input|textarea|select)\b", main)
+    # the panel of the coach beside it holds buttons and no field either
+    assert not re.search(r"<(textarea|select)\b", page)
     assert "<details><summary>Every result of the study</summary>" in main
 
 
@@ -359,7 +361,9 @@ def test_the_job_of_the_pilots_says_that_no_study_directory_is_named(sub):
         web = Client(server)
         web.login()
         page = web.get("/").body
-        forms = re.findall(r'<form method="post" action="([^"]+)"', page)
+        forms = re.findall(
+            r'<form method="post" action="([^"]+)"', page.split("</main>")[0]
+        )
         assert forms == ["/pilots", "/project"]  # recorded: two forms, two buttons
         # what the browser sends for "Save and continue": the fields of the first form
         reply = web.post("/pilots", {"pilot": "samplepkg.core"})
@@ -402,3 +406,18 @@ def test_a_run_does_not_start_against_a_server_that_is_not_ready(
     assert not list((sub / "regen" / "runs").glob("**/run.toml"))
     jobs = Project.open(sub).state_dir / "jobs"
     assert len(list(jobs.iterdir())) == 1  # the preview, and no job of a run
+
+
+def test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it(sub):
+    """To ask about a step, a person left the step for the page of the coach (study of
+    2026-12-11)."""
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        for address in ("/", "/study", "/overview", "/jobs", "/settings"):
+            page = web.get(address).body
+            panel = page.split('<aside id="coach"', 1)[1].split("</aside>")[0]
+            assert ">Explain this step</button>" in panel, address
+            assert f'name="page" value="{address}"' in panel
+            assert "/coach" not in page.split('<nav class="nav">')[1].split("</nav>")[0]
+            assert page.index("</main>") < page.index('<aside id="coach"')

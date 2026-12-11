@@ -17,6 +17,7 @@ The coach runs no command and writes no file of the project.
 from __future__ import annotations
 
 import re
+import threading
 
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
@@ -24,9 +25,18 @@ from babregen._tools import ConfigurationError
 from babregen_slm.coach import Situation, SlmCoach
 from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.ui import config, guide, html, status
-from babregen_slm.ui.jobs import Outcome
+from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Outcome
 from babregen_slm.ui.project import Project, load
-from babregen_slm.ui.web import App, Request, Response, Route, render, start
+from babregen_slm.ui.web import (
+    App,
+    Request,
+    Response,
+    Route,
+    problem,
+    redirect,
+    render,
+    start,
+)
 
 __all__ = [
     "DEFAULT_ENDPOINT",
@@ -242,8 +252,228 @@ def _answer(request: Request, name: str, title: str) -> Response:
 
 
 def post_ask(request: Request) -> Response:
-    """``POST /coach/ask``: one question, answered as a job."""
+    """``POST /coach/ask``: one question, answered as a job. From the panel of a page the
+    answer comes into that panel; from the page of the coach it is a page of its own."""
+    if "page" in request.form:
+        try:
+            text = _text(request, "question")
+        except ValueError as exc:
+            return problem(request, 400, "Coach", str(exc))
+        return _aside(
+            request,
+            "question to the coach",
+            text,
+            lambda coach, now: coach.ask(text, now),
+        )
     return _answer(request, "question", "question to the coach")
+
+
+# --- the panel of every page ------------------------------------------------------------
+
+_ONE = threading.Lock()
+"""One question of the panel at a time: the model server serves one request."""
+
+_PAGE = re.compile(r"/(?!/)[A-Za-z0-9/_.-]*")
+"""The path of a page of the interface, to which the panel leads back."""
+
+EXPLAIN = (
+    "Explain the next action of the study in plain words: what it does, why it comes "
+    "now, and what I will see when it is done."
+)
+"""The fixed question of the button "Explain this step"."""
+
+
+def _aside(request: Request, title: str, shown: str, ask) -> Response:
+    """Answer in a thread of its own, outside the lock of the project, and lead back to
+    the page of the panel at once. `ask` gets the coach and the situation."""
+    app = request.app
+    page = request.one("page")
+    if not _PAGE.fullmatch(page):
+        return problem(
+            request, 400, "Coach", "The panel names no page of the interface."
+        )
+    if not _ONE.acquire(blocking=False):
+        return problem(
+            request,
+            409,
+            "Coach",
+            "The coach is still answering the question before. Wait for its answer.",
+        )
+    try:
+        now = situation(app)
+        coach = coach_of(app.project, app.mock_model)
+        job = app.store.create("coach", title, {"begins": shown[:80]})
+    except BaseException:
+        _ONE.release()
+        raise
+
+    def work() -> None:
+        try:
+            try:
+                reply = ask(coach, now)
+                by = (
+                    "the model " + reply.model
+                    if reply.source != "fallback"
+                    else "no model"
+                )
+                outcome = Outcome(
+                    "ok",
+                    f"answered by {by}",
+                    message=f"Answered by {by}. The coach explains; the checks of "
+                    "babregen decide.",
+                    texts=(
+                        {"title": "You wrote", "text": shown},
+                        {"title": "The coach", "text": reply.content},
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001 - the panel says what failed
+                outcome = Outcome("failed", f"the coach did not answer: {exc}"[:300])
+            app.store.finish(job, outcome)
+        finally:
+            _ONE.release()
+
+    app.coach_job = job.id
+    threading.Thread(target=work, daemon=True, name="coach").start()
+    return redirect(f"{page}#coach")
+
+
+def _failure(app: App, page: str) -> str:
+    """The words of the page of a failed job: its title and how it ended. Empty if `page`
+    is no such page, or if the log of its kind is hidden."""
+    found = re.fullmatch(r"/jobs/(.+)", page)
+    job = app.store.get(found[1]) if found and JOB_ID.fullmatch(found[1]) else None
+    if job is None or job.running or job.kind in HIDDEN_LOG_KINDS:
+        return ""
+    if job.exit_class not in ("failed", "interrupted"):
+        return ""
+    return f"{job.title}: {job.exit_class}. {job.summary}"
+
+
+def post_explain(request: Request) -> Response:
+    """``POST /coach/explain``: the fixed question about the next action, or, with
+    ``failure``, the explanation of the failed job whose page the panel stands on. The
+    coach is told the words of that page and nothing else."""
+    if request.one("failure"):
+        words = _failure(request.app, request.one("page"))
+        if not words:
+            return problem(request, 400, "Coach", "This page shows no failed job.")
+        return _aside(
+            request,
+            "failed job for the coach",
+            words,
+            lambda coach, now: coach.diagnose(words, now),
+        )
+    return _aside(
+        request,
+        "step for the coach",
+        EXPLAIN,
+        lambda coach, now: coach.ask(EXPLAIN, now),
+    )
+
+
+def _last(app: App) -> tuple[str, bool]:
+    """The last exchange of the panel as HTML, and whether its answer is awaited."""
+    job = app.store.get(app.coach_job) if app.coach_job else None
+    if job is None:
+        return "", False
+    if job.running:
+        waiting = (
+            '<p class="note">The coach is answering. The page loads again until the '
+            f"answer is here, or {html.link('#coach', 'load it yourself')}.</p>"
+        )
+        return waiting, True
+    result = app.store.result(job.id) or {}
+    texts = {t.get("title"): t.get("text", "") for t in result.get("texts", [])}
+    if "The coach" not in texts:
+        return f'<p class="error">{html.esc(job.summary)}</p>', False
+    shown = (
+        f'<p class="asked">{html.esc(texts.get("You wrote", ""))}</p>'
+        f'<div class="answer">{html.esc(texts["The coach"])}</div>'
+        f'<p class="note">{html.esc(job.summary.capitalize())}, {html.esc(job.ended)}. '
+        f"{html.link(f'/jobs/{job.id}', 'The page of this answer')}.</p>"
+    )
+    return shown, False
+
+
+def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
+    """The coach beside a page: what it may be asked now, and its last answer.
+
+    A page that loads itself again holds no field for a question: the reload would
+    empty it. The buttons stay, and the page of the coach takes the question.
+
+    Args:
+        request: The request of the page.
+        reloads: Whether the page loads itself again.
+
+    Returns:
+        tuple[str, bool]: The panel as HTML, and whether an answer is awaited. The page of
+            the coach itself has no panel: it holds the forms.
+    """
+    app, page = request.app, request.path
+    if page.startswith("/coach"):
+        return "", False
+    try:
+        now = situation(app)
+    except (ConfigurationError, OSError):
+        return "", False  # a project that does not load still gets its pages
+    hidden = f'<input type="hidden" name="page" value="{html.esc(page)}">'
+    parts = [
+        '<aside id="coach" class="coach"><h2>Coach</h2>',
+        (
+            '<p class="note">A small language model on this machine. It explains and '
+            "decides nothing. It is told the next action of the study and what you "
+            "type, and it opens no file.</p>"
+        ),
+    ]
+    silent = ""
+    if now.busy:
+        silent = "A step runs: the model is not asked. The fixed list of known failures answers."
+    elif now.blinded:
+        silent = (
+            "A gate is blinded: the model is not asked until the last rating is taken "
+            "in. The fixed list of known failures answers."
+        )
+    if silent:
+        parts.append(f'<p class="note">{html.esc(silent)}</p>')
+    parts.append(
+        str(html.form("/coach/explain", request.token, hidden, "Explain this step"))
+    )
+    if _failure(app, page):
+        parts.append(
+            str(
+                html.form(
+                    "/coach/explain",
+                    request.token,
+                    hidden + '<input type="hidden" name="failure" value="on">',
+                    "Explain this failure",
+                )
+            )
+        )
+    last, awaited = _last(app)
+    if not silent and (reloads or awaited):
+        parts.append(
+            '<p class="note">This page loads itself again, so it holds no field for a '
+            f"question. {html.link('/coach', 'Ask on the page of the coach')}.</p>"
+        )
+    elif not silent:
+        parts.append(
+            str(
+                html.form(
+                    "/coach/ask",
+                    request.token,
+                    hidden
+                    + '<p><label>Your question<br><textarea name="question" rows="3" '
+                    f'maxlength="{MAX_TEXT}" required></textarea></label></p>',
+                    "Ask",
+                )
+            )
+        )
+    parts.append(last)
+    parts.append(
+        f"<p>{html.link('/coach', 'Write down a deviation')} and see what the coach is "
+        "told.</p></aside>"
+    )
+    return "".join(parts), awaited
 
 
 def post_diagnose(request: Request) -> Response:
@@ -303,6 +533,7 @@ def post_deviation(request: Request) -> Response:
 ROUTES: tuple[Route, ...] = (
     Route("GET", re.compile(r"/coach"), coach_page),
     Route("POST", re.compile(r"/coach/ask"), post_ask),
+    Route("POST", re.compile(r"/coach/explain"), post_explain),
     Route("POST", re.compile(r"/coach/diagnose"), post_diagnose),
     Route("POST", re.compile(r"/coach/deviation"), post_deviation),
 )

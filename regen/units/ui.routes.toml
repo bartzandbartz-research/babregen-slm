@@ -186,3 +186,17 @@ recorded as aborted and cost one of the three tries of the plan, and nothing ask
 first (walk of the study of 2026-12-11)."""
 evaluations = ["test_a_run_does_not_start_against_a_server_that_is_not_ready"]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-7"
+scope = "the coach beside every page"
+invariant = """
+Every page of the interface holds the panel of the coach after its content: the button that
+explains the next action, and a field for a question unless a step runs, a gate is blinded or
+the page loads itself again. The bar has no entry for the coach. The panel names the page it
+stands on, and its answer comes back to that page."""
+reason = """
+The coach was a page of its own, so a person left the step to ask about it, and a question held
+the page until the model had answered (study of 2026-12-11)."""
+evaluations = ["test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it"]
+decisions = ["coach-panel"]

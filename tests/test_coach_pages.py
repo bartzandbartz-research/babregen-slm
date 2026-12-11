@@ -179,3 +179,131 @@ def test_a_deviation_becomes_lines_for_a_terminal_and_no_file(mocked, sub):
         "POST", "/coach/deviation", fields, headers={"Origin": "http://evil.example"}
     )
     assert refused.status == 403
+
+
+# -- the panel of the coach on every page
+
+
+def panel_of(body: str) -> str:
+    return body.split('<aside id="coach"', 1)[1].split("</aside>", 1)[0]
+
+
+def answered(who, page: str, tries: int = 100) -> str:
+    """Load `page` until the panel holds an answer, as the reload of the page does."""
+    import time
+
+    for _ in range(tries):
+        panel = panel_of(who.get(page).body)
+        if "The coach is answering" not in panel:
+            return panel
+        time.sleep(0.05)
+    raise AssertionError("the coach did not answer")
+
+
+@pytest.mark.parametrize("page", ["/", "/study", "/overview", "/jobs", "/settings"])
+def test_the_coach_is_a_panel_on_every_page_and_no_entry_of_the_bar(mocked, page):
+    """The coach was a page of its own: to ask about a step, a person left the step
+    (study of 2026-12-11)."""
+    body = mocked.get(page).body
+    panel = panel_of(body)
+    assert "explains and decides nothing" in panel
+    assert ">Explain this step</button>" in panel and ">Ask</button>" in panel
+    assert f'name="page" value="{page}"' in panel
+    bar = body.split('<nav class="nav">')[1].split("</nav>")[0]
+    assert "/coach" not in bar
+
+
+def test_explain_this_step_answers_in_the_panel_of_the_same_page(mocked):
+    sent = mocked.post("/coach/explain", {"page": "/overview"})
+    assert sent.status == 303 and sent.headers["location"] == "/overview#coach"
+    panel = answered(mocked, "/overview")
+    assert "Mock Local SLM" in panel and "Answered by the model" in panel
+    (job,) = [j for j in jobs_of(mocked.server) if j.kind == "coach"]
+    assert job.exit_class == "ok"
+
+
+def test_a_question_of_the_panel_does_not_hold_the_page_or_the_project(
+    mocked, monkeypatch
+):
+    """A question held the request and the lock of the project until the model had
+    answered, up to two minutes, and a second press of any button was refused."""
+    import threading
+    import time
+
+    go = threading.Event()
+
+    class Slow:
+        def ask(self, question, situation):
+            go.wait(10)
+            return SimpleNamespace(content="late", model="m", source="model")
+
+    monkeypatch.setattr(coach_pages, "coach_of", lambda project, mock=False: Slow())
+    began = time.monotonic()
+    sent = mocked.post("/coach/ask", {"question": "why?", "page": "/jobs"})
+    assert sent.status == 303 and sent.headers["location"] == "/jobs#coach"
+    assert time.monotonic() - began < 2
+    waiting = mocked.get("/jobs").body
+    assert "The coach is answering" in panel_of(waiting)
+    assert '<body data-refresh="3">' in waiting
+    # the project is free: another action runs while the coach answers
+    saved = mocked.post("/settings", {"port": "9100"})
+    assert saved.status == 303 and saved.headers["location"].startswith("/jobs/")
+    # a second question waits for the first
+    again = mocked.post("/coach/ask", {"question": "and now?", "page": "/jobs"})
+    assert again.status == 409
+    go.set()
+    assert "late" in answered(mocked, "/jobs")
+
+
+@pytest.mark.parametrize(
+    "page", ["//evil.example/", "http://evil.example/", "study", ""]
+)
+def test_the_panel_leads_back_to_a_page_of_the_interface_only(mocked, page):
+    sent = mocked.post("/coach/ask", {"question": "why?", "page": page})
+    assert sent.status == 400
+    assert [j for j in jobs_of(mocked.server) if j.kind == "coach"] == []
+
+
+def test_a_failed_job_offers_its_explanation_and_passes_the_words_of_its_page(
+    mocked, monkeypatch
+):
+    failed = mocked.post("/coach/ask", {"question": ""})  # the form of the page: a job
+    address = failed.headers["location"]
+    panel = panel_of(mocked.get(address).body)
+    assert ">Explain this failure</button>" in panel
+    told = []
+
+    class Seen:
+        def diagnose(self, output, situation):
+            told.append(output)
+            return SimpleNamespace(content="because", model="m", source="model")
+
+    monkeypatch.setattr(coach_pages, "coach_of", lambda project, mock=False: Seen())
+    sent = mocked.post("/coach/explain", {"page": address, "failure": "on"})
+    assert sent.status == 303
+    assert "because" in answered(mocked, address)
+    assert told and "the field question is empty" in told[0]
+
+
+def test_while_a_step_runs_the_panel_takes_no_question(mocked):
+    mocked.server.app.store.runner._running = SimpleNamespace(job=None)
+    try:
+        panel = panel_of(mocked.get("/settings").body)
+    finally:
+        mocked.server.app.store.runner._running = None
+    assert "A step runs: the model is not asked" in panel
+    assert ">Ask</button>" not in panel and ">Explain this step</button>" in panel
+
+
+def test_while_a_gate_is_blinded_the_panel_takes_no_question(mocked, monkeypatch):
+    from babregen_slm.coach import Situation
+
+    monkeypatch.setattr(
+        coach_pages, "situation", lambda app: Situation(title="rate", blinded=True)
+    )
+    panel = panel_of(mocked.get("/settings").body)
+    assert "A gate is blinded: the model is not asked" in panel
+    assert "<textarea" not in panel and ">Explain this step</button>" in panel
+    sent = mocked.post("/coach/explain", {"page": "/settings"})
+    assert sent.status == 303
+    assert "The model was not asked: a gate is blinded" in answered(mocked, "/settings")

@@ -237,6 +237,13 @@ class SlmCoach:
     def ask(self, question: str, situation: Situation) -> ChatReply:
         """Answer a question of the person from the situation of the study."""
         hits = match_deterministic_kb(question)
+        if situation.blinded:
+            # the coach cannot know what a person copied into a question
+            return _fallback(
+                hits,
+                situation,
+                "a gate is blinded, so no question is passed to the model",
+            )
         prompt = (
             f"Study state:\n{situation.lines()}{_known(hits, 2)}\n\n"
             f"Question:\n{question.strip()}"

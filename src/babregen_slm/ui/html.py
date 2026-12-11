@@ -72,6 +72,16 @@ ol.steps li.here{color:#1f3a5f;border:2px solid #1f3a5f;font-weight:700}
 .lead details{margin:.5rem 0}
 .lead summary,main>details>summary{cursor:pointer;color:#555;font-size:.9rem}
 main>details>summary{font-size:1.1rem;font-weight:600;color:inherit;margin-top:1.4rem}
+aside.coach{background:#fff;border:1px solid #d8d8d2;border-radius:8px;padding:.2rem 1rem .8rem;margin:1rem;font-size:.92rem}
+aside.coach h2{margin-top:.6rem;font-size:1.05rem}
+aside.coach textarea{width:100%;box-sizing:border-box;font:inherit}
+aside.coach form{border:0;margin:.4rem 0;padding:0}
+aside.coach .answer{white-space:pre-wrap;border-left:.25rem solid #1f3a5f;padding-left:.7rem;margin:.5rem 0}
+aside.coach .asked{color:#555;white-space:pre-wrap}
+@media (min-width:72rem){
+.frame{display:grid;grid-template-columns:minmax(0,1fr) 22rem;align-items:start}
+aside.coach{position:sticky;top:3.2rem;max-height:calc(100vh - 4.5rem);overflow:auto;margin:1rem 1rem 1rem 0}
+}
 """
 """The rules that the interface adds to the style sheet of the review pages."""
 
@@ -243,6 +253,7 @@ def page(
     refresh: int = 0,
     nav: bool = True,
     here: str = "",
+    aside: str = "",
 ) -> str:
     """One complete page: the sticky bar with the project name and counters, then ``<main>``.
 
@@ -255,6 +266,8 @@ def page(
         nav: Whether the bar links the pages of the interface. A refusal for a browser
             without a session links nothing, because every link would be refused too.
         here: The path of the page; the link of the bar that leads to it is marked.
+        aside: A panel beside ``<main>``, as HTML built with this module; on a narrow
+            window it follows the page.
 
     Returns:
         str: The document.
@@ -270,8 +283,10 @@ def page(
         f'<div class="bar"><strong>babregen &middot; {esc(project)}</strong>'
         + (_nav(here) if nav else "")
         + f'<span class="count">{shown}</span></div>'
-        f"<main><h1>{esc(title)}</h1>\n{body}\n</main>"
-        f'<script src="{SCRIPT_PATH}"></script></body></html>\n'
+        + ('<div class="frame">' if aside else "")
+        + f"<main><h1>{esc(title)}</h1>\n{body}\n</main>"
+        + (f"{aside}</div>" if aside else "")
+        + f'<script src="{SCRIPT_PATH}"></script></body></html>\n'
     )
 
 
@@ -280,7 +295,6 @@ NAV = (
     ("/", "Start"),
     ("/overview", "Overview"),
     ("/jobs", "Jobs"),
-    ("/coach", "Coach"),
     ("/settings", "Settings"),
 )
 """The links of the bar. The study comes first: it says what to do next."""

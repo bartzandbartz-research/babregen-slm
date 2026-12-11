@@ -203,7 +203,8 @@ The server binds `127.0.0.1` and opens the start page in the browser. Leave the 
 open: Ctrl-C stops the server. Leave out `--mock-model` if the model server runs and the
 coach shall ask it (@sec-tut-model).
 
-The bar of every page has six entries: Study, Start, Overview, Jobs, Coach and Settings.
+The bar of every page has five entries: Study, Start, Overview, Jobs and Settings. The
+coach stands beside every page as a panel.
 The entry of the page that is open is marked.
 The trial needs one of them most of the time.
 
@@ -281,7 +282,10 @@ This is the end of the part that needs no model server.
 
 ## Ask the coach on the way {#sec-tut-coach}
 
-Open "Coach" at any point. The page shows the situation that the coach is given: the
+The panel of the coach stands beside every page. "Explain this step" asks about the next
+action without typing, and the field below takes a question of your own. The answer comes
+into the panel of the same page. The link at the foot of the panel opens the page of the
+coach. That page shows the situation that the coach is given: the
 project, the study directory, and the words of the next action from the page "Study". Type
 a question, for example "What does the canary check?", and send it. The question is a job,
 and its page shows your question and the answer.
@@ -385,8 +389,8 @@ In the run for this page one mutant was drawn, so the gate had three pages, and 
 ended with "reached complete: 0 problems". The gate left four commits: the seal, two
 ratings, and the last rating with the verdicts.
 
-The page of the coach says "A gate is blinded" from the start of the gate until its
-ratings are complete.
+The panel of the coach says "A gate is blinded" from the start of the gate until its
+ratings are complete. It holds no field for a question then, and the model is not asked.
 
 ## The coding, if a run was rejected {#sec-tut-coding}
 

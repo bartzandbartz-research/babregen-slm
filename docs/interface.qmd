@@ -84,7 +84,7 @@ the line under a unit is left out for these steps.
 
 A mutation report or a run is marked stale when the module or the evaluations it was made
 from have changed, and the overview then proposes the rerun. The top bar links the pages
-"Study", "Start", "Overview", "Jobs", "Coach" and "Settings", and marks the page that is
+"Study", "Start", "Overview", "Jobs" and "Settings", and marks the page that is
 open. The interface opens on "Study" if the project names a study, and on "Start"
 otherwise. On "Study" and on the page of a result of the study, a line of steps stands
 above the block of the next action: the stages that are done, the stage that is open with
@@ -463,9 +463,41 @@ Three things of a study stay in a terminal: the freeze of the protocol by a tag,
 files that no command of babregen writes (the candidates of the controls, the hash of the
 model file and the log of the test suite, for example), and `babregen report` itself.
 
-## The page "Coach" {#sec-ui-coach}
+## The coach beside every page {#sec-ui-coach}
 
-The page "Coach" of the bar (`/coach`) asks the coach, a small language model on this
+The coach stands beside every page as a panel: at the right in a wide window, below the
+page in a narrow one. It is no entry of the bar. The panel holds
+
+- the button "Explain this step", which asks a fixed question about the next action of
+  the study,
+- on the page of a job that failed, the button "Explain this failure", which passes the
+  title of the job and how it ended, as the page shows them,
+- a field for a question with the button "Ask",
+- the last answer, with who answered and a link to its page.
+
+A press leads back to the same page at once. The answer is made beside the project: no
+step waits for it, and one question is answered at a time. The page loads again every
+three seconds until the answer is there. The page script makes no request for this. Pages
+with fields that a person fills (the settings, the form of a step) do not reload, and
+their panel links the answer instead.
+
+The panel changes with the state of the study.
+
+| State | What the panel shows |
+|---|---|
+| Idle | Both buttons, the field for a question, the last answer. |
+| A step runs | The buttons, no field. The model is not asked: the fixed list answers. |
+| A gate is blinded | The buttons, no field. The model is not asked: the fixed list answers. |
+| The page reloads itself | The buttons, no field, a link to the page of the coach. |
+
+: The states of the panel of the coach. {#tbl-ui-coach-panel}
+
+The page `/coach` stays. It shows the lines that the coach is told, and it holds the form
+for a deviation and the form for the output of a failed command. The panel links it.
+
+### The page of the coach
+
+The page `/coach` asks the coach, a small language model on this
 machine. It has three forms. "Ask about the next action" takes a question. "Explain a failed
 command" takes the output of a command, as the terminal printed it. "Write down a
 deviation" takes an id, the number of a clause and your words, and returns the block for

@@ -118,7 +118,7 @@ def test_what_start_the_gate_does_and_what_the_overview_says_then(sub):
     assert 'data-refresh="10"' in page
     assert report(sub).gate == "open"
     # the page of the gate: no form, one link to a step, which only reads
-    assert "<form" not in gate_page.split("<main>", 1)[1]
+    assert "<form" not in gate_page.split("<main>", 1)[1].split("</main>")[0]
     assert re.findall(r'href="(/step/[a-z-]+)', gate_page) == ["/step/gate-check"]
 
 

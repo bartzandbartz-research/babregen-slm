@@ -33,7 +33,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from babregen._tools import ConfigurationError
 
-from babregen_slm.ui import html, multipart, results, routes, web
+from babregen_slm.ui import coach_pages, html, multipart, results, routes, web
 from babregen_slm.ui.jobs import JobStore
 from babregen_slm.ui.project import Project, plain
 
@@ -192,7 +192,7 @@ class UiServer(ThreadingHTTPServer):
         except BaseException:
             self.lock.release()
             raise
-        self.app = web.App(project, store)
+        self.app = web.App(project, store, panel=coach_pages.panel)
         self.launch_token: str | None = secrets.token_urlsafe(32)
         self.sessions: set[str] = set()
         self.on_launch = None

@@ -51,12 +51,18 @@ class App:
         store (JobStore): Its jobs.
         mock_model (bool): Whether the coach answers with a fixed text instead of asking
             the model server; for a trial without a model, and for tests.
+        panel (Callable | None): What stands beside every page: a function that returns
+            the panel as HTML and whether an answer is still awaited.
+        coach_job (str): The id of the last job of the panel of the coach, kept while
+            the server runs.
 
     """
 
     project: Project
     store: JobStore
     mock_model: bool = False
+    panel: Callable[[Request, bool], tuple[str, bool]] | None = None
+    coach_job: str = ""
 
 
 @dataclass
@@ -155,6 +161,11 @@ def bar(app: App) -> list[tuple[str, object]]:
     ]
 
 
+TYPED = ("/settings", "/step/", "/coach")
+"""The pages with fields that a person fills: they do not reload themselves, because a
+reload would empty the fields."""
+
+
 def render(
     request: Request,
     title: str,
@@ -166,6 +177,9 @@ def render(
 ) -> Response:
     app = request.app
     shown = bar(app) if counters is None else counters
+    aside, awaited = app.panel(request, bool(refresh)) if app.panel else ("", False)
+    if awaited and not refresh and not request.path.startswith(TYPED):
+        refresh = 3  # the answer of the coach: the page reloads until it is there
     text = html.page(
         title=title,
         project=app.project.name,
@@ -173,6 +187,7 @@ def render(
         body=body,
         refresh=refresh,
         here=request.path,
+        aside=aside,
     )
     return Response(status_code, text.encode("utf-8"))
 

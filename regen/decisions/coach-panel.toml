@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = "The coach is a panel beside every page, and it asks no model while a gate is blinded"
+date = 2026-12-11
+status = "active"
+driver = """
+In the study of 2026-12-11 the coach was a page of its own: to ask about a step, a person left
+the step. A question held the request and the lock of the project until the model had answered.
+A typed question was passed to the model also while a gate was blinded, and the coach cannot
+know what a person copied into it."""
+decision = """
+The coach stands beside every page as a panel with the buttons Explain this step and Explain
+this failure and a field for a question. It is told the next action of the study, the words of
+the page of a failed job, and what the person types, never a file. Its answer is made in a
+thread of its own outside the lock of the project, one question at a time, and the page loads
+again until the answer is there, without a request of the page script. While a step runs or a
+gate is blinded, no question and no output is passed to the model: the fixed list of known
+failures answers. A page that loads itself again holds no field for a question. This protects
+the blinding of the gate and the rule that the coach explains and decides nothing."""
+approved_by = "bartzbeielstein"
+
+[[alternatives]]
+option = "Pass a typed question to the model while a gate is blinded, as before"
+rejected_because = """
+The owner decided on 2026-12-11 that no question goes to the model then: blindness would rest on
+what a person does not copy into a question."""
+
+[[alternatives]]
+option = "Fetch the answer with a request of the page script"
+rejected_because = """
+The page script sends nothing and makes no request. A reload keeps that rule."""
