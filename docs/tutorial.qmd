@@ -14,17 +14,22 @@ typed in an editor.
 
 ## What was tested for this page
 
-The listings were run on a scratch clone on 2026-12-11, with babregen 0.12.0 and
-babregen-slm 0.2.0, in the order of this page.
+The whole trial was run on a scratch clone on 2026-12-11, with babregen 0.12.0,
+babregen-slm 0.2.0 and the model Qwen4-35B-A3B (the file `Qwen4-35B-A3B-Q4_K_M.gguf`) in
+LM Studio. The results that this page names are the results of that run.
 
-- Run as written: the clone, the environment, the protocol record, the plan, the freeze,
-  the two files of the setup, the four candidates, the seven controls, and the two mutation
-  analyses. The results that this page names for them are the results of that run.
-- Run with `--mock-model`: the questions to the coach.
-- Not run for this page: every step from the canary on. These steps need a model server.
-  The test suite of the package walks them on a smaller sample project with a stand-in for
-  the model server, which shows that the pages lead through them. It does not show what a
-  model answers.
+- The listings were run as written, with two exceptions. The clone and the install took
+  the two repositories from this machine, at the tag and the commit that the listings name
+  on the servers, because these were not pushed yet. The hash of the model file was
+  computed once and written into the file of the setup.
+- The pages were not clicked by a person. A script sent the requests that the buttons
+  send, in the order of the page "Study". The appearance of a page is therefore not
+  tested here.
+- The ratings of the gate were placeholders that the script wrote, with fixed verdicts.
+  No person rated a mutant, so the verdicts of that gate mean nothing. The path of the
+  files is tested: build, download, take in, commit, check.
+- Every run was accepted, so the trial had no coding. The section on the coding is
+  written from the guide of the interface and was not run.
 
 ## Which steps need a model {#sec-tut-model}
 
@@ -38,11 +43,12 @@ written by a model as well. So the page has two parts:
 | part | sections | model server |
 |:--|:--|:--|
 | setup, controls, mutation analysis | up to @sec-tut-mutation | not needed |
-| canary, runs, reproduction, gate, coding, report | from @sec-tut-settings on | needed |
+| canary, runs, gate, coding | from @sec-tut-settings on | needed |
 
 : The parts of the trial and the model server. {#tbl-tut-parts}
 
-With a real model the whole page runs as written. Start the interface without
+The reproduction, the commits and the report call no model. With a real model the whole
+page runs as written. Start the interface without
 `--mock-model` then, and the coach asks the model of the settings as well. The model
 server answers one request at a time, so the coach is not asked while a step of the study
 runs.
@@ -52,8 +58,8 @@ runs.
 - The tools and the model of Part 1 of
   [the setup page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html):
   `uv`, `git`, and for the second part LM Studio with a loaded model.
-- A clone of babregen-slm on this machine. The package is private and not on PyPI. The
-  listings name its directory as `SLM`.
+- Read access to the repository of babregen-slm. The package is private and not on PyPI,
+  so it is installed from its repository.
 
 ## The clone and the environment {#sec-tut-clone}
 
@@ -62,33 +68,34 @@ published.
 
 ```bash
 # any directory
-SLM=~/workspace/babregen-slm
 mkdir ~/regen-trial
 cd ~/regen-trial
-git clone --branch babregen-v0.11.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
+git clone --branch babregen-v0.12.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
 cd babregen-examples/mathregen
 git switch -c study
 ```
 
-The tag of the examples pins babregen 0.11.0, which is older than the interface needs.
-The first command moves the pin to the newest babregen. The second adds babregen-slm to
-the environment of the project.
+The tag of the examples pins babregen 0.12.0, the first release that the interface
+supports. The next command adds babregen-slm to the environment of the project, from its
+repository.
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
-uv lock --upgrade-package babregen
-uv add --dev --editable $SLM
+uv add --dev "babregen-slm @ git+ssh://git@maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm.git"
 uv run babregen --version
 uv run babregen-slm --version
 ```
 
-The two last lines print `babregen 0.12.0` or later and `babregen-slm 0.2.0`.
+The two last lines print `babregen 0.12.0` and `babregen-slm 0.2.0`. `pyproject.toml` of
+the trial now names the repository, and `uv.lock` pins the commit that was installed. No
+path of this machine is written.
 
 The interface is installed into the project on purpose. A step of the interface runs
 babregen with the Python that runs the interface. Started with `uv run` in the project,
 this is the babregen that `uv.lock` pins, and the protocol record names that file. An
-interface that is started from another environment judges with the babregen of that
-environment.
+interface that is started from another environment would judge with the babregen of that
+environment. `babregen-slm web` therefore does not start if `uv.lock` of the project pins
+another babregen than the one that runs.
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
@@ -98,7 +105,8 @@ uv run babregen-slm preflight --no-server
 ```
 
 The test suite passes with 26 tests, the check reports 2 units and 0 errors, and the
-preflight lists the tools. Its warning `MODEL_NOT_SET` is expected here: the model is
+preflight lists the tools and reports with `BABREGEN_PIN_OK` that babregen is the version
+that `uv.lock` pins. Its warning `MODEL_NOT_SET` is expected here: the model is
 entered in @sec-tut-settings.
 
 ## The protocol and the freeze {#sec-tut-freeze}
@@ -259,7 +267,7 @@ has no button.
 
 The block reads "Next: run the mutation analysis of mathregen.fibonacci (1 of 2)". The
 form opens with the time limit of the plan. In the run for this page, 11 of 11 mutants of
-`fibonacci` were killed, and 28 of 31 of `primes`. The three surviving mutants of `primes`
+`fibonacci` were killed, and 28 of 31 of `primes`. The analysis of `primes` took 73 seconds. The three surviving mutants of `primes`
 go to the gate later.
 
 This is the end of the part that needs no model server.
@@ -301,21 +309,26 @@ addresses. No run starts before a canary is completed.
 
 The block then leads to each run of the plan, with unit, seed and attempts: seeds 1 and 2
 of `fibonacci`, seeds 1 and 2 of `primes`, and the repetition of seed 1 of `fibonacci`,
-whose form opens with the tick "Repeat a completed run of this seed". A run takes minutes.
-While it runs, the block reads "Running:" and links the page of the step, and the coach is
-not asked.
+whose form opens with the tick "Repeat a completed run of this seed". While a run runs,
+the block reads "Running:" and links the page of the step, and the coach is not asked.
 
 A run ends accepted or rejected. Both are results. If a run is aborted, the block offers
 the same unit and seed again, at most three tries.
 
+In the run for this page the canary took 3 seconds and each run between 19 and 33
+seconds, and all five runs were accepted. Another model or machine gives other times and
+may give other verdicts.
+
 ## The reproduction and the commit of the machine part {#sec-tut-machine}
 
-When every planned run is completed, the block reads "Next: score the runs again". This
-step has no field and calls no model. It writes a rescored copy of every run.
+When every planned run is completed, the block reads "Next: score every final candidate
+again". This step has no field and calls no model. It writes a rescored copy of every run.
+In the run for this page it reported "runs rescored: 5, every run is reproduced".
 
 The block then leads to the page "Commit the machine part of the study". The page lists
 every file that is new or changed, with the check of the records beside it, and commits
-them with one button and a fixed message. This is the first commit after the freeze.
+them with one button and a fixed message. This is the first commit after the freeze. In
+the run for this page it held 123 files.
 
 ## The gate {#sec-tut-gate}
 
@@ -323,10 +336,19 @@ Three mutants of `primes` survived, so the trial has a gate. The gate has two ro
 Whoever draws and seals the proposals does not rate, and the interface is used by the
 rater. So the first step of the gate is not a button.
 
-The block shows the command of the operator: the line `PROPOSER=` with the model of the
-settings, and below it the command line of `regen/runs/study/operate_gate.sh`. Copy both
-into a terminal. The script starts the gate, has the two proposals written by the model,
-assigns and seals them, and prints no verdict. Do not open `regen/runs/study/gate/sealed/`.
+The block reads "Next: start and seal the gate" and shows the command of the operator:
+the line `PROPOSER=` with the model of the settings, and below it the command line of the
+script. Copy both into a terminal. With the model of this page they are:
+
+```bash
+# ~/regen-trial/babregen-examples/mathregen
+PROPOSER=qwen4-35b-a3b
+bash regen/runs/study/operate_gate.sh regen/runs/study/gate $PROPOSER regen/runs/study/mutation/primes.toml
+```
+
+The script starts the gate, has the two proposals written by the model, assigns and seals
+them, and prints no verdict. In the run for this page it took 99 seconds and ended with
+"sealed: 3 survivors, 1 drawn". Do not open `regen/runs/study/gate/sealed/`.
 
 Then load the page "Study" again and follow the block to the page of the gate directory.
 That page says who acts next and offers only the buttons of the stage that is reached:
@@ -341,6 +363,10 @@ That page says who acts next and offers only the buttons of the stage that is re
 5. Do the same for the second page, which shows the proposals, and for the third page if
    the gate drew a mutant for it.
 6. Run the check of the gate from the page.
+
+In the run for this page one mutant was drawn, so the gate had three pages, and the check
+ended with "reached complete: 0 problems". The gate left four commits: the seal, two
+ratings, and the last rating with the verdicts.
 
 The page of the coach says "A gate is blinded" from the start of the gate until its
 ratings are complete.
@@ -378,7 +404,11 @@ uv run babregen report regen/runs/study --html --figures regen/runs/study/figure
 ```
 
 The report counts the controls, the mutants, the runs, the reproduction, the gate and the
-coding against the protocol record, and lists every deviation.
+coding against the protocol record, and lists every deviation. In the run for this page
+its first line was "report: 5 runs, 1 deviations, 5 recommendations". The one deviation is
+the second completed run of `fibonacci` with seed 1. The report cannot know that the
+protocol plans it. Clause (8) of the record names this repetition, so it is no deviation
+from the record, and a write-up of the trial says so.
 
 ## Clean up
 
