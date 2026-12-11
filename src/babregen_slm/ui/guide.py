@@ -17,9 +17,11 @@ detail that a table row cannot carry, such as which control, which unit and whic
 from __future__ import annotations
 
 import ast
+import re
 import sys
+import tomllib
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -31,7 +33,7 @@ from babregen.studyplan import Control, StudyPlan, UiConfig
 
 from babregen_slm.preflight import scan_home_leaks
 from babregen_slm.ui import status
-from babregen_slm.ui.config import MachineConfig
+from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
 
@@ -493,6 +495,107 @@ def _mutation(
     )
 
 
+_CANARY = re.compile(r"^canary(?:-r([0-9]+))?$")
+
+
+def _last_canary(root: Path, study: str) -> dict | None:
+    """The table ``[generator]`` of the newest completed canary of the study: what a run
+    of this machine really passes to the model server. ``None`` without such a table."""
+    found = []
+    try:
+        for entry in (root / study).iterdir():
+            name = _CANARY.match(entry.name)
+            if name and (entry / "run.toml").is_file():
+                found.append((int(name[1] or 1), entry / "run.toml"))
+    except OSError:
+        return None
+    for _, path in sorted(found, reverse=True):
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("status") == "completed":
+            table = data.get("generator")
+            return table if isinstance(table, dict) else None
+    return None
+
+
+def _mode(recorded: object) -> str:
+    """``off`` of ``off: empty think block prefilled``, as a run records its mode."""
+    return str(recorded).split(":", 1)[0]
+
+
+def _against_canary(
+    machine: MachineConfig, generator: dict | None, plan: StudyPlan | None, begun: bool
+) -> Action | None:
+    """The action if the settings are no longer those of the canary; else ``None``."""
+    if not generator:
+        return None
+    local = machine.local
+    pairs = (
+        ("model", generator.get("model"), local.model),
+        ("hash of the model file", generator.get("model_sha256"), local.model_sha256),
+        ("context length", generator.get("context_length"), local.context_length),
+        ("template", generator.get("template"), local.template),
+        ("reasoning", _mode(generator.get("reasoning", "")), local.reasoning),
+        (
+            "endpoint",
+            generator.get("endpoint"),
+            (local.endpoint or DEFAULT_ENDPOINT) + "/v1/completions",
+        ),
+    )
+    differs = [
+        f"{name}: the canary has {then}, the settings have {now}"
+        for name, then, now in pairs
+        if then is not None and now is not None and str(then) != str(now)
+    ]
+    if not differs:
+        return None
+    said = "; ".join(differs) + "."
+    if begun:
+        return Action(
+            "canary-differs",
+            "the settings differ from the canary, and runs are made",
+            "nobody",
+            f"{said} The runs of a study are made with one generator. Set the settings "
+            "back to the values of the canary, or write the change down as a "
+            'deviation on the page "Coach" before a further run. Whether the runs go '
+            "on with other settings is a decision that the protocol record must name.",
+            lead="Stop",
+        )
+    unit = plan.units[0] if plan and plan.units else ""
+    return Action(
+        "canary-differs",
+        "run the canary again: the settings differ from the canary",
+        "browser",
+        f"{said} The canary shows what a run passes to the model server, so it is "
+        "made with the settings of the runs. Correct the settings if they are not "
+        "those of the protocol record, then run the canary again.",
+        "run the canary again",
+        _step("local", canary="on", unit=unit),
+    )
+
+
+def _recorded(generator: dict, protocol: str) -> str:
+    """What the canary recorded, in words, for the block of the first run."""
+    shown = (
+        ("model", generator.get("model")),
+        ("hash of the model file", generator.get("model_sha256")),
+        ("context length", generator.get("context_length")),
+        ("template", generator.get("template")),
+        ("reasoning", _mode(generator.get("reasoning", "")) or None),
+        ("temperature", generator.get("temperature")),
+        ("top-p", generator.get("top_p")),
+        ("top-k", generator.get("top_k")),
+    )
+    words = ", ".join(f"{name} {value}" for name, value in shown if value is not None)
+    return (
+        f"The canary recorded: {words}. Every run passes the same values. Compare "
+        f"these values with the protocol record {protocol} before the first run: "
+        "after it they are the values of the study."
+    )
+
+
 def _canary(plan: StudyPlan | None) -> Action:
     unit = plan.units[0] if plan and plan.units else ""
     return Action(
@@ -823,7 +926,17 @@ def next_action(
     if upcoming.name == "canary":
         return _canary(plan)
     if upcoming.name == "runs":
-        return _run(spec, plan, facts)
+        generator = _last_canary(root, study)
+        begun = bool(facts.verdicts or facts.tries)
+        differs = _against_canary(machine, generator, plan, begun)
+        if differs is not None:
+            return differs
+        action = _run(spec, plan, facts)
+        if generator and not begun and action.state == "runs":
+            action = replace(
+                action, text=f"{action.text} {_recorded(generator, ui.protocol)}"
+            )
+        return action
     if upcoming.name == "reproduction":
         left = len(facts.verdicts) - len(facts.kept)
         return Action(

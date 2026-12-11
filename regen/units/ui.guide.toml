@@ -238,3 +238,23 @@ evaluations = [
     "test_the_tries_of_the_plan_end_the_second_tries",
 ]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIGDE-8"
+scope = "the canary and the settings"
+invariant = """
+The block of the first run shows what the newest completed canary recorded about its generator:
+model, hash, context length, template, reasoning mode, temperature, top-p and top-k, and says to
+compare them with the protocol record. If the settings differ from that canary before the first
+run, the page asks for a new canary and names each difference. If they differ after a run was
+made, the page says Stop and offers no run."""
+reason = """
+In the study of 2026-12-11 the settings were typed by hand and a reasoning mode that the record
+does not name was saved. No page showed what a run passes to the model server, although the
+canary records it."""
+evaluations = [
+    "test_the_first_run_shows_what_the_canary_recorded",
+    "test_settings_that_differ_from_the_canary_ask_for_a_new_canary",
+    "test_settings_that_change_after_a_run_stop_the_study",
+]
+decisions = ["interface-from-babregen"]

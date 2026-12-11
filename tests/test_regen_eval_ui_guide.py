@@ -357,6 +357,81 @@ def test_the_next_run_is_named_with_its_unit_and_its_seed(sub):
     assert query(second)[1]["seed"] == "2"
 
 
+GENERATOR = {
+    "model": "m",
+    "model_sha256": "0" * 64,
+    "context_length": 4096,
+    "endpoint": "http://127.0.0.1:1234/v1/completions",
+    "reasoning": "off: empty think block prefilled",
+    "template": "chatml",
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+}
+
+
+def recorded_canary(sub, name="canary", **change) -> None:
+    """A canary as ``babregen local`` records it, with the table of its generator."""
+    mutated(sub) if name == "canary" else None
+    where = sub / STUDY / name
+    where.mkdir(parents=True)
+    table = "".join(f"{k} = {v!r}\n" for k, v in (GENERATOR | change).items())
+    (where / "run.toml").write_text(
+        'unit = "calc"\nprotocol = "canary"\nstatus = "completed"\n\n[generator]\n'
+        + table.replace("'", '"')
+    )
+
+
+def test_the_first_run_shows_what_the_canary_recorded(sub):
+    """The settings were typed and no page showed what a run really passes to the model
+    server: the canary records it, and nobody was shown its record before run 1 (study
+    of 2026-12-11)."""
+    recorded_canary(sub)
+    first = act(sub)
+    assert first.state == "runs" and first.title.startswith("start run 1 of 2")
+    for said in (
+        "The canary recorded",
+        "model m",
+        "context length 4096",
+        "template chatml",
+        "reasoning off",
+        "temperature 0.7",
+        "top-p 0.8",
+        "top-k 20",
+        "Compare these values with the protocol record why-add",
+    ):
+        assert said in first.text, (said, first.text)
+    base = {"commit": git(sub, "rev-parse", "HEAD")}
+    run(sub, "core.calc-seed1-try1", 1, accepted=True, base=base)
+    assert "The canary recorded" not in act(sub).text
+
+
+def test_settings_that_differ_from_the_canary_ask_for_a_new_canary(sub):
+    recorded_canary(sub, template="qwen4", context_length=8192)
+    action = act(sub)
+    assert action.state == "canary-differs" and action.lead == "Next"
+    assert "template: the canary has qwen4, the settings have chatml" in action.text
+    assert "context length: the canary has 8192, the settings have 4096" in action.text
+    path, values = query(action)
+    assert path == "/step/local" and values["canary"] == "on"
+    # the newest completed canary is the one that counts
+    recorded_canary(sub, "canary-r2")
+    assert act(sub).state == "runs"
+
+
+def test_settings_that_change_after_a_run_stop_the_study(sub):
+    recorded_canary(
+        sub, reasoning="on: think block opened, the answer follows </think>"
+    )
+    base = {"commit": git(sub, "rev-parse", "HEAD")}
+    run(sub, "core.calc-seed1-try1", 1, accepted=True, base=base)
+    action = act(sub)
+    assert action.state == "canary-differs" and action.lead == "Stop"
+    assert not action.href
+    assert "reasoning: the canary has on, the settings have off" in action.text
+    assert "deviation" in action.text
+
+
 @pytest.mark.parametrize("why", status.STOP_CLASSES)
 def test_a_stop_class_stops_the_runs_and_offers_no_second_try(sub, why):
     """The page offered "start run 1 of 2 again" after any aborted try, and the form of
