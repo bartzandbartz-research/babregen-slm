@@ -230,7 +230,7 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     assert "a proposal is present, the proposals pass" in said["coding check of the proposals"]  # fmt: skip
     assert said["coding intake final"] == "ok: taken in: final"
     assert said["coding check"] == "ok: 0 problems"
-    assert "Every stage is done. Write the report in a terminal" in said["overview at the end"]  # fmt: skip
+    assert "Every stage is done. Write the report on the page Study" in said["overview at the end"]  # fmt: skip
     assert f"babregen report {A}" in said["overview at the end"]
     assert said["check --strict"].startswith("exit 0")
     assert said["git status --short"] == ""

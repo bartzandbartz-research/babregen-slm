@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import ast
 import re
-import sys
 import tomllib
 from collections.abc import Collection
 from dataclasses import dataclass, replace
@@ -83,24 +82,51 @@ def _home(study: str, root: Path) -> Action | None:
             "repeat the study in a directory outside your home directory.",
             lead="Stop",
         )
-    inplace = "sed -i ''" if sys.platform == "darwin" else "sed -i"
     names = ", ".join(hits[:8]) + (
         f" and {len(hits) - 8} more" if len(hits) > 8 else ""
     )
     return Action(
         "home",
         f"replace the home directory in {len(hits)} file{'' if len(hits) == 1 else 's'}",
-        "terminal",
+        "browser",
         f"These files below {study} hold the path of your home directory: {names}. "
         "They are logs and outputs of pytest, and no hash binds them. The commit of the "
-        "machine part would publish the path with the archive. The first line lists the "
-        "files again, the second writes the directory as /Users/USER in them. Then load "
-        "this page again.",
-        command=(
-            f'grep -rlI "$HOME" {study}\n'
-            f'grep -rlI "$HOME" {study} | xargs {inplace} "s|$HOME|/Users/USER|g"'
-        ),
+        "machine part would publish the path with the archive. The next page lists the "
+        "files, and its button writes the directory as /Users/USER in them.",
+        "replace the home directory",
+        "/study/home",
     )
+
+
+REPLACED = "/Users/USER"
+"""What stands in the place of the home directory in a log."""
+
+
+def home_leaks(root: Path, study: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The files below the study directory that hold the path of the home directory: those
+    that may be rewritten, and those that a hash binds."""
+    hits = scan_home_leaks(root / study, home_directory())
+    bound = tuple(h for h in hits if h.rsplit("/", 1)[-1] in BOUND or h.endswith(".py"))
+    return tuple(h for h in hits if h not in bound), bound
+
+
+def replace_home(root: Path, study: str, files: tuple[str, ...]) -> tuple[str, ...]:
+    """Write `REPLACED` in the place of the home directory in `files`, which
+    `home_leaks` named. A file that a hash binds is refused.
+
+    Returns:
+        tuple[str, ...]: The files that were changed.
+    """
+    home, changed = home_directory(), []
+    for name in files:
+        if name.rsplit("/", 1)[-1] in BOUND or name.endswith(".py"):
+            raise ValueError(f"{name} is bound by a hash and is not rewritten")
+        path = root / study / name
+        text = path.read_text(encoding="utf-8")
+        if home in text:
+            path.write_text(text.replace(home, REPLACED), encoding="utf-8")
+            changed.append(name)
+    return tuple(changed)
 
 
 """How the heading of an action starts. "Next" is used for the one next action only."""
@@ -902,21 +928,29 @@ def next_action(
             return Action(
                 "gaps",
                 "the study is not whole",
-                "nobody",
+                "browser",
                 "No stage brings what is missing: "
                 + "; ".join(gaps)
                 + ". babregen report lists this as deviations. Say in the protocol "
                 "what happened, then write the report.",
-                command=f"babregen report {study}",
+                "write the report",
+                _step("report"),
                 lead="Stop",
             )
+        written = (
+            f" {study}/REPORT.md is written. Its job has the button that commits it. "
+            "A new press writes the report again, in the place of this one."
+            if (root / study / "REPORT.md").is_file()
+            else ""
+        )
         return Action(
             "done",
             "every stage of the study is done",
-            "terminal",
+            "browser",
             "Write the report. It reads the study directory and writes nothing into "
-            "it but the report.",
-            command=f"babregen report {study}",
+            f"it but {study}/REPORT.md and {study}/REPORT.html.{written}",
+            "write the report",
+            _step("report"),
             lead="Done",
         )
     if upcoming.name == "controls":

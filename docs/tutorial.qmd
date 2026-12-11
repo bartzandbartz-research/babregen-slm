@@ -342,8 +342,8 @@ again". This step has no field and calls no model. It writes a rescored copy of 
 In the run for this page it reported "runs rescored: 5, every run is reproduced".
 
 If a log of the study holds the path of your home directory, the block first reads
-"replace the home directory" and shows two lines for a terminal. Type them and load the
-page again. The run for this page was made before the interface had this step, and its
+"replace the home directory". Its link opens a page that lists the files, and one button
+replaces the path in them. The run for this page was made before the interface had this step, and its
 commit held the path in nine logs.
 
 The block then leads to the page "Commit the machine part of the study". The page lists
@@ -413,10 +413,11 @@ commit.
 
 ## The report {#sec-tut-report}
 
-When every stage is done, the block starts with "Done:" and shows the command of the
-report, `babregen report regen/runs/study`, for a terminal. In the project it is typed
-with `uv run`. The two options of the second line also write the report as a page with
-figures:
+When every stage is done, the block starts with "Done:" and holds the button "Write the
+report", which runs `babregen report regen/runs/study --html`. The page of its job has
+the button that commits the report. The run for this page typed the command in a
+terminal, which still works. The options of the second line also write the figures as
+files:
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen

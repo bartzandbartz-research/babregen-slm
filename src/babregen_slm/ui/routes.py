@@ -15,6 +15,7 @@ with `babregen_slm.ui.html` and, if it changes anything, a job made by `babregen
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shlex
 from collections.abc import Callable
@@ -590,8 +591,8 @@ def _study_section(app: App, study: str, found: studyfacts.Results, reviews) -> 
         )
     else:
         done = (
-            "<p>Every stage is done. Write the report in a terminal: "
-            f"<code>babregen report {html.esc(study)}</code></p>"
+            "<p>Every stage is done. Write the report on the page Study, or in a "
+            f"terminal: <code>uv run babregen report {html.esc(study)}</code></p>"
         )
     return (
         f"<h2>Study {html.esc(study)}</h2>"
@@ -723,6 +724,94 @@ NOT_REPRODUCED = (
     "deviation. Go on with the next action of the page Study."
 )
 """Why the commit of the machine part is refused before the reproduction is complete."""
+
+
+def _home_digest(files: tuple[str, ...]) -> str:
+    return hashlib.sha256("\0".join(files).encode("utf-8")).hexdigest()
+
+
+def study_home_page(request: Request) -> Response:
+    """``GET /study/home``: the logs of the study that hold the path of the home
+    directory, with the button that replaces it in them."""
+    app = request.app
+    study = studyplan.load_ui(app.project.root).study_dir
+    if not study:
+        return problem(request, 409, "The home directory in the logs", NO_STUDY)
+    free, bound = guide.home_leaks(app.project.root, study)
+    back = f"<p>{html.link('/study', 'Back to the study')}</p>"
+    if bound:
+        body = (
+            '<p class="error">These files hold the path of your home directory and are '
+            "bound by a hash, so no line of them may change: "
+            f"{html.esc(', '.join(f'{study}/{n}' for n in bound))}. Nothing is "
+            "replaced. The page Study says how to go on.</p>" + back
+        )
+        return render(request, "The home directory in the logs", body)
+    if not free:
+        body = f"<p>No file below {html.esc(study)} holds the path of your home directory.</p>"
+        return render(request, "The home directory in the logs", body + back)
+    count = "this 1 file" if len(free) == 1 else f"these {len(free)} files"
+    body = (
+        f"<p>These files below {html.esc(study)} hold the path of your home directory, "
+        f"{html.esc(guide.home_directory())}. They are logs and outputs of pytest, and "
+        "no hash binds them. The button writes "
+        f"{html.esc(guide.REPLACED)} in its place, in these files and in no other. "
+        "Nothing is committed.</p>"
+        + str(html.table(["file"], [[f"{study}/{name}"] for name in free]))
+        + str(
+            html.form(
+                "/study/home",
+                request.token,
+                f'<input type="hidden" name="files_sha256" value="{_home_digest(free)}">',
+                f"Replace the home directory in {count}",
+            )
+        )
+        + back
+    )
+    return render(request, "The home directory in the logs", body)
+
+
+def post_study_home(request: Request) -> Response:
+    """``POST /study/home``: replace the home directory in the files that the page
+    showed. If the list has changed since, or a bound file holds the path, nothing is
+    changed."""
+    app = request.app
+    study = studyplan.load_ui(app.project.root).study_dir
+    free, bound = guide.home_leaks(app.project.root, study) if study else ((), ())
+    if bound or not free or _home_digest(free) != request.one("files_sha256"):
+        return problem(
+            request,
+            409,
+            "The home directory in the logs",
+            "The files differ from the list that the page showed, or a file that a hash "
+            "binds holds the path, so nothing was changed. Open the page Study again.",
+        )
+
+    def work() -> Outcome:
+        changed = guide.replace_home(app.project.root, study, free)
+        return Outcome(
+            "ok",
+            f"home directory replaced in {len(changed)} files",
+            message=f"{guide.REPLACED} stands in the place of the home directory. "
+            "Nothing was committed: the commit of the machine part takes the files.",
+            tables=(
+                {
+                    "title": "Changed files",
+                    "headers": ["file"],
+                    "rows": [[f"{study}/{name}"] for name in changed],
+                },
+            ),
+            next=({"text": "Back to the study", "href": "/study"},),
+        )
+
+    return start(
+        request,
+        "home",
+        "replace the home directory in the logs",
+        {"files": len(free)},
+        work,
+        writes=True,
+    )
 
 
 def study_commit_page(request: Request) -> Response:
@@ -1768,6 +1857,8 @@ ROUTES: tuple[Route, ...] = (
     _route("POST", r"/settings/hash", post_hash),
     _route("POST", r"/project", post_project),
     _route("GET", r"/study", study_page),
+    _route("GET", r"/study/home", study_home_page),
+    _route("POST", r"/study/home", post_study_home),
     _route("GET", r"/study/commit", study_commit_page),
     _route("POST", r"/study/commit", post_study_commit),
     _route("GET", r"/study/candidates", study_candidates_page),

@@ -8,6 +8,10 @@ it, where, the words for the page, and a link or a command line."""
 pace = "medium"
 public = [
     "decide",
+    "REPLACED",
+    "home_directory",
+    "home_leaks",
+    "replace_home",
     "CANDIDATES_HREF",
     "CANDIDATE_NOTE",
     "KEPT_NOTE",

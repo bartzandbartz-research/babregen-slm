@@ -222,6 +222,7 @@ def message_for(job: Job) -> str | None:
         "score": lambda: f"chore(regen): record the score run of {_one_line(i['unit'])}",
         "local": lambda: f"chore(regen): record the local run of {_one_line(i['unit'])}",
         "rescore": lambda: "chore(regen): record the rescored runs of the study",
+        "report": lambda: "docs(study): write the report of the study",
         "gate-start": lambda: f"gate({_where(job)}): start",
         "coding-start": lambda: f"coding({_where(job)}): start",
     }

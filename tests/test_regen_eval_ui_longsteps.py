@@ -1041,3 +1041,23 @@ def test_a_real_study_through_the_interface_is_what_the_report_reads(browser, su
     assert f"Study {STUDY}" in text and "seed 3: accepted" in text
     again = browser.post("/step/rescore", {"phase": "preview"})
     assert again.status == 400 and "never overwritten" in again.body
+
+
+def test_the_report_is_a_step_with_a_fixed_command_line_and_a_commit_of_its_own(sub):
+    """``babregen report`` was a line for a terminal at the end of the study."""
+    from babregen_slm.ui import commit
+    from babregen_slm.ui.jobs import Job
+
+    step = steps.STEPS["report"]
+    assert steps.STEPS["report"].blockers(context(sub)) != []  # needs a study
+    ctx = context(sub, study=STUDY)
+    plan = step.plan(ctx, values(step))
+    assert plan.argv[5:] == ("report", STUDY, "--html")
+    assert plan.out == f"{STUDY}/REPORT.md"
+    (sub / STUDY).mkdir(parents=True, exist_ok=True)
+    (sub / STUDY / "REPORT.md").write_text("# report\n")
+    (sub / STUDY / "REPORT.html").write_text("<p>report</p>\n")
+    outcome = plan.collect()(0)
+    assert outcome.files == (f"{STUDY}/REPORT.html", f"{STUDY}/REPORT.md")
+    job = Job("x", "report", "t", {}, "now", files=outcome.files, exit_class="ok")
+    assert commit.message_for(job) == "docs(study): write the report of the study"

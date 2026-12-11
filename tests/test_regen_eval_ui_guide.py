@@ -591,8 +591,12 @@ def test_a_study_without_survivors_and_rejections_ends_with_the_report(sub):
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "chore(regen): no survivor")
     action = act(sub)
-    assert (action.state, action.lead, action.who) == ("done", "Done", "terminal")
-    assert action.command == f"babregen report {STUDY}"
+    # the report is a button of the page: no line for a terminal
+    assert (action.state, action.lead, action.who) == ("done", "Done", "browser")
+    assert (action.href, action.command) == ("/step/report", "")
+    assert action.label == "write the report"
+    (sub / STUDY / "REPORT.md").write_text("# report\n")
+    assert f"{STUDY}/REPORT.md is written" in act(sub).text
 
 
 def test_a_record_that_cannot_be_read_stops_before_any_step(sub):
@@ -622,10 +626,10 @@ def test_the_home_directory_is_replaced_before_the_machine_part_is_committed(
     log.write_text("rootdir: /Users/somebody/study\n")
     before = log.read_bytes()
     action = act(sub)
-    assert (action.state, action.lead, action.who) == ("home", "Next", "terminal")
+    # a button of the page replaces it: no line for a terminal
+    assert (action.state, action.lead, action.who) == ("home", "Next", "browser")
     assert action.title == "replace the home directory in 1 file"
-    assert action.href == "" and f'grep -rlI "$HOME" {STUDY}' in action.command
-    assert '"s|$HOME|/Users/USER|g"' in action.command
+    assert (action.href, action.command) == ("/study/home", "")
     assert "core.calc-seed1-try1/unit_tests.txt" in action.text
     assert log.read_bytes() == before  # the page names the file and changes nothing
     # a file that a hash binds cannot be rewritten: the study stops and says so

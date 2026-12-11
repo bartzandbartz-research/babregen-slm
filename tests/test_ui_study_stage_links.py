@@ -269,6 +269,7 @@ def test_nothing_rejected_and_no_survivor_ends_the_table_with_the_report(sub):
     table = study_table(page)
     assert table["gate"] == ("none needed: no mutant survived", "")
     assert table["coding"] == ("none needed: no run was rejected", "")
-    assert "Every stage is done. Write the report in a terminal: babregen report" in (
-        text_of(page)
+    assert (
+        "Write the report on the page Study, or in a terminal: uv run babregen report"
+        in (text_of(page))
     )

@@ -229,16 +229,9 @@ model and writes a copy of every run below `rescore/`.
 
 A log of pytest can hold the path of your home directory, and with it the name of your
 account. If a file of the study holds it, the block then reads "replace the home
-directory in … files" and shows two lines. They are the lines of the terminal page:
-
-```bash
-cd ~/regen-study/babregen-examples/mathregen
-grep -rlI "$HOME" regen/runs/study
-grep -rlI "$HOME" regen/runs/study | xargs sed -i '' "s|$HOME|/Users/USER|g"
-```
-
-The first line lists the files, the second writes the directory as `/Users/USER` in them.
-On Linux the page shows `sed -i` without the empty argument. Load the page again. If the
+directory in … files". Its link opens a page that lists the files, and the button
+"Replace the home directory in these … files" writes the directory as `/Users/USER` in
+them and in no other file. Nothing is committed by it. If the
 block reads "a file that a hash binds holds the home directory", stop: such a file must
 not change, and the block says what can be done.
 
@@ -292,8 +285,10 @@ them.
 
 ## The report {#sec-run-report}
 
-When every stage is done, the block starts with "Done:" and names the command of the
-report. Write the report, read it, and commit it:
+When every stage is done, the block starts with "Done:" and holds the button "Write the
+report". It runs `babregen report regen/runs/study --html`, and the page of its job has
+the button that commits `REPORT.md` and `REPORT.html`. The figures as files of their own,
+which an article needs, stay a line for a terminal:
 
 ```bash
 cd ~/regen-study/babregen-examples/mathregen

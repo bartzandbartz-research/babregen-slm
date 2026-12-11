@@ -242,6 +242,9 @@ ABOUT: dict[str, str] = {
     "run starts.",
     "rescore": "Judges the final module of every run of the study again and compares each "
     "verdict with the recorded one. This is the reproduction of the study.",
+    "report": "Reads the study directory and writes what it holds: the numbers, the "
+    "deviations and what follows, as REPORT.md and as one page REPORT.html in the study "
+    "directory. A report that is there is replaced.",
     "gate-start": "Opens a gate for the surviving mutants of the chosen reports. In a gate "
     "two agents propose a verdict for each survivor, and a person rates the survivors "
     "blind.",
@@ -922,6 +925,17 @@ def _plan_rescore(c: Context, v: Values) -> Plan:
     return Plan(tuple(argv), out, lambda: results.collect_rescore(c.root, c.study, out))
 
 
+def _plan_report(c: Context, v: Values) -> Plan:
+    """``report`` reads the study directory and writes ``REPORT.md`` and ``REPORT.html``
+    into it, in the place of a report that is there."""
+    argv = _command(c, "report", c.study, "--html")
+    return Plan(
+        tuple(argv),
+        f"{c.study}/REPORT.md",
+        lambda: results.collect_report(c.root, c.study),
+    )
+
+
 def _in_study(c: Context, rel: str, *places: str) -> bool:
     """Whether the result `rel` belongs to the lists of a start: without a study every
     result does, with a study one whose directory is one of `places` of the study."""
@@ -1257,6 +1271,7 @@ STEPS: dict[str, Step] = {
         Step("score", "Score a candidate", _fields(_UNIT, "candidate|Candidate|select|candidates||A Python file that is judged in place of the module of the unit: a tracked file, or in a study a file of its controls.", "base|Base revision|select|bases||The commit whose records and evaluations judge the candidate. A study uses HEAD."), _never, plan=_plan_score),
         Step("local", "Regenerate with a local model", _fields(_UNIT, "attempts|Attempts|int|1:10|*|The first try and its repairs. Empty: the default of local.", "seed|Seed|int|0:1000000|*|The seed of the first session. A run of a study needs one.", "canary|Run the canary only|check||*| It judges no module and takes seconds. Run it once before the runs.", "again|Repeat a completed run of this seed|check||*| Only if the protocol record names the repetition. In a study the directory is <unit>-seed<seed>-again-try<k>."), _never, plan=_plan_local, blockers=_local_missing),
         Step("rescore", "Score the runs of the study again", (), _never, plan=_plan_rescore, blockers=_study_missing),
+        Step("report", "Write the report of the study", (), _never, plan=_plan_report, blockers=_study_missing),
         Step("new-unit", "New unit", _fields("module|Module|select|unrecorded", "pace|Pace|select|paces"), _new_unit, writes=True),
         Step("add-intent", "Add an intent item", _fields(_UNIT, "scope|Scope", "invariant|Invariant|area", "reason|Reason|area", "id|Id|text||*", "evaluations|Evaluations (one test name per line)|area||*", "decisions|Decisions|pick|decisions|*"), _add_intent, writes=True),
         Step("add-consumer", "Add a consumer", _fields(_UNIT, "ref|Reference (a repository path, or text for external)", "kind|Kind|select|kinds|*", "note|Note|text||*"), _add_consumer, writes=True),

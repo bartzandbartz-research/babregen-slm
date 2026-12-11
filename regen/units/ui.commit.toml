@@ -202,3 +202,8 @@ evaluations = [
     "test_a_new_branch_needs_the_head_and_the_name_that_the_page_showed",
 ]
 decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_longsteps.py"
+kind = "test"
+note = "the message of the commit of the report"

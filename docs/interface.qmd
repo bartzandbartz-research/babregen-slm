@@ -337,13 +337,13 @@ to the study" and the action that is next now, so a study is one loop in one tab
 | the settings differ from the newest completed canary | before the first run: the canary again, with each difference named; after a run: "Stop" and no run |
 | a try was aborted with the class `internal`, `egress` or `model_mismatch`, or the tries of the plan are used | "Stop": the run directory and the cause, no link to a further try, and the deviation to write |
 | every planned run is completed | score the final candidates again |
-| the reproduction is complete and a file of the study holds the home directory | two lines for a terminal that replace it, no button |
+| the reproduction is complete and a file of the study holds the home directory | a page that lists the files, with one button that replaces it in them |
 | the reproduction is complete | commit the machine part, with the check of the records beside it |
 | mutants survived and the gate is not sealed | the command of the operator, no button |
 | a gate or a coding is open | the page of its directory |
 | runs were rejected and no coding exists | start the coding of these runs |
 | a record cannot be read | stop, with the name of the file |
-| every stage is done | `babregen report`, in a terminal |
+| every stage is done | the button "Write the report", which runs `babregen report` with `--html` |
 
 : The states of a study and the action of the page "Study". {#tbl-ui-guide}
 
@@ -471,9 +471,11 @@ The page of a run shows the options of the generator as the run recorded them. T
 of a canary also shows the tools that were offered, the files after the session and the
 remote addresses. These are the values that a protocol asks the person to check.
 
-Three things of a study stay in a terminal: the freeze of the protocol by a tag, the
+Two things of a study stay in a terminal: the freeze of the protocol by a tag, and the
 files that no command of babregen writes (the candidates of the controls, the hash of the
-model file and the log of the test suite, for example), and `babregen report` itself.
+model file and the log of the test suite, for example). The report is a step of the
+interface: its job lists `REPORT.md` and `REPORT.html` and has the commit button. The
+figures as files of their own are written in a terminal, with the option `--figures`.
 
 ## The coach beside every page {#sec-ui-coach}
 

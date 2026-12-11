@@ -333,3 +333,40 @@ def test_the_job_of_a_run_is_named_with_its_place_in_the_plan(sub):
     )
     assert routes.job_title(step, ctx, values(step, unit=UNIT, canary=True)) == "Canary"
     assert routes.job_title(step, context(sub), values(step, unit=UNIT)) == step.title
+
+
+def test_a_button_replaces_the_home_directory_in_the_logs_that_the_page_names(
+    sub, monkeypatch
+):
+    """Two lines with grep, xargs and sed were typed in a terminal."""
+    named(sub)
+    monkeypatch.setattr(guide, "home_directory", lambda: "/Users/somebody")
+    run = sub / STUDY / "core.calc-seed1-try1"
+    run.mkdir(parents=True)
+    log = run / "unit_tests.txt"
+    log.write_text("rootdir: /Users/somebody/study\n")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/study/home").body
+        assert f"{STUDY}/core.calc-seed1-try1/unit_tests.txt" in page
+        assert ">Replace the home directory in this 1 file</button>" in page
+        digest = re.search(r'name="files_sha256" value="([0-9a-f]{64})"', page)[1]
+        # another file appeared since the page was shown: nothing is changed
+        late = run / "evaluations.txt"
+        late.write_text("/Users/somebody/x\n")
+        refused = web.post("/study/home", {"files_sha256": digest})
+        assert refused.status == 409 and log.read_text().startswith(
+            "rootdir: /Users/somebody"
+        )
+        late.unlink()
+        done = web.post("/study/home", {"files_sha256": digest})
+        assert done.status == 303
+        assert log.read_text() == "rootdir: /Users/USER/study\n"
+        # a file that a hash binds is never rewritten
+        bound = run / "run.toml"
+        bound.write_text('note = "/Users/somebody"\n')
+        page = web.get("/study/home").body
+        assert "<button" not in page.split("<main>")[1].split("</main>")[0]
+        assert web.post("/study/home", {"files_sha256": digest}).status == 409
+        assert "/Users/somebody" in bound.read_text()
