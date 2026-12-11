@@ -1,0 +1,151 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The coach: what the model is given, when it is not asked, and what a draft holds."""
+
+from __future__ import annotations
+
+import tomllib
+
+import pytest
+
+from babregen_slm.coach import Situation, SlmCoach, match_deterministic_kb
+from babregen_slm.lmstudio import (
+    ChatReply,
+    LmStudioClient,
+    LmStudioError,
+    NonLocalEndpointError,
+    validate_local_endpoint,
+)
+
+
+class Recorder:
+    """A client that records what it is asked and answers with a fixed text."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.calls: list[tuple[str, str, str]] = []
+        self.fail = fail
+
+    def chat(self, model, system, user, **_):
+        self.calls.append((model, system, user))
+        if self.fail:
+            raise LmStudioError("the server does not answer")
+        return ChatReply("a better wording", model, "lmstudio")
+
+
+NOW = Situation(
+    project="demo",
+    study="regen/runs/study",
+    protocol="my-study",
+    title="score the control calc-positive (1 of 2)",
+    who="you, in the browser",
+    text="The control must be accepted.",
+    command="babregen score core.calc x.py",
+)
+
+
+def test_a_question_reaches_the_model_with_the_words_of_the_page_and_nothing_else():
+    client = Recorder()
+    reply = SlmCoach(client, "m").ask("what is a control?", NOW)
+    assert reply.source == "lmstudio"
+    ((model, _, prompt),) = client.calls
+    assert model == "m"
+    assert NOW.lines() in prompt and prompt.endswith("Question:\nwhat is a control?")
+
+
+@pytest.mark.parametrize(
+    ("coach_model", "now", "why"),
+    [
+        (None, NOW, "the settings name no model"),
+        ("m", Situation(title="t", busy=True), "a step runs"),
+    ],
+)
+def test_the_model_is_not_asked_without_a_model_or_while_a_step_runs(
+    coach_model, now, why
+):
+    client = Recorder()
+    reply = SlmCoach(client, coach_model).ask("what next?", now)
+    assert client.calls == []
+    assert reply.source == "fallback" and why in reply.content
+
+
+def test_output_is_not_passed_to_the_model_while_a_gate_is_blinded():
+    client = Recorder()
+    blinded = Situation(title="rate the page", blinded=True)
+    secret = "proposal: the reason given by the first proposer is X\nPROV08 warning"
+    reply = SlmCoach(client, "m").diagnose(secret, blinded)
+    assert client.calls == []  # nothing left this process
+    assert reply.source == "fallback" and "a gate is blinded" in reply.content
+    assert "PROV08" in reply.content  # the fixed list still answers
+    assert "the reason given" not in reply.content
+    # a question is still answered, from the page alone
+    SlmCoach(client, "m").ask("what do I do on the page?", blinded)
+    assert "sealed and unknown to you" in client.calls[0][2]
+
+
+def test_without_a_blinded_gate_only_the_end_of_the_output_is_passed():
+    client = Recorder()
+    SlmCoach(client, "m").diagnose("x" * 5000 + "Connection refused", NOW)
+    prompt = client.calls[0][2]
+    assert "Connection refused" in prompt and "x" * 2501 not in prompt
+    assert "LMS_SERVER_DOWN" in prompt
+
+
+def test_a_server_that_fails_gives_the_fixed_answer_with_the_reason():
+    reply = SlmCoach(Recorder(fail=True), "m").ask("what next?", NOW)
+    assert reply.source == "fallback" and "the server does not answer" in reply.content
+    assert NOW.title in reply.content and NOW.command in reply.content
+
+
+def test_a_deviation_holds_the_words_of_the_person_and_the_model_only_beside_them():
+    own = 'The run of seed 3 was "stopped"\nby a power cut \\ at 14:02.'
+    draft = SlmCoach(Recorder(), "m").draft_deviation(8, own, "D2")
+    entry = tomllib.loads(draft.block)["deviation"][0]
+    assert entry == {
+        "id": "D2",
+        "clause": 8,
+        "text": 'The run of seed 3 was "stopped" by a power cut \\ at 14:02.',
+    }
+    assert draft.suggestion == "a better wording"
+    assert "a better wording" not in draft.block
+    # without a model, and with a server that fails, the block is the same
+    for coach in (SlmCoach(Recorder(), None), SlmCoach(Recorder(fail=True), "m")):
+        again = coach.draft_deviation(8, own, "D2")
+        assert again.block == draft.block and again.suggestion == ""
+
+
+@pytest.mark.parametrize(("text", "ident"), [("", "D1"), ("x", "D 1"), ("x", '"]')])
+def test_a_deviation_without_words_or_with_an_odd_id_is_refused(text, ident):
+    with pytest.raises(ValueError):
+        SlmCoach(Recorder(), None).draft_deviation(1, text, ident)
+
+
+def test_the_fixed_list_names_known_failures():
+    assert [r.rule_id for r in match_deterministic_kb("error COMPACT06 here")] == [
+        "COMPACT06"
+    ]
+    assert match_deterministic_kb("all is well") == []
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://127.0.0.1:1234",
+        "http://example.org:1234",
+        "http://127.0.0.1@example.org:1234",
+        "http://localhost.example.org",
+        "http://0.0.0.0:1234",
+        "http://127.0.0.1:99999",
+        "ftp://localhost",
+    ],
+)
+def test_only_an_address_of_this_machine_is_an_endpoint(endpoint):
+    with pytest.raises(NonLocalEndpointError):
+        validate_local_endpoint(endpoint)
+    with pytest.raises(NonLocalEndpointError):
+        LmStudioClient(endpoint)
+
+
+def test_the_mock_client_asks_no_server():
+    reply = LmStudioClient("http://127.0.0.1:9", mock=True).chat("m", "s", "hello")
+    assert reply.source == "mock"

@@ -1,0 +1,249 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Tests from the deep check of 2026-12-05: blindness.
+
+Both tests hold today. They try, at every stage of a gate and of a coding, every address of
+the interface that reads a file, shows a hash, a log or the text of an exception, with files
+below ``sealed/`` and ``proposals/`` that carry markers, and search every answer and every
+file that the interface wrote for the markers. Everything is a FIXTURE.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from babregen.review import dump
+from coding_project import RUN_NAME, valid_proposal, write_proposal
+from conftest import git
+from ui_client import running
+from ui_review_helpers import sub_coding
+from ui_review_walk import (
+    Browser,
+    ManyFlow,
+    address_of,
+    export_coding,
+    give,
+    press,
+    wait_job,
+)
+
+pytestmark = pytest.mark.regen
+
+SEALED = ("FIRSTMARK", "SECONDMARK")
+
+
+def login(server) -> Browser:
+    server.app.store.runner.grace = 0.5
+    who = Browser(server)
+    who.login()
+    return who
+
+
+def ok(job) -> None:
+    assert job.exit_class == "ok", job.summary
+
+
+def written(server) -> str:
+    """Every byte that the interface wrote below its state directory, as text."""
+    out = []
+    for path in sorted(Path(server.app.project.state_dir).rglob("*")):
+        if path.is_file():
+            out.append(path.read_bytes().decode("utf-8", "replace"))
+    return "\n".join(out)
+
+
+def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
+    """Every address that could show something of a review directory, in and out of turn."""
+    pages = (
+        ("gate-blind", "gate-second", "gate-third")
+        if kind == "gate"
+        else ("coding-own", "coding-final")
+    )
+    for route in (address, "/overview", "/jobs", "/", f"/step/{kind}-check?dir={rel}"):
+        web.get(route)
+    for name in pages:
+        web.get(f"{address}{name}.html")
+    for job in web.server.app.store.all():
+        web.get(f"/jobs/{job.id}")
+    reply = web.post(f"/step/{kind}-check", {"dir": rel})
+    if reply.status == 303:
+        web.get(f"/jobs/{wait_job(web, reply).id}")
+    offered = web.get(address).body
+    for action in ("page", "commit", "push", "branch"):
+        if action == "page" and f'action="{address}page"' in offered:
+            continue  # in turn it would build the page: the test presses it itself
+        reply = web.post(f"{address}{action}", {"digest": "0" * 64, "head": "0" * 40})
+        if reply.status == 303:
+            web.get(f"/jobs/{wait_job(web, reply).id}")
+    for role in ("coding-propose", "coding-check"):
+        web.post(f"{address}agent", {"role": role})
+
+
+def holders(web: Browser, *markers: str) -> set[str]:
+    return {what for marker in markers for what in web.everywhere(marker)}
+
+
+def test_no_answer_of_the_interface_holds_a_sealed_text_before_its_stage(tmp_path):
+    """A gate with eleven survivors, one drawn. Until the last rating is taken in, a marker of
+    ``sealed/`` is in no answer but the review page of the stage that may show it: the blind
+    page shows none, the second page the shown proposals and not the honest text of the drawn
+    mutant, the third page that text. A sealed file that changed after the seal, a rating
+    that names another proposal and a rating of a later stage are refused without a word of
+    the sealed files. No file that the interface wrote holds a marker."""
+    flow = ManyFlow(tmp_path, survivors=11)
+    report = flow.mutation_report()
+    with running(flow.root) as server:
+        web = login(server)
+        started = wait_job(web, web.post("/step/gate-start", {"reports": report}))
+        ok(started)
+        flow.dir = flow.root / started.files[0].rsplit("/", 1)[0]
+        rel = flow.dir.relative_to(flow.root).as_posix()
+        address = address_of(web, "gate")
+        flow.write_first()
+        sweep(web, address, "gate", rel)
+        from babregen.review import gate
+
+        gate.assign(flow.spec, flow.dir)
+        sweep(web, address, "gate", rel)
+        flow.write_second()
+        sweep(web, address, "gate", rel)
+        gate.seal(flow.spec, flow.dir)
+        sweep(
+            web, address, "gate", rel
+        )  # the commit of the sweep is refused: a wrong digest
+        ok(wait_job(web, press(web, address, "commit")))
+        # a sealed file that changed since the seal: the page is refused in a few words
+        shown = flow.sealed("shown")
+        kept = shown.read_bytes()
+        shown.write_bytes(kept + b"# CHANGEDMARK\n")
+        refused = wait_job(web, press(web, address, "page"))
+        assert (
+            refused.exit_class == "failed"
+            and "changed since the seal" in refused.summary
+        )
+        web.get(f"/jobs/{refused.id}")
+        shown.write_bytes(kept)
+        sweep(web, address, "gate", rel)
+        assert holders(web, *SEALED, "CHANGEDMARK") == set()
+
+        ok(wait_job(web, press(web, address, "page")))
+        sweep(web, address, "gate", rel)
+        blind = flow.export("blind")
+        # a rating of the blind page that claims proposals, and one of a later stage
+        for wrong in (
+            blind.read_bytes().replace(b'stage = "blind"', b'stage = "second"'),
+            blind.read_bytes().replace(
+                b"shown_at", b'proposal_shown = "' + b"0" * 64 + b'"\nshown_at', 1
+            ),
+        ):
+            reply = give(web, address, wrong)
+            if reply.status == 303:
+                web.get(f"/jobs/{wait_job(web, reply).id}")
+        assert not (flow.dir / "rating-blind.toml").exists()
+        ok(wait_job(web, give(web, address, blind)))
+        sweep(web, address, "gate", rel)
+        assert (
+            holders(web, *SEALED) == set()
+        )  # the blind stage is over, nothing was shown
+        ok(wait_job(web, press(web, address, "commit")))
+        sweep(web, address, "gate", rel)
+        assert (
+            holders(web, *SEALED) == set()
+        )  # committed, the second page not built yet
+
+        drawn = flow.drawn()  # the test may look: it is the operator here
+        assert len(drawn) == 1
+        honest = f"FIRSTMARK-{drawn[0]}"
+        ok(wait_job(web, press(web, address, "page")))
+        sweep(web, address, "gate", rel)
+        assert holders(web, *SEALED) == {f"GET {address}gate-second.html"}
+        assert (
+            holders(web, honest) == set()
+        )  # the honest text of the drawn mutant waits
+        ok(wait_job(web, give(web, address, flow.export("second"))))
+        sweep(web, address, "gate", rel)
+        ok(wait_job(web, press(web, address, "commit")))
+        sweep(web, address, "gate", rel)
+        assert holders(web, honest) == set()
+        ok(wait_job(web, press(web, address, "page")))
+        sweep(web, address, "gate", rel)
+        assert holders(web, honest) == {f"GET {address}gate-third.html"}
+        assert holders(web, *SEALED) == {
+            f"GET {address}gate-second.html",
+            f"GET {address}gate-third.html",
+        }
+        for marker in (*SEALED, "CHANGEDMARK"):
+            assert marker not in written(server)
+        # the page of the gate never says which mutant was drawn
+        for what, body in web.seen:
+            if what == f"GET {address}":
+                assert not re.search(rf"\b{drawn[0]}\b", body)
+
+
+def test_no_answer_of_the_interface_holds_a_word_of_a_proposal_before_the_own_answers_are_committed(
+    tmp_path, monkeypatch
+):
+    """A coding of two runs whose proposals are there from the start: one that passes, with a
+    marker in its text, one that fails its format in a way that the loader quotes, a check
+    file and a stray file. Until `answers-own.toml` is committed, no marker is in any answer
+    or in any file that the interface wrote; an answers file of the final stage and a planted
+    final page are refused without a word of them."""
+    home = tmp_path / "config-home"
+    home.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    made = sub_coding(tmp_path)
+    made.copy_run("second-run")
+    git(made.root, "add", "-A", ".")
+    git(made.root, "commit", "-q", "-m", "the runs")
+    markers = ("PROPMARK", "VOCABMARK", "CHECKMARK", "STRAYMARK")
+    with running(made.root) as server:
+        web = login(server)
+        runs = [f"regen/runs/study/{RUN_NAME}", "regen/runs/study/second-run"]
+        started = wait_job(web, web.post("/step/coding-start", {"runs": runs}))
+        ok(started)
+        made.where = made.root / started.files[0].rsplit("/", 1)[0]
+        rel = made.where.relative_to(made.root).as_posix()
+        address = address_of(web, "coding")
+        good = valid_proposal(made)
+        good["dominant_cause"] = "PROPMARK the records demand a TypeError."
+        write_proposal(made, good)
+        bad = dump("proposal", valid_proposal(made) | {"run": "second-run"})
+        assert 'category = "generator error"' in bad
+        (made.where / "proposals" / "second-run.toml").write_text(
+            bad.replace('category = "generator error"', 'category = "VOCABMARK"', 1),
+            encoding="utf-8",
+        )
+        (made.where / "proposals" / f"{RUN_NAME}.check.toml").write_text(
+            'format = 1\ncomment = "CHECKMARK"\n', encoding="utf-8"
+        )
+        (made.where / "proposals" / "STRAYMARK.txt").write_text("STRAYMARK\n")
+
+        def clean(stage: str) -> None:
+            sweep(web, address, "coding", rel)
+            found = holders(web, *markers)
+            assert found == set(), (stage, found)
+            text = written(server)
+            assert not [m for m in markers if m in text], stage
+
+        clean("started")
+        ok(wait_job(web, press(web, address, "page")))
+        clean("own-page")
+        # a planted final page, and an answers file of the final stage
+        (made.where / "coding-final.html").write_text(
+            "<p>PROPMARK</p>", encoding="utf-8"
+        )
+        assert web.get(f"{address}coding-final.html").status == 409
+        (made.where / "coding-final.html").unlink()
+        own = export_coding(made.where, "own", tmp_path / "own.toml")
+        final = own.read_bytes().replace(b'stage = "own"', b'stage = "final"')
+        reply = give(web, address, final)
+        if reply.status == 303:
+            web.get(f"/jobs/{wait_job(web, reply).id}")
+        assert not (made.where / "answers-final.toml").exists()
+        clean("own-page, after the wrong uploads")
+        ok(wait_job(web, give(web, address, own)))
+        clean("own-taken")
+        assert "The check is not offered yet." in web.get(address).body

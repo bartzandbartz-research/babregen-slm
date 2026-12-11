@@ -1,0 +1,164 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The settings of one machine, machine.toml: the port of the server and the options of local for
+one clone on one machine, with the template and the reasoning mode of the model; below the git
+directory; never committed. It is loaded strictly, by the reader of regen/ui.toml
+(babregen.studyplan, which holds the tracked file and the plan of a study), and written in one
+step."""
+pace = "slow"
+public = [
+    "DEFAULT_PORT",
+    "REASONING",
+    "TEMPLATES",
+    "LocalOptions",
+    "MachineConfig",
+    "load_machine",
+    "machine_from_fields",
+    "machine_path",
+    "write_machine",
+]
+depends_on = [
+]
+evaluations = ["tests/test_regen_eval_ui_config.py"]
+unit_tests = []
+
+[[intent]]
+id = "UICFG-1"
+scope = "load_machine"
+invariant = """
+A file that does not exist gives the defaults. A file that exists is accepted only with
+`format = 1`, the keys of its table (also in `[local]`), values of the right type and in
+range; anything else raises `ConfigurationError` with the path of the file in the message,
+and an unknown key is named."""
+reason = """
+The files steer a server that can change files. A typo that is silently ignored would run
+with the default, and a message without the file sends the person searching. The same
+refusal for both files keeps the two loaders from drifting apart."""
+evaluations = [
+    "test_a_missing_file_gives_the_defaults",
+    "test_machine_toml_is_strict_and_names_the_file",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICFG-2"
+scope = "write_machine"
+invariant = """
+What is written loads again to an equal value. A key that is not set is left out of
+machine.toml. machine.toml is readable by the user only, and no temporary file stays
+behind."""
+reason = """
+The interface reads back what it wrote, and the port decides the origin that holds the
+stored answers of a review page. machine.toml may hold the address of a model server, which
+is nobody else's business."""
+evaluations = [
+    "test_machine_toml_round_trips_and_is_private",
+    "test_unset_keys_are_left_out",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICFG-3"
+scope = "machine_from_fields"
+invariant = """
+An empty field means not set; a field that is not a whole number, or a value out of range,
+raises `ConfigurationError` and builds nothing."""
+reason = """
+The settings form posts text. Whatever it accepts becomes machine.toml, so it must meet
+the same rules as the loader."""
+evaluations = [
+    "test_the_settings_form_means_not_set_by_an_empty_field",
+    "test_the_settings_form_refuses_a_value_that_is_not_in_range",
+    "test_a_model_that_starts_with_a_dash_is_refused_because_it_becomes_an_argument",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/__init__.py"
+kind = "code"
+note = "loads both files before it serves"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the pilots and the settings pages read and write the files"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_config.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_command.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_pages.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_longsteps.py"
+kind = "test"
+note = ""
+
+[[intent]]
+id = "UICFG-4"
+scope = "LocalOptions.template, LocalOptions.reasoning"
+invariant = """
+The template and the reasoning mode of local are accepted only if they are values that the
+command line takes for --template and --reasoning, from a file and from the settings form alike.
+The rules of the study directory are an intent item of babregen.studyplan."""
+reason = """
+The values become arguments of a command and a directory that steps write into. A template that
+the command would refuse must be refused when it is set, not at the start of a run, and a study
+must not point outside regen/runs/."""
+evaluations = [
+    "test_the_template_and_the_reasoning_are_values_of_the_command_line",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_server.py"
+kind = "test"
+
+[[consumers]]
+ref = "tests/test_ui_job_ends.py"
+kind = "test"
+note = "tests how a long job of the interface ends without a result"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_settings.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/guide.py"
+kind = "code"
+note = "the plan of the study and the settings of this machine"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_guide.py"
+kind = "test"
+note = "builds a plan and the settings"
+
+[[consumers]]
+ref = "tests/test_ui_parity.py"
+kind = "test"
+note = "compares the plan and the files of a step with the command of the terminal"
+
+[[consumers]]
+ref = "src/babregen_slm/cli.py"
+kind = "code"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"

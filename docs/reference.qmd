@@ -1,261 +1,290 @@
 ---
-title: "CLI, Web UI & Config Reference"
-subtitle: "Complete reference verified against babregen-slm v{{< var version >}}"
+title: "Reference"
+subtitle: "The command line, option by option, and the two files"
 ---
 
-## Global CLI Options
-
-```bash
-babregen-slm [--version] [--session PATH] [--mock-slm] [SUBCOMMAND ...]
+```text
+babregen-slm [--version] [--root DIR] COMMAND ...
 ```
 
-| Flag | Default | Description |
-|:--|:--|:--|
-| `--version` | — | Print `babregen-slm {{< var version >}}` and exit. |
-| `--session PATH` | `./.babregen-slm/session.toml` | Path to the persistent session TOML file. |
-| `--mock-slm` | `false` | Return deterministic mock SLM replies instead of querying LM Studio HTTP. |
-
-Running `babregen-slm` with no subcommand starts `interactive` in `--dry-run` mode.
-
-## CLI Subcommands
-
-### `init`
-
-Initialize or update `.babregen-slm/session.toml`.
-
-```bash
-babregen-slm init \
-  [--project-root PATH] \
-  [--model ID] \
-  [--coach-model ID] \
-  [--model-file PATH] \
-  [--endpoint URL] \
-  [--sha256 HEX64] \
-  [--compute-sha] \
-  [--practice-coding | --no-practice-coding]
-```
-
-- Setting `--model` updates both `model.generator` and `model.proposer`.
-- `--compute-sha` computes and caches `(sha256, sha256_file_size, sha256_file_mtime_ns)` once.
-- If no SHA is saved yet and `setup/model-sha256.txt` exists in the study archive, `init` loads it automatically.
-
-### `status`
-
-Display all 11 study stages (`[x]` done, `[>]` current, `[!]` blocked, `[~]` optional, `[ ]` pending), resolved plan source, active blinding status, and the next deterministic action. Prints a friendly setup hint if `session.toml` has not been created yet.
-
-### `show-config`
-
-Display the resolved study configuration at a glance: session file status, `project_root`, branch/freeze tag, archive (`A`), gate (`G`), resolved coding (`C` + real vs. practice mode), active plan source (`regen/ui.toml` vs. default fallback), planned run counts, model identifiers, SHA-256 status, and formatted `GEN` arguments.
-
-### `preflight`
-
-Run all deterministic checks in `InvariantGuard` (`tools`, git identity, freeze readiness, project layout, `babregen --version`, git branch/cleanliness/freeze tag, remote publish collisions, `lms ps`, and LM Studio `/v1/models`). Exits `0` if no check fails, `1` if any check reports `FAIL`.
-
-### `next`
-
-Print the exact next stage explanation, blinding/blocker notices, and every planned `CommandSpec` with `cwd`, `MUTATES`/`READ-ONLY` label, exact command line, and 12-char SHA-256 approval digest.
-
-### `run`
-
-Execute the commands in `next` with approval gating and automatic `--parallel 1` LM Studio coach locking.
-
-```bash
-babregen-slm run [--dry-run] [--yes] [--limit N]
-```
-
-| Flag | Description |
+| command | what it does |
 |:--|:--|
-| `--dry-run` | Preview execution without mutating disk (logs `dry_run: true` to `audit.jsonl`). |
-| `--yes` | Auto-confirm state-changing approval prompts (for non-interactive automation). |
-| `--limit N` | Execute at most `N` (`>= 1`) commands from the current stage (ideal for splitting Stage 7's 41-run batch into smaller sessions). |
+| [`web`](#sec-ref-web) | the interface: the study, its steps, the gate and the coding |
+| [`preflight`](#sec-ref-preflight) | check the tools, babregen and the model server |
+| [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
+| [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
+| [`draft-deviation`](#sec-ref-deviation) | print an entry of `deviations.toml` from your words |
+| [`draft-intent`](#sec-ref-intent) | draft intent items for a unit |
+| [`draft-decision`](#sec-ref-decision) | draft a decision record |
+| [`suggest-evals`](#sec-ref-evals) | outline evaluations for a unit |
 
-If any command fails, `SlmCoach.diagnose()` automatically prints a root-cause analysis and recovery step.
+: The commands of babregen-slm. {#tbl-ref-commands}
 
-### `ask`
+No command runs a step of a study. The interface does that by a button, and babregen does
+it in a terminal.
 
-Ask the read-only local SLM Coach a question grounded in your current stage (subject to `BlindingFirewall`, with automatic offline KB fallback).
+## Options of every command
 
-```bash
-babregen-slm ask <question...>
-```
+`--root DIR` names the project root and stands before the command. Without it the root is
+the first directory upwards that holds a record, else the current directory. `--version`
+prints the version.
 
-### `diagnose`
+Every start checks the installed babregen first. The package needs babregen 0.12.0 or
+later. The check refuses a missing babregen and one that lacks the module
+`babregen.studyplan` or `babregen.studyfacts`.
 
-Diagnose either a log file path (checked by `BlindingFirewall` before reading) or literal error text.
-
-```bash
-babregen-slm diagnose <path-or-error-text>
-```
-
-### `scrub-home`
-
-Scan the study archive for literal `$HOME` strings and scrub **only** non-hash-bound text logs (skipping binaries and blinded `gate/sealed/` files).
-
-```bash
-babregen-slm scrub-home [--apply]
-```
-
-Without `--apply`, runs in dry-run preview mode. Hash-bound files (`run.toml`, `bundle.md`, `sessions.jsonl`, `seal.toml`, `gate.toml`, `verdicts.toml`, `coding.toml`, `answers-*.toml`, `rating-*.toml`, and all `*.py` files) are never modified.
-
-### `draft-protocol`
-
-Render a 13-clause protocol record draft synchronized with `session.toml` and `regen/ui.toml` / `templates/study/plan.toml`, plus the exact `uv run babregen new-decision ... --cite` command.
-
-### `draft-intent`
-
-Interactively interview the maintainer and draft strictly schema-validated `[[intent]]` items for `regen/units/<stem>.toml` using a local SLM (with instant deterministic offline fallback).
-
-```bash
-babregen-slm draft-intent --unit <stem> \
-  [--goal TEXT] [--notes TEXT] \
-  [--non-interactive] [--write] [--dry-run] [--yes]
-```
-
-- Inspects the target module via **AST only** (never imports or executes target code) and reads existing `[[intent]]` IDs from `regen/units/<stem>.toml`.
-- Flags vague or untestable wording ("fast", "clean", "handle errors") via deterministic critique.
-- Enforces `babregen.spec` single-paragraph prose rules (rejecting blank lines inside `invariant` or `reason`) and requires explicit confirmation before appending with `--write`.
-
-### `draft-decision`
-
-Interactively draft a strictly schema-validated provenance record (`regen/decisions/<id>.toml`) with local SLM prose refinement and suggested rejected `[[alternatives]]` and `assumes`.
-
-```bash
-babregen-slm draft-decision --id <decision-id> \
-  [--title TEXT] [--driver TEXT] [--decision TEXT] \
-  [--approved-by NAME] [--evidence PREFIXED_REF ...] [--review-after YYYY-MM-DD] \
-  [--non-interactive] [--write] [--dry-run] [--yes]
-```
-
-- Enforces valid ISO dates, `status` (`active`, `superseded`, `expired`), single-paragraph prose, and `evidence` prefixes (`file:`, `commit:`, `KB:`, `url:`).
-- Prints a `COMPACT06` reminder to cite the new decision ID in `regen/architecture.toml` or `[[intent]].decisions`.
-
-### `suggest-evals`
-
-Read a unit's `[[intent]]` items from `regen/units/<stem>.toml` and propose durable `@pytest.mark.regen` test function names, boundary assertions, and `evaluations = [...]` links to close `INTENT02` coverage gaps.
-
-```bash
-babregen-slm suggest-evals --unit <stem>
-```
-
-### `draft-deviation`
-
-Draft a valid `[[deviation]]` TOML block for `deviations.toml`.
-
-```bash
-babregen-slm draft-deviation --clause <1-13> [--id D1] <text...>
-```
-
-### `find-intake`
-
-Find the single unambiguous downloaded review TOML in `~/Downloads` (or `--downloads-dir`) matching a prefix and exact 8-character hash.
-
-```bash
-babregen-slm find-intake --prefix <prefix> [--hash8 HEX8] [--downloads-dir PATH]
-```
-
-Common prefixes: `gate-blind`, `gate-second`, `gate-third`, `coding-own`, `coding-final`.
-
-### `web`
-
-Launch the zero-dependency Local Web Cockpit bound strictly to `127.0.0.1`.
-
-```bash
-babregen-slm web [--port 8765] [--live]
-```
-
-Dry-run mode is enabled by default; pass `--live` to allow real approval-gated execution.
-
-### `interactive`
-
-Launch the interactive CLI Copilot REPL (`[s]tatus`, `[c]onfig`, `[n]ext`, `[p]reflight`, `[r]un`, `[a]sk <q>`, `[q]uit`, or any free-form question).
-
-```bash
-babregen-slm interactive [--dry-run]
-```
-
-## Configuration Schema (`.babregen-slm/session.toml`)
-
-Replaces all 10 ephemeral shell variables from the `babregen` tutorials:
-
-| Key | Default | Replaces Legacy Shell Var |
-|:--|:--|:--|
-| `format` | `1` | Schema version |
-| `project_root` | `"~/regen-study/babregen-examples/mathregen"` | Manual `cd` / `cwd` |
-| `examples_repo` | `"https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git"` | Clone URL |
-| `examples_tag` | `"babregen-v0.11.0"` | Pinned clone tag |
-| `study_dir` | `"regen/runs/study"` | `$A` (also derives `$G = $A/gate` and `$C`) |
-| `branch` | `"study"` | Local study branch |
-| `protocol` | `"my-study"` | `--protocol` decision ID |
-| `freeze_tag` | `"my-study-v1"` | Frozen base git tag |
-| `units` | `["fibonacci", "primes"]` | Fallback unit list (overridden by `regen/ui.toml`) |
-| `seeds_start`, `seeds_end` | `1`, `20` | Fallback seed range (overridden by `regen/ui.toml`) |
-| `repeat_unit`, `repeat_seed` | `"fibonacci"`, `1` | Fallback repetition (overridden by `regen/ui.toml`) |
-| `mutate_timeout` | `10` | Fallback mutation timeout seconds |
-| `practice_coding` | `false` | Opt-in Stage 10 practice coding when 0 runs rejected |
-| `model.endpoint` | `"http://127.0.0.1:1234"` | Loopback LM Studio endpoint |
-| `model.generator` | `"qwen4-35b-a3b"` | `$MODEL` |
-| `model.proposer` | `"qwen4-35b-a3b"` | `$PROPOSER` |
-| `model.coach` | `""` | Empty reuses `model.generator` (0 extra RAM) |
-| `model.model_file` | `"~/.lmstudio/models/.../Qwen4-35B-A3B-Q4_K_M.gguf"` | `$MODEL_FILE` |
-| `model.sha256` | `""` | `$SHA` (cached with `sha256_file_size`, `sha256_file_mtime_ns`) |
-| `model.context_length` | `32768` | `$GEN` `--context-length` |
-| `model.parallel` | `1` | `lms load --parallel` |
-| `model.template` | `"qwen4"` | `$GEN` `--template` |
-| `model.reasoning` | `"off"` | `$GEN` `--reasoning` |
-| `model.attempts` | `3` | `$GEN` `--attempts` |
-| `model.temperature` | `0.7` | `$GEN` `--temperature` |
-| `model.top_p` | `0.8` | `$GEN` `--top-p` |
-| `model.top_k` | `20` | `$GEN` `--top-k` |
-| `model.score_timeout` | `120` | `$GEN` `--score-timeout` |
-| `publish.enabled` | `false` | Enables remote collision checks |
-| `publish.remote_url` | `""` | Remote repository URL |
-| `publish.archive_branch` | `""` | `$ARCHIVE` |
-| `publish.published_tag` | `""` | `$PUBLISHED_TAG` |
-
-## Audit Log Schema (`.babregen-slm/audit.jsonl`)
-
-Each executed or dry-run command appends one JSON line:
-
-| Field | Type | Description |
-|:--|:--|:--|
-| `timestamp` | ISO-8601 UTC string | Completion timestamp |
-| `stage` | string | Stage ID (e.g., `"controls"`, `"runs"`) |
-| `description` | string | Human-readable command summary |
-| `cwd` | string | Pinned working directory |
-| `argv` | `list[str]` | Exact argument vector (`shell=False`) |
-| `digest` | string | 12-char SHA-256 prefix of `(cwd, argv)` |
-| `mutates_state` | bool | Whether approval was required |
-| `dry_run` | bool | `true` if previewed without running |
-| `executed` | bool | `true` if subprocess ran |
-| `returncode` | int | Process exit code (`0` in dry-run) |
-| `ok` | bool | `returncode in allowed_exit_codes` |
-| `duration_seconds` | float | Wall-clock runtime in seconds |
-
-## Local Web Cockpit HTTP API (`127.0.0.1`)
-
-| Method & Path | Request Body | Response |
-|:--|:--|:--|
-| `GET /` | — | Single-page HTML cockpit |
-| `GET /api/state` | — | JSON: `session_exists`, `session_path`, `plan_source`, `plan_source_label`, `project_root`, `model`, `dry_run`, `blinded`, `stages[11]`, `next_action` (with exact command `digest`s) |
-| `GET /api/preflight` | — | JSON: `{ "checks": [{ "check_id", "status", "summary", "remediation" }] }` |
-| `POST /api/ask` | `{"question": "..."}` | JSON: `{ "content", "model", "source" }` (`blinding-firewall` enforced) |
-| `POST /api/draft-intent` | `{"unit": "...", "goal": "...", "notes": "..."}` | Advisory preview: `{ "unit", "source", "model", "public_signatures", "items", "critiques", "toml" }`; returns `403` if query probes blinded gate files |
-| `POST /api/execute` | `{"digest": "<64-hex>"}` | Executes the matching command from `next_action`; returns `409` on blockers, `400` on unknown digest, `403` on approval error, `200` with execution result |
-
-## `InvariantGuard` Check IDs
-
-| Category | Check IDs |
+| exit code | meaning |
 |:--|:--|
-| Host tools & Git identity | `TOOL_UV`, `TOOL_GIT`, `TOOL_LMS`, `TOOL_LSOF`, `TOOL_SHASUM`, `GIT_USER_NAME`, `GIT_USER_EMAIL` |
-| Protocol freeze readiness | `FREEZE_MODEL_EMPTY` / `FREEZE_MODEL_SET`, `FREEZE_SHA_INVALID` / `FREEZE_SHA_VALID`, `QWEN4_REASONING_MODE` |
-| Project layout | `PROJECT_MISSING`, `PROJECT_LAYOUT_INVALID`, `PROJECT_LAYOUT_OK` |
-| `babregen` contract | `BABREGEN_NOT_YET_SYNCED`, `BABREGEN_MISSING`, `BABREGEN_VERSION_UNKNOWN`, `BABREGEN_VERSION_MISMATCH`, `BABREGEN_VERSION_OK` |
-| Git state | `GIT_BRANCH`, `GIT_TRACKED_DIRTY` / `GIT_TRACKED_CLEAN`, `GIT_FREEZE_TAG` |
-| Publish collisions | `PUBLISH_REMOTE_UNREACHABLE`, `PUBLISH_BRANCH_COLLISION` / `PUBLISH_BRANCH_CLEAR`, `PUBLISH_TAG_COLLISION` / `PUBLISH_TAG_CLEAR` |
-| LM Studio | `LMS_DUPLICATE`, `LMS_NOT_LOADED`, `LMS_CONTEXT_MISMATCH`, `LMS_PARALLEL_MISMATCH`, `LMS_MODEL_READY`, `LMS_HTTP_READY`, `LMS_HTTP_MODEL_MISSING`, `LMS_HTTP_UNREACHABLE` |
+| 0 | the command ended |
+| 1 | `preflight` only: a check failed |
+| 2 | a problem of the input or of the machine, printed as `babregen-slm: <message>` on standard error, never as a traceback |
+| 130 | the command was interrupted with Ctrl-C |
 
-## Deterministic Troubleshooting Knowledge Base (`TROUBLE_KB`)
+: The exit codes. {#tbl-ref-exit}
 
-Offline fallback rules matched automatically by `ask` and `diagnose`:
+The option `--mock-model` of `web` and of the coach and draft commands answers with a fixed
+text and asks no model server.
 
-`COMPACT06` · `LMS_DUPLICATE` · `WRONG_CWD` · `DIRTY_TREE` · `QWEN4_REASONING` · `OLD_BABREGEN` · `MACHINE_NOT_COMMITTED` · `NO_REJECTED_RUNS` · `INTAKE_GLOB_OR_ORDER` · `LMS_SERVER_DOWN` · `PUBLISH_COLLISION` · `PROV08`
+## web {#sec-ref-web}
+
+```text
+babregen-slm web [--port N] [--no-browser] [--approve] [--check] [--mock-model]
+```
+
+The command serves the interface of the project on `127.0.0.1` and opens the browser. The
+project lies in a git repository. [The interface](interface.qmd) is the guide of the pages.
+
+| option | effect |
+|:--|:--|
+| `--port N` | the port of the server for this run. The default is the port of `machine.toml`, else 8765. A port that is taken is an error, and no other port is chosen. A port that differs from the settings is reported on standard error. |
+| `--no-browser` | the browser is not opened. The address with the launch token, which is valid once, is printed. |
+| `--approve` | each command of `regen/agents.toml` that is not approved yet is shown and approved, once, in this terminal. Nothing is served. A button of the interface runs only an approved command. |
+| `--check` | the configuration is loaded and the address is printed. Nothing is served and nothing is written. |
+| `--mock-model` | the coach of the page "Coach" answers with a fixed text and asks no model server. |
+
+: The options of `web`. {#tbl-ref-web}
+
+If a server of the project runs already, a second `babregen-slm web` starts no second one.
+The running server makes a new launch address, which is opened or printed. It keeps its
+sessions and its long step. Ctrl-C, a terminate signal and a closed terminal stop the
+server and the long step that runs.
+
+## preflight {#sec-ref-preflight}
+
+```text
+babregen-slm preflight [--no-server]
+```
+
+The command reads and reports. It changes nothing and loads no model. Each check prints its
+status (`ok`, `warn` or `fail`), a name and one sentence, and below it what to do. The last
+line counts the checks and the failures. The exit code is 1 if a check failed.
+
+| check | status if it does not hold |
+|:--|:--|
+| `git`, `uv` and `lsof` are on the `PATH` | `fail` |
+| `lms` is on the `PATH` | `warn` |
+| babregen is installed and has the modules that this package calls | `fail` |
+| the project has `regen/architecture.toml` | `fail` |
+| the settings name a model | `warn` |
+| `lms ps` lists the model of the settings | `warn` |
+| `lms ps` lists the model once, not a second time as `<model>:2` | `fail` |
+| the model is loaded with the context length of the settings | `fail` |
+| the model server answers and offers the model | `warn` |
+| no file of the study holds the path of the home directory | `warn` |
+
+: The checks of `preflight`. {#tbl-ref-preflight}
+
+The checks of `lms ps` run only if `lms` is found and the settings name a model. With
+`--no-server` the model server is not asked. The last check reads the files of the study
+directory that `regen/ui.toml` names. It opens nothing below `sealed/` or `proposals/`,
+follows no symbolic link and changes no file, because most files of a study are bound to a
+hash.
+
+## ask {#sec-ref-ask}
+
+```text
+babregen-slm ask QUESTION [--mock-model]
+```
+
+The coach answers one question from the situation of the study. The command prints the
+source and the model in brackets and then the answer. [The coach and the drafts](coach.qmd)
+says what the model is given.
+
+`ask`, `diagnose` and the draft commands stop with exit code 2 while the interface of the
+project runs. The message points to the page "Coach".
+
+## diagnose {#sec-ref-diagnose}
+
+```text
+babregen-slm diagnose [FILE] [--mock-model]
+```
+
+The coach explains the output of a failed command. `FILE` is a file with the output.
+Without it, or with `-`, the output is read from standard input. Of a file at most the last
+1,000,000 bytes are read, and the model is given the last 2500 characters. An empty output
+is an error. A file below a directory named `sealed` or `proposals` is refused. While a
+gate of the project is blinded, the output is not passed to the model.
+
+## draft-deviation {#sec-ref-deviation}
+
+```text
+babregen-slm draft-deviation --clause N --text T [--id ID] [--mock-model]
+```
+
+| option | effect |
+|:--|:--|
+| `--clause N` | the number of the clause of the protocol that the deviation concerns (required) |
+| `--text T` | what happened, in your words (required, not empty) |
+| `--id ID` | the id of the entry. The default is `D1`. It starts with a letter and holds letters, digits, `_` and `-`. |
+
+: The options of `draft-deviation`. {#tbl-ref-deviation}
+
+The command prints one `[[deviation]]` block with your words and, if a model is set, a
+wording of the model as a comment below it. It writes nothing.
+
+## draft-intent {#sec-ref-intent}
+
+```text
+babregen-slm draft-intent UNIT --goal T [--notes T] [--write] [--dry-run] [--yes] [--mock-model]
+```
+
+| option | effect |
+|:--|:--|
+| `UNIT` | the unit: a dotted name of identifiers, such as `fibonacci` or `core.calc` |
+| `--goal T` | what the unit must keep true (required) |
+| `--notes T` | edge cases and errors to cover |
+| `--dry-run` | babregen checks the items, and nothing is written |
+| `--write` | the items are appended to the record of the unit through babregen, after a yes on the terminal |
+| `--yes` | the command does not ask before it writes; not accepted for a draft that the model worded |
+
+: The options of `draft-intent`. {#tbl-ref-intent}
+
+Without `--write` and `--dry-run` the drafts are printed and nothing else happens. With
+both, `--dry-run` wins. Without a terminal, `--write` needs `--yes`, and a draft that the model worded is not written at all. The items are refused
+once the study of `regen/ui.toml` holds results.
+
+## draft-decision {#sec-ref-decision}
+
+```text
+babregen-slm draft-decision ID --title T --driver T --decision T --approved-by NAME
+             [--evidence E] [--review-after DATE] [--cite]
+             [--write] [--dry-run] [--yes] [--mock-model]
+```
+
+| option | effect |
+|:--|:--|
+| `ID` | the id of the record, which is the file name without `.toml` |
+| `--title T`, `--driver T`, `--decision T`, `--approved-by NAME` | the fields of the record (required) |
+| `--evidence E` | one reference that starts with `file:`, `commit:`, `KB:` or `url:`. The option may be repeated. |
+| `--review-after DATE` | a date as `YYYY-MM-DD` |
+| `--cite` | babregen cites the record in the list `decisions` of `regen/architecture.toml` |
+| `--dry-run`, `--write`, `--yes` | as for `draft-intent` |
+
+: The options of `draft-decision`. {#tbl-ref-decision}
+
+The record is created through babregen. A record that exists is never replaced.
+
+## suggest-evals {#sec-ref-evals}
+
+```text
+babregen-slm suggest-evals UNIT [--mock-model]
+```
+
+The command prints an outline of evaluations for the intent items of the unit. It writes
+nothing.
+
+## The file regen/ui.toml {#sec-ref-ui}
+
+`regen/ui.toml` belongs to the project and is committed. It holds the pilots, the protocol
+record, the study directory and the plan of a study. The command `babregen plan` writes it,
+and so does the interface, through the same function of babregen
+(`babregen.studyplan.write_ui`). It may also be written in an editor.
+
+```toml
+format = 1
+pilots = ["mathregen"]
+protocol = "my-study"
+study = "study"
+
+[plan]
+units = ["mathregen.fibonacci", "mathregen.primes"]
+seeds = [1, 2, 3, 4, 5]
+mutate_timeout = 10
+attempts = 3
+tries = 3
+setup = ["model-sha256.txt", "pytest.log"]
+
+[[plan.controls]]
+name = "fibonacci-positive"
+unit = "mathregen.fibonacci"
+expected = "accepted"
+source = "module"
+
+[[plan.repetitions]]
+unit = "mathregen.fibonacci"
+seed = 1
+```
+
+| key | meaning |
+|:--|:--|
+| `format` | the number 1 |
+| `pilots` | the package directories where babregen is applied, as dotted names |
+| `protocol` | the id of the decision record that the step `local` records in every run. The default is `regen-protocol`. |
+| `study` | the name of the study directory below `regen/runs/`. A path is refused, and so are the names `mutate`, `gate`, `coding`, `context` and `schemas`. |
+| `[plan]` | the plan of the study as data. It needs the key `study`. |
+| `plan.units`, `plan.seeds` | the units of the mutation analysis and of the runs, and the seeds |
+| `plan.mutate_timeout`, `plan.attempts`, `plan.tries` | the time limit of `mutate` in seconds, the attempts of one run, and the most tries of one unit and seed. Each may be left out. |
+| `plan.setup` | the names of the files that the study wants below `<study>/setup/` before its first run |
+| `[[plan.controls]]` | one control: `name`, `unit`, `expected` (`accepted` or `rejected`) and optionally `source` (`module` or `docstring`) |
+| `[[plan.repetitions]]` | one completed run that the protocol repeats once: `unit` and `seed` |
+
+: The keys of `regen/ui.toml`. {#tbl-ref-ui}
+
+The file is read strictly. An unknown key, a wrong type or a value out of its limits is an
+error that names the file. The guide explains the plan in
+[its section](interface.qmd#sec-ui-plan), and the command is documented with
+[babregen]({{< var babregen_docs_url >}}docs/commands.html#plan).
+
+## The file machine.toml {#sec-ref-machine}
+
+`machine.toml` holds the settings of one clone on one machine. It lies in the state
+directory of the project below the git directory, `<git-dir>/babregen-ui/<key>/`, where
+git never tracks it. The page "Settings" writes it, readable by the user only. It is read
+as strictly as `regen/ui.toml`.
+
+```toml
+format = 1
+port = 8765
+
+[local]
+model = "qwen4-35b-a3b"
+model_sha256 = "<64 hexadecimal digits>"
+context_length = 32768
+endpoint = "http://127.0.0.1:1234"
+template = "qwen4"
+reasoning = "off"
+```
+
+| key | meaning |
+|:--|:--|
+| `port` | the port of the server, from 1 to 65535. Without it the port is 8765. |
+| `local.model` | the identifier of the model at the model server |
+| `local.model_sha256` | the SHA-256 of the model file, 64 hexadecimal digits |
+| `local.context_length` | the context length that the model was loaded with |
+| `local.endpoint` | the address of the model server: `http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`, with nothing after the port |
+| `local.template` | the prompt format of the step `local`: `chatml`, `mistral` or `qwen4` |
+| `local.reasoning` | the reasoning mode of the step `local`: `off`, `on` or `none` |
+
+: The keys of `machine.toml`. {#tbl-ref-machine}
+
+Every key may be left out. The step `local` of the interface needs `model`, `model_sha256`
+and `context_length`. The coach uses `model` and `endpoint`. Without an endpoint the coach
+asks `http://127.0.0.1:1234`.
+
+## Other files that the package writes
+
+The state directory also holds the jobs of the interface (`jobs/<id>/` with `job.toml` and
+`result.json`), the lock of the server (`server.lock`) and, until the browser has used it,
+the launch file (`launch.html`). The approvals of the agent commands are kept outside every
+repository, in `babregen/ui-approvals.toml` below the configuration directory of the user
+(`$XDG_CONFIG_HOME`, else `~/.config`).

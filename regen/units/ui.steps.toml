@@ -1,0 +1,261 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The step pages of the interface: one entry per command with its form, whose fields are chosen
+from lists that the server made, and what it runs. A step that only reads shows its result as
+tables; the four writers show a preview first and write only on a second request with the
+same fields."""
+pace = "medium"
+public = [
+    "ABOUT",
+    "STEPS",
+    "Context",
+    "Field",
+    "Plan",
+    "Step",
+    "about",
+    "form_html",
+    "hidden_fields",
+    "plan_defaults",
+    "preview",
+    "read_values",
+]
+depends_on = [
+    "babregen_slm.ui",
+    "babregen_slm.ui.config.MachineConfig",
+    "babregen_slm.ui.jobs.Outcome",
+    "babregen_slm.ui.project.pilot_modules",
+]
+evaluations = ["tests/test_regen_eval_ui_steps.py", "tests/test_regen_eval_ui_longsteps.py"]
+unit_tests = []
+
+[[intent]]
+id = "UISTP-1"
+scope = "read_values, form_html, STEPS"
+invariant = """
+Every step has a form. A value is accepted only if it is one of the listed options (units,
+modules of the pilots, decisions, kinds, check IDs), a required text is not empty, and a text
+is short and free of control characters; anything else is refused before a job is made. A
+unit that the overview links is preselected only if it is listed."""
+reason = """
+No request carries a free path or a free argument. The lists are made by the server."""
+evaluations = [
+    "test_every_step_has_a_form_with_a_token_and_a_button",
+    "test_deletion_test_runs_for_a_listed_unit_only",
+    "test_a_preselected_unit_must_be_listed",
+    "test_an_unknown_step_and_a_step_without_records",
+    "test_the_overview_opens_a_step_in_a_new_tab",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-2"
+scope = "the steps that read"
+invariant = """
+check, deletion-test, context, compact, measures, schema, explain and example run as a job
+and show tables or text built from the values that the functions below the commands return.
+An exit code 1 of the command is the exit class result, not a failure. A file that a step
+writes is new: an existing file is never touched."""
+reason = """
+A result is a table with editor links, not captured terminal text, and a finding is a result
+of the tool and not a failure of the job."""
+evaluations = [
+    "test_check_shows_a_table_of_findings_with_editor_links",
+    "test_check_without_findings_is_ok",
+    "test_context_is_shown_and_saved_on_request",
+    "test_compact_and_measures_show_tables",
+    "test_schema_explain_and_example",
+    "test_the_steps_that_do_not_exist_are_unknown",
+    "test_a_step_run_is_a_job_with_its_inputs",
+    "test_a_second_action_at_the_same_time_answers_409",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-3"
+scope = "new-unit, add-intent, add-consumer, new-decision"
+invariant = """
+The first request shows what would be written and writes nothing; the follow-up form holds the
+same fields and writes. The interface does what the writer does: it creates a record or
+appends to a unit record, validates names with the same functions, edits no source file and
+no other record, and reports a refusal of the writer as a failed job."""
+reason = """
+The person sees the text before it exists, and the interface stays a front of the commands."""
+evaluations = [
+    "test_new_unit_previews_then_writes",
+    "test_add_intent_and_add_consumer_append_to_the_record",
+    "test_new_decision_previews_then_writes",
+    "test_a_writer_does_not_touch_the_source_or_other_records",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-4"
+scope = "mutate, score, local"
+invariant = """
+A long step is previewed first: the first request shows the exact command line, which the server
+builds from listed values and bounded numbers only, and writes where it will write. The start runs that
+command as a subprocess. mutate writes a new report below regen/runs/mutate/, score a new run directory
+below regen/runs/, and a repeated run gets the suffix -r2, -r3 and never overwrites. local takes model,
+hash, context length and endpoint from the settings of the machine and says what is missing instead of
+offering the button. A candidate is one of the tracked files, and one that starts with a dash is not
+taken for an option. With a study directory the places differ, see UISTP-6."""
+reason = """
+The interface must not become a way to run a free command, and a result is evidence that is never
+overwritten."""
+evaluations = [
+    "test_the_forms_offer_listed_values_and_bounded_numbers",
+    "test_a_candidate_must_be_one_of_the_tracked_files_and_a_base_one_of_the_list",
+    "test_a_tracked_file_with_a_leading_dash_is_not_taken_for_an_option",
+    "test_the_preview_shows_the_command_line_and_starts_nothing",
+    "test_a_repeated_run_gets_the_suffix_and_never_overwrites",
+    "test_local_says_what_is_missing_instead_of_offering_the_button",
+    "test_local_uses_the_settings_of_the_machine_and_nothing_free",
+    "test_every_kind_of_field_survives_the_round_trip_through_the_follow_up_form",
+    "test_a_check_box_survives_the_preview_and_the_start_of_local_through_the_socket",
+    "test_a_start_whose_command_line_differs_from_the_preview_is_refused",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-5"
+scope = "the results of the long steps"
+invariant = """
+The result page shows tables read from the files that the command wrote: the mutation report with killed
+of planted and the survivors with their diffs, and for score and local the attempts, the final module, the
+accepted verdict or the reason of the abort; it lists the written files for the commit button. An exit
+code 1 is a result. The commands run to the end in a project that lies below the top of its repository."""
+reason = """
+A result must not depend on terminal text, and it must be found again from the files after a restart."""
+evaluations = [
+    "test_the_mutation_report_becomes_tables_and_diffs",
+    "test_a_run_becomes_tables_and_lists_every_file_it_wrote",
+    "test_an_aborted_local_run_says_why_and_only_new_directories_count",
+    "test_a_run_with_more_files_than_the_commit_button_handles_lists_none_and_says_so",
+    "test_a_job_without_listed_files_offers_no_commit_button",
+    "test_the_exit_code_one_is_a_result_and_two_is_a_failure",
+    "test_a_real_mutate_runs_to_the_end_shows_its_result_and_its_report_can_be_committed",
+    "test_a_real_mutate_that_is_cancelled_leaves_no_process_and_says_cancelled",
+    "test_a_real_score_runs_and_a_second_run_gets_a_new_directory",
+    "test_a_real_local_run_against_a_fake_model_server",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the step routes"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_steps.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/ui_longhelp.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_runner.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_workflow.py"
+kind = "test"
+note = "the workflow through the interface, step by step"
+
+[[intent]]
+id = "UISTP-6"
+scope = "mutate, score, local, rescore, gate-start, coding-start with a study directory"
+invariant = """
+With a study directory in regen/ui.toml the steps write where babregen report reads: mutate to
+mutation/<unit>.toml, score to controls/<candidate>/, the canary of local to canary/, a run of
+local to <unit>-seed<seed>-try<k>/ with the first k that is free, gate-start to gate/ and
+coding-start to coding/. A run names its seed. rescore scores the runs of the study again and
+keeps them below rescore/; it needs a study and runs with a verdict, and it is refused only when
+every such run has its rescored copy, so a rescoring that was stopped goes on. Nothing is
+overwritten, and an existing gate or coding directory is refused. A candidate may also be a
+Python file of controls/candidates/ of the study, tracked or not, and no symbolic link. The
+list of gate-start holds the reports of the study, and the list of coding-start its rejected
+runs: a control is no run. local passes the template and the reasoning mode of the machine
+settings."""
+reason = """
+Without this a study could not be made in the browser: local ran with the default template
+whatever the protocol fixed, and the results lay where the report does not read. The places are
+those of the report, so that one rule says where a result of a study is."""
+evaluations = [
+    "test_local_passes_the_template_and_the_reasoning_of_the_machine",
+    "test_in_a_study_the_long_steps_write_where_the_report_reads",
+    "test_a_candidate_of_a_study_may_be_an_untracked_file_of_its_controls",
+    "test_rescore_needs_a_study_and_never_overwrites",
+    "test_the_rescored_runs_become_a_table",
+    "test_the_starts_of_a_study_use_its_one_gate_and_its_one_coding",
+    "test_a_real_study_through_the_interface_is_what_the_report_reads",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-8"
+scope = "mutate, score, local, gate-start, coding-start in a study: the guards"
+invariant = """
+A step of a study is taken once: a second mutation report of a unit, a second scoring of a
+control and a canary after a completed one are refused with the name of the result that exists
+and the command that removes it. Outside a study a repeated result keeps the name with -r2. A
+run directory that is empty is no try and its name is used; one with files and no run.toml is
+refused with the command that removes it. A run is refused before a completed canary, after a
+control against its expectation, after a try that was aborted with a stop class (internal,
+egress, model_mismatch), and, like a control, a mutation report and a canary, once the
+reproduction has begun. The gate and the coding of a study are refused until the machine part
+is reproduced and committed. With the table [plan] the forms take the time limit of mutate and
+the attempts of a run from it, and a value outside the plan (a unit, a seed, a control, a limit,
+a try beyond the planned tries, a run before every planned control is scored) is refused with
+the name of the plan. With a plan that names its repetitions, the tick that repeats a
+completed run is refused for every other unit and seed; a plan without them leaves the tick
+to the person."""
+reason = """
+The interface offered what the terminal path cannot do, and most of it was silent: a repeated
+control lost its expected verdict in the report and the survivors of a repeated mutation report
+were counted twice, a run after the reproduction could never be rescored, a gate before the runs
+gave the runs another base commit, and a form accepted limits that the protocol does not name
+(deep check of 2026-12-05, findings F2, F4, F5 and F7, decisions D1 and D3). A refusal names the result and the way
+out, so that a person who must repeat a step does it knowingly and says so in the protocol."""
+evaluations = [
+    "test_a_step_of_a_study_is_taken_once",
+    "test_a_run_of_a_study_is_refused_out_of_its_order",
+    "test_the_plan_of_a_study_fixes_the_values_of_its_forms",
+    "test_a_plan_that_names_its_repetitions_refuses_the_tick_for_another_run",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-7"
+scope = "ABOUT, about, form_html, the step local in a study"
+invariant = """
+Every step has an entry in ABOUT, and its form starts with what the step does and, for a step
+that writes, where it writes for this project, with a study directory and without. A link of the
+overview fills a listed option, a number within the bounds of its field and a check box, and
+nothing else. In a study the step local refuses a run whose unit and seed have a completed run,
+unless the form asks for the repetition, whose directory ends in -again-try<k>. An aborted run
+is followed by the next try. The result of a run shows the options of the generator as the run
+recorded them, and the result of a canary shows the tools offered, the files after the session
+and the remotes."""
+reason = """
+A beginner cannot know what mutate or local does or where a result goes, and a form without this
+is a row of unlabeled choices. A repeated completed run is a deviation in babregen report unless
+the protocol names it, so the interface asks for an explicit tick. The canary passes on what the
+driver recorded, which the reader must be able to see without a terminal."""
+evaluations = [
+    "test_every_form_says_what_its_step_does_and_where_it_writes",
+    "test_a_link_fills_a_number_and_a_check_box_of_a_form",
+    "test_a_completed_run_of_a_study_is_repeated_only_if_the_form_says_so",
+    "test_the_page_of_a_canary_shows_what_the_driver_recorded",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_ui_parity.py"
+kind = "test"
+note = "compares the plan and the files of a step with the command of the terminal"

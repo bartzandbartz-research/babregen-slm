@@ -1,95 +1,100 @@
-# `babregen-slm` — Local SLM-Guided Orchestrator & Coach for `babregen`
+# babregen-slm
 
-> **Status: Private Pre-Release** — This repository is currently **private** and has **not yet been published to PyPI** (protected by the `Private :: Do Not Upload` classifier in `pyproject.toml`). The Python package structure, Quarto documentation, and release runbook are prepared for a future public GitLab + PyPI release.
+The graphical interface of [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/) in the
+browser, with a small local language model as coach.
 
-A **zero-dependency** (Python 3.11+ standard library only, matching `babregen` ADR 0001) standalone companion package that guides you step by step through all 11 stages of a [`babregen`](https://gitlab.git.nrw/thomas.bartz-beielstein/babregen) regenerative-software study using a **deterministic workflow orchestrator** paired with a **bounded local Small Language Model (SLM) Coach**.
+The repository is private and the package is not on PyPI. The classifier
+`Private :: Do Not Upload` in `pyproject.toml` guards against an upload.
 
-- **GitLab Repository (currently private):** <https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm>
-- **Quarto Documentation Target:** <https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/>
-- **License:** AGPL-3.0-or-later ([LICENSE](LICENSE))
-- **Supported `babregen` Contract:** `>=0.11.0, <0.12.0` (verified at preflight)
+## Roles
 
----
+babregen is the core. It is a command line tool for studies of regenerative software, and it
+decides and checks, in a terminal.
 
-## Core Design
+babregen-slm is the add-on. The interface shows a study as pages in a browser and runs the
+steps of babregen by a button. The coach, a small language model on this machine, explains
+the next action. babregen-slm drives babregen and never replaces its checks.
 
-1. **Deterministic core owns all execution:** Replaces all 10 ephemeral shell variables (`MODEL`, `MODEL_FILE`, `SHA`, `PROPOSER`, `A`, `G`, `C`, `GEN`, `ARCHIVE`, `PUBLISHED_TAG`) with `.babregen-slm/session.toml`, dynamically reads controls/units/seeds/repetitions from `regen/ui.toml` or `plan.toml`, and executes exact `argv` arrays (`shell=False`) with SHA-256 approval digests and `.babregen-slm/audit.jsonl` logging.
-2. **Bounded Local SLM Coach & Authoring Assistant:** Connects strictly over loopback to small local open-weight models in LM Studio (`http://127.0.0.1:1234/v1` — zero cloud/frontier APIs, zero `json_schema` quirks, automatic `--parallel 1` lock) for stage explanations, Q&A, error diagnosis, interactive `[[intent]]` / `decisions` / `@pytest.mark.regen` evaluation drafting (`draft-intent`, `draft-decision`, `suggest-evals`), and protocol/deviation drafts—with an instant deterministic offline fallback.
-3. **Hard mutation-gate blinding firewall:** Structurally blocks any file read, log excerpt, UI response, or Coach query targeting `gate/sealed/` (`first.toml`, `second.toml`, `assignment.toml`) until `verdicts.toml` exists.
-4. **Preflight & invariant guards:** Checks `babregen --version`, duplicate `lms load` (`:2`) instances, empty `MODEL`/`SHA` freezes, wrong working directories, dirty git trees, remote publish collisions, completed-run repeat protection, hash-safe `$HOME` scrubbing (`scrub-home`), and exact-hash download matching (`find-intake`).
+The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
+of this package as `babregen-slm web`.
 
----
+## Install
 
-## Installation (Private Pre-Release)
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.12.0`.
+Everything else is the standard library.
 
 ```bash
 git clone git@maans04.gm.fh-koeln.de:bartzbeielstein/babregen-slm.git
 cd babregen-slm
-
-uv tool install .                                  # Standalone CLI install
-# or: uv pip install -e .                          # Editable dev install
-# or: PYTHONPATH=src python3 -m babregen_slm --version  # Zero-install stdlib run
 ```
 
-> **PyPI (`uv tool install babregen-slm`):** Planned once the public release is published (see [docs/releasing.qmd](docs/releasing.qmd)).
-
----
-
-## Quickstart
+With a checkout of babregen beside it, the package runs from the two source directories:
 
 ```bash
-# 1. Initialize persistent session (caches 36 GB GGUF SHA-256 once)
-babregen-slm init \
-  --project-root ~/regen-study/babregen-examples/mathregen \
-  --model qwen4-35b-a3b \
-  --compute-sha
-
-# 2. Inspect resolved A/G/C paths, plan source, and preflight invariants
-babregen-slm show-config
-babregen-slm preflight
-
-# 3. View all 11 stages and run (optionally bounded via --limit N)
-babregen-slm status
-babregen-slm next
-babregen-slm run --dry-run
-babregen-slm run --limit 5
-
-# 4. Ask the Local SLM Coach or interactively author validated babregen records
-babregen-slm ask "Why did babregen check report COMPACT06?"
-babregen-slm draft-intent --unit fibonacci --write
-babregen-slm suggest-evals --unit fibonacci
-babregen-slm draft-decision --id exact-int-fib --write
-
-# 5. Launch the loopback Local Web Cockpit (dry-run by default; --live for real runs)
-babregen-slm web --port 8765
+PYTHONPATH=src:../babregen/src ../babregen/.venv/bin/python -m babregen_slm --version
 ```
 
----
-
-## Documentation (Quarto Website)
-
-| Page | Source | Contents |
-|:--|:--|:--|
-| **Home** | [`index.qmd`](index.qmd) | Overview, safety model, quickstart, and site map |
-| **Getting Started** | [`docs/getting-started.qmd`](docs/getting-started.qmd) | Prerequisites, private/local installation, session setup, and coaching modes |
-| **10-Minute Sandbox Tutorial** | [`docs/tutorial.qmd`](docs/tutorial.qmd) | Hands-on throw-away sandbox tour (CLI, `draft-intent`, blinding, `$HOME` scrub, Web Cockpit) |
-| **End-to-End Walkthrough** | [`docs/walkthrough.qmd`](docs/walkthrough.qmd) | Architecture diagram and illustrated Stage 1–11 guide (CLI & Web Cockpit) |
-| **Recipes & Troubleshooting** | [`docs/recipes.qmd`](docs/recipes.qmd) | Error diagnosis, Stage 7 `--limit`/resume, Stage 9 blinding & `find-intake`, Stage 10 practice coding, and `$HOME` scrubbing |
-| **CLI, Web UI & Config Reference** | [`docs/reference.qmd`](docs/reference.qmd) | All 17 CLI subcommands, `session.toml`, `audit.jsonl`, HTTP API, and invariant check IDs |
-| **Architecture & Design** | [`docs/architecture.qmd`](docs/architecture.qmd) | Friction audit, 5 roles, 4-option trade-off matrix, module layout, and validation criteria |
-| **Hosting & Publishing** | [`docs/releasing.qmd`](docs/releasing.qmd) | Private safeguards, `make doc-publish` via `scp`, and future public GitLab + PyPI checklist |
-
----
-
-## Development, Verification & Docs
+## Start
 
 ```bash
-make verify                # Full local check: zero deps, syntax, tests, Quarto render & link check
-make test                  # Unit, integration, and fault-injection test suite
-make doc-preview           # Preview Quarto site locally with live reload
-make doc-publish DRY_RUN=1 # Preview exact ssh + scp commands
-make doc-publish           # Upload _site/ to advm1 via scp
-make build                 # Build sdist and wheel into dist/
+cd my-project          # the directory that holds regen/, inside a git repository
+babregen-slm web
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for release history.
+The server binds `127.0.0.1`, opens the start page in the browser and prints its address.
+Ctrl-C stops it. `babregen-slm web --mock-model` is a trial without a model: the coach
+answers with a fixed text.
+
+## Commands
+
+| command | what it does |
+|:--|:--|
+| `web [--port N] [--no-browser] [--approve] [--check] [--mock-model]` | the interface: the study, its steps, the gate and the coding |
+| `preflight [--no-server]` | check the tools, babregen and the model server |
+| `ask QUESTION` | ask the coach about the next action of the study |
+| `diagnose [FILE]` | let the coach explain the output of a failed command |
+| `draft-deviation --clause N --text T [--id ID]` | print an entry of `deviations.toml` from your words |
+| `draft-intent UNIT --goal T [--notes T] [--write] [--dry-run] [--yes]` | draft intent items for a unit |
+| `draft-decision ID --title T --driver T --decision T --approved-by NAME [--write] [--dry-run] [--yes]` | draft a decision record |
+| `suggest-evals UNIT` | outline evaluations for a unit |
+
+`--root DIR` before the command names the project. A problem of the input is printed as
+`babregen-slm: <message>` with exit code 2. No command runs a step of a study: the
+interface does that by a button, and babregen does it in a terminal.
+
+## Safety rules
+
+1. The server binds `127.0.0.1` only and refuses a request whose `Host` is not its own address.
+2. The browser gets in by a launch token that is valid once. Every later request needs the session cookie, and every POST needs the own `Origin` and a form token.
+3. The route table is fixed, and commands run as argument lists, never through a shell. No request carries a path or a command line.
+4. The coach is given the words of the page "Study" and what the person types. It opens no file, and no page shows a file below `sealed/` or `proposals/`.
+5. A record is written only through babregen and after a yes. A record that exists is never replaced.
+
+## Documentation
+
+The Quarto site is built from `index.qmd` and `docs/*.qmd`: getting started
+(`docs/getting-started.qmd`), the guide of the interface (`docs/interface.qmd`), the coach
+and the drafts (`docs/coach.qmd`), the reference (`docs/reference.qmd`), the architecture
+(`docs/architecture.qmd`), and hosting (`docs/releasing.qmd`). The target address is
+<https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/>.
+
+## Development
+
+```bash
+make verify        # the dependency, syntax, lint, the records, the tests, the site and its links
+make test-fast     # the tests without the slow end-to-end ones
+make doc-preview   # serve the site locally
+```
+
+Against a checkout of babregen that is not released yet:
+
+```bash
+make verify BABREGEN_SRC=../babregen/src PY=../babregen/.venv/bin/python
+```
+
+No test loads a model: a fake server and a mock client answer. See
+[CHANGELOG.md](CHANGELOG.md) for the history.
+
+## Licence
+
+AGPL-3.0-or-later, see [LICENSE](LICENSE).

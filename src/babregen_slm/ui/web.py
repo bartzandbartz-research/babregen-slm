@@ -1,0 +1,248 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""What every page of the interface is built from: the request, the response, the route and
+the small functions that render a page, report a problem, refuse a busy project or start a
+job. `babregen_slm.ui.routes` and `babregen_slm.ui.review_pages` hold the pages themselves.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
+from babregen import studyplan
+from babregen._tools import ConfigurationError
+
+from babregen_slm.ui import html
+from babregen_slm.ui.jobs import Busy, JobStore, Outcome
+from babregen_slm.ui.project import Loaded, Project, below_project, plain
+
+__all__ = [
+    "HTML",
+    "App",
+    "Handler",
+    "Request",
+    "Response",
+    "Route",
+    "bar",
+    "busy",
+    "file_states",
+    "plain",
+    "problem",
+    "redirect",
+    "render",
+    "start",
+    "state_badge",
+    "unreadable",
+]
+
+HTML = "text/html; charset=utf-8"
+
+
+@dataclass
+class App:
+    """What the pages need: the project and its jobs.
+
+    Attributes:
+        project (Project): The project of this server.
+        store (JobStore): Its jobs.
+        mock_model (bool): Whether the coach answers with a fixed text instead of asking
+            the model server; for a trial without a model, and for tests.
+
+    """
+
+    project: Project
+    store: JobStore
+    mock_model: bool = False
+
+
+@dataclass
+class Request:
+    """One request that passed the checks of the server.
+
+    Attributes:
+        method (str): ``GET`` or ``POST``.
+        path (str): The path as sent, without the query.
+        query (dict[str, list[str]]): The parsed query.
+        form (dict[str, list[str]]): The parsed form of a POST, without the token.
+        token (str): The token of this session, for the forms of a page.
+        app (App): The project and its jobs.
+        groups (tuple[str, ...]): The parts of the path that the pattern captured.
+        files (dict[str, bytes]): The files of a multipart POST by field name; empty for
+            any other request.
+
+    """
+
+    method: str
+    path: str
+    query: dict[str, list[str]]
+    form: dict[str, list[str]]
+    token: str
+    app: App
+    groups: tuple[str, ...] = ()
+    files: dict[str, bytes] = field(default_factory=dict)
+
+    def one(self, name: str) -> str:
+        """The first value of a form field; ``""`` if it is absent."""
+        return (self.form.get(name) or [""])[0]
+
+
+@dataclass
+class Response:
+    """What a page function returns.
+
+    Attributes:
+        status (int): The HTTP status.
+        body (bytes): The content.
+        content_type (str): The media type.
+        location (str): For a redirect, the address to go to.
+        headers (dict[str, str]): Further headers.
+        policy (str): A content security policy for this response alone; ``""`` for the
+            policy of every page of the interface.
+
+    """
+
+    status: int = 200
+    body: bytes = b""
+    content_type: str = HTML
+    location: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
+    policy: str = ""
+
+
+Handler = Callable[[Request], Response]
+
+
+@dataclass(frozen=True)
+class Route:
+    """One entry of the table: a method, a pattern for the whole path and the function."""
+
+    method: str
+    pattern: re.Pattern[str]
+    handler: Handler
+
+
+def not_committed(app: App) -> str:
+    """How many files of the project git reports as new, changed or removed: the one
+    counter "not committed" of every page. It counts what ``git status`` lists below the
+    project, whoever wrote it, so it agrees with the row of the study and with a terminal.
+    """
+    done = _git.run(
+        app.project.root, "status", "--porcelain=v1", "-z", "--untracked-files=all",
+        "--no-renames", "--", ".",
+    )  # fmt: skip
+    if done.returncode != 0:
+        return "unknown"
+    return str(sum(1 for entry in done.stdout.split("\0") if len(entry) > 3))
+
+
+def bar(app: App) -> list[tuple[str, object]]:
+    """The counters of the top bar. A ``regen/ui.toml`` that cannot be read is said in the
+    place of the count of the pilots: a page that does not need the file is still served.
+    """
+    try:
+        pilots = f"{len(studyplan.load_ui(app.project.root).pilots)} chosen"
+    except ConfigurationError:
+        pilots = "regen/ui.toml cannot be read"
+    running = app.store.current()
+    return [
+        ("pilots", pilots),
+        ("running", running.title if running else "nothing"),
+        ("not committed", not_committed(app)),
+    ]
+
+
+def render(
+    request: Request,
+    title: str,
+    body: str,
+    *,
+    status_code: int = 200,
+    refresh: int = 0,
+    counters: list[tuple[str, object]] | None = None,
+) -> Response:
+    app = request.app
+    shown = bar(app) if counters is None else counters
+    text = html.page(
+        title=title,
+        project=app.project.name,
+        counters=shown,
+        body=body,
+        refresh=refresh,
+    )
+    return Response(status_code, text.encode("utf-8"))
+
+
+def problem(request: Request, status_code: int, title: str, message: str) -> Response:
+    body = (
+        f'<p class="error">{html.esc(message)}</p>'
+        '<p class="note">Nothing was changed. The back button of the browser returns to '
+        f"the page you came from, or go to the {html.link('/overview', 'overview')}.</p>"
+    )
+    return render(request, title, body, status_code=status_code, counters=[])
+
+
+def redirect(location: str) -> Response:
+    """A 303 to `location`, which the browser follows with a GET."""
+    return Response(303, b"", location=location)
+
+
+def state_badge(state: str) -> html.Html:
+    return html.badge(state, "ok" if state == "clean" else "result")
+
+
+def unreadable(request: Request, loaded: Loaded) -> str:
+    root = request.app.project.root
+    if loaded.missing:
+        hint = (
+            "<p>This project has no architecture record yet. Print the example with "
+            "<code>babregen example architecture</code>, save it as "
+            f"{html.editor_link(root / 'regen' / 'architecture.toml', text='regen/architecture.toml')}"
+            ", and reload this page. Pilots can be chosen once the record loads.</p>"
+        )
+        return hint
+    return (
+        '<p class="error">The records of this project do not load.</p>'
+        f'<pre class="log">{html.esc(loaded.problem)}</pre>'
+        "<p>Fix them in VS Code and reload this page; <code>babregen check</code> "
+        "names every problem.</p>"
+    )
+
+
+def file_states(app: App, names: list[str] | tuple[str, ...]) -> dict[str, str]:
+    """The git state of project files with one git call; a name that is not a plain path
+    below the project (a damaged record) is ``unreadable``."""
+    good = [n for n in names if below_project(n)]
+    found = _git.states(app.project.root, good, app.project.prefix)
+    return {n: found.get(n, "unreadable") for n in names}
+
+
+def busy(request: Request, exc: Busy) -> Response:
+    """The 409 for a refused action; it links to the long job that runs, if that is why."""
+    body = f'<p class="error">{html.esc(exc)}</p>'
+    if exc.job_id:
+        body += f"<p>{html.link(f'/jobs/{exc.job_id}', 'Open the running job')}</p>"
+    return render(request, "Busy", body, status_code=409, counters=[])
+
+
+def start(
+    request: Request,
+    kind: str,
+    title: str,
+    inputs: dict,
+    work: Callable[..., Outcome],
+    writes: bool = False,
+    pass_job: bool = False,
+) -> Response:
+    """Run `work` as a job and redirect to its page; a busy project answers 409. With
+    `pass_job` the function gets the job record, to find the directory of the job."""
+    try:
+        job = request.app.store.run(
+            kind, title, inputs, work, writes=writes, pass_job=pass_job
+        )
+    except Busy as exc:
+        return busy(request, exc)
+    return redirect(f"/jobs/{job.id}")

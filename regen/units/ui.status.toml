@@ -1,0 +1,315 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The overview of the interface: one entry per pilot with one row per module, the
+state of the record, the check, the deletion test, the mutation report, the gate, the run and
+the coding, what comes next and why it is blocked, and the gate and coding directories of the
+project through the two status functions of the review engine. Nothing below sealed/ or
+proposals/ is read."""
+pace = "slow"
+public = [
+    "CODING_NEXT",
+    "COLUMNS",
+    "MACHINE_PARTS",
+    "STOP_CLASSES",
+    "GATE_COMMANDS",
+    "GATE_NEXT",
+    "OPERATOR_NOTE",
+    "operator_lines",
+    "START_NOTE",
+    "study_gaps",
+    "OPERATOR_SCRIPT",
+    "OPERATOR_STEPS",
+    "Cell",
+    "PilotStatus",
+    "ReviewDir",
+    "Stage",
+    "UnitRow",
+    "review_id",
+    "pilot_status",
+    "review_dirs",
+    "study_rows",
+    "study_stages",
+    "waits_for_operator",
+]
+depends_on = [
+    "babregen_slm.ui.project.packages",
+]
+evaluations = ["tests/test_regen_eval_ui_status.py"]
+unit_tests = []
+
+[[intent]]
+id = "UISTA-1"
+scope = "pilot_status, UnitRow"
+invariant = """
+Every pilot gives one entry in the order chosen, and every module directly in its package
+directory gives one row that names the record of the unit if there is one. A pilot that is
+not a package directory any more gives an entry with a reason and no rows."""
+reason = """
+The person decides from this table what to do next. A pilot that disappeared must be said,
+not dropped, and a module without a record is the first thing to do."""
+evaluations = ["test_the_status_rows_say_whether_a_record_exists"]
+decisions = ["interface-from-babregen"]
+
+
+[[intent]]
+id = "UISTA-2"
+scope = "pilot_status, UnitRow"
+invariant = """
+The first step that is not done decides the line of a unit and says what comes next; the
+steps after it show waits. A missing record or an error of the record blocks every step and
+shows its reason with a file and line; mutation and gate are proposed before the regeneration.
+A result that is found (a mutation report, a run) is shown as it is found."""
+reason = """
+The person decides from this table what to do next. It blocks only on a real precondition."""
+evaluations = [
+    "test_a_unit_without_a_record_waits_for_new_unit",
+    "test_a_clean_unit_proposes_the_mutation_before_anything_else",
+    "test_a_record_with_an_error_blocks_the_rest_with_its_reason",
+    "test_an_undeclared_dependent_is_a_gap_that_blocks_with_its_reason",
+    "test_a_mutation_report_that_is_found_is_shown_with_its_survivors",
+    "test_a_run_and_a_coding_directory_are_found_by_their_manifests",
+    "test_the_overview_page_shows_the_table_the_reasons_and_the_review_directories",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTA-3"
+scope = "review_dirs, find_results"
+invariant = """
+Every gate and coding directory below regen/runs/ is listed with the stage, the next step in
+plain words and the reason, all from the two status functions and the words of the step
+vocabularies. A directory whose status cannot be made shows as unreadable with the reason.
+The reason is labelled by the next step: waiting for at the two agent steps of a gate, to do at
+a commit or a push that the reason itself asks for, blocked at every other step.
+A directory named sealed or proposals is never entered."""
+reason = """
+The overview shows what the page of the current stage shows and nothing more; a second source
+for the reasons would drift from the commands that refuse. In 0.8.0 the owner read "blocked"
+beside "next: commit seal.toml" as an error, although the commit was the step to take."""
+evaluations = [
+    "test_only_the_two_agent_steps_of_a_gate_wait_and_a_refusal_is_blocked",
+    "test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status",
+    "test_the_text_of_the_overview_is_the_text_of_the_status",
+    "test_a_gate_of_another_version_says_why",
+    "test_a_review_directory_that_cannot_be_read_is_shown_not_hidden",
+    "test_the_words_cover_every_step_of_the_status_vocabularies",
+    "test_nothing_below_sealed_or_proposals_is_entered",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTA-4"
+scope = "the mutation and run columns"
+invariant = """
+A mutation report or a run that is found is shown, and it is marked stale, with the reason, when the
+module no longer has the recorded hash, the report says dirty, the module or its evaluations differ from
+the recorded commit, or the check says PROV08 or PROV09 for the run; for a run the overview uses the
+wording of the check. A stale result is not hidden and the next step proposes the rerun with a link to
+the step. The steps that the overview proposes are links."""
+reason = """
+A verdict that no longer describes the code must not be read as current, and the overview must agree with
+the check."""
+evaluations = [
+    "test_the_overview_links_the_steps_it_proposes",
+    "test_a_report_of_the_unchanged_module_is_current",
+    "test_a_changed_module_makes_the_report_stale_with_its_reason_and_proposes_the_rerun",
+    "test_a_report_of_a_dirty_tree_is_stale",
+    "test_changed_evaluations_since_the_recorded_commit_make_the_report_stale",
+    "test_a_run_is_stale_exactly_where_the_check_says_so_in_its_words",
+    "test_a_hostile_base_never_reaches_git_as_an_option",
+    "test_a_base_that_is_not_a_full_object_name_is_a_stale_report",
+    "test_a_base_that_the_repository_does_not_have_is_a_stale_report",
+    "test_a_module_that_is_not_below_the_project_is_not_compared",
+    "test_a_module_that_looks_like_an_option_is_only_a_path",
+    "test_an_evaluation_that_leaves_the_project_is_not_compared",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTA-5"
+scope = "find_results, pilot_status, review_dirs"
+invariant = """
+One corrupt file does not stop the overview: a report or run record that is not valid TOML is listed
+as unreadable below the table, a report whose numbers are wrong shows as unreadable in its row, a
+review directory whose status cannot be made shows as unreadable, and a check that cannot read a file
+says so in the row of the unit. The names of the results come from one function and the files from
+one reader."""
+reason = """
+A file of the project can say anything. A page that answers 500 for one bad file hides every other
+unit from the person who must fix it."""
+evaluations = [
+    "test_a_mutation_report_that_is_not_toml_is_listed_as_unreadable_and_the_rest_is_shown",
+    "test_a_report_whose_numbers_are_wrong_shows_as_unreadable_in_its_row",
+    "test_a_run_record_that_is_not_toml_is_listed_and_the_overview_goes_on",
+    "test_a_review_manifest_of_the_wrong_shape_is_shown_unreadable_not_fatal",
+    "test_a_check_that_cannot_read_a_file_shows_in_the_row_and_the_page_goes_on",
+    "test_the_overview_has_one_stem_and_one_reader_for_toml",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the overview page renders the rows"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_status.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/review_pages.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/reviews.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_review.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_workflow.py"
+kind = "test"
+note = "the workflow through the interface, step by step"
+
+[[intent]]
+id = "UISTA-6"
+scope = "UnitRow: next, go, review, where, hint, command"
+invariant = """
+A row that names a next step holds a way to take it: a step page, the page of its gate or coding
+directory, or a file for the editor. A step of a gate that the operator takes in a terminal (the
+two agents, assign, seal) says so in a hint, and for assign and seal the row holds the command
+line with the directory; waits_for_operator is true exactly then."""
+reason = """
+In 0.3.1 the owner stood at 'waiting for the operator' with a link and no word that somebody has
+to act in a terminal, and a coding in progress had no link in its row. Decision 3 of the owner
+stays: no button for these steps, so the words must lead."""
+evaluations = ["test_every_next_step_of_a_row_has_a_way_to_take_it"]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTA-7"
+scope = "find_results, study_rows"
+invariant = """
+With a study directory, the mutation reports of its directory mutation/ are found beside those
+of regen/runs/mutate/, and what lies in the study comes last among the reports, the gates and
+the codings. A repeated report (-r2, -r3) comes after the one that it repeats, so that a row of
+the overview shows the newest result of the study. study_rows lists what
+the study holds by the places that babregen report reads: the controls, the mutation reports,
+the canaries, the runs and the rescored runs. A run record elsewhere and a score run in the
+place of the runs are left out."""
+reason = """
+A person who runs a study in the browser must see which controls and which seeds are done. A
+table that followed another rule than the report would promise a report that the command does
+not write."""
+evaluations = [
+    "test_the_reports_and_the_reviews_of_a_study_are_found_and_come_last",
+    "test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats",
+    "test_the_overview_lists_what_the_study_holds_and_links_its_steps",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTA-8"
+scope = "study_stages, study_changes, reviews_wait, Stage"
+invariant = """
+study_stages lists the stages of a study in the order of a study: the controls, the mutation
+analysis, the canary, the runs, the reproduction, the commit of the machine part, the gate and
+the coding. Each stage says what the study directory holds and names the link that takes it on,
+and one stage is marked as the next. With the table [plan] a stage is counted against the plan
+and stays the next one until the plan is met; without it a stage is left with its first result.
+The runs of a plan are its runs and its repetitions, and a completed run in a directory named
+-again-try<k> counts as a repetition and not as the first run of its unit and seed.
+A control against its expectation stops the study on the controls: the stage keeps the mark,
+says which control, and neither it nor the runs offer a link. From the first rescored copy on
+the controls, the mutation analysis and the runs offer no link. The reproduction is open, and
+the next stage, until every run with a verdict has its copy; a copy that differs is named. The
+commit is offered only then, and the gate and the coding only after it. A unit is counted once,
+with the survivors of its newest report, and a unit with more than one report is named. A run
+directory without a record is named as no result. Only a rejected run asks for a coding.
+The stage of a gate that is not started has no link and is still the next stage: it carries
+the command line of an operator with the gate directory and the reports that have survivors,
+which is the script operate_gate.sh where the study directory holds it and babregen gate
+start otherwise. A complete gate that holds fewer survivors than the study says so. A coding
+without a proposal has the label "finished", not "blocked". study_gaps names what a study
+lacks that no stage can still bring (a record that cannot be read, runs without a completed
+canary, a control against its expectation, results that the plan names), and the overview
+does not call such a study done.
+study_changes lists the files of the machine part that are new, changed or removed against
+HEAD: everything below the study directory but its gate, its coding, a practice coding, the
+figures, the report REPORT.* and a run directory without a run.toml, and without a file that
+git ignores, a symbolic link or anything below sealed/ or proposals/.
+reviews_wait says what the gate and the coding of a study wait for: "runs" until a run has a
+verdict and every run with a verdict has its rescored copy, then "commit" with the files of
+study_changes while one is listed, and nothing after that. The step of the interface and the
+commands gate start and coding start ask this one function.
+A run record whose generator, base, final or judge is no table is listed with the files that
+cannot be read and takes no page down. For the row of a unit, a canary, a rescored copy, a
+control and a practice coding are no run of the unit; a rejected run without a coding asks for
+one also when a later run was accepted; an aborted run asks for the same seed again; and a
+complete gate that rated another number of survivors than the newest report is "of another
+report"."""
+reason = """
+A person who is new to a study must be told what comes next, and the order matters: a commit
+between two runs gives them different base commits, which babregen report lists as a deviation.
+The gate and the coding commit by themselves in an order that their checks verify, so a commit
+of the whole directory would break them. The mark "next" was wrong in four states: it left the
+controls after one of seven, it said nothing of a control against its expectation, a partial
+rescoring closed the machine part, and the practice coding and the report brought its commit
+back (deep check of 2026-12-05, findings F12 and the class 3 findings on the mark)."""
+evaluations = [
+    "test_the_stages_of_a_study_name_what_is_next",
+    "test_the_stages_of_a_study_count_against_its_plan",
+    "test_a_repetition_of_the_plan_is_counted_as_a_run_of_its_own",
+    "test_the_changes_of_a_study_are_its_machine_part",
+    "test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part",
+    "test_the_machine_part_of_a_study_is_committed_with_one_button",
+    "test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_ui_study_overview_vs_report.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "tests/test_ui_study_stage_links.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "tests/test_ui_study_unit_row.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "tests/ui_study_help.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/guide.py"
+kind = "code"
+note = "the stages and the facts of the study, from which the action is decided"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_guide.py"
+kind = "test"
+note = "finds the results of the fixture study"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"

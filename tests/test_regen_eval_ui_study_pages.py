@@ -1,0 +1,366 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Tests from the deep check of 2026-12-05: the commit of the machine part, the counters of the top
+bar, the reload of the overview and files that cannot be read.
+
+A test asserts what would be right; a test that FAILS is a finding. The tests named
+``test_sound_...`` record what holds.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+
+import pytest
+from babregen import studyfacts, studyplan
+from conftest import git
+from ui_client import Client, running
+from ui_longhelp import fixture_report
+from ui_study_help import (
+    STUDY,
+    name_the_study,
+    report,
+    run,
+    run_toml,
+    stages,
+    study_table,
+    text_of,
+    upcoming,
+)
+
+from babregen_slm.ui.jobs import Outcome
+
+pytestmark = pytest.mark.regen
+
+
+MACHINE = "commit of the machine part"
+
+
+def committed_machine_part(sub) -> None:
+    """A closed machine part, committed, with the study named in regen/ui.toml."""
+    head = {"commit": git(sub, "rev-parse", "HEAD")}
+    run_toml(sub / STUDY / "controls" / "calc-negative", accepted=False, base=head)
+    fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=0)
+    (sub / STUDY / "canary").mkdir()
+    (sub / STUDY / "canary" / "run.toml").write_text(
+        'unit = "core.calc"\nprotocol = "canary"\nstatus = "completed"\n'
+    )
+    run(sub, "core.calc-seed1-try1", accepted=True, base=head)
+    run_toml(sub / STUDY / "rescore" / "core.calc-seed1-try1", accepted=True)
+    name_the_study(sub)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "the machine part")
+
+
+# --- R3-20: what the machine part is -----------------------------------------------------
+
+
+def test_a_practice_coding_and_the_report_are_no_machine_part(sub):
+    """R3-20. `study_changes` takes every file of the study directory outside ``gate/`` and
+    ``coding/``. The tutorial puts two more things there after the commit of the machine
+    part: the practice coding (``practice/coding``) and the report (``REPORT.md``,
+    ``REPORT.html``, ``figures/``). Each makes the stage "commit of the machine part" the
+    next one again, with the fixed message "record the controls, the mutation analysis
+    and the runs of the study"."""
+    from babregen.review import coding
+
+    committed_machine_part(sub)
+    assert studyfacts.study_changes(sub, STUDY) == [] and upcoming(sub) == []
+    coding.start(
+        sub,
+        sub / STUDY / "practice" / "coding",
+        [sub / STUDY / "controls" / "calc-negative"],
+    )
+    (sub / STUDY / "REPORT.md").write_text("# report\n")
+    taken = studyfacts.study_changes(sub, STUDY)
+    assert upcoming(sub) == [], f"next: {upcoming(sub)}, files: {taken}"
+
+
+def test_a_removed_file_of_the_machine_part_is_counted(sub):
+    """R3-21. The step rescore says "Remove the directory in a terminal to rescore again".
+    After the removal of a committed directory git has changes below the study, the stage
+    says "nothing to commit", and no button commits the removal: `study_changes` counts
+    files on disk only."""
+    committed_machine_part(sub)
+    import shutil
+
+    shutil.rmtree(sub / STUDY / "rescore")
+    dirty = git(sub, "status", "--porcelain", "--", STUDY)
+    assert dirty.startswith(("D ", " D"))
+    assert stages(sub)[MACHINE].holds != "nothing to commit"
+
+
+# --- R3-22: the counter of the top bar ----------------------------------------------------
+
+
+def test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same(sub):
+    """R3-22 (known finding 7). "not committed" of the top bar counts the files that a job
+    of the interface wrote and that are not clean (`routes._not_committed`). The row of
+    the study counts by git. Files that a terminal wrote show in the row and not in the
+    bar; the bar is shown on the overview only."""
+    name_the_study(sub)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "name the study")
+    run(sub, "core.calc-seed1-try1", accepted=True)  # written without a job
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/overview").body
+        other = web.get("/jobs").body
+    bar = int(re.search(r"not committed: (\d+)", text_of(page.split("<main>")[0]))[1])
+    row = int(
+        re.search(r"not committed: (\d+) files", study_table(page)[MACHINE][0])[1]
+    )
+    assert f"not committed: {bar}" in text_of(other.split("<main>")[0])  # on every page
+    assert bar == row, f"the bar says {bar}, the row of the study says {row}"
+
+
+def test_the_counter_returns_to_zero_when_everything_is_committed(sub):
+    """R3-23. A file that a job wrote, that was committed and later removed with a commit
+    (the ``.gitignore`` of a gate at its last commit, a ``rescore`` directory that was
+    removed to rescore again) counts as not committed for ever: `_git.states` calls a path
+    that is neither on disk nor in HEAD "untracked"."""
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        path = sub / "regen" / "runs" / "gate" / ".gitignore"
+
+        def work() -> Outcome:
+            path.parent.mkdir(parents=True)
+            path.write_text("sealed/\n")
+            return Outcome("ok", "written", files=("regen/runs/gate/.gitignore",))
+
+        server.app.store.run("gate-start", "Start a gate", {}, work, writes=True)
+        git(sub, "add", "-A")
+        git(sub, "commit", "-q", "-m", "gate: start")
+        path.unlink()
+        git(sub, "add", "-A")
+        git(sub, "commit", "-q", "-m", "gate: last rating")
+        assert git(sub, "status", "--porcelain") == ""  # everything is committed
+        page = web.get("/overview").body
+    assert "not committed: 0" in text_of(page.split("<main>")[0])
+
+
+# --- the commit itself -------------------------------------------------------------------
+
+
+def test_a_file_that_appears_between_the_page_and_the_button_stops_the_commit(
+    sub,
+):
+    """Sound: the page showed four files; a fifth appears, and one changes, before the
+    button is pressed. Nothing is committed and the job says why."""
+    name_the_study(sub)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "name the study")
+    run(sub, "core.calc-seed1-try1", accepted=True)
+    run_toml(sub / STUDY / "rescore" / "core.calc-seed1-try1", accepted=True)
+    before = git(sub, "rev-parse", "HEAD")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/study/commit").body
+        digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page)[1]
+        (sub / STUDY / "core.calc-seed1-try1" / "late.txt").write_text("late\n")
+        new = web.post("/study/commit", {"digest": digest})
+        said = web.get(new.headers["location"]).body
+        (sub / STUDY / "core.calc-seed1-try1" / "late.txt").unlink()
+        (sub / STUDY / "core.calc-seed1-try1" / "candidate.py").write_text("x = 2\n")
+        changed = web.post("/study/commit", {"digest": digest})
+        after = web.get(changed.headers["location"]).body
+    assert git(sub, "rev-parse", "HEAD") == before
+    for body in (said, after):
+        assert "A file changed since the page was shown; reload the page." in body
+        assert '<span class="badge failed">failed</span>' in body
+
+
+def test_ignored_files_and_the_gate_stay_out_of_the_commit(sub):
+    """Sound: a file that git ignores, the gate, the coding of the study and everything
+    below ``sealed`` or ``proposals`` are not listed; a result of a repeated step is."""
+    (sub / ".gitignore").write_text("*.log\n")
+    git(sub, "add", ".gitignore")
+    git(sub, "commit", "-q", "-m", "ignore")
+    fixture_report(sub, f"{STUDY}/mutation/core.calc.toml")
+    fixture_report(sub, f"{STUDY}/mutation/core.calc-r2.toml")
+    for rel in ("gate/gate.toml", "coding/coding.toml", "x/sealed/a.toml", "run.log"):
+        (sub / STUDY / rel).parent.mkdir(parents=True, exist_ok=True)
+        (sub / STUDY / rel).write_text("x = 1\n")
+    assert studyfacts.study_changes(sub, STUDY) == [
+        f"{STUDY}/mutation/core.calc-r2.toml",
+        f"{STUDY}/mutation/core.calc.toml",
+    ]
+
+
+# --- the reload ----------------------------------------------------------------------------
+
+
+def test_the_overview_has_no_field_that_a_reload_could_empty(sub):
+    """Sound: the overview holds no form and no field, so its reload loses nothing typed.
+    R3-24 (reading only) is what it does hide: the list "Every result of the study" is a
+    ``<details>`` without ``open``, which every reload closes again."""
+    from babregen import load_spec
+    from babregen.review import gate
+
+    fixture_report(sub, f"{STUDY}/mutation/core.calc.toml")
+    gate.start(
+        load_spec(sub),
+        sub / STUDY / "gate",
+        [sub / STUDY / "mutation" / "core.calc.toml"],
+    )
+    name_the_study(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/overview").body
+    main = page.split("<main>", 1)[1]
+    assert 'data-refresh="10"' in page
+    assert not re.search(r"<(form|input|textarea|select)\b", main)
+    assert "<details><summary>Every result of the study</summary>" in main
+
+
+# --- R3-25: files that cannot be read ---------------------------------------------------------
+
+ODD_RUNS = {
+    "generator is a text": 'unit = "core.calc"\nprotocol = "regeneration"\n'
+    'status = "completed"\naccepted = true\ngenerator = "qwen"\n',
+    "generator is a list": 'unit = "core.calc"\nprotocol = "regeneration"\n'
+    'status = "completed"\naccepted = true\ngenerator = [1]\n',
+    "unit is a list": 'unit = ["core.calc"]\nprotocol = "regeneration"\n'
+    'status = "completed"\naccepted = true\n',
+    "status is a number": 'unit = "core.calc"\nprotocol = "regeneration"\nstatus = 3\n',
+    "started is a date": 'unit = "core.calc"\nprotocol = "regeneration"\n'
+    'status = "completed"\naccepted = true\nstarted = 2026-01-02T00:00:00Z\n',
+    "empty": "",
+    "not utf-8": b"\xff\xfe unit",
+    "not toml": "unit = = 3\n",
+}
+
+
+@pytest.mark.parametrize("case", sorted(ODD_RUNS))
+def test_one_odd_run_record_does_not_take_the_overview_down(sub, case):
+    """R3-25. A ``run.toml`` in the place of the runs that is TOML but not of the shape of
+    a run must show as a file that cannot be read and leave the rest of the page."""
+    name_the_study(sub)
+    run(sub, "core.calc-seed1-try1", accepted=True)
+    odd = sub / STUDY / "core.calc-seed2-try1"
+    odd.mkdir()
+    content = ODD_RUNS[case]
+    if isinstance(content, bytes):
+        (odd / "run.toml").write_bytes(content)
+    else:
+        (odd / "run.toml").write_text(content)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        reply = web.get("/overview")
+    assert reply.status == 200, f"{case}: {reply.status} {text_of(reply.body)[-300:]}"
+    assert "core.calc-seed1-try1" in reply.body  # the good run is still listed
+
+
+ODD_REPORTS = {
+    "unit is a list": {"unit": ["samplepkg.core.calc"]},
+    "evaluations is a text": {"evaluations": "tests/test_regen_eval_calc.py"},
+    "evaluations hold a number": {"evaluations": [3]},
+    "module is a number": {"module": 3},
+    "module is a directory": {"module": "src/samplepkg/core"},
+    "planted is a text": {"planted": "four"},
+    "base is a number": {"base": 7},
+}
+
+
+@pytest.mark.parametrize("case", sorted(ODD_REPORTS))
+def test_one_odd_mutation_report_does_not_take_the_overview_down(sub, case):
+    """R3-25, the same for a mutation report of the study."""
+    import tomllib
+
+    from babregen.review import dump
+
+    name_the_study(sub)
+    good = fixture_report(sub, f"{STUDY}/mutation/core.calc.toml")
+    data = tomllib.loads(good.read_text()) | ODD_REPORTS[case]
+    key, value = next(iter(ODD_REPORTS[case].items()))
+    try:
+        text = dump("mutation", data)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        # the writer of the tool refuses the shape: write the line by hand
+        line = f"{key} = {value!r}".replace("'", '"')
+        text = re.sub(rf"(?m)^{key} = .*$", line, good.read_text(), count=1)
+    good.write_text(text)
+    assert tomllib.loads(good.read_text())[key] == value  # the file has the odd shape
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        reply = web.get("/overview")
+    assert reply.status == 200, f"{case}: {reply.status} {text_of(reply.body)[-300:]}"
+
+
+def test_a_file_without_the_right_to_read_is_listed_and_the_page_goes_on(sub):
+    """Sound: a ``run.toml`` and a mutation report that the server may not read are listed
+    under "Files that cannot be read"; the rest of the page is there."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads every file")
+    name_the_study(sub)
+    run(sub, "core.calc-seed1-try1", accepted=True)
+    run(sub, "core.calc-seed2-try1", 2, accepted=True)
+    locked = sub / STUDY / "core.calc-seed2-try1" / "run.toml"
+    locked.chmod(0)
+    try:
+        with running(sub) as server:
+            web = Client(server)
+            web.login()
+            reply = web.get("/overview")
+    finally:
+        locked.chmod(0o644)
+    assert reply.status == 200
+    assert "Files that cannot be read" in reply.body
+    assert "core.calc-seed2-try1/run.toml" in reply.body
+    assert "1 run: 1 accepted" in text_of(reply.body)
+
+
+def test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study(sub):
+    """R3-26. A run record of the study that is not TOML is listed at the foot of the page
+    under "Files that cannot be read". The table of the study counts without it and can
+    say "Every stage is done. Write the report in a terminal", and ``babregen report``
+    then refuses the whole study because of that file."""
+    from babregen._tools import ConfigurationError
+
+    committed_machine_part(sub)
+    bad = sub / STUDY / "core.calc-seed2-try1"
+    bad.mkdir()
+    (bad / "run.toml").write_text("unit = = 3\n")
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "a damaged record")
+    with pytest.raises(ConfigurationError, match="is not a TOML file"):
+        report(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/overview").body
+    study = text_of(page.split("<h2>Study ", 1)[1].split("<h2>", 1)[0])
+    assert "Files that cannot be read" in page  # sound: it is listed
+    assert "Every stage is done" not in study, study
+
+
+# --- the start page --------------------------------------------------------------------------
+
+
+def test_the_job_of_the_pilots_says_that_no_study_directory_is_named(sub):
+    """R3-27. The start page has two forms: the pilots ("Save and continue") and the
+    protocol with the study directory ("Save"). A reader who ticks a pilot, types the
+    study directory and presses "Save and continue" loses the study directory without a
+    word: a browser sends the fields of one form."""
+
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/").body
+        forms = re.findall(r'<form method="post" action="([^"]+)"', page)
+        assert forms == ["/pilots", "/project"]  # recorded: two forms, two buttons
+        # what the browser sends for "Save and continue": the fields of the first form
+        reply = web.post("/pilots", {"pilot": "samplepkg.core"})
+        assert reply.status == 303
+        said = web.get(reply.headers["location"]).body
+    assert studyplan.load_ui(sub).study == ""  # recorded: the typed name is not saved
+    # what would be right: the result says that the study directory is still not named
+    assert "study" in text_of(said.split("<main>", 1)[1]).lower()

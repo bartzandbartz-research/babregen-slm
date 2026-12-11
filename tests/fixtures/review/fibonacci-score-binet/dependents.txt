@@ -1,0 +1,2 @@
+PASS import mathregen
+PASS docstring example fibonacci #1

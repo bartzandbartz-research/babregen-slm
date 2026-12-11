@@ -20,14 +20,16 @@ import ast
 import json
 import re
 import tomllib
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Sequence
 
-from babregen_slm.blinding import BlindingFirewall
+from babregen import studyfacts, studyplan
+from babregen.spec import RegenSpec, SpecError
+from babregen.write import Written, add_intent, new_decision
+
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError
-from babregen_slm.session import StudySession
 
 __all__ = [
     "DECISION_STATUSES",
@@ -38,15 +40,16 @@ __all__ = [
     "SchemaValidationError",
     "SlmAuthor",
     "UnitInspection",
-    "apply_intent_to_unit_file",
     "critique_vague_invariant",
     "fold_prose",
+    "frozen",
     "inspect_unit_ast",
     "render_decision_toml",
     "render_intent_toml",
     "validate_decision_draft",
     "validate_intent_item",
-    "write_decision_file",
+    "write_decision",
+    "write_intents",
 ]
 
 DECISION_STATUSES = ("active", "superseded", "expired")
@@ -54,10 +57,27 @@ EVIDENCE_PREFIXES = ("file:", "commit:", "KB:", "url:")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _BLANK_LINE_RE = re.compile(r"\r?\n[ \t]*\r?\n")
 _VAGUE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\b(fast|faster|quick|quickly|efficient|performant)\b", re.I), "Specify a concrete complexity bound, input size, or timeout instead of a vague speed word."),
-    (re.compile(r"\b(clean|nice|good|better|well[- ]written|proper|properly|robust)\b", re.I), "Replace subjective quality words with an observable input/output behavior or error contract."),
-    (re.compile(r"\b(handle|handles)\s+errors?\b", re.I), "Name the exact exception type or return value expected on invalid input."),
-    (re.compile(r"\b(etc\.|and so on|various|appropriately)\b", re.I), "Enumerate the concrete cases or boundaries explicitly so a test can verify them."),
+    (
+        re.compile(
+            r"\b(fast|faster|quick|quickly|efficient|performant)\b", re.IGNORECASE
+        ),
+        "Specify a concrete complexity bound, input size, or timeout instead of a vague speed word.",
+    ),
+    (
+        re.compile(
+            r"\b(clean|nice|good|better|well[- ]written|proper|properly|robust)\b",
+            re.IGNORECASE,
+        ),
+        "Replace subjective quality words with an observable input/output behavior or error contract.",
+    ),
+    (
+        re.compile(r"\b(handle|handles)\s+errors?\b", re.IGNORECASE),
+        "Name the exact exception type or return value expected on invalid input.",
+    ),
+    (
+        re.compile(r"\b(etc\.|and so on|various|appropriately)\b", re.IGNORECASE),
+        "Enumerate the concrete cases or boundaries explicitly so a test can verify them.",
+    ),
 )
 
 _INTENT_SYSTEM_PROMPT = """\
@@ -177,7 +197,9 @@ def critique_vague_invariant(text: str) -> list[str]:
         if pattern.search(text):
             findings.append(advice)
     if len(text.strip()) < 15:
-        findings.append("Invariant is very short; state the expected behavior and boundary clearly.")
+        findings.append(
+            "Invariant is very short; state the expected behavior and boundary clearly."
+        )
     return findings
 
 
@@ -233,7 +255,9 @@ def validate_decision_draft(draft: DecisionDraft) -> list[str]:
 
     if not _ISO_DATE_RE.fullmatch(draft.date_str.strip()):
         errors.append(f"Decision `date` must be YYYY-MM-DD, got {draft.date_str!r}.")
-    if draft.review_after.strip() and not _ISO_DATE_RE.fullmatch(draft.review_after.strip()):
+    if draft.review_after.strip() and not _ISO_DATE_RE.fullmatch(
+        draft.review_after.strip()
+    ):
         errors.append(
             f"Decision `review_after` must be YYYY-MM-DD, got {draft.review_after!r}."
         )
@@ -250,7 +274,9 @@ def validate_decision_draft(draft: DecisionDraft) -> list[str]:
 
     for idx, alt in enumerate(draft.alternatives, 1):
         if not alt.option.strip() or _has_line_break(alt.option):
-            errors.append(f"Alternative #{idx} `option` must be a single non-empty line.")
+            errors.append(
+                f"Alternative #{idx} `option` must be a single non-empty line."
+            )
         try:
             fold_prose(alt.rejected_because)
         except SchemaValidationError as exc:
@@ -347,6 +373,10 @@ def render_decision_toml(draft: DecisionDraft) -> str:
     return rendered
 
 
+_UNIT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*")
+"""The whole text of a unit name."""
+
+
 def _find_module_path(project_root: Path, unit_stem: str) -> Path | None:
     """Resolve module path from `regen/architecture.toml` or `src/*/` without importing."""
     arch_file = project_root / "regen" / "architecture.toml"
@@ -390,19 +420,24 @@ def _format_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
 def inspect_unit_ast(
     project_root: Path,
     unit_stem: str,
-    *,
-    firewall: BlindingFirewall | None = None,
 ) -> UnitInspection:
     """Inspect public signatures, docstrings, and existing unit record via AST only.
 
-    Never imports target code and respects `BlindingFirewall`.
+    The module is parsed and never imported. The unit is a dotted name of identifiers, so
+    that it cannot name a path outside the package.
+
+    Raises:
+        ValueError: If `unit_stem` is not a dotted name.
     """
+    if not _UNIT.fullmatch(unit_stem):
+        raise ValueError(
+            f"{unit_stem!r} is not a unit: a dotted name of identifiers, such as "
+            "fibonacci or core.calc"
+        )
     mod_path = _find_module_path(project_root, unit_stem)
     mod_doc = ""
     signatures: list[str] = []
     if mod_path is not None:
-        if firewall is not None:
-            firewall.assert_readable(mod_path)
         try:
             tree = ast.parse(mod_path.read_text(encoding="utf-8"))
             mod_doc = (ast.get_docstring(tree) or "").strip()
@@ -422,8 +457,6 @@ def inspect_unit_ast(
     existing_evals: list[str] = []
     existing_items: list[IntentDraft] = []
     if unit_toml.is_file():
-        if firewall is not None:
-            firewall.assert_readable(unit_toml)
         try:
             data = tomllib.loads(unit_toml.read_text(encoding="utf-8"))
             for ev in data.get("evaluations", []):
@@ -461,7 +494,7 @@ def inspect_unit_ast(
 
 def _prefix_for_unit(unit_stem: str) -> str:
     token = re.sub(r"[^A-Za-z0-9]", "", unit_stem.split(".")[-1]).upper()
-    return (token[:4] or "UNIT")
+    return token[:4] or "UNIT"
 
 
 def _parse_intent_blocks(
@@ -478,7 +511,11 @@ def _parse_intent_blocks(
         fields: dict[str, str] = {}
         current_key: str | None = None
         for line in block.splitlines():
-            m = re.match(r"^\s*(ID|SCOPE|INVARIANT|REASON|EVALUATIONS)\s*:\s*(.*)$", line, re.I)
+            m = re.match(
+                r"^\s*(ID|SCOPE|INVARIANT|REASON|EVALUATIONS)\s*:\s*(.*)$",
+                line,
+                re.IGNORECASE,
+            )
             if m:
                 current_key = m.group(1).upper()
                 fields[current_key] = m.group(2).strip()
@@ -535,11 +572,16 @@ def _deterministic_intent_fallback(
     scope_name = unit_stem
     if inspection and inspection.public_signatures:
         first_sig = inspection.public_signatures[0]
-        m = re.match(r"(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z0-9_]*)", first_sig)
+        m = re.match(
+            r"(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z0-9_]*)", first_sig
+        )
         if m:
             scope_name = m.group(1)
 
-    goal_clean = " ".join(user_goal.strip().split()) or f"Preserve the documented public contract of `{scope_name}`."
+    goal_clean = (
+        " ".join(user_goal.strip().split())
+        or f"Preserve the documented public contract of `{scope_name}`."
+    )
     drafts: list[IntentDraft] = []
     if not edge_cases_only:
         drafts.append(
@@ -588,78 +630,116 @@ def _deterministic_intent_fallback(
     return drafts
 
 
-def apply_intent_to_unit_file(
-    unit_toml_path: Path,
-    items: Sequence[IntentDraft],
-    *,
-    dry_run: bool = False,
-) -> str:
-    """Append validated `[[intent]]` items to `regen/units/<stem>.toml` safely."""
-    existing_ids: list[str] = []
-    existing_text = ""
-    if unit_toml_path.is_file():
-        existing_text = unit_toml_path.read_text(encoding="utf-8")
-        data = tomllib.loads(existing_text)
-        existing_ids = [
-            str(entry.get("id", "")).strip()
-            for entry in data.get("intent", [])
-            if isinstance(entry, dict) and entry.get("id")
-        ]
-    block = render_intent_toml(items, existing_ids=existing_ids)
-    combined = (existing_text.rstrip() + "\n\n" + block) if existing_text.strip() else block
-    # Verify complete resulting file parses cleanly as valid TOML before touching disk
-    tomllib.loads(combined)
-    if not dry_run:
-        unit_toml_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = unit_toml_path.with_suffix(".toml.tmp")
-        tmp.write_text(combined, encoding="utf-8")
-        tmp.replace(unit_toml_path)
-    return block
+def frozen(spec: RegenSpec) -> str:
+    """Why the records of the project take no new intent item now; ``""`` if they do.
+
+    The records are frozen with the first result of the study that ``regen/ui.toml``
+    names: an item that is added after a run changes what the run was judged against.
+    """
+    study = studyplan.load_ui(spec.root).study_dir
+    if not study:
+        return ""
+    found = studyfacts.find_results(spec.root, study)
+    inside = [
+        rel for rel, _ in (*found.runs, *found.mutations) if rel.startswith(study)
+    ]
+    if not inside:
+        return ""
+    return (
+        f"the study {study} holds results ({inside[0]} is the first of {len(inside)}), "
+        "and its records are frozen with the first result. A changed record is a "
+        "hypothesis for a new study with a new protocol record"
+    )
 
 
-def write_decision_file(
-    decision_toml_path: Path,
-    draft: DecisionDraft,
-    *,
-    dry_run: bool = False,
-) -> str:
-    """Validate and write a `regen/decisions/<id>.toml` file atomically."""
-    rendered = render_decision_toml(draft)
-    if not dry_run:
-        decision_toml_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = decision_toml_path.with_suffix(".toml.tmp")
-        tmp.write_text(rendered, encoding="utf-8")
-        tmp.replace(decision_toml_path)
-    return rendered
+def write_intents(
+    spec: RegenSpec, unit: str, items: Sequence[IntentDraft], *, dry_run: bool = False
+) -> list[Written]:
+    """Append intent items to a unit record through ``babregen.write.add_intent``.
+
+    babregen checks every item as its command ``add-intent`` does: the unit, the id, the
+    evaluations and the decisions. Nothing is written by this package itself.
+
+    Raises:
+        SpecError: If babregen refuses an item, or the records are frozen (`frozen`).
+    """
+    why = frozen(spec)
+    if why:
+        raise SpecError(f"no intent item is written: {why}")
+    done = []
+    for item in items:
+        done.append(
+            add_intent(
+                spec,
+                unit,
+                scope=item.scope,
+                invariant=item.invariant,
+                reason=item.reason,
+                item_id=item.id or None,
+                evaluations=item.evaluations,
+                decisions=item.decisions,
+                dry_run=dry_run,
+            )
+        )
+    return done
+
+
+def write_decision(
+    spec: RegenSpec, draft: DecisionDraft, *, cite: bool = False, dry_run: bool = False
+) -> Written:
+    """Create a decision record through ``babregen.write.new_decision``.
+
+    The file is created and never overwritten: a record that exists is refused by
+    babregen, and so is an id that is not a file name.
+
+    Raises:
+        SpecError: If babregen refuses the record.
+    """
+    return new_decision(
+        spec,
+        draft.decision_id,
+        title=draft.title,
+        driver=draft.driver,
+        decision=draft.decision,
+        approved_by=draft.approved_by,
+        decided_on=date.fromisoformat(draft.date_str) if draft.date_str else None,
+        status=draft.status,
+        review_after=(
+            date.fromisoformat(draft.review_after) if draft.review_after else None
+        ),
+        evidence=draft.evidence,
+        assumes=draft.assumes,
+        alternatives=tuple((a.option, a.rejected_because) for a in draft.alternatives),
+        cite=cite,
+        dry_run=dry_run,
+    )
 
 
 class SlmAuthor:
     """Bounded local-SLM authoring assistant for `babregen` intent, decisions, and evals."""
 
-    def __init__(
-        self,
-        session: StudySession,
-        client: LmStudioClient,
-        firewall: BlindingFirewall,
-    ) -> None:
-        self.session = session
+    def __init__(self, client: LmStudioClient, model: str | None) -> None:
         self.client = client
-        self.firewall = firewall
+        self.model = model or ""
 
     def _unit_context(self, inspection: UnitInspection | None) -> str:
         if inspection is None:
             return "No existing module inspected."
         lines = [f"Unit stem: {inspection.unit_stem}"]
         if inspection.module_docstring:
-            first_para = inspection.module_docstring.split("\n\n")[0].replace("\n", " ")[:300]
+            first_para = inspection.module_docstring.split("\n\n")[0].replace(
+                "\n", " "
+            )[:300]
             lines.append(f"Module docstring: {first_para}")
         if inspection.public_signatures:
             lines.append("Public signatures (AST-only):")
             for sig in inspection.public_signatures[:10]:
                 lines.append(f"  - {sig}")
         if inspection.existing_intent_ids:
-            lines.append("Existing intent IDs: " + ", ".join(inspection.existing_intent_ids))
-        return self.firewall.sanitize_context_lines("\n".join(lines))
+            lines.append(
+                "Existing intent IDs: " + ", ".join(inspection.existing_intent_ids)
+            )
+        return "\n".join(lines)
 
     def suggest_intent_items(
         self,
@@ -670,18 +750,15 @@ class SlmAuthor:
         extra_notes: str = "",
     ) -> tuple[list[IntentDraft], str, str]:
         """Suggest strict `[[intent]]` drafts from user intent + AST signatures."""
-        refusal = self.firewall.check_user_query(user_goal + " " + extra_notes)
-        if refusal is not None:
-            raise PermissionError(refusal)
 
         existing_ids = inspection.existing_intent_ids if inspection else ()
         prompt = (
             f"{self._unit_context(inspection)}\n\n"
-            f"Maintainer goal: {self.firewall.sanitize_context_lines(user_goal)}\n"
-            + (f"Extra constraints: {self.firewall.sanitize_context_lines(extra_notes)}\n" if extra_notes.strip() else "")
+            f"Maintainer goal: {user_goal}\n"
+            + (f"Extra constraints: {extra_notes}\n" if extra_notes.strip() else "")
             + "\nPropose 2-3 concrete, testable [[intent]] items using the required format."
         )
-        model_id = self.session.model.effective_coach
+        model_id = self.model
         if self.client.mock:
             return (
                 _deterministic_intent_fallback(unit_stem, user_goal, inspection),
@@ -719,15 +796,16 @@ class SlmAuthor:
             list(inspection.existing_intent_ids if inspection else ())
             + [it.id for it in current_items]
         )
-        existing_summary = "\n".join(
-            f"- {it.id} ({it.scope}): {it.invariant}" for it in current_items
-        ) or "(none yet)"
+        existing_summary = (
+            "\n".join(f"- {it.id} ({it.scope}): {it.invariant}" for it in current_items)
+            or "(none yet)"
+        )
         prompt = (
             f"{self._unit_context(inspection)}\n\n"
             f"Current intent items:\n{existing_summary}\n\n"
             "Propose 2 missing boundary, invalid-input, or failure-behavior [[intent]] items."
         )
-        model_id = self.session.model.effective_coach
+        model_id = self.model
         if self.client.mock:
             return (
                 _deterministic_intent_fallback(
@@ -750,7 +828,9 @@ class SlmAuthor:
         except LmStudioError:
             pass
         return (
-            _deterministic_intent_fallback(unit_stem, "", inspection, edge_cases_only=True),
+            _deterministic_intent_fallback(
+                unit_stem, "", inspection, edge_cases_only=True
+            ),
             "fallback",
             "deterministic-author",
         )
@@ -777,7 +857,7 @@ class SlmAuthor:
 
         source = "fallback"
         model = "deterministic-author"
-        model_id = self.session.model.effective_coach
+        model_id = self.model
         if self.client.mock:
             source = "mock"
             model = model_id
@@ -816,7 +896,7 @@ class SlmAuthor:
                     m = re.match(
                         r"^\s*(DRIVER|DECISION|ALT1_OPTION|ALT1_REASON|ASSUME1)\s*:\s*(.*)$",
                         line,
-                        re.I,
+                        re.IGNORECASE,
                     )
                     if m:
                         fields[m.group(1).upper()] = m.group(2).strip()
@@ -866,7 +946,7 @@ class SlmAuthor:
         """Suggest durable `@pytest.mark.regen` test outlines linked to each `[[intent]]` ID."""
         if not items:
             return (
-                f"No `[[intent]]` items found for `{unit_stem}`. Run `babregen-slm draft-intent --unit {unit_stem}` first.",
+                f"No `[[intent]]` items found for `{unit_stem}`. Run `babregen-slm draft-intent {unit_stem} --goal ...` first.",
                 "fallback",
                 "deterministic-author",
             )
@@ -880,7 +960,7 @@ class SlmAuthor:
             "For each intent item, suggest 1-2 durable `@pytest.mark.regen` test function names "
             "and concrete boundary/property assertions (short Markdown checklist)."
         )
-        model_id = self.session.model.effective_coach
+        model_id = self.model
         if not self.client.mock:
             try:
                 reply = self.client.chat(
@@ -901,11 +981,17 @@ class SlmAuthor:
         for it in items:
             slug = re.sub(r"[^a-z0-9]+", "_", f"{it.id}_{it.scope}".lower()).strip("_")
             suggested_fn = it.evaluations[0] if it.evaluations else f"test_{slug}"
-            gap_note = " (missing link -> prevents INTENT02)" if not it.evaluations else ""
+            gap_note = (
+                " (missing link -> prevents INTENT02)" if not it.evaluations else ""
+            )
             lines.append(f"- **{it.id}** (`{it.scope}`){gap_note}:")
-            lines.append(f"  - Test function: `@pytest.mark.regen def {suggested_fn}():`")
+            lines.append(
+                f"  - Test function: `@pytest.mark.regen def {suggested_fn}():`"
+            )
             lines.append(f"  - Verify: {it.invariant}")
-            lines.append(f"  - Link in `regen/units/{unit_stem}.toml`: `evaluations = [\"{suggested_fn}\"]`")
+            lines.append(
+                f'  - Link in `regen/units/{unit_stem}.toml`: `evaluations = ["{suggested_fn}"]`'
+            )
         src = "mock" if self.client.mock else "fallback"
         mdl = model_id if self.client.mock else "deterministic-author"
         return "\n".join(lines), src, mdl

@@ -1,0 +1,601 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The commit and the push of the files that a job wrote (ADR 0002, section 6).
+
+A commit happens only when the person presses the button of a job page, for the files that
+the job recorded, with the message that the page showed. The request carries only the digest
+of the file hashes that the page showed. ``git --literal-pathspecs add -- PATH`` and ``git
+commit --only -m MESSAGE -- PATH``: never all changes, never a forced add, never an amended
+commit, never skipped hooks; other staged changes stay staged. The commit is verified
+afterwards (one new commit, exactly the paths, the hashed content, the message, the files
+unchanged on disk), because hooks can change all of them. One commit holds at most one file
+of an evidence chain. A detached head, a merge or rebase in progress and a missing identity
+refuse. Git is never asked on a terminal, date variables are removed, commit stops after 60
+seconds and push after 120. Push sends the branch to its own upstream, never forced, with
+every commit that the upstream lacks, which the page lists first; after a refusal nothing is
+pulled, rebased or merged. The page shows the hash of a file, never its content.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import os
+import re
+import shlex
+import subprocess
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from babregen._tools import ConfigurationError, require_executable
+
+from babregen_slm.ui.jobs import Job, Outcome
+from babregen_slm.ui.project import below_project
+
+__all__ = [
+    "CHAINS",
+    "COMMIT_TIMEOUT",
+    "PUSH_TIMEOUT",
+    "BranchPlan",
+    "Plan",
+    "PushPlan",
+    "chain_conflict",
+    "message_for",
+    "plan_branch",
+    "plan_commit",
+    "plan_files",
+    "plan_push",
+    "run_branch",
+    "run_commit",
+    "run_files",
+    "run_plan",
+    "run_push",
+]
+
+COMMIT_TIMEOUT = 60
+"""Seconds that ``git add`` and ``git commit`` may take, hooks included."""
+
+PUSH_TIMEOUT = 120
+"""Seconds that ``git push`` may take."""
+
+CHAINS = (("seal.toml", "rating-*.toml"), ("answers-own.toml", "answers-final.toml"))
+"""Groups of evidence files of which one commit may hold only one: the checks reject two
+of them in one commit."""
+
+_UNSET = ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")
+_MOVING = (
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "rebase-merge",
+    "rebase-apply",
+)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What a commit button would do.
+
+    Attributes:
+        files (tuple[tuple[str, str], ...]): Each file, as a POSIX path below the project
+            root, with the SHA-256 of its bytes now.
+        message (str): The commit message, one line.
+        branch (str): The current branch.
+        upstream (str | None): The upstream of the branch, or ``None``.
+        digest (str): One hash over the paths and hashes, the branch and the message; the
+            request carries it back.
+        blobs (tuple[tuple[str, str], ...]): The id that git gives each file, made from the
+            same bytes as its hash.
+    """
+
+    files: tuple[tuple[str, str], ...]
+    message: str
+    branch: str
+    upstream: str | None
+    digest: str
+    blobs: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class PushPlan:
+    """What a push button would send.
+
+    Attributes:
+        branch (str): The current branch.
+        upstream (str): The upstream, such as ``origin/main``.
+        remote (str): The remote of the upstream.
+        ref (str): The branch ref on the remote, such as ``refs/heads/main``.
+        head (str): The full commit that the push sends.
+        commits (tuple[str, ...]): One line per commit that the upstream lacks, newest
+            first; at most 50.
+        count (int): How many commits the upstream lacks.
+    """
+
+    branch: str
+    upstream: str
+    remote: str
+    ref: str
+    head: str
+    commits: tuple[str, ...]
+    count: int
+
+
+@dataclass(frozen=True)
+class BranchPlan:
+    """What the button for a branch without an upstream would do.
+
+    Attributes:
+        branch (str): The current branch, which stays as it is.
+        upstream (str): Its upstream, such as ``origin/main``.
+        name (str): The new branch, which does not exist yet.
+        head (str): The full commit at which the new branch starts.
+    """
+
+    branch: str
+    upstream: str
+    name: str
+    head: str
+
+
+_BATCH = " -o BatchMode=yes"
+
+
+def _ssh_command(root: Path, env: dict[str, str]) -> str:
+    """The ssh command of the push with ``BatchMode`` added, so that it never asks.
+
+    The command that the person has configured stays: ``GIT_SSH_COMMAND`` of the
+    environment, else ``core.sshCommand`` of the repository, else the program of ``GIT_SSH``,
+    else plain ``ssh``; only ``-o BatchMode=yes`` is appended.
+    """
+    if env.get("GIT_SSH_COMMAND"):
+        return env["GIT_SSH_COMMAND"] + _BATCH
+    done = subprocess.run(
+        ["git", "config", "--get", "core.sshCommand"], cwd=root, env=env,
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
+    )  # fmt: skip
+    configured = done.stdout.strip() if done.returncode == 0 else ""
+    if configured:
+        return configured + _BATCH
+    if env.get("GIT_SSH"):
+        return shlex.quote(env["GIT_SSH"]) + _BATCH
+    return "ssh" + _BATCH
+
+
+def _env(root: Path) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if k not in _UNSET}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_SSH_COMMAND"] = _ssh_command(root, env)
+    env["GCM_INTERACTIVE"] = "never"
+    return env
+
+
+def _git(root: Path, *args: str, timeout: int | None = None, literal: bool = False):
+    require_executable("git", "the interface commits with git")
+    timeout = timeout or COMMIT_TIMEOUT
+    command = ["git", *(["--literal-pathspecs"] if literal else []), *args]
+    try:
+        return subprocess.run(
+            command, cwd=root, env=_env(root), stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired as exc:
+        raise ConfigurationError(
+            f"git {args[0]} stopped after {timeout} seconds; nothing was retried"
+        ) from exc
+
+
+def _text(root: Path, *args: str) -> str | None:
+    done = _git(root, *args)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _shown(done) -> str:
+    return (done.stdout + done.stderr).strip()[-4000:]
+
+
+def blob_id(data: bytes) -> str:
+    """The id git gives a file with these bytes."""
+    return hashlib.sha1(
+        b"blob %d\0" % len(data) + data, usedforsecurity=False
+    ).hexdigest()
+
+
+def _one_line(text: object) -> str:
+    return re.sub(r"\s+", " ", str(text)).strip()[:80]
+
+
+def message_for(job: Job) -> str | None:
+    """The fixed message of the commit for a kind of job; ``None`` if it has none."""
+    i = job.inputs
+    kinds = {
+        "pilots": lambda: "chore(regen): choose the pilots of the interface",
+        "project": lambda: "chore(regen): set the protocol and the study directory of the interface",
+        "new-unit": lambda: f"feat(regen): add the unit record of {_one_line(i['module'])}",
+        "add-intent": lambda: f"feat(regen): add an intent item to {_one_line(i['unit'])}",
+        "add-consumer": lambda: f"feat(regen): add a consumer to {_one_line(i['unit'])}",
+        "new-decision": lambda: f"docs(regen): add the decision {_one_line(i['id'])}",
+        "context": lambda: f"chore(regen): save the regeneration bundle of {_one_line(i['unit'])}",
+        "schema": lambda: f"chore(regen): save the schema of {_one_line(i['kind'])}",
+        "mutate": lambda: f"chore(regen): record the mutation analysis of {_one_line(i['unit'])}",
+        "score": lambda: f"chore(regen): record the score run of {_one_line(i['unit'])}",
+        "local": lambda: f"chore(regen): record the local run of {_one_line(i['unit'])}",
+        "rescore": lambda: "chore(regen): record the rescored runs of the study",
+        "gate-start": lambda: f"gate({_where(job)}): start",
+        "coding-start": lambda: f"coding({_where(job)}): start",
+    }
+    make = kinds.get(job.kind)
+    return make() if make and job.files and job.exit_class in ("ok", "result") else None
+
+
+def _where(job: Job) -> str:
+    """The name of the directory that a start job made, for its commit message; for the
+    directory ``gate`` or ``coding`` of a study, the name of the study directory."""
+    if not job.files:
+        return ""
+    made = PurePosixPath(job.files[0]).parent
+    named = made.parent if made.name == job.kind.removesuffix("-start") else made
+    return _one_line(named.name)
+
+
+def chain_conflict(paths: Sequence[str]) -> str | None:
+    """The reason that two files of one evidence chain may not share a commit, or ``None``."""
+    for chain in CHAINS:
+        hit = [
+            p
+            for p in paths
+            if any(fnmatch.fnmatch(PurePosixPath(p).name, c) for c in chain)
+        ]
+        if len(hit) > 1:
+            return f"one commit holds at most one of {', '.join(hit)}: commit them one at a time"
+    return None
+
+
+def _safe(root: Path, rel: str) -> bytes:
+    path = PurePosixPath(rel)
+    if (
+        not rel
+        or path.is_absolute()
+        or ".." in path.parts
+        or "\0" in rel
+        or "\n" in rel
+    ):
+        raise ConfigurationError(f"{rel!r} is not a path below the project")
+    target = root / rel
+    if target.is_symlink() or not target.is_file():
+        raise ConfigurationError(f"{rel} is not a file")
+    return target.read_bytes()
+
+
+def _digest(files: tuple[tuple[str, str], ...], branch: str, message: str) -> str:
+    """One hash over what a press would do: the files with their hashes, the branch and the
+    message. A page shown for another branch or message is another page."""
+    lines = [f"{p}\0{h}" for p, h in sorted(files)]
+    return hashlib.sha256("\n".join([branch, message, *lines]).encode()).hexdigest()
+
+
+def _branch(root: Path) -> str:
+    branch = _text(root, "symbolic-ref", "-q", "--short", "HEAD")
+    if not branch:
+        raise ConfigurationError("The head is detached; check out a branch first.")
+    gitdir = _text(root, "rev-parse", "--absolute-git-dir") or ""
+    for name in _MOVING:
+        if (Path(gitdir) / name).exists():
+            raise ConfigurationError(
+                "A merge, rebase or cherry-pick is in progress; finish it in a terminal first."
+            )
+    return branch
+
+
+def _upstream(root: Path) -> str | None:
+    return _text(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+
+
+def _identity(root: Path) -> None:
+    name = os.environ.get("GIT_AUTHOR_NAME") or _text(
+        root, "config", "--get", "user.name"
+    )
+    email = os.environ.get("GIT_AUTHOR_EMAIL") or _text(
+        root, "config", "--get", "user.email"
+    )
+    if not name or not email:
+        raise ConfigurationError(
+            "git has no identity: set user.name and user.email (git config) first."
+        )
+
+
+def _mask(rel: str) -> str:
+    """A path for a message; a file below ``sealed/`` is never named."""
+    return "(a sealed file)" if "sealed" in PurePosixPath(rel).parts else rel
+
+
+def _is_deleted(root: Path, rel: str) -> bool:
+    """Whether a path that is not on disk is one that ``HEAD`` holds: a deletion to commit."""
+    if (root / rel).exists() or (root / rel).is_symlink():
+        return False
+    held = _git(root, "ls-tree", "--name-only", "HEAD", "--", rel, literal=True)
+    return held.returncode == 0 and bool(held.stdout.strip())
+
+
+def plan_files(root: Path, files: Sequence[str], message: str) -> Plan:
+    """What a commit of `files` with `message` would do, with the hashes of the files now.
+
+    A path that is not on disk but in ``HEAD`` is a deletion: it has the hash ``deleted``
+    and no blob, and the commit holds its removal.
+
+    Raises:
+        ConfigurationError: If there is no file, a file is not a file below the project and
+            no tracked one that was removed, two files of an evidence chain are named, the
+            head is detached, a merge or rebase is in progress, or git has no identity.
+    """
+    if not files:
+        raise ConfigurationError("there is nothing to commit")
+    conflict = chain_conflict(files)
+    if conflict:
+        raise ConfigurationError(conflict)
+    contents: dict[str, bytes | None] = {}
+    for rel in files:  # each file is read once
+        if not below_project(rel):  # before any git call: the path is not git's to see
+            raise ConfigurationError(f"{rel!r} is not a path below the project")
+        contents[rel] = None if _is_deleted(root, rel) else _safe(root, rel)
+    entries = tuple(
+        (rel, "deleted" if data is None else hashlib.sha256(data).hexdigest())
+        for rel, data in contents.items()
+    )
+    blobs = tuple(
+        (rel, "" if data is None else blob_id(data)) for rel, data in contents.items()
+    )
+    branch = _branch(root)
+    _identity(root)
+    digest = _digest(entries, branch, message)
+    return Plan(entries, message, branch, _upstream(root), digest, blobs)
+
+
+def plan_commit(root: Path, job: Job) -> Plan:
+    """What the commit button of `job` would do, with the hashes of the files now.
+
+    Raises:
+        ConfigurationError: If the job has no commit message or no file, or `plan_files`
+            refuses.
+    """
+    message = message_for(job)
+    if message is None:
+        raise ConfigurationError("this job has nothing to commit")
+    return plan_files(root, job.files, message)
+
+
+def run_commit(root: Path, job: Job, offered: str) -> Outcome:
+    """Commit the files of `job` and verify the commit; see `run_files`."""
+    return run_plan(root, plan_commit(root, job), offered)
+
+
+def run_files(root: Path, files: Sequence[str], message: str, offered: str) -> Outcome:
+    """Commit `files` with `message` and verify the commit; see `run_plan`."""
+    return run_plan(root, plan_files(root, files, message), offered)
+
+
+def run_plan(root: Path, plan: Plan, offered: str) -> Outcome:
+    """Commit what `plan` says and verify the commit.
+
+    Args:
+        root: The project root.
+        plan: The plan made just now from the files as they are.
+        offered: The digest that the page showed (`Plan.digest`).
+
+    Returns:
+        Outcome: ``ok`` with the files committed and the commit in the message.
+
+    Raises:
+        ConfigurationError: With the reason, if a rule refuses, the files are not what the
+            page showed, git fails (a hook may refuse) or the verification fails. A commit
+            that was made and then fails the verification stays; nothing is undone.
+    """
+    if plan.digest != offered:
+        raise ConfigurationError(
+            "A file changed since the page was shown; reload the page."
+        )
+    paths = [p for p, _ in plan.files]
+    expected = dict(plan.blobs)  # from the very bytes that the digest was made from
+    before = _text(root, "rev-parse", "-q", "--verify", "HEAD")
+    added = _git(root, "add", "--", *paths, literal=True)
+    if added.returncode != 0:
+        raise ConfigurationError(f"git add failed: {_shown(added)}")
+    prefix = _text(root, "rev-parse", "--show-prefix") or ""
+    for (
+        p
+    ) in paths:  # the index holds the bytes that were hashed (a deletion holds none)
+        held = _text(root, "rev-parse", f":{prefix}{p}") or ""
+        if held != expected[p]:
+            raise ConfigurationError(
+                f"{_mask(p)} changed while it was staged; nothing was committed"
+            )
+    done = _git(
+        root, "commit", "--only", "-m", plan.message, "--", *paths, literal=True
+    )
+    if done.returncode != 0:
+        raise ConfigurationError(
+            "git commit failed (the files stay staged): " + _shown(done)
+        )
+    head = _text(root, "rev-parse", "HEAD") or ""
+    problems = _verify(root, plan, before, head, expected)
+    if problems:
+        raise ConfigurationError(
+            f"committed {head[:12]}, but the commit is not as shown: {problems}. "
+            "Nothing was undone; look at the commit in a terminal."
+        )
+    return Outcome(
+        "ok",
+        f"committed {head[:12]}",
+        message=f"{plan.message} ({head[:12]}) on {plan.branch}.",
+        files=tuple(p for p in paths if "sealed" not in PurePosixPath(p).parts),
+        next=({"text": "Back to the overview", "href": "/overview"},),
+    )
+
+
+def _verify(
+    root: Path, plan: Plan, before: str | None, head: str, expected: dict[str, str]
+) -> str:
+    problems = []
+    parents = (_text(root, "rev-list", "--parents", "-n", "1", head) or "").split()[1:]
+    if parents != ([before] if before else []):
+        problems.append("the head did not move by exactly one commit")
+    prefix = _text(root, "rev-parse", "--show-prefix") or ""
+    done = _git(
+        root, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", head
+    )
+    changed = {x for x in done.stdout.split("\0") if x}
+    wanted = {prefix + p for p in expected}
+    if changed != wanted:
+        problems.append(
+            f"it holds {sorted(_mask(c) for c in changed)}, not "
+            f"{sorted(_mask(w) for w in wanted)}"
+        )
+    for p, blob in expected.items():
+        if (_text(root, "rev-parse", f"{head}:{prefix}{p}") or "") != blob:
+            problems.append(f"{_mask(p)} in the commit is not what was hashed")
+        elif blob == "":
+            if (root / p).exists():
+                problems.append(f"{_mask(p)} is back on disk after its removal")
+        elif blob_id((root / p).read_bytes()) != blob:
+            problems.append(f"{_mask(p)} on disk differs from the commit")
+    if (_text(root, "log", "-1", "--format=%B", head) or "").strip() != plan.message:
+        problems.append("the message was changed")
+    return "; ".join(problems)
+
+
+def plan_push(root: Path) -> PushPlan:
+    """What a push would send.
+
+    Raises:
+        ConfigurationError: If the head is detached, a merge or rebase is in progress, or
+            the branch has no upstream (the reason says how to set one).
+    """
+    branch = _branch(root)
+    upstream = _upstream(root)
+    if upstream is None:
+        raise ConfigurationError(
+            f"The branch {branch} has no upstream, so there is nothing to push to, and "
+            f"no step of this interface needs a push. To publish the branch, set an "
+            f"upstream in a terminal (git push -u <remote> {branch}), then reload this page."
+        )
+    remote = _text(root, "config", "--get", f"branch.{branch}.remote") or ""
+    ref = _text(root, "config", "--get", f"branch.{branch}.merge") or ""
+    if not remote or remote.startswith("-") or not ref.startswith("refs/heads/"):
+        raise ConfigurationError(
+            f"The upstream {upstream} of {branch} is not a branch of a remote."
+        )
+    head = _text(root, "rev-parse", "HEAD") or ""
+    log = _text(root, "log", "-n", "50", "--format=%h %s", f"@{{u}}..{head}") or ""
+    counted = _text(root, "rev-list", "--count", f"@{{u}}..{head}")
+    if counted is None or not (counted.isascii() and counted.isdigit()):
+        raise ConfigurationError(
+            f"git could not count the commits that {upstream} lacks; nothing is pushed."
+        )
+    count = int(counted)
+    return PushPlan(branch, upstream, remote, ref, head, tuple(log.splitlines()), count)
+
+
+def run_push(root: Path, offered_head: str) -> Outcome:
+    """Push the branch to its upstream, never forced; verify that the upstream has the head.
+
+    Raises:
+        ConfigurationError: With the reason, if the head is not the one that the page
+            showed, there is nothing to push, git refuses (for example the upstream is
+            ahead; the interface does not pull, rebase or merge) or the upstream does not
+            hold the head afterwards.
+    """
+    plan = plan_push(root)
+    if plan.head != offered_head:
+        raise ConfigurationError(
+            "The head moved since the page was shown; reload the job page."
+        )
+    if plan.count == 0:
+        raise ConfigurationError(
+            f"{plan.upstream} already holds every commit; nothing to push."
+        )
+    done = _git(
+        root, "push", "--", plan.remote, f"{plan.head}:{plan.ref}", timeout=PUSH_TIMEOUT
+    )
+    if done.returncode != 0:
+        raise ConfigurationError(
+            f"git push was refused or failed: {_shown(done)}. The interface does not pull, "
+            "rebase, merge or force; resolve it in a terminal."
+        )
+    if _git(root, "merge-base", "--is-ancestor", plan.head, "@{u}").returncode != 0:
+        raise ConfigurationError(
+            f"{plan.upstream} does not hold {plan.head[:12]} after the push"
+        )
+    return Outcome(
+        "ok",
+        f"pushed {plan.count} commits to {plan.upstream}",
+        message="Pushed: " + "; ".join(plan.commits),
+        next=({"text": "Back to the overview", "href": "/overview"},),
+    )
+
+
+def plan_branch(root: Path) -> BranchPlan:
+    """The new branch without an upstream on which the work can go on without a push.
+
+    The name is that of the current branch with ``-unpushed`` added, and a number if that
+    name is taken.
+
+    Raises:
+        ConfigurationError: If the head is detached, a merge or rebase is in progress, or
+            the branch has no upstream, so that no push is asked for.
+    """
+    branch = _branch(root)
+    upstream = _upstream(root)
+    if upstream is None:
+        raise ConfigurationError(
+            f"The branch {branch} has no upstream, so no push is asked for."
+        )
+    head = _text(root, "rev-parse", "HEAD") or ""
+    name, n = f"{branch}-unpushed", 1
+    while (
+        _git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{name}").returncode
+        == 0
+    ):
+        n += 1
+        name = f"{branch}-unpushed-{n}"
+    return BranchPlan(branch, upstream, name, head)
+
+
+def run_branch(root: Path, offered_head: str, offered_name: str) -> Outcome:
+    """Create the branch of `plan_branch` at the head and switch to it; it tracks nothing.
+
+    The branch that was current, its upstream and every commit stay as they are, and
+    nothing is pushed.
+
+    Raises:
+        ConfigurationError: With the reason, if the head or the name is not what the page
+            showed, git refuses, or the new branch is not the current one, moved the head
+            or has an upstream afterwards.
+    """
+    plan = plan_branch(root)
+    if plan.head != offered_head or plan.name != offered_name:
+        raise ConfigurationError(
+            "The head or the branches changed since the page was shown; reload the page."
+        )
+    done = _git(root, "switch", "--no-track", "-c", plan.name)
+    if done.returncode != 0:
+        raise ConfigurationError(f"git switch was refused or failed: {_shown(done)}.")
+    if (
+        _branch(root) != plan.name
+        or (_text(root, "rev-parse", "HEAD") or "") != plan.head
+        or _upstream(root) is not None
+    ):
+        raise ConfigurationError(
+            f"The branch {plan.name} is not the current branch at {plan.head[:12]} "
+            "without an upstream after the switch; look at it in a terminal."
+        )
+    return Outcome(
+        "ok",
+        f"now on the branch {plan.name}, which has no upstream",
+        message=(
+            f"Created {plan.name} at {plan.head[:12]} and switched to it. Nothing was "
+            f"pushed, and {plan.branch} with its upstream {plan.upstream} is unchanged. "
+            f"To go back: git switch {plan.branch}."
+        ),
+        next=({"text": "Back to the overview", "href": "/overview"},),
+    )

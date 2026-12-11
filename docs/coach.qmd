@@ -1,0 +1,166 @@
+---
+title: "The coach and the drafts"
+subtitle: "What the model is given, when it is not asked, and how a draft becomes a record"
+---
+
+The coach is a small language model on this machine. It explains the next action of a
+study and the output of a failed command. It runs no command, chooses no option and writes
+no file. The checks of babregen decide, not the coach.
+
+The drafts are four commands of the terminal that propose text for a record. A draft is
+printed. It becomes a record only through babregen and only after a yes.
+
+## What the coach is given
+
+The coach is told the situation of the study and one text of the person. The situation is
+what the page "Study" of the interface says:
+
+- the name of the project directory, the study directory and the id of the protocol record;
+- the next action with its lead ("Next", "Stop" and so on), who acts, and the sentences of
+  the page on what is expected;
+- the command line of the action, if it has one;
+- one line that says that a gate is blinded, if one is.
+
+The page "Coach" shows these lines above its forms. The situation is built by the same
+function that decides the page "Study", so the coach is told what the page says. That
+function reads the status functions of babregen, which open nothing below `sealed/` or
+`proposals/`. The coach itself opens no file.
+
+The text of the person is a question or the output of a command. Of an output the model is
+given the last 2500 characters.
+
+## The fixed list of known failures
+
+The package holds a fixed list of twelve failures, each with a pattern, a cause and a fix:
+`COMPACT06`, `LMS_DUPLICATE`, `WRONG_CWD`, `DIRTY_TREE`, `QWEN4_REASONING`, `OLD_BABREGEN`,
+`MACHINE_NOT_COMMITTED`, `NO_REJECTED_RUNS`, `INTAKE_GLOB_OR_ORDER`, `LMS_SERVER_DOWN`,
+`PUBLISH_COLLISION` and `PROV08`. A question or an output is matched against the patterns.
+The entries that match are given to the model with the situation. They are also the answer
+when the model is not asked.
+
+The list was built from the troubleshooting sections of the tutorial of babregen 0.11.
+Some entries still use the words of that tutorial.
+
+## When the model is not asked
+
+The model is not asked in four cases:
+
+- The settings name no model.
+- A long step runs. The model server of a study serves one request at a time, and a
+  question would compete with the step.
+- A gate is blinded and the text is the output of a command (@sec-coach-blinding).
+- The model server does not answer, or its answer is not usable.
+
+The answer then starts with the line "The model was not asked" and the reason. It names up
+to three known failures that match the text. If none matches, it repeats the next action of
+the page "Study" with its command line.
+
+## Blinding by access {#sec-coach-blinding}
+
+A gate is rated blind: whoever rates does not know the sealed proposals. The coach keeps
+this by what it is given, not by a filter of file names or words.
+
+- The coach opens no file, and the situation is built from functions that open nothing
+  below `sealed/` or `proposals/`.
+- A gate counts as blinded until its ratings are complete. A gate whose status cannot be
+  made counts as blinded too.
+- While a gate of the project is blinded, the output of a command is not passed to the
+  model. This holds on the page "Coach" and for `babregen-slm diagnose`.
+- `babregen-slm diagnose FILE` refuses a file that lies below a directory named `sealed`
+  or `proposals`.
+
+The rule has a limit. A question that a person types is passed to the model as it is, also
+while a gate is blinded. The coach cannot know what a person copies into a question. As in
+the interface, blindness rests in the end on the rater not opening the sealed files.
+
+## The coach in a terminal
+
+```bash
+babregen-slm ask "Why does the page ask for a canary?"
+babregen-slm diagnose check.log
+uv run babregen check --strict 2>&1 | babregen-slm diagnose
+```
+
+`ask` takes one question. `diagnose` takes a file, or standard input without a file. Both
+print the source and the model in brackets and then the answer. The source is `lmstudio`
+for the model server, `mock` with `--mock-model` and `fallback` when the model was not
+asked.
+
+While the interface of the project runs, these commands and the drafts stop with one line
+that points to the page "Coach". Only the interface knows whether a step holds the model
+server.
+
+## The drafts
+
+### draft-deviation
+
+```bash
+babregen-slm draft-deviation --clause 7 --text "Seed 4 of primes was run twice."
+```
+
+The command prints one `[[deviation]]` block for the file `deviations.toml` of a study,
+with an id, the number of the clause and the text. The text is the words of the person,
+with line breaks folded to spaces. If a model is set, it is asked for a neutral wording
+in one or two sentences.
+That wording is printed below the block as a comment and is never part of it, so no text of
+a model enters a record unseen. The command writes nothing.
+
+### draft-intent
+
+```bash
+babregen-slm draft-intent fibonacci --goal "Exact integers for every n >= 0"
+babregen-slm draft-intent fibonacci --goal "Exact integers for every n >= 0" --dry-run
+babregen-slm draft-intent fibonacci --goal "Exact integers for every n >= 0" --write
+```
+
+The command drafts intent items for a unit. It parses the module of the unit and reads its
+unit record. The module is never imported. The model is asked for items from the goal, the
+public signatures and the existing ids. If the model server does not answer or gives no
+usable item, the items come from a fixed rule, and the first line says `fallback`. The
+command prints a remark for an invariant that is worded vaguely and then the items as TOML.
+
+Without an option nothing is written. With `--dry-run` babregen checks every item and
+writes nothing. With `--write` the command asks for a yes on the terminal and then appends
+the items through the writer of babregen (`babregen.write.add_intent`), which checks the
+unit, the id, the evaluations and the decisions as the command `babregen add-intent` does.
+Without a terminal a record is written only with `--yes`. A draft that the model worded is an exception: it is written only after a yes on a terminal, and `--yes` does not replace that yes, so that no text of a model enters a record unread.
+
+New intent items are refused once the study that `regen/ui.toml` names holds results. An
+item that is added after a run changes what the run was judged against. A changed record is
+a hypothesis for a new study with a new protocol record.
+
+### draft-decision
+
+```bash
+babregen-slm draft-decision exact-int-fib \
+  --title "Fibonacci numbers are exact integers" \
+  --driver "A float loses digits from n = 71 on." \
+  --decision "The unit computes with integers only." \
+  --approved-by "A. Person" --write
+```
+
+The command drafts the decision record `regen/decisions/<id>.toml`. The title, the driver,
+the decision and the approver come from the options. `--evidence` may be given more than
+once, and `--review-after` takes a date. The model may reword the driver and the decision.
+It may also add one rejected alternative and one assumption. The draft is therefore read
+before the yes.
+
+`--dry-run`, `--write` and `--yes` work as for `draft-intent`. The record is created
+through `babregen.write.new_decision`. A record that exists is never replaced: babregen
+refuses to create it again. With `--cite` babregen also cites the record in the list `decisions` of
+`regen/architecture.toml`.
+
+### suggest-evals
+
+```bash
+babregen-slm suggest-evals fibonacci
+```
+
+The command prints an outline of durable evaluations for the intent items of a unit: a
+test name for each item and what the test must verify. It writes nothing. A unit without
+intent items gets one line that says so.
+
+## What a draft is not
+
+A draft is a proposal. No draft is evidence, and no draft passes a check by being drafted.
+After a record was written, `babregen check --strict` judges it like any other record.

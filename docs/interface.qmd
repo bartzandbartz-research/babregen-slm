@@ -1,0 +1,668 @@
+---
+title: "The interface"
+subtitle: "A guide of the pages, from the start page to the gate and the coding"
+---
+
+`babregen-slm web` puts the commands of babregen behind pages in a browser. It starts a small
+server on this machine, shows for every unit what is done and what comes next, and runs each
+step by a button. Records and source files are still written in an editor, and the pages
+link to the file and line. Every command of babregen works in a terminal as before. The
+interface calls the same functions and commands, so a result is the same in both places.
+
+This page is a guide for a person who uses the interface. The options of the command are in
+the [reference](reference.qmd#sec-ref-web). The two human steps are explained in the
+documentation of babregen, on the page [The two human
+steps]({{< var babregen_docs_url >}}docs/review.html). The reasons for the design are in ADR
+0002 of the repository of babregen (`docs/adr/0002-browser-interface.md` there). The
+interface was the command `babregen ui` up to babregen 0.11.1 and is part of this package
+since 0.2.0.
+
+Three words are used with a fixed meaning. A pilot is a package directory whose modules
+become units. A step is one command with its form and its result page. A job is one run of a
+step, with an address that still works after the server was restarted.
+
+## Start and stop
+
+```bash
+cd my-project          # the directory that holds regen/, inside a git repository
+babregen-slm web
+```
+
+The server binds `127.0.0.1` and opens the start page in the browser. It prints its address;
+Ctrl-C stops it, together with a long step that still runs. The terminal names that step. A
+closed terminal stops both in the same way. The interface needs a git
+repository, because it keeps its jobs below the git directory and because the steps of the
+evidence chain are commits. It runs on macOS and Linux.
+
+The browser gets in by a launch token that is valid once. The server writes a small file that
+only the user can read, and the browser is started with that file, not with the token. With
+`--no-browser` the server prints the address with the token instead, which is the way to use
+another browser. After the first request the browser holds a session cookie, and the token is
+worth nothing. If a browser has no session while the server runs (it was quit, or it is
+another browser), run `babregen-slm web` again in a terminal of the project. It starts no second
+server. The running one makes a new address, which is opened or printed. It keeps its long
+step.
+
+The port is fixed for a project (8765 unless the settings page or `--port` says otherwise).
+If another program listens on the port, `babregen-slm web` stops with the reason and the command
+that finds the program, and does not choose another port. A start with `--port` that differs
+from the settings says so.
+The reason is the review pages: the browser keeps the answers of a page for one address, and
+the port is part of the address. `babregen-slm web --check` loads the configuration, prints the
+address and serves nothing.
+
+## The start page: choose the pilots
+
+The start page lists the package of `regen/architecture.toml` and its subpackages, with the
+number of modules and of unit records in each. Tick the directories where babregen is
+applied and save. The interface writes the choice to `regen/ui.toml`, a small file that
+belongs to the project and is committed; the result page offers the commit button for it.
+
+A repository without `regen/architecture.toml` still gets a start page. It then says how to
+print the example record, because the first architecture record is written in an editor.
+
+Below the pilots, the start page has a second form with two fields. The protocol is the
+decision record that `local` records in every run. The list holds the decision records of
+the project. The study directory is the name of one directory below `regen/runs/`
+(@sec-ui-study). An empty field means no study. The button "Save" writes both values to
+`regen/ui.toml` and keeps the pilots. The result page offers the commit button for the file.
+
+## The overview
+
+The overview has one line for every module of the pilots. The columns are the steps in the
+order that the interface proposes: the unit record, `check`, the deletion test, the mutation
+report, the gate, the run and the coding. The first step that is not done decides the line
+and says what comes next; the steps after it show "waits". A step is blocked only when a real
+precondition is missing. The cell then gives the reason in plain words, with a link that
+opens the file at the line in VS Code.
+
+The line under a unit that starts with "next:" always offers a way to take the step: a link
+to the step page, a link to the page of the gate or of the coding, a link into VS Code, or,
+for a step that is taken in a terminal, the command line. If the project names a study, its
+table orders the mutation analysis, the runs, the gate and the coding (@sec-ui-study), and
+the line under a unit is left out for these steps.
+
+A mutation report or a run is marked stale when the module or the evaluations it was made
+from have changed, and the overview then proposes the rerun. The top bar links the pages
+"Start", "Study", "Overview", "Jobs", "Coach" and "Settings". It shows the pilots,
+the job that runs and the number of files that are not committed. The number is what
+`git status` lists below the project, whoever wrote the files, and it is the same on every
+page. If `regen/ui.toml` cannot be read, the bar says so in the place of the pilots, and the
+pages that do not need the file are still served.
+
+A run record that was edited by hand and no longer has the shape of a run is listed under
+"Files that cannot be read" and does not stop the page. In the row of a unit, a canary, a
+rescored copy, a control and a practice coding do not count as a run of the unit. An
+aborted run asks for the same seed again. A rejected run asks for a coding until one
+exists, also when a later run was accepted.
+
+Below the units, the overview lists every gate and coding directory under `regen/runs/`
+with its stage and its next step, also those that were started in a terminal.
+
+## A step
+
+Every cell of the overview opens its step in a new tab. The tab has an address, so it can be
+kept open, reloaded and bookmarked. Pressing the button of a step makes a job and sends the
+browser to the page of that job, which is why a reload never runs a step twice.
+
+The form of a step starts with one or two sentences on what the step does. A step that
+writes also says where it writes for this project. `local` names the model, the
+template and the protocol that it will use. A field that needs an explanation carries one
+below its label.
+
+`check`, `deletion-test`, `context`, `compact`, `measures`, `schema`, `explain` and `example`
+show their result as tables or text. The four commands that write a record (`new-unit`,
+`add-intent`, `add-consumer`, `new-decision`) first show the text that would be written and
+write only on a second press with the same fields. Every value of a form comes from a list
+that the server made, or is a number within a limit; no form takes a path or a command line.
+
+A result page lists the files that the step wrote, each with its hash, and offers one commit
+button for them. The page shows the files and the message before the press. The commit holds
+exactly these files and no other change of the working tree, it is made under your git
+identity, and hooks run as they always do. The push is a second button; it is never forced,
+and the page lists the commits it would send. After a refused push the interface does not
+pull, rebase or merge. That is left to you, because a rebase gives the commits of an evidence
+chain a new time.
+
+## Long steps
+
+`mutate`, `score`, `local` and, in a study, `rescore` can run for minutes or hours. The
+first press shows the exact command line, and the second starts it as a process of its own. The page of the job refreshes
+itself and shows the elapsed time, the end of the log and a cancel button. For `mutate` it
+counts the mutants that are done.
+
+One long step runs per project. A second one is refused with a link to the one that runs, and
+a step that writes a file waits until it has ended; steps that only read stay available. The
+exit code 1 of a command is a result (survivors, a rejected candidate) and is shown as one.
+Exit code 2, a time limit and a crash are failures. A crash is a command that ended with a
+traceback: started with `python -m babregen`, it has the exit code 70, so it is never read as
+a result.
+
+The cancel button sends the interrupt signal, which is what Ctrl-C sends in a terminal. A
+run of `local` therefore ends as it does there, with `status = "aborted"` and the class
+`interrupted` in its `run.toml`, and the job says "cancelled by the person, recorded as
+aborted: interrupted". A command that does not end within 5 seconds gets the terminate
+signal, and 5 seconds later it is killed. Stopping the server stops a long job the same
+way.
+
+An aborted run fails its job, and the summary names the class of the abort, for example
+"aborted: network". The page of a job that was cancelled, interrupted or failed links the
+form of the same step, filled with the values of the job. Nothing that the command wrote
+is taken back.
+
+A command runs as a process of its own. If the server is killed, the command goes on, and
+at the next start the job shows the result that the command wrote, with the words "the
+command ended while no server ran". If the files do not tell how the command ended, the job
+says that its end was not seen.
+
+The commands write where they always write, below `regen/runs/`, or into the study
+directory if the project names one (@sec-ui-study). A repeated run of the same
+day gets the suffix `-r2`, `-r3` and never overwrites. After a restart of the server the
+overview finds the reports and runs again, because it reads them from these files.
+
+`local` needs a model server on this machine. The settings page holds the model, its hash,
+the context length and the endpoint, in a file below the git directory that belongs to this
+clone and cannot be committed. Until these values are set, the step says what is missing
+instead of offering its button.
+
+The endpoint is `http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`,
+with nothing after the port. The settings refuse every other form, such as an address with
+`/v1`, because the step `local` would refuse it when it runs. A refused form comes back with
+what was typed. If the file of the settings is damaged, the page says so above an empty
+form, and a save writes the file anew. The other steps do not read the file and stay
+available.
+
+"Save and continue" and "Save" of the start page write `regen/ui.toml` only if a value
+changes. The file is tracked, may be written by hand and is frozen with a study, so a save
+that changes nothing leaves it as it is.
+
+The settings page has two more fields for the model, the template and the reasoning mode.
+Each is a list of the values of the options `--template` and `--reasoning` of
+[`babregen local`]({{< var babregen_docs_url >}}docs/commands.html#local). The step passes the chosen value to the command.
+The page says below the form whether `local` has what it needs or which value is missing. A model
+whose prompt format is not the default needs them: Qwen4, for example, needs the template
+`qwen4`. The first entry of each list means the default of the command. The first press of the step shows
+the command line with these options, so that it can be compared with the protocol record
+before the run starts.
+
+## A study {#sec-ui-study}
+
+A study is a directory below `regen/runs/` in which the steps of a protocol leave their
+files. [`babregen report`]({{< var babregen_docs_url >}}docs/commands.html#report) reads it. Without a setting, the steps of
+the interface write to places of their own, which the report does not read. The key `study`
+of `regen/ui.toml` names the study directory. The steps then write into its places.
+The key is set with the second form of the start page, like the key `protocol`, or in an
+editor. The file is committed:
+
+```toml
+format = 1
+pilots = ["mathregen"]
+protocol = "my-study"     # the decision record that fixes the protocol
+study = "study"           # the directory regen/runs/study
+```
+
+The value is the name of one directory directly below `regen/runs/`. A path is refused, and
+so are the names `mutate`, `gate`, `coding`, `context`, and `schemas`, which the interface
+uses without a study.
+
+| step | writes, with `study = "study"` | part of the report |
+|:--|:--|:--|
+| `score` | `regen/runs/study/controls/<candidate>/` | the controls |
+| `mutate` | `regen/runs/study/mutation/<unit>.toml` | the mutation analysis |
+| `local`, canary | `regen/runs/study/canary/` | the canary |
+| `local` | `regen/runs/study/<unit>-seed<seed>-try<k>/` | the runs |
+| `rescore` | `regen/runs/study/rescore/<run>/` | the reproduction |
+| `gate start` | `regen/runs/study/gate/` | the gate |
+| `coding start` | `regen/runs/study/coding/` | the coding |
+
+: Where the steps write when a study is set. {#tbl-ui-study}
+
+Eight rules hold in a study:
+
+- A control is named by its candidate, without `.py`. The report expects a control whose
+  name ends in `-positive` to be accepted and one that ends in `-negative` to be rejected.
+  The list of candidates also holds the Python files of
+  `regen/runs/study/controls/candidates/`, tracked or not, so that the candidate of a
+  control needs no commit.
+- A run names its seed. The form refuses a run without one. The first run of a unit and
+  a seed is `-try1`. After an aborted run, the same unit and seed give `-try2`.
+- A completed run is not repeated, whatever its verdict. The form refuses a unit and a
+  seed that have a completed run, because the report lists a second one as a deviation.
+  A protocol that names such a repetition is served by the box "Repeat a completed run
+  of this seed". The directory is then `<unit>-seed<seed>-again-try<k>`.
+- `rescore` is a step of a study only. It scores the runs directly below the study
+  directory again and has no field. A run that has its rescored copy is not scored
+  again, so a rescoring that was stopped goes on where it stopped. The step is refused
+  when every run with a verdict has its copy.
+- A step of a study is taken once. A second mutation report of a unit, a second scoring
+  of a control and a canary after a completed one are refused. The refusal names the
+  result that exists and the command that removes it. Without a study a repeated result
+  gets the suffix `-r2`. A study has one gate and one coding, so `gate start` and
+  `coding start` refuse when their directory exists.
+- The order of a study is kept. A run is refused before a completed canary, after a
+  control against its expectation and after a try that was aborted with the class
+  `internal`, `egress` or `model_mismatch`. A control, a mutation report, a canary and a
+  run are refused once the reproduction has begun. `gate start` and `coding start` are
+  refused until the machine part is reproduced and committed. The commands
+  `babregen gate start` and `babregen coding start` refuse by the same rule
+  ([commands]({{< var babregen_docs_url >}}docs/commands.html#coding)).
+- The list of `gate start` holds the mutation reports of the study, and the list of
+  `coding start` its rejected runs. A control is no run and is not coded there.
+- A result of the study has no commit button of its own. Its page links the commit of
+  the machine part, which is refused before the reproduction is complete.
+
+`local` judges at the commit of `HEAD` and records it as the base commit. A commit moves
+`HEAD`, even one that holds results only, and the report lists results with different
+base commits as a deviation. The machine part is therefore committed once, after the
+reproduction, and the gate and the coding, which commit by themselves, come after it.
+
+### The page "Study": one next action {#sec-ui-guide}
+
+The page "Study" of the bar (`/study`) leads through a study. Its first block names the
+one action that the study needs now, and nothing else is offered beside it:
+
+- a heading that starts with "Next:", "Running:", "Stop:" or "Done:" and names the
+  action, for example "Next: score the control fibonacci-negative (2 of 7)";
+- one line on who acts and where: you in the browser, you in a terminal, an operator in
+  a terminal, or nobody because a step runs;
+- one or two sentences on what is expected and what a result means;
+- one button that opens the form of the step with the values of the action, or one
+  command line for a terminal.
+
+Below the block, a table shows the stages with what the study holds against the plan,
+and a second table lists every result. The result page of a step links back with "Back
+to the study" and the action that is next now, so a study is one loop in one tab.
+
+| state of the study | the action |
+|:--|:--|
+| a value of the settings is missing, before the canary | open the settings |
+| a file of the setup that the plan names is not there, before the canary | write the files, in a terminal, with the commands of the block |
+| the candidate of a control is not there, and the plan names its source | make the files, with a button |
+| the candidate of a control is not there, and the plan names no source | write the files that the block names, in a terminal |
+| a control of the plan is not scored | score it; the form opens with unit, candidate and HEAD |
+| a control gave another verdict than the plan expects | stop, no button |
+| a unit of the plan has no mutation report | mutate it, with the time limit of the plan |
+| no completed canary | run the canary |
+| a step runs | wait; the page of the step is linked |
+| a run of the plan is missing | start it, with unit, seed and attempts |
+| the last try of a run was aborted | the same unit and seed again |
+| every planned run is completed | score the final candidates again |
+| the reproduction is complete | commit the machine part, with the check of the records beside it |
+| mutants survived and the gate is not sealed | the command of the operator, no button |
+| a gate or a coding is open | the page of its directory |
+| runs were rejected and no coding exists | start the coding of these runs |
+| a record cannot be read | stop, with the name of the file |
+| every stage is done | `babregen report`, in a terminal |
+
+: The states of a study and the action of the page "Study". {#tbl-ui-guide}
+
+The action is decided by `babregen_slm.ui.guide.next_action` from the same facts as the
+stages of the overview. Without the table `[plan]` the page still names the stage, and
+says that it cannot name the control, the unit or the seed.
+
+### The plan of a study as data {#sec-ui-plan}
+
+The protocol record states the plan of a study in words. The table `[plan]` of
+`regen/ui.toml` repeats what the interface must count and compare:
+
+```toml
+[plan]
+units = ["mathregen.fibonacci", "mathregen.primes"]
+seeds = [1, 2, 3, 4, 5]
+mutate_timeout = 10
+attempts = 3
+tries = 3
+setup = ["model-sha256.txt", "pytest.log"]
+
+[[plan.controls]]
+name = "fibonacci-positive"
+unit = "mathregen.fibonacci"
+expected = "accepted"
+source = "module"
+
+[[plan.repetitions]]
+unit = "mathregen.fibonacci"
+seed = 1
+```
+
+Each control has a name, the unit that its candidate is scored for and the verdict that
+it must give, `accepted` or `rejected`. The key `source` is optional and says what the
+candidate is made from: `module` is the module of the unit as HEAD holds it, and
+`docstring` is the docstring of that module alone. The page "Study" shows such a file
+and writes it to `<study>/controls/candidates/<name>.py` on a button
+(`/study/candidates`), byte for byte as `git show` and `ast.get_docstring` give it in
+a terminal. It never replaces a file. A control without a source is a file that the
+user writes or a tracked file of the project. The key `setup` lists the files that
+the study wants below `<study>/setup/` before its first run. While one is missing and
+the study has no canary and no run, the page "Study" asks for them first, with the
+lines for a terminal: for `model-sha256.txt` the hash of the model file with its name,
+for `pytest.log` the log of the test suite, and a comment line for any other name.
+`mutate_timeout`, `attempts` and `tries` may be
+left out. A table `[[plan.repetitions]]` names one completed run that the protocol
+repeats once, with its unit and its seed. The repetitions come after the runs and are
+counted with them, and the page leads to each one with the form of `local` and its tick
+"Repeat a completed run of this seed". With a plan that names repetitions the tick is
+refused for any other run. The table is read strictly, like the rest of the file, and
+needs the key `study`. The interface keeps it when it writes the file.
+
+The table is not typed into the file. The command
+[`babregen plan`]({{< var babregen_docs_url >}}docs/commands.html#plan) writes it from a plan file, together with the
+protocol record and the study directory, and prints the plan in words:
+
+```bash
+uv run babregen plan plan.toml --protocol my-study --study study
+```
+
+A plan file is TOML with the one table `[plan]`, as it stands above. `babregen plan`
+without an argument prints what `regen/ui.toml` holds.
+
+With the table the stages are counted against the plan ("2 of 7 scored"), and a stage
+stays the next one until the plan is met. The forms of `mutate` and `local` open with
+the time limit and the attempts of the plan. A value outside the plan is refused in the
+preview with the name of the plan: another limit, a unit or a seed that the plan does not
+name, a candidate that is no control of the plan, a run before every planned control is
+scored, a try beyond `tries`. Without the table the interface cannot count. A stage is
+then left with its first result, and the forms accept what the command accepts.
+
+The overview has a section for the study with one row for each stage
+(@tbl-ui-stages). A row says what the study holds and links the step that takes the
+stage on. One row carries the mark "here".
+
+| stage | step behind the link | the link is offered |
+|:--|:--|:--|
+| controls | `score` | until the plan is met or the reproduction has begun, and not after a control against its expectation |
+| mutation analysis | `mutate` | until the plan is met or the reproduction has begun |
+| canary | `local` with the box "canary" ticked | until a canary is completed |
+| runs | `local` | until the plan is met or the reproduction has begun, and not after a control against its expectation |
+| reproduction | `rescore` | from the first run on, to be taken after the last one, until every run with a verdict has its copy |
+| commit | the page "Commit the machine part of the study" | after the reproduction, while a file is not committed |
+| gate | the command of the operator, then the page of the gate | after the commit, if a mutant survived |
+| coding | `coding start`, then the page of the coding | after the commit, if a run was rejected |
+
+: The stages of a study on the overview. {#tbl-ui-stages}
+
+The reproduction closes the machine part. The page then lists every file of the machine
+part that is new or changed and commits them with one button and a fixed message. The
+gate and the coding are left out because they commit by themselves, in an order that
+their checks verify. A practice coding below `practice/`, the report `REPORT.*` with
+its `figures/` and a run directory without a `run.toml` are left out as well: they are
+no result of the machine part. The page shows the files before the press. The commit is
+refused if a file changed in between. Without a study the single result pages keep
+their commit button.
+
+The stage of the gate has no link. A gate that is started waits for an operator at once,
+so the row shows the command of the operator with the gate directory and the reports that
+have survivors. If the study directory holds `operate_gate.sh`, as after the setup of the
+tutorial, this is the command line of the script, and the row says what the script does.
+The script takes the proposer from the shell variable `PROPOSER`, so the line
+`PROPOSER=<model of the settings>` stands above the command.
+The script prints no verdict, so the rater may start it. Without the script the row shows
+`babregen gate start`. The step "Start a gate" stays for a gate outside a study.
+
+A study can lack something that no stage still brings: a record that cannot be read, runs
+without a completed canary, a control against its expectation, or a result that the plan
+names. The section then lists these gaps below the table and does not say that every stage
+is done. A file of the machine part that was committed and then removed counts as a change,
+and the commit of the machine part takes the removal.
+
+A stage says what the files show against the plan. A control against its expectation
+stops the study on the controls: the row keeps the mark "here", names the control, and
+neither it nor the runs offer a link. A rescored copy that differs is named in the row
+of the reproduction, and a run directory without a record in the row of the runs.
+
+Below the table of the stages, the line "Every result of the study" opens the list of
+every control, mutation report, canary, run and rescored run with its result. The rows of
+the units above the study are not limited to it. They show the last result that is found
+anywhere below `regen/runs/`, with one exception: the mutation report, the gate and the
+coding of the study come before those in other places.
+
+The page of a run shows the options of the generator as the run recorded them. The page
+of a canary also shows the tools that were offered, the files after the session and the
+remote addresses. These are the values that a protocol asks the person to check.
+
+Three things of a study stay in a terminal: the freeze of the protocol by a tag, the
+files that no command of babregen writes (the candidates of the controls, the hash of the
+model file and the log of the test suite, for example), and `babregen report` itself.
+
+## The page "Coach" {#sec-ui-coach}
+
+The page "Coach" of the bar (`/coach`) asks the coach, a small language model on this
+machine. It has two forms. "Ask about the next action" takes a question. "Explain a failed
+command" takes the output of a command, as the terminal printed it. A field holds at most
+8000 characters.
+
+Above the forms the page shows the lines that the coach is told: the project, the study
+directory, the protocol record and the next action in the words of the page "Study". The
+coach is given these lines and what is typed into the form. It opens no file of the
+project, runs no command and writes no file.
+
+Every question is a job. The page of the job shows what was written and what the coach
+answered, and the list of jobs keeps both. Two states change who answers, and the page
+says so when one holds:
+
+- While a long step runs, the model is not asked, because the model server of a study
+  serves one request at a time.
+- While a gate of the project is not rated to its end, output that is pasted is not passed
+  to the model.
+
+The answer then comes without a model. It names the known failures of a fixed list that
+match the text, or else the next action of the page "Study". [The coach and the
+drafts](coach.qmd) describes the fixed list and the coach commands of a terminal.
+
+## The gate and the coding
+
+The overview links a page for every gate and coding directory. The page says who acts next: a
+person in the browser, an operator in a terminal, an agent, or git by a button. It offers
+only the buttons of the stage that is reached. What it shows comes from the files with fixed
+names and from git, and from nothing below `sealed/` or `proposals/`.
+
+`gate start` and `coding start` are steps with forms: the mutation reports that have
+survivors, or the runs that were judged and rejected, as lists to tick.
+
+Both are rated in the same way. The interface serves the review page. The person answers
+on it in the browser, downloads the answers file, and gives that file to the page of the
+directory through a file chooser. Each commit of the evidence chain is a button with a
+fixed list of files. Two steps of the gate have no button: `gate assign` and `gate seal`
+stay in a terminal, because whoever seals does not rate.
+
+### The gate needs a second role
+
+Every gate page says that whoever drew and sealed the proposals does not rate. The interface
+is used by the rater. It therefore has no button for the two agents of the gate, for `gate
+assign` or for `gate seal`. An operator, who is another person or an agent session, runs
+these steps in a terminal, and the page of the directory shows which command is next and the
+new state when it is loaded again:
+
+| who | what | where |
+|:--|:--|:--|
+| rater | `gate start` with a mutation report | interface |
+| operator | the first agent writes its proposal from `BRIEF-first.md` | terminal |
+| operator | `babregen gate assign DIR` | terminal |
+| operator | the second agent, in a fresh session, from `BRIEF-second.md` | terminal |
+| operator | `babregen gate seal DIR` | terminal |
+| rater | commit `seal.toml`, then push it | interface |
+| rater | build the blind page, rate, take the answers in, commit | interface |
+| rater | the same for the second page and, if a mutant was drawn, the third | interface |
+| rater | `gate check` | interface |
+
+: Who does what in a gate that is run with the interface. {#tbl-ui-gate-roles}
+
+The interface starts no agent. Until the operator acts, the overview shows "waiting for",
+says that the step is taken in a terminal, and links the page of the directory. For `gate
+assign` and `gate seal` the overview shows the command line with the directory. While a gate
+waits for the operator, the overview reloads itself every 10 seconds, so the new state shows
+without a click. For each agent the page of the directory shows the brief, the file to
+write, a prompt to copy and the command that follows. The session of the operator, in the
+project root, with `DIR` for the gate directory:
+
+1. Open a fresh agent session with the prompt `Follow DIR/BRIEF-first.md exactly.` It writes
+   `DIR/sealed/first.toml`.
+2. Run `babregen gate assign DIR`.
+3. Open another fresh session, not a continuation of the first, with the prompt
+   `Follow DIR/BRIEF-second.md exactly.` It writes `DIR/sealed/second.toml`.
+4. Run `babregen gate seal DIR`.
+
+The rater does not watch these sessions and does not open `DIR/sealed/`.
+
+Do not upgrade babregen while a gate is open. The directory is bound to the version that
+started it, and another version can only check it.
+
+After the commit of `seal.toml` comes the push, because the blind page records whether the
+seal is on the upstream. A branch without an upstream has no push step, and the blind page
+then records that the seal was not pushed. Whoever cannot push to the upstream of the branch,
+for example in a clone of somebody else's repository, continues on a new branch without an
+upstream. The page of the gate offers it at the push step with the button "Continue without
+a push": it creates the branch at the commit of the seal, switches to it, pushes nothing,
+and leaves the old branch as it is. The blind page then records that the seal was not pushed.
+
+### Answer, download, take in
+
+A review page is built by a button and opens in its own tab. It is the same offline page that
+`gate page` and `coding page` write, byte for byte. The server sends it only if the file
+equals what the records give for that stage, so a page of a later stage cannot be opened
+early and a file that somebody placed in the directory is not served.
+
+The answers are kept by the browser while you work, for the address of the server. Nothing is
+sent to the server while you answer. When every section is saved, press the download button
+of the page, go back to the page of the directory and choose the downloaded file there. The
+interface passes exactly the bytes of that file to `gate intake` or `coding intake`, which
+checks them and decides as it does on the command line. The file that is written to the
+directory is equal to the download.
+
+Three things follow from this:
+
+- Begin and finish a page at the same address. Answers that were begun in a page opened as a
+  file are not visible when the interface serves the same page, and the reverse. The file
+  chooser takes a download from either.
+- The times of the answers are compared with the commit times. The page of a directory warns
+  if the clock of the browser differs from the clock of the server.
+- Each rating and each answers file is committed by its button before the next page can be
+  built. The list of files of such a commit is fixed: a rating goes with its page; the last
+  rating goes with `verdicts.toml`, the sealed files and the removal of `.gitignore`; the own
+  answers go with `coding.toml`, the briefs and the first page; the final answers go with the
+  final page and the proposals. The files of the start are named in every later list too. If
+  the seal or the own answers were committed in a terminal, which names one file only, the
+  next commit by a button takes the files that are still missing.
+
+A file of a gate or a coding is committed once. If a committed rating, answers file, page or
+record of the directory differs now, the page of the directory shows no next step. It names
+the file, says that this is a problem and gives the command that brings the committed file
+back. `gate check` and `coding check` report the same state, and they also report a rating
+or an answers file that a second commit changed, whatever the file holds now.
+
+If a page file is not the page that the records give, it is not served. The refusal names the
+file and the way out: delete the file in a terminal and build the page again. The answers
+are kept by the browser and not in the file, so nothing is lost.
+
+After a commit, a push or a new branch, the page of the job links back to the directory,
+where the next step is.
+
+### The agents of the coding
+
+In a coding, the own answer comes first. After `answers-own.toml` is committed, the page of
+the directory can run the agent that writes the proposals, and the one that checks them, by a
+button. The commands are yours:
+
+```bash
+babregen example agents > regen/agents.toml   # a template; edit it in an editor
+babregen-slm web --approve                         # shows each command, asks once
+```
+
+`regen/agents.toml` holds one argument list per role (`coding-propose`, `coding-check`) and a
+time limit. Only `{brief}` and `{target}` are replaced, by the path of the brief and of the
+`proposals/` directory, and no shell is involved. A command runs only after you approved it in
+a terminal. The browser cannot approve one, so a cloned repository cannot bring a command that
+runs on a press. The approval is kept in a file of your user, outside every repository. It is
+bound to the project, the role, the text of the command, the program that its first word
+resolves to, and the content of every file of the project that the command names. If one of
+them changes, the button disappears until you approve again. The program is resolved with the
+`PATH` of the server, so approve in a terminal that has the same environment as the one that
+started `babregen-slm web`. The approval is bound to the file behind every symbolic link. The
+command is started by the path as it was found, with its links, as a terminal starts it. A
+command that begins with the `python` of a virtual environment therefore runs in that
+environment.
+
+An agent command runs with your rights and your environment, without a sandbox. The approval
+covers what `--approve` shows, not what the program does or which other files it reads.
+
+While and after an agent runs, the page shows its state and its exit and nothing of its
+output, because the output can hold the proposal. The log becomes visible on the page of the
+job once the final answers are taken in. No agent runs once the final page exists, because
+the hash of that page depends on the proposals. If an agent fails, the page of its job names
+the two log files on this machine. Whoever runs the agents may read them in a terminal.
+Whoever codes does not read them before the coding is complete.
+
+A coding without a proposal is finished after its first stage. The page says so and names
+nobody who acts, and the overview labels the directory "finished". If the study plans
+proposals, the agent buttons stay on the page.
+
+### Directories of another version
+
+A review directory is bound to the babregen version that started it. For a directory of
+another version, an archive of an older study for example, the interface offers `check` only, as the
+command line does.
+
+## A walk through one unit
+
+The table gives the order for one unit, from the first start to a finished gate and coding.
+Steps that are marked terminal are not buttons.
+
+| # | who | what | result |
+|:--|:--|:--|:--|
+| 1 | person, terminal | `babregen-slm web` in the project | the start page opens |
+| 2 | person | ticks the pilots, saves and commits, and for a study fills the second form | `regen/ui.toml` |
+| 3 | person | opens `check`, the deletion test and `measures` from the overview | findings as tables |
+| 4 | person | opens `mutate` for a unit, starts it | a job; then the report with the survivors |
+| 5 | person | commits the report | the report is evidence for the gate |
+| 6 | person | opens `gate start` and ticks the report | the gate directory with two briefs |
+| 7 | operator, terminal | first agent, `gate assign`, second agent, `gate seal` | `seal.toml` |
+| 8 | person | commits and pushes the seal | the blind page can be built |
+| 9 | person | builds each page, rates, downloads, takes the file in, commits | the ratings, at the end `verdicts.toml` |
+| 10 | person | opens `score` for a candidate, or `local` | a run directory, accepted or rejected |
+| 11 | person | commits the run, opens `coding start` and ticks a rejected run | the coding directory |
+| 12 | person | builds the first page, answers, takes the file in, commits | `answers-own.toml` |
+| 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm web --approve` (once) | the agent commands are approved |
+| 14 | person | runs the proposing agent, then builds the final page, answers, takes the file in, commits | `answers-final.toml` |
+| 15 | person | `gate check` and `coding check` | no problem |
+
+: One unit from the start page to a finished gate and coding. {#tbl-ui-walk}
+
+## What protects the server and the evidence
+
+The server can start commands, commit and push, and a port on this machine can be reached by
+any page in the same browser and by any local process. These rules hold, and tests pin them:
+
+- The server binds `127.0.0.1` and refuses a request whose `Host` is not its own address.
+- The launch token is valid once and sets the session cookie, which a script cannot read
+  (`HttpOnly`, `SameSite=Lax`). Every other request needs that cookie. A request that
+  changes something is a POST from the own origin with a token of the form, and its body
+  holds at most 64 KiB. The one upload, an answers file, holds at most 1 MiB.
+- No address is mapped to the disk, and there is no file viewer. A request never carries a
+  path or a command line; units, reports, runs and directories are chosen from lists that
+  the server made.
+- Commands run as argument lists, never through a shell.
+- The pages of the interface carry one script file and no inline code, and every response
+  has a content security policy. A review page gets a policy of its own that allows exactly
+  its own inline style and script.
+- The scripts of the interface never read or write the stored answers of a review page.
+- A commit names only files that the server derived from the step, and the server checks
+  after the hooks that the commit holds exactly these files with the content that the page
+  showed. Nothing is amended, forced or rebased.
+- No response shows a file below `sealed/` or `proposals/`, the output of an agent, or the
+  content of a rating file before the stage that shows it on a review page.
+
+## Limits
+
+- One project per server, on this machine only, for one user. There are no accounts.
+- macOS and Linux. The process groups of the long steps are not built for Windows.
+- The interface does not edit records or source files. It links to them.
+- The roles of a gate are not enforced. A process of the same user can read `sealed/`, the
+  logs and the files of the server; blindness rests on the interface showing nothing sealed
+  and on the rater not opening these files.
+- A browser sends the cookies of `127.0.0.1` to every port of that address. Another server
+  on this machine that the same browser visits can therefore see the session cookie of the
+  interface. On a machine with one user this adds nothing, because a process of that user can
+  read the files of the server anyway. On a machine that is shared with other users it is a
+  risk, and the interface is not made for that case.
+- The stored answers of a review page belong to the browser. A changed port or a cleared
+  browser store hides answers that were begun and not downloaded.

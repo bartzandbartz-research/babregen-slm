@@ -1,0 +1,219 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The page "Study" (``GET /study``): one next action, the stages, the results."""
+
+from __future__ import annotations
+
+import dataclasses
+import re
+
+from babregen import studyplan
+from conftest import git
+from ui_client import Client, running
+from ui_longhelp import fixture_report
+from ui_study_help import PILOTS, STUDY, UNIT, run_toml, text_of
+
+from babregen_slm.ui import guide, routes
+
+PLAN = studyplan.StudyPlan(
+    controls=(
+        studyplan.Control("calc-positive", UNIT, "accepted"),
+        studyplan.Control("calc-negative", UNIT, "rejected"),
+    ),
+    units=(UNIT,),
+    seeds=(1, 2),
+    mutate_timeout=10,
+)
+
+
+def named(sub, plan=PLAN) -> None:
+    studyplan.write_ui(
+        sub, studyplan.UiConfig(PILOTS, protocol="why-add", study="study", plan=plan)
+    )
+
+
+def candidates(sub) -> None:
+    place = sub / STUDY / "controls" / "candidates"
+    place.mkdir(parents=True)
+    for name in ("calc-positive", "calc-negative"):
+        (place / f"{name}.py").write_text("def add(a, b):\n    return a + b\n")
+
+
+def page(sub, address: str = "/study"):
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        return web.get(address)
+
+
+def lead(body: str) -> str:
+    """The block of the next action as text."""
+    block = body.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    return text_of("<" + block).strip()
+
+
+def test_the_bar_links_the_page_of_the_study(sub):
+    reply = page(sub, "/overview")
+    assert '<a href="/study">Study</a>' in reply.body
+
+
+def test_without_a_study_directory_the_page_says_where_to_name_one(sub):
+    reply = page(sub)
+    assert reply.status == 200
+    assert routes.NO_STUDY in text_of(reply.body)
+    assert 'class="lead' not in reply.body
+
+
+def test_the_page_has_one_next_action_with_one_control(sub):
+    named(sub)
+    candidates(sub)
+    reply = page(sub)
+    assert reply.status == 200
+    assert reply.body.count("Next:") == 1 and reply.body.count('class="go"') == 1
+    said = lead(reply.body)
+    assert said.startswith("Next: score the control calc-positive (1 of 2)")
+    assert guide.WHO["browser"] in said and "Expected: accepted" in said
+    go = re.search(r'<a class="go" href="([^"]+)"([^>]*)>', reply.body)
+    assert go and go.group(1).startswith("/step/score?")
+    assert "target=" not in go.group(2)  # the step opens in the same tab
+
+
+def test_the_link_of_the_action_opens_the_form_with_its_values(sub):
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+        href = re.search(r'<a class="go" href="([^"]+)"', body).group(1)
+        form = web.get(href.replace("&amp;", "&"))
+    assert form.status == 200
+    chosen = re.findall(r'<option value="([^"]+)" selected', form.body)
+    assert UNIT in chosen
+    assert f"{STUDY}/controls/candidates/calc-positive.py" in chosen
+
+
+def test_a_terminal_action_shows_its_command_and_no_button(sub):
+    named(sub)
+    base = {"commit": git(sub, "rev-parse", "HEAD")}
+    candidates(sub)
+    run_toml(sub / STUDY / "controls" / "calc-positive", accepted=True, base=base)
+    run_toml(sub / STUDY / "controls" / "calc-negative", accepted=True, base=base)
+    reply = page(sub)
+    said = lead(reply.body)
+    assert said.startswith("Stop: the control calc-negative is accepted")
+    assert 'class="lead stop"' in reply.body and 'class="go"' not in reply.body
+    assert "Next:" not in reply.body
+
+
+def test_the_stages_show_what_the_study_holds_against_the_plan(sub):
+    named(sub)
+    candidates(sub)
+    base = {"commit": git(sub, "rev-parse", "HEAD")}
+    run_toml(sub / STUDY / "controls" / "calc-positive", accepted=True, base=base)
+    fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=2)
+    body = page(sub).body
+    table = body.split("<h2>The stages of the study</h2>", 1)[1].split("</table>")[0]
+    assert "1 of 2" in text_of(table)
+    assert table.count(">here<") == 1 and "<a " not in table
+    assert "The results of the study (2)" in body
+
+
+def test_a_study_without_a_plan_says_that_the_page_cannot_count(sub):
+    named(sub, plan=None)
+    body = text_of(page(sub).body)
+    assert body.count(guide.NO_PLAN) >= 1
+    assert "Next: score a control" in body
+
+
+def test_the_overview_links_the_page_of_the_study(sub):
+    named(sub)
+    body = page(sub, "/overview").body
+    assert '<a href="/study">The page Study</a>' in body
+
+
+def test_the_result_of_a_step_of_the_study_leads_back_at_its_top(sub):
+    """The link back stands above the inputs and the log, and names what is next now."""
+    from ui_longhelp import finish, job_id
+
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        job = job_id(web.post("/step/check", {}))
+        finish(web, job)
+        body = web.get(f"/jobs/{job}").body
+    top = body.split("<h2>", 1)[0]
+    assert 'class="go" href="/study"' in top
+    assert "Back to the study. Next: score the control calc-positive (1 of 2)" in top
+    assert body.count('href="/study"') == 3  # the bar, the top and the list "Next"
+
+
+def test_a_step_outside_a_study_has_no_way_back_to_one(sub):
+    from ui_longhelp import finish, job_id
+
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        job = job_id(web.post("/step/check", {}))
+        finish(web, job)
+        body = web.get(f"/jobs/{job}").body
+    assert "Back to the study" not in body
+
+
+def test_the_candidates_with_a_source_are_shown_and_then_written(sub):
+    plan = studyplan.StudyPlan(
+        controls=(
+            studyplan.Control("calc-positive", UNIT, "accepted", "module"),
+            studyplan.Control("calc-negative", UNIT, "rejected", "docstring"),
+        ),
+        units=(UNIT,),
+        seeds=(1, 2),
+    )
+    module = sub / "src" / "samplepkg" / "core" / "calc.py"
+    module.write_text('"""Sums."""\n\n\ndef add(a, b):\n    return a + b\n')
+    named(sub, plan)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "docs: say what the module is")
+    place = sub / STUDY / "controls" / "candidates"
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        block = lead(web.get("/study").body)
+        assert "Next: make the 2 candidates of controls that are missing" in block
+        assert "You act, in the browser." in block
+        shown = web.get(guide.CANDIDATES_HREF)
+        assert shown.status == 200 and not place.exists()
+        text = text_of(shown.body)
+        assert f"{STUDY}/controls/candidates/calc-negative.py" in text
+        assert "Write the 2 files" in shown.body and "def add(a, b):" in text
+        assert "This page shows each file before it is written." in text
+        assert guide.KEPT_NOTE in text and "The next page" not in text
+        assert ", 5 lines. Expected: accepted." in text
+        assert ", 1 line. Expected: rejected." in text
+        done = web.post(guide.CANDIDATES_HREF, {})
+        assert done.status == 303 and done.headers["location"] == "/study"
+        assert (place / "calc-positive.py").read_bytes() == module.read_bytes()
+        assert (place / "calc-negative.py").read_text() == '"""Sums."""\n'
+        after = lead(web.get("/study").body)
+        assert "Next: score the control calc-positive (1 of 2)" in after
+        assert "No candidate" in web.get(guide.CANDIDATES_HREF).body
+        assert web.post(guide.CANDIDATES_HREF, {}).status == 404
+
+
+def test_the_page_of_the_candidates_needs_a_plan(sub):
+    named(sub, None)
+    reply = page(sub, guide.CANDIDATES_HREF)
+    assert reply.status == 400 and "has no plan" in reply.body
+
+
+def test_the_setup_files_of_the_plan_are_asked_for_with_their_commands(sub):
+    named(sub, dataclasses.replace(PLAN, setup=studyplan.SETUP_FILES))
+    body = page(sub).body
+    block = lead(body)
+    assert "Next: write the 2 files of the setup" in block
+    assert "You act, in a terminal, in the project root." in block
+    assert f"mkdir -p {STUDY}/setup" in block and "uv run pytest -q" in block
+    assert 'class="go"' not in body.split('<div class="lead', 1)[1].split("</div>")[0]

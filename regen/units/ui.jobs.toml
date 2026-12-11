@@ -1,0 +1,294 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The job store of the browser interface. Every action is a job with an id and a directory
+below the git directory, with job.toml (kind, inputs, start, end, exit class, the files
+written) and result.json (what the result page shows). One changing action runs at a time
+under the project lock; a job without an end is interrupted when the store is opened."""
+pace = "slow"
+public = [
+    "EXIT_CLASSES",
+    "HIDDEN_LOG_KINDS",
+    "JOB_ID",
+    "Busy",
+    "Job",
+    "JobStore",
+    "Outcome",
+    "Runner",
+    "stamp",
+]
+depends_on = [
+]
+evaluations = ["tests/test_regen_eval_ui_jobs.py", "tests/test_regen_eval_ui_runner.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIJOB-1"
+scope = "JobStore.run, JobStore.create, JobStore.get, JobStore.result, JobStore.all"
+invariant = """
+A job gets an id of the shape `JOB_ID`, a directory of its own with job.toml and
+result.json readable by the user only, and the list is newest first. An id of any other
+shape finds nothing, so a request cannot name a path."""
+reason = """
+The address /jobs/<id> comes from the browser. The shape of the id is the only way from
+a request to a directory, and a time-ordered id lets the list sort without reading files."""
+evaluations = [
+    "test_a_job_has_an_id_a_directory_and_two_files",
+    "test_ids_sort_by_time_and_the_list_is_newest_first",
+    "test_an_id_that_is_not_an_id_finds_nothing",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-2"
+scope = "JobStore.run"
+invariant = """
+Only one changing action runs at a time: a second one raises `Busy` that names the first,
+and makes no job. A refusal of the input and a crash end the job as failed, with the text,
+and the lock is free again; a result of the tool such as survivors is not a failure."""
+reason = """
+Parallel pytest load turns time limits into killed mutants, local needs a clean tree and git
+locks its index. A page that fails must leave a record and must not stop the server."""
+evaluations = [
+    "test_a_refusal_and_a_crash_end_the_job_as_failed",
+    "test_a_result_of_the_tool_is_not_a_failure",
+    "test_an_unknown_exit_class_is_a_bug",
+    "test_a_second_action_is_refused_while_one_runs",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-3"
+scope = "JobStore"
+invariant = """
+Opening the store ends every job that has no end. A job without a command ran in the server
+and is interrupted with the text "interrupted: the server stopped". A record that cannot be read shows in the list as a failed
+job and raises `ConfigurationError` when it is asked for by id."""
+reason = """
+A tab keeps its address across a restart of the server. It must not show a job that runs
+for ever, and one damaged record must not hide the others."""
+evaluations = [
+    "test_a_job_without_an_end_is_interrupted_after_a_restart",
+    "test_an_unreadable_record_shows_as_a_failed_job",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-4"
+scope = "Runner.start, Runner.cancel, Runner.stop"
+invariant = """
+A long job runs an argument list as a subprocess, never through a shell, with no standard input, in its
+own process group, its output in log files of the job directory, and its argv, pid and start recorded in
+job.toml. Exit code 0 is ok, 1 is a result, any other code fails the job, and a signal interrupts it. One
+long job runs per project: a second is refused with the job that runs, a step that writes waits, and a
+step that only reads goes on. Cancelling sends the interrupt signal to the group, the terminate signal
+after the patience and the kill signal after the grace, each only to what is left; the job says cancelled
+and no process of the group is left. Stopping the server stops the job the same way."""
+reason = """
+Parallel evaluation runs turn time limits into killed mutants, and `local` needs a clean tree. A person who
+cancels must be sure that nothing keeps running, and a shell would turn a value of a form into a command.
+The interrupt signal is what Ctrl-C sends in a terminal: `local` records an interrupted run as aborted,
+which the terminate signal does not let it do, so a cancelled run of a study would leave a directory that
+no file describes (deep check of 2026-12-05, decision D5)."""
+evaluations = [
+    "test_the_exit_code_decides_the_class",
+    "test_the_record_holds_the_argv_the_pid_and_the_start_and_the_logs_are_private",
+    "test_the_argument_list_never_goes_through_a_shell",
+    "test_a_second_long_job_is_refused_with_a_link_to_the_running_one",
+    "test_a_step_that_reads_stays_possible_and_one_that_writes_waits",
+    "test_cancel_ends_the_whole_process_group_and_says_cancelled",
+    "test_cancel_also_ends_a_child_that_the_job_started_in_its_own_session",
+    "test_a_process_that_ignores_both_signals_is_killed_after_patience_and_grace",
+    "test_a_stop_sends_the_interrupt_signal_first_then_the_terminate_signal",
+    "test_a_command_that_ends_on_the_interrupt_gets_no_other_signal",
+    "test_a_job_killed_by_a_signal_is_interrupted",
+    "test_a_result_that_cannot_be_read_fails_the_job",
+    "test_stopping_the_server_stops_the_long_job_and_records_it",
+    "test_a_record_that_cannot_be_written_still_frees_the_project",
+    "test_the_lock_is_taken_before_the_long_job_is_asked_about",
+    "test_a_program_that_cannot_start_or_a_log_that_cannot_be_opened_fails_the_job",
+    "test_a_job_that_cannot_be_recorded_after_it_started_is_stopped",
+    "test_a_cancelled_job_keeps_the_files_it_had_written_so_far",
+    "test_a_job_with_a_time_limit_is_stopped_after_it_and_fails_with_that_reason",
+    "test_the_log_of_a_job_of_a_hidden_kind_is_empty_unless_the_caller_reveals_it",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-5"
+scope = "Runner.recover"
+invariant = """
+When a server starts and finds a job that is recorded as running, it stops the group of its pid only if
+that pid still runs exactly the recorded argv; a process that reused the pid is left alone. A job whose
+command had to be stopped is interrupted. A job whose command is gone ended while no server ran: it takes
+the result that the reader of the store finds in the files of the command, with the words "the command
+ended while no server ran", and without such a result it says that its end was not seen."""
+reason = """
+A pid is reused by the system. Killing a foreign process would be worse than leaving a stale record. A
+command runs in a session of its own and outlives a server that is killed. Its run is complete then, and
+a job page that calls it interrupted contradicts the overview, which counts the run."""
+evaluations = [
+    "test_a_restart_stops_the_group_of_a_job_whose_pid_is_still_that_job",
+    "test_a_restart_leaves_a_foreign_process_that_reused_the_pid_alone",
+    "test_a_restart_with_a_dead_pid_only_marks_the_job",
+    "test_a_job_whose_command_ended_unseen_takes_the_result_that_the_files_tell",
+    "test_a_damaged_record_of_a_running_job_is_survived_and_signals_nobody",
+    "test_a_restart_stops_the_members_of_a_group_whose_leader_is_gone",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-8"
+scope = "Runner, Outcome.recorded, CRASH_CODE"
+invariant = """
+The summary of a job never states a result that the command did not reach. A collector marks a summary
+as recorded when the command itself wrote it about an end that is no verdict ("aborted: network" from
+run.toml): it is kept when the exit code fails the job, and a stopped job adds it to its own summary and
+shows the tables of the record. Every other summary of a failed job is the last line of the log or the
+exit code. Exit code 70 is a crash of `python -m babregen`: the job fails with the last line of the error
+output. A command that is no command of babregen (an agent) fails with every exit code but 0."""
+reason = """
+Exit code 1 is the answer of a command of babregen and also the code of a Python traceback, so a crash of
+`rescore` was shown as the result "at least one run differs", and an agent that crashed had "ended". An
+aborted run showed the path of its directory as its summary. Each misleads the person about what the
+study holds (deep check of 2026-12-05, findings F1 and the job states of class 3)."""
+evaluations = [
+    "test_a_stopped_job_takes_the_word_of_a_command_that_recorded_its_end",
+    "test_a_recorded_summary_is_kept_when_the_exit_code_fails_the_job",
+    "test_a_crash_of_a_command_fails_the_job_with_the_last_line_of_the_error",
+    "test_a_command_that_is_no_command_of_babregen_fails_with_every_code_but_0",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-6"
+scope = "the page of a long job"
+invariant = """
+The page of a running long job refreshes itself and shows the elapsed time, the progress, the end of the
+log (escaped, bounded) and the cancel button; a second start over the socket answers 409 with a link to
+the running job, and the cancel route refuses a job that does not run."""
+reason = """
+A long job is watched from a browser tab. The tab must say what runs, for how long, and how to stop it."""
+evaluations = [
+    "test_the_job_page_of_a_running_job_shows_time_log_progress_and_cancel",
+    "test_a_second_long_start_over_the_socket_answers_409_with_a_link",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIJOB-7"
+scope = "ServerLock, UiServer"
+invariant = """
+One server runs per project: it holds an exclusive lock on server.lock in the state directory for its
+life, takes it before any job is recovered, and writes its address without the token into the file. A
+second server for the project stops with exit code 2 and a message that names the first, and the long
+job of the first goes on. The state directory of a project is different for every position of the
+project in the repository."""
+reason = """
+A second server recovers the jobs that it finds running, which would stop the long job of the first.
+Two positions that share a state directory would share jobs and a lock."""
+evaluations = [
+    "test_a_second_server_for_the_same_project_is_refused_and_the_job_of_the_first_lives",
+    "test_the_command_ends_with_code_2_naming_the_running_server",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the pages create and show jobs"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/server.py"
+kind = "code"
+note = "the server opens the store of its project"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_jobs.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/commit.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_commit.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_steps.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/results.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_longsteps.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_git_states.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_pages.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/web.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/review_pages.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/sections.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_job_ends.py"
+kind = "test"
+note = "tests how a long job of the interface ends without a result"
+
+[[consumers]]
+ref = "tests/test_ui_escape.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_study_pages.py"
+kind = "test"
+note = "test or helper of the interface, from the deep check of 2026-12-05"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/guide.py"
+kind = "code"
+note = "the job that runs is the action"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_guide.py"
+kind = "test"
+note = "a running job"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"

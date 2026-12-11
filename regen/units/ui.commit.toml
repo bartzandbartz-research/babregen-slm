@@ -1,0 +1,204 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The commit and the push of the files that a job of the interface wrote. A commit happens
+only when the person presses the button of a job page: the files that the job recorded, with
+a fixed message that the page showed, under the git identity of that person, verified
+afterwards. A push sends the branch to its own upstream, never forced."""
+pace = "slow"
+public = [
+    "CHAINS",
+    "BranchPlan",
+    "COMMIT_TIMEOUT",
+    "PUSH_TIMEOUT",
+    "Plan",
+    "PushPlan",
+    "chain_conflict",
+    "message_for",
+    "plan_commit",
+    "plan_branch",
+    "plan_files",
+    "plan_push",
+    "run_branch",
+    "run_commit",
+    "run_files",
+    "run_plan",
+    "run_push",
+]
+depends_on = [
+    "babregen_slm.ui.jobs.Job",
+    "babregen_slm.ui.jobs.Outcome",
+    "babregen_slm.ui.project.below_project",
+]
+evaluations = ["tests/test_regen_eval_ui_commit.py"]
+unit_tests = []
+
+[[intent]]
+id = "UICMT-1"
+scope = "run_commit, plan_commit"
+invariant = """
+A commit holds exactly the paths of the job, with the content that was hashed and the message
+that the page showed, on top of the old head by exactly one commit. Other staged changes stay
+staged and uncommitted. A name with a leading dash or a pathspec character is taken literally,
+and a path outside the project, a link and a file that is not there are refused."""
+reason = """
+The commit time is the earliest time at which the next page of a review may be shown, and a
+commit that holds more or other than the page showed breaks the chain of evidence. The paths
+come from the job, never from the request."""
+evaluations = [
+    "test_a_commit_holds_exactly_the_named_files_with_the_shown_message",
+    "test_other_staged_changes_stay_staged_and_uncommitted",
+    "test_a_name_with_a_dash_or_a_pathspec_character_is_taken_literally",
+    "test_a_job_can_only_name_files_below_the_project",
+    "test_a_symbolic_link_is_not_committed",
+    "test_a_changed_file_is_refused_after_the_page_was_shown",
+    "test_a_project_below_the_top_of_its_repository_commits_its_own_file",
+    "test_each_file_is_read_once_and_the_hash_and_the_blob_come_from_the_same_bytes",
+    "test_a_file_that_changes_between_the_hash_and_the_add_is_not_committed",
+    "test_the_digest_names_the_branch_and_the_message",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICMT-2"
+scope = "run_commit"
+invariant = """
+After the commit the interface verifies the head, the paths, the content, the message and the
+file on disk. A hook that changes one of them, or rejects the commit, ends the job as failed with
+the reason; nothing is amended, reset or retried. A commit stops after the time limit. Git is
+never asked on a terminal and the variables that set dates are removed."""
+reason = """
+Hooks run and can change all four. The person must hear it when the commit is not what the page
+showed, and the interface must not fix it by rewriting history."""
+evaluations = [
+    "test_a_hook_that_rejects_stops_the_commit_and_shows_its_words",
+    "test_a_hook_that_changes_the_file_is_reported_and_nothing_is_undone",
+    "test_a_hook_that_changes_the_message_is_reported",
+    "test_a_slow_commit_is_stopped",
+    "test_git_gets_no_terminal_no_date_and_batch_ssh",
+    "test_a_configured_ssh_command_is_kept_and_only_batch_mode_is_added",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICMT-3"
+scope = "plan_commit, chain_conflict, message_for"
+invariant = """
+A commit refuses a detached head, a merge or rebase in progress and a missing identity, and two
+files of one evidence chain. The message is one line and fixed by the kind of the job; a job of
+another kind has no commit."""
+reason = """
+The checks reject two files of an evidence chain in one commit, and a message that a form could
+fill freely would be a way to write into the history."""
+evaluations = [
+    "test_a_detached_head_a_merge_and_a_missing_identity_refuse",
+    "test_two_files_of_an_evidence_chain_are_not_committed_together",
+    "test_a_job_of_a_kind_without_a_message_has_no_commit",
+    "test_the_messages_are_one_line_and_fixed",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICMT-4"
+scope = "plan_push, run_push"
+invariant = """
+A push sends the branch to its upstream with every commit that the upstream lacks, listed before
+the press, for the head that the page showed. It is never forced. After a refusal, for example
+because the upstream is ahead, nothing is pulled, rebased or merged. A branch without an upstream
+gets the reason and no push."""
+reason = """
+A rebase gives an evidence commit a new time, and ratings that were already given would fail
+their check for good."""
+evaluations = [
+    "test_the_push_lists_what_the_upstream_lacks_and_sends_it_unforced",
+    "test_a_push_needs_the_head_that_the_page_showed",
+    "test_a_branch_without_an_upstream_gets_the_reason_and_no_push",
+    "test_an_upstream_that_is_ahead_refuses_the_push_and_nothing_is_forced",
+    "test_the_push_never_names_a_force",
+    "test_the_push_carries_the_head_that_was_shown_not_the_word_head",
+    "test_a_failed_count_of_the_commits_is_an_error_not_zero",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICMT-5"
+scope = "the buttons on the job pages"
+invariant = """
+The commit and the push are two buttons and two jobs. A job without files, or of a kind without
+a message, and a job that is no commit job cannot be committed or pushed through the routes."""
+reason = """
+One press is one action with its own record, and a request names a job, never a path."""
+evaluations = [
+    "test_the_commit_and_push_buttons_on_the_job_pages",
+    "test_the_button_routes_refuse_what_is_not_a_job_of_theirs",
+    "test_no_upstream_shows_the_reason_on_the_commit_job",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICMT-6"
+scope = "plan_files, run_plan"
+invariant = """
+A commit of a list of files that the server derived, not a job, works as a commit of a job. A tracked
+file that is gone is committed as its removal and verified so. An unchanged path alone is refused by git
+and nothing is made; a directory and a path that was never there are refused. A file below sealed/ is
+committed only when nothing ignores it any more, is never listed on a page, and is never named in a
+message."""
+reason = """
+The evidence chain of a gate and of a coding is committed from the page of its directory, with the files
+that the step names, among them the removal of .gitignore and the sealed files of the last stage. What
+the ADR left unverified is pinned here."""
+evaluations = [
+    "test_a_staged_deletion_is_committed_as_a_removal_and_verified",
+    "test_a_path_that_is_neither_on_disk_nor_in_head_is_refused",
+    "test_an_unchanged_path_alone_is_refused_by_git_and_nothing_is_made",
+    "test_an_unchanged_path_among_changed_ones_stays_out_of_the_commit_if_the_caller_filters_it",
+    "test_files_below_sealed_are_committed_once_the_ignore_file_is_gone_and_never_named",
+    "test_a_sealed_file_that_is_still_ignored_cannot_be_staged_and_no_name_is_shown",
+    "test_a_sealed_file_that_changes_while_staged_is_not_named_in_the_message",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the job page offers the buttons"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_commit.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/review_pages.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/sections.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_review.py"
+kind = "test"
+note = ""
+
+[[intent]]
+id = "UICMT-7"
+scope = "plan_branch, run_branch"
+invariant = """
+Whoever cannot push to the upstream of the branch can go on from a new branch without an upstream.
+It is made at the head that the page showed, under the name that the page showed, and it tracks
+nothing. Nothing is pushed, and the branch that was current, its upstream and every commit stay as
+they are. A name that is taken is not reused. A branch without an upstream is offered no such
+branch."""
+reason = """
+The gate asks for a push of the seal only if the branch has an upstream. In a clone of somebody
+else's repository that push is refused for good, and the person would have no way on."""
+evaluations = [
+    "test_a_branch_without_an_upstream_is_made_at_the_head_and_nothing_is_pushed",
+    "test_a_new_branch_needs_the_head_and_the_name_that_the_page_showed",
+]
+decisions = ["interface-from-babregen"]

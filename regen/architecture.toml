@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The records of babregen-slm, checked by babregen itself (`babregen check`). The unit
+# records of the interface came with it from babregen (decision interface-from-babregen).
+
+package = "babregen_slm"
+source_dir = "src"
+
+decisions = ["interface-from-babregen"]
+
+scan_dirs = ["src", "tests"]
+doc_globs = ["docs/**/*.qmd", "*.qmd", "*.md"]
+
+conventions = [
+    "Python >= 3.13, black/isort/ruff blocking, SPDX header AGPL-3.0-or-later",
+    "one runtime dependency, babregen, from a stated version on and without an upper bound; everything else is the standard library (make guard)",
+    "the plan of a study, the facts of a study directory, the review engine and the writers of records are called from babregen and never copied",
+    "nothing below sealed/ or proposals/ is opened, and the coach is given the words of the page Study and what the person types, never a file",
+    "the server binds 127.0.0.1 only; every request passes the checks of ui.server before a page function runs",
+    "no test loads a model: a fake server and a mock client answer",
+]
+
+open_choices = [
+    "internal helper decomposition and private names",
+    "wording of pages and of messages that no test pins",
+]
+
+known_cycles = []
+
+[pace]
+fast = "ordinary tests (make test-fast)"
+medium = "the whole test suite (make test)"
+slow = "durable evaluations (pytest -m regen) and a decision record"
+
+# cli builds the parser and starts the interface or the coach. ui is the interface: its
+# pages, its server and its jobs; ui.coach_pages is the one module of ui that asks the
+# coach. coach and authoring ask the model through lmstudio; preflight reads and reports.
+[allowed]
+"__init__" = []
+"__main__" = ["cli"]
+cli = ["__init__", "authoring", "lmstudio", "preflight", "ui"]
+lmstudio = []
+coach = ["lmstudio"]
+authoring = ["lmstudio"]
+preflight = ["lmstudio"]
+ui = ["coach", "lmstudio"]

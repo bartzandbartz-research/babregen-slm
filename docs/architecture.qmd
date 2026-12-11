@@ -1,114 +1,178 @@
 ---
-title: "Architecture & Design"
-subtitle: "Why babregen-slm uses a Hybrid Deterministic Orchestrator + Bounded Local SLM Coach"
+title: "Architecture"
+subtitle: "The modules, what is called from babregen, the rules of the server, and the tests"
 ---
 
-This page is the single source of truth for the architectural design, friction analysis, trade-offs, and validation criteria behind `babregen-slm`.
+babregen is the core: it decides and checks, in a terminal. babregen-slm is the interface
+in the browser and the coach. It drives babregen and never replaces its checks. This page
+states how the package is built to keep that division.
 
-## Five Root Causes of Manual Study Friction
+The records of the package lie in `regen/` and are checked by babregen itself. The
+decision record `regen/decisions/interface-from-babregen.toml` holds the reason for the
+present form. The design of the interface is ADR 0002 of babregen
+(`docs/adr/0002-browser-interface.md` in the repository of babregen).
 
-Auditing the full 11-stage `babregen` workflow (`full-workflow-setup.qmd` and `full-workflow-terminal.qmd`) revealed five structural failure sources:
+## The modules
 
-1. **Ephemeral shell state:** 10 session-scoped variables (`MODEL`, `MODEL_FILE`, `SHA`, `PROPOSER`, `A`, `G`, `C`, `GEN`, `ARCHIVE`, `PUBLISHED_TAG`) vanish on terminal restart—empty variables can silently corrupt a frozen protocol record.
-2. **Late invariant checks:** Wrong working directories (`regen/` vs. package root), dirty git trees, duplicate LM Studio loads (`:2`), missing `--cite` (`COMPACT06`), and remote tag collisions only surface *after* multi-line commands fail.
-3. **Split-brain UX:** Users juggle terminal shells, `babregen ui`, static HTML rating forms, `~/Downloads` globs, and LM Studio.
-4. **No resumable batch runner:** Running 7 controls, 2 mutations, 1 canary, and 41 regeneration runs manually requires >100 browser clicks or fragile shell loops.
-5. **High error cognitive load:** Beginners encounter 24+ distinct error signatures (`COMPACT06`, `PROV08`, `no_module`, `abort_class`, exit code `1` vs. `2`) without contextual diagnosis.
-
-## Preserving `babregen`'s Five Study Roles
-
-Every interaction layer around `babregen` must uphold five-role separation and reproducibility:
-
-| Role | Actor | Invariant Preserved by `babregen-slm` |
+| module | task | may import |
 |:--|:--|:--|
-| **M** (Maintainer) | Human user | Explicitly approves every state-changing action via SHA-256 digest preview; rates blinded gate pages and codes rejected runs |
-| **O** (Gate Operator) | `operate_gate.sh` | Invoked without exposing sealed verdicts; `BlindingFirewall` locks `gate/sealed/` until `verdicts.toml` exists |
-| **P** (Proposing Agent) | Local model (`propose_gate.py` / `propose_coding.py`) | Stateless per request; proposals remain non-authoritative |
-| **G** (Local Generator) | Local model via `babregen local` | Memoryless, toolless, loopback-only; `SlmCoach` yields during active `--parallel 1` jobs |
-| **J** (Judge) | Deterministic `babregen` CLI | Remains 100% SLM-free; `babregen-slm` enforces `babregen --version` (`{{< var babregen_range >}}`) and reads `regen/ui.toml` |
+| `cli` | builds the parser, checks babregen, starts the interface, the coach or a draft | `authoring`, `lmstudio`, `preflight`, `ui` |
+| `ui` | the interface: its server, its pages and its jobs | `coach`, `lmstudio` |
+| `coach` | the coach: the situation, the fixed list of known failures, the draft of a deviation | `lmstudio` |
+| `authoring` | the drafts of intent items, decision records and evaluations, and the two calls that write | `lmstudio` |
+| `preflight` | the check of babregen at every start, and the checks before a study | `lmstudio` |
+| `lmstudio` | the client of the model server on this machine | nothing |
 
-## 11-Stage Orchestration Coverage
+: The modules of `babregen_slm` and the imports that `regen/architecture.toml` allows. {#tbl-arch-modules}
 
-| Stage | Role | Primary Guardrails in `babregen-slm` |
-|:--|:--|:--|
-| **1. Tools, model & clone** | M | Pre-clone bootstrap, `(size, mtime)`-cached GGUF SHA-256, `lms ps` duplicate check, pinned tag clone, `babregen --version` check |
-| **2. Helper scripts & freeze** | M / J | Blocks empty `MODEL`/invalid `SHA`, synchronizes 13-clause protocol draft (`draft-protocol`), checks `COMPACT06`, remote collision check |
-| **3. Drafts of records** *(optional)* | M | Marked optional (`[~]`); never blocks progression |
-| **4. Controls** | M / J | Reads controls from `regen/ui.toml`; allows expected reject exit code `1`; hard-stops on any verdict mismatch |
-| **5. Mutation analysis** | J | Reads units & timeout from `regen/ui.toml`; treats exit code `1` (survivors present) as valid |
-| **6. Setup files & canary** | M / G | Deterministically writes `setup/model-sha256.txt`, captures `setup/pytest.log`, locks `--parallel 1` during canary |
-| **7. Regeneration runs** | G / J | Resumable batch queue (`--limit N`), skips completed runs forever, retries retryable aborts up to `max_tries`, hard-stops on `internal`/`egress`/`model_mismatch` |
-| **8. Reproduction & machine commit** | J / M | Runs `babregen rescore`, scrubs `$HOME` via `scrub-home` excluding hash-bound files, verifies `check --strict` before commit |
-| **9. Mutation gate (blinded)** | O / P / M | Hard `BlindingFirewall` over `gate/sealed/**` until `verdicts.toml` exists; exact `hash8` download lookup via `find-intake` |
-| **10. Coding of rejected runs** | M / P | Automatically routes rejected runs to `coding/`, or marks stage optional when 0 runs rejected (with opt-in `--practice-coding`) |
-| **11. Results & final report** | M | Runs applicable `gate report` / `coding report`, builds `REPORT.md` + `REPORT.html` + `figures/`, and commits |
+The package `ui` has one module per concern.
 
-## Evaluated Architecture Options
-
-Four interaction architectures were compared across end-to-end UX, reliability with local SLMs, RAM overhead alongside a 36 GB generator (Qwen4-35B-A3B), blinding/reproducibility integrity, and maintainability:
-
-| Criterion (1 = Poor, 5 = Excellent) | A: CLI State-Machine + SLM Coach | B: Tool-Calling SLM Agent | C: Extend `babregen ui` Only | D: Hybrid Core + Dual UI (`babregen-slm`) |
-|:--|:--:|:--:|:--:|:--:|
-| **End-to-end UX (Stages 1–11)** | 4 | 3 | 3 (cannot run pre-clone) | **5** |
-| **Reliability with local SLMs** | **5** | 2 | **5** | **5** |
-| **RAM alongside Qwen4 (36 GB)** | **5** | 3 | **5** | **5** |
-| **Blinding & reproducibility** | **5** | 2 | **5** | **5** |
-| **Maintainability & separation** | 4 | 3 | **5** (inside core) | **5** (standalone companion + thin contract) |
-| **Verdict** | Strong CLI fallback | Not recommended | Good for deterministic features only | **Recommended & implemented** |
-
-### Why Autonomous Tool-Calling Local Agents (Option B) Were Rejected
-
-1. **LM Studio structured-output quirk:** Enforcing `response_format: json_schema` on LM Studio reasoning models causes output to land in the reasoning field with empty `content`. `babregen-slm` uses compact, stateless plain-text/Markdown prompts instead.
-2. **Context-window exhaustion:** An 11-stage, 41-run study exceeds any single 32k chat thread; durable state belongs on disk (`.babregen-slm/session.toml` + git + `regen/ui.toml`), never in chat history.
-3. **Zero tolerance for flag hallucination:** Confusing `--reasoning off` vs. `--reasoning none`, omitting `--cite`, or repeating a completed run silently creates post-freeze protocol deviations.
-
-## Why a Standalone Companion Beats Direct Core Merge
-
-- **Clean scientific boundary:** Core `babregen` stays a pure, zero-dependency scientific Judge without LM Studio CLI glue or fast-churning SLM prompts.
-- **Solves Stage 1 bootstrap:** Runs *before* any study repository is cloned or synced with `uv sync`.
-- **Drift prevention without tight coupling:** `babregen-slm` validates `babregen --version` at preflight and reads `regen/ui.toml` / `plan.toml` dynamically instead of duplicating project plans.
-
-## Full-Lifecycle Scan: Where Local SLMs Help (and Where They Must Stay Out)
-
-Because `babregen-slm` targets **small local open-weight models only** (3B–35B in LM Studio over loopback, never frontier cloud APIs), every step of the `babregen` lifecycle is explicitly classified by value, local-SLM feasibility, and methodological safety:
-
-| `babregen` Step / Primitive | Local SLM Suitability | Status in `babregen-slm` | Safety Guardrail |
-|:--|:--|:--|:--|
-| **Intent (`regen/units/<stem>.toml`)** | **High** — interactive interview, edge-case prompts, vague-wording critique | **Implemented** (`draft-intent`, Web Cockpit panel) | AST-only inspection (no imports); strict `babregen.spec` TOML validator; approval-gated write |
-| **Provenance (`regen/decisions/<id>.toml`)** | **High** — refining driver/decision prose, suggesting rejected `[[alternatives]]` & `assumes` | **Implemented** (`draft-decision`) | ISO date, status, single-paragraph & `evidence` prefix checks; `COMPACT06` reminder |
-| **Evaluation (`@pytest.mark.regen`)** | **High** — suggesting boundary test outlines linked to `[[intent]]` IDs | **Implemented** (`suggest-evals`) | Advisory checklist only; prevents `INTENT02` gaps without authoring weak oracles silently |
-| **Protocol & Deviations** | **Medium-High** — synchronized 13-clause draft & concise deviation notes | **Implemented** (`draft-protocol`, `draft-deviation`) | Deterministic schema serialization; human edits & approves |
-| **Failure Diagnosis & Stage Q&A** | **High** — plain-language explanation of `COMPACT06`, `PROV08`, `abort_class` | **Implemented** (`ask`, `diagnose`) | Compact stateless prompts (< 2k tokens); instant 12-rule offline `TROUBLE_KB` fallback |
-| **Pace policy & post-study commentary** | **Medium** — prose drafting for `architecture.toml` / `REPORT.md` | **Deferred** (optional future helper) | Must remain strictly advisory and never invent study numbers |
-| **CLI execution, verdicts, `gate/sealed/`, old code** | **Forbidden** — flag hallucination, blinding leaks, oracle contamination | **Structurally blocked** | Deterministic `ApprovalExecutor`, `BlindingFirewall`, loopback-only `LmStudioClient` |
-
-## Core Module Layout
-
-| Module (`src/babregen_slm/`) | Responsibility |
+| module of `ui` | task |
 |:--|:--|
-| `authoring.py` | Local-SLM interactive record authoring (`draft-intent`, `draft-decision`, `suggest-evals`), AST-only inspection, strict `babregen.spec` validation, and vague-invariant critique |
-| `session.py` | Persistent `.babregen-slm/session.toml` store & `(size, mtime)`-cached SHA-256 |
-| `plan.py` | Dynamic loader for `babregen`'s `regen/ui.toml` and `templates/study/plan.toml` |
-| `invariants.py` | `InvariantGuard`, `babregen --version` contract, `lms ps` parser, `$HOME` scrubber, `find_matching_download`, remote collision checker |
-| `blinding.py` | `BlindingFirewall` hard filesystem, context, and query barrier for `gate/sealed/` |
-| `executor.py` | `ApprovalExecutor` (`shell=False`, SHA-256 approval digest, `--dry-run`, `audit.jsonl`) |
-| `lmstudio.py` | Loopback-only HTTP client (`127.0.0.1` / `localhost` / `::1`) with `--parallel 1` busy lock |
-| `coach.py` | Bounded `SlmCoach` with 12-rule deterministic offline `TROUBLE_KB`, `draft_deviation`, and `render_protocol_draft` |
-| `workflow.py` | Modular 11-stage `WorkflowEngine` (per-stage action planners) and resumable abort-only Stage 7 batch queue |
-| `cli.py` | Interactive CLI Copilot (`babregen-slm`) |
-| `web.py` | Loopback stdlib `ThreadingHTTPServer` Local Web Cockpit (`babregen-slm web`) |
+| `server` | the HTTP server on `127.0.0.1` and the rules that every request passes |
+| `routes` | the fixed table of the pages |
+| `web` | the request, the response and the frame of a page |
+| `html`, `sections` | the markup of the pages, and the commit and push as they are shown |
+| `steps` | one entry per command of the interface: its form, and what it runs |
+| `jobs` | the job store, and the runner of the long steps |
+| `status`, `guide` | the overview, and the one next action of the page "Study" |
+| `reviews`, `review_pages` | the pages of a gate or coding directory, the review page and the intake |
+| `commit` | the commit and the push of the files that a job wrote |
+| `agents` | the commands of the coding agents and their approval |
+| `multipart` | the parser of the one upload, an answers file |
+| `config`, `project`, `results` | `machine.toml`, the project with its state directory, and the files of a result |
+| `coach_pages` | the page "Coach", the one module of `ui` that asks the coach |
 
-## Fault-Injection Validation Criteria
+: The modules of `babregen_slm.ui`. {#tbl-arch-ui}
 
-All critical failure modes are covered by automated tests (`make test`):
+## What is called from babregen
 
-- Incompatible or missing `babregen --version` caught at preflight.
-- Dynamic plan loading from `regen/ui.toml` overrides default `mathregen` settings.
-- Empty `MODEL` or invalid `SHA` blocked before Stage 2 freeze.
-- Wrong working directory (`regen/` vs. package root) and dirty git working trees detected.
-- Duplicate `lms ps` (`:2`) and mismatched context/parallel values flagged with exact `lms unload` remediation.
-- Completed runs are never repeated; retryable aborts advance to `-try2`/`-try3`; `egress`/`internal`/`model_mismatch` trigger a hard stop.
-- `$HOME` scrubbing cleans text logs while leaving hash-bound and blinded files untouched.
-- Exact `hash8` download selection resolves stale/multiple `~/Downloads/gate-*.toml` files.
-- `BlindingFirewall` guarantees 0 bytes from `gate/sealed/*` enter UI responses or SLM prompts while unsealed.
-- Non-loopback endpoints fail closed immediately.
+The package has one runtime dependency, `babregen>=0.12.0`. Everything else is the standard
+library, and `make guard` fails if the list of dependencies names anything else. Four parts
+of babregen are called and never copied:
+
+- the plan of a study, `babregen.studyplan`, which reads and writes `regen/ui.toml`;
+- the facts of a study directory, `babregen.studyfacts`, which finds the results and counts
+  them against the plan;
+- the review engine, `babregen.review`, which builds the pages of the gate and the coding
+  and takes the answers in;
+- the writers of records, `babregen.write`, which append an intent item or create a
+  decision record.
+
+The steps of the interface call the functions of the commands of babregen. A long step
+(`mutate`, `score`, `local`, `rescore`) runs as a process of its own, `python -m babregen`
+with an argument list.
+
+The reason for the rule is an error of version 0.1.0. That version had a state machine of
+its own with eleven stages. It named the files of a study with the full unit name
+(`mathregen.fibonacci`) where babregen uses the last part (`fibonacci`). It therefore saw
+a finished study as not started and offered to run it again. Since 0.2.0 one set of
+functions states where a study stands, for the terminal and for the interface.
+
+`babregen_slm.preflight.require_babregen` runs at every start of the command line. It
+refuses a missing babregen and one that lacks the module `babregen.studyplan` or
+`babregen.studyfacts`. These modules exist from babregen 0.12.0 on. A later babregen is
+accepted.
+
+## The rules of the server
+
+The server can start commands, commit and push. A port on this machine can be reached by
+any page in the same browser and by any local process. Every request therefore passes the
+same checks before a page function runs:
+
+- The server binds `127.0.0.1` only. A port that is taken is an error.
+- The `Host` header is exactly `127.0.0.1:<port>`.
+- Only `GET /launch?token=...` needs no session. The launch token is valid once and sets
+  the session cookie. The server prints no request, because the launch address holds the
+  token.
+- The session cookie is `HttpOnly` and `SameSite=Lax` and is named with the port. Every
+  other request needs it.
+- A POST also needs the own `Origin` and the form token of its session. Its body is a form
+  of at most 64 KiB with a `Content-Length`. The one upload, an answers file, is a
+  `multipart/form-data` body of at most 1 MiB.
+- The route table is fixed. A path is matched as it was sent and is never mapped to a
+  file.
+- Every response carries a content security policy, `X-Content-Type-Options: nosniff` and
+  `Cache-Control: no-store`. A review page gets a policy of its own that allows exactly its
+  inline style and script by their hashes.
+- A request has one deadline of 10 seconds for its headers and its body.
+
+The cookie is `SameSite=Lax` and not `Strict` for one reason. The browser is started with
+a local file that forwards to the launch address, and a browser does not send a `Strict`
+cookie with the navigation that follows. `Lax` sends the cookie with a navigation and with
+nothing else from a foreign page. Only a POST changes something, and a POST needs the own
+origin and the form token.
+
+These rules came with the interface from babregen. The cockpit of version 0.1.0 had none of
+them: it had no launch token and no check of `Origin` and `Host`, so a POST from any web
+page ran a command, and a negative `Content-Length` crashed its handler. That cockpit is
+removed.
+
+Further rules protect the evidence:
+
+- Commands run as argument lists, never through a shell. A form takes no path and no
+  command line. Its values come from lists that the server made, or are numbers within a
+  limit.
+- A commit names only the files that the server derived from the step. The server checks
+  after the hooks that the commit holds exactly these files. Nothing is amended, forced or
+  rebased.
+- No response shows a file below `sealed/` or `proposals/`. The state of a gate or a
+  coding comes from the status functions of babregen, which read the files with fixed
+  names and git.
+- A command of `regen/agents.toml` runs only after the person approved it in a terminal
+  with `babregen-slm web --approve`.
+
+The limits of these rules are listed in [the guide](interface.qmd#limits). The roles of a
+gate are not enforced: a process of the same user can read the sealed files.
+
+## The coach and the drafts
+
+The coach is told the situation of the study, which is the text of the page "Study", and
+one text of the person. It opens no file. While a gate is blinded, command output is not
+passed to the model. While a long step runs, the model is not asked. In version 0.1.0 the
+blinding was a filter of file names and question words, which a hard link or a rephrased
+question passed. Since 0.2.0 it rests on what the coach is given.
+
+The model server is asked on this machine only. The client refuses an endpoint that is not
+`http://` on `localhost`, `127.0.0.1` or `::1`.
+
+A draft is written by babregen and not by this package. `write_intents` calls
+`babregen.write.add_intent` and refuses new items once the study holds results.
+`write_decision` calls `babregen.write.new_decision`, which never replaces a record that
+exists. In version 0.1.0 `draft-decision --write` overwrote an existing record.
+
+The check of the home path in `preflight` only reads. Version 0.1.0 had a command
+`scrub-home` that could rewrite files that are bound to a hash. The command is removed.
+Version 0.1.0 also kept an audit log that it called immutable and that was a plain file.
+The log is removed. Since 0.2.0 every action of the interface is a job below the git
+directory, and no claim of immutability is made for it.
+
+## The tests
+
+No test loads a model. A fake server on a port of this machine answers the completions of
+the step `local` from a script, and a mock client answers for the coach. The test data
+come from the sample repository of babregen.
+
+Two markers order the suite. `slow` marks the end-to-end tests with the fake server and
+scoring in git worktrees. `regen` marks the durable evaluations of a unit of the
+interface, which must survive a rewrite of the implementation.
+
+| target | what it runs |
+|:--|:--|
+| `make test` | the whole test suite |
+| `make test-fast` | the tests without the slow ones |
+| `make lint` | ruff, isort and black, checking only |
+| `make guard` | the check that babregen is the one runtime dependency |
+| `make records` | `babregen check --strict` on the records of this package |
+| `make doc`, `make doc-check` | the render of this site, and the check of its pages and links |
+| `make verify` | `guard`, a syntax check, `lint`, `records`, `test`, `doc` and `doc-check` |
+
+: The targets of the Makefile that verify the package. {#tbl-arch-make}
+
+`make verify-log` runs `make verify`, writes its output to `verify.log` and exits with the
+exit code of `verify`. Against a checkout of babregen that is not released yet, name its
+source directory and its Python:
+
+```bash
+make verify BABREGEN_SRC=../babregen/src PY=../babregen/.venv/bin/python
+```

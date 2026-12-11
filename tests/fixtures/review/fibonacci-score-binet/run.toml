@@ -1,0 +1,41 @@
+unit = "fibonacci"
+protocol = "score"
+babregen_version = "0.1.0"
+started = "2026-11-29T21:58:36Z"
+finished = "2026-11-29T21:58:37Z"
+status = "completed"
+accepted = false
+rule = "accept/1"
+
+[base]
+commit = "044b1390883b0d58c385dacd9295c4eaad594b20"
+
+[tool]
+python = "3.14.2"
+pytest = "9.2.0"
+packages_sha256 = "f562ff5341fb79c6257af07d705cbcd8af36c3cb7cfd399c208d4f0693d1d035"
+scoring_timeout_s = 120.0
+
+[inputs]
+bundle_sha256 = "381da6da6b1e4b15474b9c712e2d0ae8c0cc9f4aade6706520e31eb9c1832b02"
+module_sha256 = "6e0c1414b03418bc64d216dc5d2fe2ba381e7e164f53433aa993abaea9bd3c2b"
+allowed = []
+allowed_sha256 = []
+candidate_sha256 = "ea938d8c2c292ed350eb681faa60d1e202e87b3089515f678b11c4fe3cb439b9"
+
+[final]
+attempt = 1
+sha256 = "ea938d8c2c292ed350eb681faa60d1e202e87b3089515f678b11c4fe3cb439b9"
+unit_tests_passed = 2
+unit_tests_failed = 0
+unit_tests_errors = 0
+dependents_passed = 2
+dependents_failed = 0
+
+[[attempt]]
+n = 1
+wrote_module = true
+sha256 = "ea938d8c2c292ed350eb681faa60d1e202e87b3089515f678b11c4fe3cb439b9"
+evaluations_passed = 5
+evaluations_failed = 5
+evaluations_errors = 0

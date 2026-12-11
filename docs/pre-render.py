@@ -21,7 +21,7 @@ VARIABLES_OUT: pathlib.Path = ROOT / "_variables.yml"
 
 SITE_URL = "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
 BABREGEN_DOCS_URL = "https://advm1.gm.fh-koeln.de/~bartz/babregen/"
-BABREGEN_RANGE = ">=0.11.0, <0.12.0"
+BABREGEN_RANGE = ">=0.12.0"
 
 
 def main() -> None:

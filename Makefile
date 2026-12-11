@@ -18,21 +18,43 @@ DEPLOY_URL     ?= https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/
 SHELL          := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help test no-runtime-deps syntax-check check-quarto doc doc-check doc-preview doc-publish verify build clean
+.PHONY: help test test-fast lint format guard records syntax-check check-quarto doc doc-check doc-preview doc-publish verify verify-log build clean
+
+# How Python is run. The default is the environment of this project (uv sync). To work
+# against a checkout of babregen that is not released yet, name its source directory:
+#   make verify BABREGEN_SRC=../babregen/src PY=../babregen/.venv/bin/python
+PY           ?= uv run python
+BABREGEN_SRC ?=
+PYPATH       := $(CURDIR)/src:$(CURDIR)/tests$(if $(BABREGEN_SRC),:$(abspath $(BABREGEN_SRC)))
 
 help:  ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
-test:  ## Run the full unit, integration, and fault-injection test suite
-	PYTHONPATH=src python3 -m unittest discover -s tests -v
+test:  ## Run the whole test suite (no model is loaded: a fake server and a mock client)
+	PYTHONPATH=$(PYPATH) $(PY) -m pytest -q
 
-no-runtime-deps:  ## Fail if [project].dependencies in pyproject.toml is non-empty (ADR 0001)
-	@echo "==> Checking zero runtime dependencies"
-	@python3 -c "import sys, tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project'].get('dependencies', []); print('  dependencies:', d); sys.exit(1 if d else 0)" || { \
+test-fast:  ## Run the tests without the slow end-to-end ones
+	PYTHONPATH=$(PYPATH) $(PY) -m pytest -q -m "not slow"
+
+lint:  ## ruff, isort and black, checking only
+	$(PY) -m ruff check src tests
+	$(PY) -m isort --check-only -q src tests
+	$(PY) -m black --check -q src tests
+
+format:  ## Apply isort and black
+	$(PY) -m isort -q src tests
+	$(PY) -m black -q src tests
+
+guard:  ## Fail if [project].dependencies names anything but babregen
+	@echo "==> Checking the runtime dependencies"
+	@python3 -c "import re, sys, tomllib; d = tomllib.load(open('pyproject.toml', 'rb'))['project'].get('dependencies', []); print('  dependencies:', d); sys.exit(0 if len(d) == 1 and re.match(r'babregen[<>=!~ ]', d[0]) else 1)" || { \
 		echo ""; \
-		echo "  FAILED: [project].dependencies must stay empty (stdlib only, ADR 0001)."; \
+		echo "  FAILED: the one runtime dependency is babregen; everything else is the standard library."; \
 		exit 1; }
+
+records:  ## Let babregen check the records of this package (regen/)
+	PYTHONPATH=$(PYPATH) $(PY) -m babregen --root . check --strict
 
 syntax-check:  ## Compile all Python source and test files to catch syntax errors
 	@echo "==> Bytecode syntax check (src/ and tests/)"
@@ -79,10 +101,16 @@ doc-publish: doc doc-check  ## Render, verify, and upload _site/ to advm1 via sc
 		echo "Published: $(DEPLOY_URL)"; \
 	fi
 
-verify: no-runtime-deps syntax-check test doc doc-check  ## Run full local verification (deps, syntax, tests, Quarto docs & links)
+verify: guard syntax-check lint records test doc doc-check  ## Run full local verification (dependency, syntax, lint, tests, Quarto docs & links)
 	@echo "==> verify: all checks passed"
 
-build: no-runtime-deps  ## Build sdist and wheel into dist/ via uv build
+verify-log:  ## verify with its output in verify.log; exits with the exit code of verify
+	@$(MAKE) --no-print-directory verify > verify.log 2>&1; rc=$$?; \
+	echo "VERIFY_EXIT=$$rc" >> verify.log; \
+	grep -E '^(FAILED|ERROR)|AssertionError|Error [0-9]+$$' verify.log | tail -n 20; \
+	tail -n 1 verify.log; exit $$rc
+
+build: guard  ## Build sdist and wheel into dist/ via uv build
 	rm -rf dist
 	uv build
 

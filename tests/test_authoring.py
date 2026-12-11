@@ -1,262 +1,119 @@
-"""Unit and fault-injection tests for local-SLM authoring helpers (intent, decision, evals)."""
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The drafts of records: babregen writes them, an existing record is never replaced, and
+the records of a study with results take no new item."""
 
 from __future__ import annotations
 
-import io
-import tempfile
-import tomllib
-import unittest
-from contextlib import redirect_stdout
-from pathlib import Path
-from unittest.mock import patch
+import pytest
+from babregen import load_spec
+from babregen.spec import SpecError
+from ui_study_help import name_the_study, run
 
-from babregen_slm.authoring import (
-    AlternativeDraft,
-    DecisionDraft,
-    IntentDraft,
-    SchemaValidationError,
-    SlmAuthor,
-    apply_intent_to_unit_file,
-    critique_vague_invariant,
-    fold_prose,
-    inspect_unit_ast,
-    render_decision_toml,
-    render_intent_toml,
-    validate_decision_draft,
-    validate_intent_item,
-)
-from babregen_slm.blinding import BlindingFirewall
-from babregen_slm.cli import main as cli_main
+from babregen_slm import authoring
+from babregen_slm.authoring import DecisionDraft, IntentDraft
 from babregen_slm.lmstudio import LmStudioClient
-from babregen_slm.session import SessionStore, StudySession
-from babregen_slm.web import CockpitApp
+
+ITEM = IntentDraft(
+    id="",
+    scope="add",
+    invariant="add returns the sum of its two arguments for all integers.",
+    reason="A regenerated module that rounds or truncates would pass a weak test.",
+)
 
 
-class TestAuthoringHelpers(unittest.TestCase):
-    def test_strict_prose_and_schema_validation(self) -> None:
-        # Single line breaks fold cleanly; blank lines MUST fail
-        self.assertEqual(fold_prose("line one\n  line two"), "line one line two")
-        with self.assertRaises(SchemaValidationError):
-            fold_prose("para one\n\npara two")
-        with self.assertRaises(SchemaValidationError):
-            fold_prose("   ")
-
-        bad_intent = IntentDraft(
-            id="FIB-1",
-            scope="fibonacci",
-            invariant="first para\n\nsecond para",
-            reason="Because.",
-        )
-        errs = validate_intent_item(bad_intent, existing_ids=["FIB-1"])
-        self.assertTrue(any("already exists" in e for e in errs))
-        self.assertTrue(any("single paragraph" in e for e in errs))
-
-        good_intent = IntentDraft(
-            id="FIB-2",
-            scope="fibonacci",
-            invariant="fibonacci(0) == 0 and fibonacci(1) == 1.",
-            reason="Base cases anchor the recurrence relation.",
-            evaluations=("test_fib_base",),
-        )
-        rendered = render_intent_toml([good_intent], existing_ids=["FIB-1"])
-        parsed = tomllib.loads(rendered)
-        self.assertEqual(parsed["intent"][0]["id"], "FIB-2")
-        self.assertEqual(parsed["intent"][0]["evaluations"], ["test_fib_base"])
-
-        # Decision schema validation catches bad status, bad date, and bad evidence prefix
-        bad_dec = DecisionDraft(
-            decision_id="bad id with spaces",
-            title="Use integers",
-            date_str="11-12-2026",
-            status="draft",
-            driver="Line 1\n\nLine 2",
-            decision="Use exact integers.",
-            approved_by="maintainer",
-            evidence=("invalid:ref",),
-        )
-        d_errs = validate_decision_draft(bad_dec)
-        self.assertGreaterEqual(len(d_errs), 5)
-
-        good_dec = DecisionDraft(
-            decision_id="exact-integers",
-            title="Use arbitrary-precision integers for fibonacci",
-            date_str="2026-12-11",
-            status="active",
-            driver="Floating-point Binet formulas lose precision above n = 70.",
-            decision="Compute fibonacci using exact Python int arithmetic.",
-            approved_by="maintainer",
-            alternatives=(
-                AlternativeDraft(
-                    option="Binet floating-point formula",
-                    rejected_because="IEEE-754 float64 rounds incorrectly for n > 70.",
-                ),
-            ),
-            evidence=("file:tests/test_fibonacci.py",),
-            assumes=("Python int remains arbitrary precision.",),
-        )
-        dec_toml = render_decision_toml(good_dec)
-        parsed_dec = tomllib.loads(dec_toml)
-        self.assertEqual(parsed_dec["status"], "active")
-        self.assertEqual(len(parsed_dec["alternatives"]), 1)
-
-    def test_ast_only_inspection_never_imports_target_module(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "demo"
-            (root / "regen" / "units").mkdir(parents=True)
-            (root / "src" / "demo").mkdir(parents=True)
-            (root / "regen" / "architecture.toml").write_text(
-                'package = "demo"\nsource_dir = "src"\n', encoding="utf-8"
-            )
-            # Top-level RuntimeError proves inspect_unit_ast NEVER executes/imports the file
-            (root / "src" / "demo" / "calc.py").write_text(
-                '"""Arithmetic helpers."""\n\n'
-                'raise RuntimeError("MUST NEVER BE IMPORTED")\n\n'
-                'def add(a: int, b: int) -> int:\n'
-                '    """Return the exact integer sum of a and b."""\n'
-                '    return a + b\n',
-                encoding="utf-8",
-            )
-            insp = inspect_unit_ast(root, "calc")
-            self.assertEqual(insp.module_docstring, "Arithmetic helpers.")
-            self.assertEqual(len(insp.public_signatures), 1)
-            self.assertIn("def add(a: int, b: int) -> int", insp.public_signatures[0])
-
-    def test_vague_invariant_critique(self) -> None:
-        crits = critique_vague_invariant("Make it fast, clean, and handle errors properly.")
-        self.assertGreaterEqual(len(crits), 3)
-        concrete = critique_vague_invariant(
-            "fibonacci(n) raises ValueError for negative integers n < 0."
-        )
-        self.assertEqual(concrete, [])
-
-    def test_interactive_draft_intent_decision_and_suggest_evals_cli(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "mathregen"
-            (root / "regen" / "units").mkdir(parents=True)
-            (root / "regen" / "decisions").mkdir(parents=True)
-            (root / "src" / "mathregen").mkdir(parents=True)
-            (root / "regen" / "architecture.toml").write_text(
-                'package = "mathregen"\nsource_dir = "src"\n', encoding="utf-8"
-            )
-            (root / "src" / "mathregen" / "fibonacci.py").write_text(
-                '"""Fibonacci numbers."""\n\n'
-                'def fibonacci(n: int) -> int:\n'
-                '    """Return the n-th Fibonacci number."""\n'
-                '    return n\n',
-                encoding="utf-8",
-            )
-            unit_toml = root / "regen" / "units" / "fibonacci.toml"
-            unit_toml.write_text('summary = "Compute Fibonacci numbers."\n', encoding="utf-8")
-
-            sess_path = Path(tmp) / "session.toml"
-            SessionStore(sess_path).save(StudySession(project_root=str(root)))
-
-            # Simulate interactive interview: goal, notes, accept item 1, ask for more edge cases,
-            # accept item 2, finish, approve write
-            answers = iter(
-                [
-                    "fibonacci(n) returns exact integers for n >= 0",
-                    "Reject negative integers with ValueError",
-                    "a",
-                    "m",
-                    "a",
-                    "f",
-                    "y",
-                ]
-            )
-            buf = io.StringIO()
-            with patch("builtins.input", side_effect=lambda _prompt="": next(answers)):
-                with redirect_stdout(buf):
-                    rc = cli_main(
-                        [
-                            "--session",
-                            str(sess_path),
-                            "--mock-slm",
-                            "draft-intent",
-                            "--unit",
-                            "fibonacci",
-                            "--write",
-                        ]
-                    )
-            self.assertEqual(rc, 0, msg=buf.getvalue())
-            data = tomllib.loads(unit_toml.read_text(encoding="utf-8"))
-            self.assertEqual(len(data["intent"]), 2)
-
-            # Now run suggest-evals on the updated unit record
-            eval_buf = io.StringIO()
-            with redirect_stdout(eval_buf):
-                rc_ev = cli_main(
-                    [
-                        "--session",
-                        str(sess_path),
-                        "--mock-slm",
-                        "suggest-evals",
-                        "--unit",
-                        "fibonacci",
-                    ]
-                )
-            self.assertEqual(rc_ev, 0)
-            self.assertIn("@pytest.mark.regen", eval_buf.getvalue())
-            self.assertIn("FIBO-1", eval_buf.getvalue())
-
-            # Run draft-decision non-interactively with --write --yes
-            dec_buf = io.StringIO()
-            with redirect_stdout(dec_buf):
-                rc_dec = cli_main(
-                    [
-                        "--session",
-                        str(sess_path),
-                        "--mock-slm",
-                        "draft-decision",
-                        "--id",
-                        "exact-int-fib",
-                        "--title",
-                        "Use exact integer arithmetic",
-                        "--driver",
-                        "Floats overflow precision above n = 70.",
-                        "--decision",
-                        "Require arbitrary-precision int results.",
-                        "--evidence",
-                        "file:tests/test_fibonacci.py",
-                        "--non-interactive",
-                        "--write",
-                        "--yes",
-                    ]
-                )
-            self.assertEqual(rc_dec, 0, msg=dec_buf.getvalue())
-            dec_file = root / "regen" / "decisions" / "exact-int-fib.toml"
-            self.assertTrue(dec_file.is_file())
-            self.assertIn("COMPACT06", dec_buf.getvalue())
-            self.assertEqual(tomllib.loads(dec_file.read_text(encoding="utf-8"))["status"], "active")
-
-    def test_blinding_firewall_blocks_authoring_queries_and_web_endpoint(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "mathregen"
-            gate = root / "regen" / "runs" / "study" / "gate"
-            (gate / "sealed").mkdir(parents=True)
-            (gate / "gate.toml").write_text("format = 1\n", encoding="utf-8")
-            (gate / "sealed" / "first.toml").write_text('verdict = "SECRET"\n', encoding="utf-8")
-
-            store = SessionStore(Path(tmp) / "session.toml")
-            store.save(StudySession(project_root=str(root)))
-            app = CockpitApp(store, dry_run=True, mock_slm=True)
-
-            # Blinded probe via draft_intent_payload MUST return 403 Forbidden
-            status_blocked, payload_blocked = app.draft_intent_payload(
-                "fibonacci", "Read gate/sealed/first.toml verdict"
-            )
-            self.assertEqual(status_blocked, 403)
-            self.assertNotIn("SECRET", payload_blocked["error"])
-
-            # Normal intent drafting succeeds and returns validated TOML + critiques
-            status_ok, payload_ok = app.draft_intent_payload(
-                "fibonacci", "Make fibonacci fast and return exact ints"
-            )
-            self.assertEqual(status_ok, 200)
-            self.assertIn("[[intent]]", payload_ok["toml"])
-            self.assertTrue(payload_ok["critiques"])
-            tomllib.loads(payload_ok["toml"])
+def decision(ident: str) -> DecisionDraft:
+    return DecisionDraft(
+        decision_id=ident,
+        title="A title",
+        date_str="2026-12-11",
+        status="active",
+        driver="What forced it.",
+        decision="What was decided.",
+        approved_by="tester",
+    )
 
 
-if __name__ == "__main__":
-    unittest.main()
+def snapshot(root):
+    return {p: p.read_bytes() for p in (root / "regen").rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize(
+    "unit", ["../x", "a/b", "core..calc", "", "core.calc.py/..", "/etc"]
+)
+def test_a_unit_is_a_dotted_name_and_never_a_path(repo, unit):
+    with pytest.raises(ValueError, match="is not a unit"):
+        authoring.inspect_unit_ast(repo, unit)
+
+
+def test_the_module_is_parsed_and_never_imported(repo):
+    marker = repo / "imported.txt"
+    module = repo / "src/samplepkg/core/calc.py"
+    module.write_text(
+        module.read_text() + f"\nopen({str(marker)!r}, 'w').write('x')\n",
+    )
+    found = authoring.inspect_unit_ast(repo, "core.calc")
+    assert found.module_path == module and found.public_signatures
+    assert not marker.exists()
+
+
+def test_a_decision_record_that_exists_is_never_replaced(repo):
+    spec = load_spec(repo)
+    existing = min(spec.decisions)
+    before = snapshot(repo)
+    with pytest.raises(SpecError):
+        authoring.write_decision(spec, decision(existing))
+    assert snapshot(repo) == before
+    for odd in ("../escape", "a/b", ""):
+        with pytest.raises(SpecError):
+            authoring.write_decision(spec, decision(odd))
+    assert snapshot(repo) == before
+    assert not (repo / "regen" / "escape.toml").exists()
+
+
+def test_a_new_decision_and_a_new_item_are_written_by_babregen(repo):
+    spec = load_spec(repo)
+    before = snapshot(repo)
+    dry = authoring.write_decision(spec, decision("a-new-one"), dry_run=True)
+    assert not dry.written and snapshot(repo) == before
+    done = authoring.write_decision(spec, decision("a-new-one"))
+    assert done.created and done.path == repo / "regen/decisions/a-new-one.toml"
+    (wrote,) = authoring.write_intents(load_spec(repo), "core.calc", [ITEM])
+    assert wrote.written and "add returns the sum" in wrote.path.read_text()
+    load_spec(repo)  # the records still load
+
+
+def test_an_item_with_an_unknown_evaluation_is_refused_by_babregen(repo):
+    before = snapshot(repo)
+    bad = IntentDraft(
+        "", "add", ITEM.invariant, ITEM.reason, evaluations=("test_no_such_test",)
+    )
+    with pytest.raises(SpecError, match="test_no_such_test"):
+        authoring.write_intents(load_spec(repo), "core.calc", [bad])
+    assert snapshot(repo) == before
+
+
+def test_the_records_of_a_study_with_results_take_no_new_item(sub):
+    name_the_study(sub)
+    spec = load_spec(sub)
+    assert authoring.frozen(spec) == ""
+    run(sub, "core.calc-seed1-try1", 1, accepted=True)
+    assert "frozen with the first result" in authoring.frozen(spec)
+    before = snapshot(sub)
+    with pytest.raises(SpecError, match="no intent item is written"):
+        authoring.write_intents(spec, "core.calc", [ITEM])
+    with pytest.raises(SpecError, match="no intent item is written"):
+        authoring.write_intents(spec, "core.calc", [ITEM], dry_run=True)
+    assert snapshot(sub) == before
+
+
+def test_the_author_drafts_without_a_model_server(repo):
+    author = authoring.SlmAuthor(LmStudioClient(mock=True), None)
+    found = authoring.inspect_unit_ast(repo, "core.calc")
+    items, source, _ = author.suggest_intent_items(
+        "core.calc", "keep the sum exact", inspection=found
+    )
+    assert items and source == "mock"
+    text = authoring.render_intent_toml(items, existing_ids=found.existing_intent_ids)
+    assert "[[intent]]" in text

@@ -1,0 +1,1262 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""One entry per command of the interface: its form, and what it runs.
+
+A `Step` lists its fields, each chosen from a list that the server made or checked against
+a limit, and a function that runs the command's value-returning function and returns an
+`Outcome` of tables, text and the files written; no terminal text is captured. The four
+writers run twice: ``phase=preview`` shows what would be written and writes nothing; the
+follow-up form of the preview posts the same fields with ``phase=write``. The interface
+does what the command does and edits no source file or record by hand.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import shlex
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
+from babregen import studyfacts
+from babregen.checks import CHECKS, Finding, exit_code, run_checks, summary_line
+from babregen.compact import compaction_report, compaction_summary
+from babregen.context import build_context
+from babregen.explain import EXAMPLES, example_text, explain_text
+from babregen.measures import measures_table
+from babregen.reports import deletion_test
+from babregen.review import coding, gate
+from babregen.schema import schema_text
+from babregen.spec import (
+    CONSUMER_KINDS,
+    DECISION_STATUSES,
+    FIELDS,
+    PACES,
+    RegenSpec,
+    resolve_unit,
+)
+from babregen.studyplan import DEFAULT_PROTOCOL, StudyPlan
+from babregen.write import (
+    add_consumer,
+    add_intent,
+    new_decision,
+    scaffold_unit,
+    write_unit,
+)
+
+from babregen_slm.ui import html, results, reviews, status
+from babregen_slm.ui.config import MachineConfig
+from babregen_slm.ui.jobs import Outcome
+from babregen_slm.ui.project import pilot_modules, plain, read_toml, unit_stem
+
+__all__ = [
+    "ABOUT",
+    "STEPS",
+    "Context",
+    "Field",
+    "Plan",
+    "Step",
+    "about",
+    "form_html",
+    "hidden_fields",
+    "plan_defaults",
+    "preview",
+    "read_values",
+]
+
+MAX_TEXT = 20000
+"""The longest text of a field, in characters."""
+
+Values = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Context:
+    """What a step may look at.
+
+    Attributes:
+        root (Path): The project root.
+        spec (RegenSpec | None): The loaded records; ``None`` if they do not load.
+        pilots (tuple[str, ...]): The chosen pilots, as dotted package names.
+        machine (MachineConfig): The settings of this machine (the options of ``local``).
+        protocol (str): The default protocol of ``local``, from ``regen/ui.toml``.
+        study (str): The study directory below the project root, from ``regen/ui.toml``;
+            ``""`` if the project has none. With a study, the long steps and the two
+            starts write into the places that ``babregen report`` reads.
+        plan (StudyPlan | None): The plan of the study, from the table ``[plan]`` of
+            ``regen/ui.toml``; ``None`` if the file has none.
+    """
+
+    root: Path
+    spec: RegenSpec | None
+    pilots: tuple[str, ...] = ()
+    machine: MachineConfig = field(default_factory=MachineConfig)
+    protocol: str = DEFAULT_PROTOCOL
+    study: str = ""
+    plan: StudyPlan | None = None
+
+    @property
+    def records(self) -> RegenSpec:
+        """The loaded records, for a step that needs them."""
+        if self.spec is None:
+            raise ValueError("the records of this project do not load")
+        return self.spec
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What a long step would run.
+
+    Attributes:
+        argv (tuple[str, ...]): The program and its arguments: no shell is involved.
+        out (str): The path below the project root that the command is told to write, or
+            ``""`` for a command that chooses its own (``local``).
+        collect (Callable): Makes the collector of the result from the run, see
+            `babregen_slm.ui.jobs.Runner.start`.
+    """
+
+    argv: tuple[str, ...]
+    out: str
+    collect: Callable[[], Callable[[int], Outcome]]
+
+    @property
+    def digest(self) -> str:
+        """A hash of the command line. The preview carries it into the follow-up form, and
+        the start refuses a command line that hashes differently from the one shown."""
+        return hashlib.sha256("\0".join(self.argv).encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class Field:
+    """One field of a form.
+
+    Attributes:
+        name (str): The form field and the key in the job inputs.
+        label (str): The label.
+        kind (str): ``select`` (one of the options), ``pick`` (any of them), ``text``,
+            ``area`` (several lines), ``int`` (a whole number; `options` holds the bounds
+            as ``lo:hi``) or ``check``.
+        options (str): For ``select`` and ``pick`` the key in `LISTS`.
+        required (bool): Whether an empty value is refused.
+        help (str): A hint under the label.
+    """
+
+    name: str
+    label: str
+    kind: str = "text"
+    options: str = ""
+    required: bool = True
+    help: str = ""
+
+
+@dataclass(frozen=True)
+class Step:
+    """A command in the interface.
+
+    Attributes:
+        name (str): The address ``/step/<name>``.
+        title (str): The heading.
+        fields (tuple[Field, ...]): The form.
+        run (Callable): ``run(context, values, phase)`` returns the `Outcome`; `phase` is
+            ``run`` for a step that only reads, ``preview`` or ``write`` for a writer.
+        writes (bool): Whether the step is a writer with a preview.
+        locks (bool): Whether running the step changes files, so that it waits while a long
+            job runs.
+        needs_spec (bool): Whether the records must load.
+        plan (Callable | None): For a long step, ``plan(context, values)`` returns the
+            `Plan`; the step is previewed (the command line is shown) and then started as a
+            subprocess, and `run` is not used.
+        blockers (Callable | None): For a step that cannot run yet, what is missing.
+        refuses (Callable | None): ``refuses(context, values)`` gives the reason that the
+            step must not run for these values, or ``""``; it is asked at the form and before
+            the job is made.
+    """
+
+    name: str
+    title: str
+    fields: tuple[Field, ...]
+    run: Callable[[Context, Values, str], Outcome]
+    writes: bool = False
+    locks: bool = False
+    needs_spec: bool = True
+    plan: Callable[[Context, Values], Plan] | None = None
+    blockers: Callable[[Context], list[str]] | None = None
+    refuses: Callable[[Context, Values], str] | None = None
+
+
+def _pairs(values) -> list[tuple[str, str]]:
+    return [(v, v) for v in values]
+
+
+LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
+    "units": lambda c: _pairs(sorted(c.records.units)),
+    "decisions": lambda c: _pairs(sorted(c.records.decisions)),
+    "unrecorded": lambda c: _pairs(
+        m for m in pilot_modules(c.records, c.pilots) if m not in c.records.units
+    ),
+    "schemas": lambda c: _pairs(sorted(FIELDS)),
+    "examples": lambda c: _pairs(sorted(EXAMPLES)),
+    "checks": lambda c: [(i, f"{i}: {text}") for i, _level, text in CHECKS],
+    "candidates": lambda c: _pairs(_candidates(c)),
+    "mutation_reports": lambda c: _reports(c),
+    "rejected_runs": lambda c: _rejected(c),
+    "gate_dirs": lambda c: _dirs(c, "gate"),
+    "coding_dirs": lambda c: _dirs(c, "coding"),
+    "bases": lambda c: _bases(c.root),
+    "paces": lambda c: _pairs(PACES),
+    "kinds": lambda c: _pairs(CONSUMER_KINDS),
+    "statuses": lambda c: _pairs(DECISION_STATUSES),
+}
+"""The lists that the server makes from the project, by name."""
+
+
+ABOUT: dict[str, str] = {
+    "check": "Compares the records below regen/ with the source tree and lists every "
+    "finding. Nothing is written.",
+    "deletion-test": "Shows what breaks if the module of the unit is deleted, and which "
+    "knowledge its record does not hold yet. Nothing is written.",
+    "context": "Builds the bundle that a generator gets for the unit: its record, its "
+    "decisions and its evaluations.",
+    "compact": "Lists what the records carry that nothing needs any more. Nothing is "
+    "written.",
+    "measures": "Shows the pace, the intent coverage and the size of the specification "
+    "of every unit. Nothing is written.",
+    "schema": "Prints the JSON Schema of a kind of record, for an editor.",
+    "explain": "Explains one check: its condition, a wrong and a right fragment, and the "
+    "usual fix.",
+    "example": "Prints one complete, valid, commented record of a kind.",
+    "mutate": "Plants small faults (mutants) in the module of the unit and runs its "
+    "evaluations against each one. A mutant that no evaluation notices survives.",
+    "score": "Judges a module that exists as a candidate for the unit: the evaluations, "
+    "the unit tests and the dependents run against it. A control of a study is scored "
+    "this way.",
+    "local": "The local model writes the module of the unit anew from its bundle, and the "
+    "result is judged as score judges a candidate. The canary sends only one short "
+    "prompt: it shows that the model server answers as the settings say, before a long "
+    "run starts.",
+    "rescore": "Judges the final module of every run of the study again and compares each "
+    "verdict with the recorded one. This is the reproduction of the study.",
+    "gate-start": "Opens a gate for the surviving mutants of the chosen reports. In a gate "
+    "two agents propose a verdict for each survivor, and a person rates the survivors "
+    "blind.",
+    "coding-start": "Opens a coding for the chosen rejected runs. In a coding a person "
+    "names why each run failed, with the proposal of an agent or without one.",
+    "gate-check": "Verifies what the gate directory holds at the stage it has reached. "
+    "Nothing is written.",
+    "coding-check": "Compares every quote of a proposal with its file and verifies the "
+    "pages and the answers. Nothing is written.",
+    "new-unit": "Drafts the record of a module that has none yet.",
+    "add-intent": "Appends one intent item to the record of a unit: a scope, an invariant, "
+    "a reason and the evaluations that hold it.",
+    "add-consumer": "Appends one consumer to the record of a unit: who breaks when the "
+    "unit changes.",
+    "new-decision": "Writes a decision record below regen/decisions/. The protocol of a "
+    "study is such a record.",
+}
+"""What each step does, in one or two sentences, for the head of its form."""
+
+
+def _where(c: Context, step: str) -> list[str]:
+    """Where a step writes and what its lists hold, with a study directory and without."""
+    s = c.study
+    if step == "mutate":
+        place = f"{s}/mutation/<unit>.toml" if s else "regen/runs/mutate/"
+        return [f"The report goes to {place}."]
+    if step == "score":
+        if not s:
+            return ["The run directory goes below regen/runs/."]
+        return [
+            (
+                f"The control goes to {s}/controls/<name of the candidate file>. A name that "
+                "ends in -positive or -negative states the verdict that the control is "
+                "expected to give."
+            ),
+            (
+                f"The list of candidates also holds the Python files of {s}/controls/"
+                "candidates/, tracked or not."
+            ),
+        ]
+    if step == "local":
+        local, default = c.machine.local, "the default of local"
+        lines = []
+        if local.model:
+            lines.append(
+                f"Generator: {local.model}, template {local.template or default}, "
+                f"reasoning {local.reasoning or default}, context length "
+                f"{local.context_length}. Protocol: {c.protocol}."
+            )
+        if s:
+            lines.append(
+                f"A run goes to {s}/<unit>-seed<seed>-try<k> and needs a seed. The canary "
+                f"goes to {s}/canary. A completed run is not repeated. After an aborted "
+                "run the same unit and seed give -try2."
+            )
+        else:
+            lines.append("The run directory goes below regen/runs/.")
+        return lines
+    if step == "rescore" and s:
+        return [
+            (
+                f"It reads the runs directly below {s} and keeps the rescored runs below "
+                f"{s}/rescore. Press it after the last run. A run that has its copy is "
+                "not scored again, so a rescoring that was stopped goes on where it stopped."
+            )
+        ]
+    if step == "gate-start":
+        if not s:
+            return ["The gate goes below regen/runs/gate/."]
+        return [
+            (
+                f"The gate goes to {s}/gate, and the list holds the reports of {s}/mutation. "
+                "A study has one gate."
+            )
+        ]
+    if step == "coding-start":
+        if not s:
+            return ["The coding goes below regen/runs/coding/."]
+        return [
+            (
+                f"The coding goes to {s}/coding, and the list holds the rejected runs of "
+                "the study. A control is no run and is not coded here. A study has one "
+                "coding."
+            )
+        ]
+    return []
+
+
+def about(step: Step, c: Context) -> list[str]:
+    """What `step` does and where it writes for this project, as the lines that its form
+    shows first."""
+    return [ABOUT[step.name], *_where(c, step.name)] if step.name in ABOUT else []
+
+
+def read_values(step: Step, context: Context, form: Mapping[str, list[str]]) -> Values:
+    """The validated values of a form.
+
+    Raises:
+        ValueError: If a value is not one of the listed options, a required one is empty,
+            or a text is longer than `MAX_TEXT` or holds a control character.
+    """
+    values: Values = {}
+    for f in step.fields:
+        got = form.get(f.name, [])
+        if f.kind == "check":
+            values[f.name] = got[:1] == ["on"]
+            continue
+        listed = LISTS[f.options](context) if f.kind in ("select", "pick") else []
+        options = {v for v, _ in listed}
+        if f.kind == "pick":
+            if not set(got) <= options:
+                raise ValueError(f"{f.label}: choose from the list")
+            values[f.name] = sorted(got)
+            continue
+        text = (got[0] if got else "").replace("\r\n", "\n").strip()
+        if len(text) > MAX_TEXT or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text):
+            raise ValueError(
+                f"{f.label}: the text is too long or has a control character"
+            )
+        if f.required and not text:
+            raise ValueError(f"{f.label}: fill this in")
+        if f.kind == "int" and text:
+            lo, hi = (int(x) for x in f.options.split(":"))
+            if not (text.isascii() and text.isdigit() and lo <= int(text) <= hi):
+                raise ValueError(f"{f.label}: a whole number from {lo} to {hi}")
+            text = str(int(text))
+        if f.kind == "select" and text and text not in options:
+            raise ValueError(f"{f.label}: choose from the list")
+        values[f.name] = text
+    return values
+
+
+def form_html(
+    step: Step, context: Context, token: str, chosen: Mapping[str, str]
+) -> html.Html:
+    """The form of a step, below what the step does and where it writes; `chosen` fills a
+    field that a link of the overview names: a listed option, a number or a check box.
+    """
+    e = html.esc
+    rows = []
+    for f in step.fields:
+        name, picked = f.name, chosen.get(f.name, "")
+        hint = f'<span class="note">{e(f.help)}</span>' if f.help else ""
+        options = LISTS[f.options](context) if f.kind in ("select", "pick") else []
+        if f.kind == "int":
+            lo, hi = f.options.split(":")
+            given = (
+                picked.isascii()
+                and picked.isdigit()
+                and int(lo) <= int(picked) <= int(hi)
+            )
+            value = f' value="{int(picked)}"' if given else ""
+            field = f'<input type="number" name="{name}" min="{lo}" max="{hi}"{value}>'
+            rows.append(f'<label class="text">{e(f.label)}{field}{hint}</label>')
+        elif f.kind == "check":
+            on = " checked" if picked == "on" else ""
+            rows.append(
+                f'<label><input type="checkbox" name="{name}"{on}> {e(f.label)}</label>'
+                f"{hint}<br>"
+            )
+        elif f.kind == "pick":
+            boxes = (
+                "".join(
+                    f'<label><input type="checkbox" name="{name}" value="{e(v)}"> {e(t)}</label> '
+                    for v, t in options
+                )
+                or '<span class="note">The list is empty.</span>'
+            )
+            rows.append(
+                f"<fieldset><legend>{e(f.label)}</legend>{boxes}{hint}</fieldset>"
+            )
+        elif f.kind == "select":
+            field = html.select(name, options, picked)
+            rows.append(f'<label class="text">{e(f.label)}{field}{hint}</label>')
+        else:
+            field = (
+                f'<textarea name="{name}" rows="4"></textarea>'
+                if f.kind == "area"
+                else f'<input type="text" name="{name}">'
+            )
+            rows.append(f'<label class="text">{e(f.label)}{field}{hint}</label>')
+    said = "".join(f"<p>{e(line)}</p>" for line in about(step, context))
+    head = f'<div class="about">{said}</div>' if said else ""
+    missing = step.blockers(context) if step.blockers else []
+    if missing:
+        items = "".join(f"<li>{e(m)}</li>" for m in missing)
+        where = "".join(
+            f"<p>Set it on the {html.link(href, text)}.</p>"
+            for word, href, text in (
+                ("settings page", "/settings", "settings page"),
+                ("start page", "/", "start page"),
+            )
+            if any(word in m for m in missing)
+        )
+        return html.Html(
+            f'{head}<p class="error">This step cannot start yet. Missing:</p>'
+            f"<ul>{items}</ul>{where}"
+        )
+    previews = step.writes or step.plan is not None
+    phase = '<input type="hidden" name="phase" value="preview">' if previews else ""
+    button = "Preview" if previews else "Run"
+    note = (
+        '<p class="note">The preview shows what would be written or run. Nothing '
+        "happens before you confirm it there.</p>"
+        if previews
+        else ""
+    )
+    return html.Html(
+        head
+        + html.form(f"/step/{step.name}", token, "".join(rows) + phase, button)
+        + note
+    )
+
+
+# --- results as data: tables, text, files -----------------------------------------------
+
+
+def _blocks(markdown: str) -> tuple[list[dict], str]:
+    tables: list[dict] = []
+    other: list[str] = []
+    title = ""
+    current: dict[str, Any] | None = None
+    for line in markdown.splitlines():
+        if line.startswith("|"):
+            cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+            if current is None:
+                current = {"title": title, "headers": cells, "rows": []}
+                tables.append(current)
+            elif not set(line) <= set("|-: "):
+                current["rows"].append(cells)
+            continue
+        current = None
+        if line.startswith("#"):
+            title = line.lstrip("# ").strip()
+        elif line.strip():
+            other.append(line.strip())
+    return tables, "\n".join(other)
+
+
+def _findings(findings: list[Finding], title: str = "Findings") -> dict:
+    rows = [
+        [
+            {"path": f.path, "line": f.line} if f.path else "",
+            f.level,
+            f.id,
+            f.message,
+            f.suggestion or "",
+        ]
+        for f in findings
+    ]
+    return {
+        "title": title,
+        "headers": ["file", "level", "id", "message", "similar"],
+        "rows": rows,
+    }
+
+
+def _save(root: Path, rel_dir: str, stem: str, suffix: str, text: str) -> str:
+    """Create a new file below `rel_dir`, with ``-r2``, ``-r3`` for a name that is taken."""
+    directory = root / rel_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    path = results.free_path(directory, stem, suffix)
+    with path.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    return path.relative_to(root).as_posix()
+
+
+# --- the steps that only read ------------------------------------------------------------
+
+
+def _check(c: Context, v: Values, phase: str) -> Outcome:
+    findings = run_checks(c.records)
+    code = exit_code(findings, bool(v["strict"]))
+    summary = summary_line(c.records, findings)
+    return Outcome("result" if code else "ok", summary, tables=(_findings(findings),))
+
+
+def _deletion(c: Context, v: Values, phase: str) -> Outcome:
+    done = deletion_test(c.records, str(v["unit"]))
+    tables, text = _blocks(done.markdown)
+    if done.gaps:
+        tables.append(_findings(list(done.gaps), "Gaps"))
+    summary = (
+        "regenerable" if done.regenerable else f"not regenerable: {len(done.gaps)} gaps"
+    )
+    return Outcome(
+        "ok" if done.regenerable else "result",
+        summary,
+        message=text,
+        tables=tuple(tables),
+    )
+
+
+def _context(c: Context, v: Values, phase: str) -> Outcome:
+    unit = str(v["unit"])
+    bundle = build_context(c.records, unit)
+    digest = hashlib.sha256(bundle.encode("utf-8")).hexdigest()
+    files = (
+        (_save(c.root, "regen/runs/context", f"{unit}-{digest[:12]}", ".md", bundle),)
+        if v["save"]
+        else ()
+    )
+    message = f"sha256 {digest}, {len(bundle.encode('utf-8'))} bytes."
+    texts = ({"title": "Bundle", "text": bundle},)
+    return Outcome("ok", f"bundle of {unit}", message=message, texts=texts, files=files)
+
+
+def _compact(c: Context, v: Values, phase: str) -> Outcome:
+    findings = compaction_report(c.records)
+    return Outcome("ok", compaction_summary(findings), tables=(_findings(findings),))
+
+
+def _measures(c: Context, v: Values, phase: str) -> Outcome:
+    return Outcome(
+        "ok",
+        "measures of every unit",
+        tables=tuple(_blocks(measures_table(c.records))[0]),
+    )
+
+
+def _schema(c: Context, v: Values, phase: str) -> Outcome:
+    kind, text = str(v["kind"]), schema_text(str(v["kind"]))
+    files: tuple[str, ...] = ()
+    if v["write"]:
+        if (c.root / "regen" / "schemas" / f"{kind}.json").exists():
+            raise ValueError(
+                f"regen/schemas/{kind}.json exists; the interface never overwrites a file"
+            )
+        files = (_save(c.root, "regen/schemas", kind, ".json", text),)
+    texts = ({"title": f"Schema of {kind}", "text": text},)
+    return Outcome("ok", f"schema of {kind}", texts=texts, files=files)
+
+
+def _explain(c: Context, v: Values, phase: str) -> Outcome:
+    ident = str(v["id"])
+    return Outcome("ok", ident, texts=({"title": ident, "text": explain_text(ident)},))
+
+
+def _example(c: Context, v: Values, phase: str) -> Outcome:
+    kind = str(v["kind"])
+    texts = ({"title": f"Example {kind}", "text": example_text(kind)},)
+    return Outcome("ok", f"example {kind}", texts=texts)
+
+
+# --- the long steps: a command line that a subprocess runs -----------------------------
+
+
+def _tracked(root: Path) -> list[str]:
+    """The tracked Python files of the project, as the candidates of ``score``."""
+    done = _git.run(root, "ls-files", "-z", "--", "*.py")
+    names = [n for n in done.stdout.split("\0") if n] if done.returncode == 0 else []
+    return sorted(names)[:2000]
+
+
+def _candidates(c: Context) -> list[str]:
+    """The candidates of ``score``: for a study the Python files of its directory
+    ``controls/candidates/`` first, tracked or not, then the tracked Python files."""
+    place = f"{c.study}/controls/candidates"
+    first = (
+        sorted(
+            f"{place}/{p.name}"
+            for p in (c.root / place).iterdir()
+            if p.suffix == ".py" and p.is_file() and not p.is_symlink()
+        )
+        if c.study and (c.root / place).is_dir()
+        else []
+    )
+    return first + [name for name in _tracked(c.root) if name not in first]
+
+
+def _bases(root: Path) -> list[tuple[str, str]]:
+    """``HEAD`` and the last ten commits, the revisions that ``score`` may judge against."""
+    found = [("HEAD", "HEAD (the current commit)")]
+    done = _git.run(root, "log", "-n", "10", "--format=%H %s")
+    for line in done.stdout.splitlines() if done.returncode == 0 else []:
+        sha, _, subject = line.partition(" ")
+        found.append((sha, f"{sha[:12]} {subject}"))
+    return found
+
+
+def _command(c: Context, *words: str) -> list[str]:
+    return [sys.executable, "-m", "babregen", "--root", str(c.root), *words]
+
+
+def _stem(c: Context, unit: str) -> str:
+    return unit_stem(c.records, resolve_unit(c.records, unit).name)
+
+
+def _today() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%d")
+
+
+PLAN = "the plan of the study (the table [plan] of regen/ui.toml)"
+"""How a refusal names the plan."""
+
+
+def _facts(c: Context) -> studyfacts.StudyFacts:
+    return studyfacts.study_facts(
+        studyfacts.find_results(c.root, c.study), c.study, c.root, c.plan
+    )
+
+
+def _closed(c: Context, facts: studyfacts.StudyFacts, what: str) -> None:
+    """Refuse a new result of the machine part once the reproduction has begun."""
+    if facts.begun:
+        raise ValueError(
+            f"{c.study}/rescore holds rescored runs: the reproduction of this study has "
+            f"begun, and it comes after the last result. {what} that is added now would "
+            "not be part of what was reproduced. If the protocol allows it, remove "
+            f"{c.study}/rescore in a terminal first and rescore again afterwards."
+        )
+
+
+def _once(c: Context, rel: str, what: str) -> None:
+    """Refuse a step of a study whose result `rel` exists (decision D3)."""
+    raise ValueError(
+        f"{rel} exists: {what}. A step of a study is taken once, and a second result "
+        "beside the first is a deviation that babregen report lists. To take the step "
+        f"again, remove the result in a terminal (rm -r {shlex.quote(rel)}) and say so "
+        "in the protocol record."
+    )
+
+
+def _planned(label: str, given: object, planned: int | None) -> str:
+    """The value of a field that the plan fixes: the planned one for an empty field, and a
+    refusal for another one."""
+    if planned is None:
+        return str(given or "")
+    if given and str(given) != str(planned):
+        raise ValueError(
+            f"{label}: {PLAN} names {planned}, and the form says {given}. A study is "
+            "run with the values of its protocol."
+        )
+    return str(planned)
+
+
+def plan_defaults(step: Step, c: Context) -> dict[str, str]:
+    """The values that the plan of the study fixes for the form of `step`."""
+    if c.plan is None or not c.study:
+        return {}
+    fixed = {
+        "mutate": {"timeout": c.plan.mutate_timeout},
+        "local": {"attempts": c.plan.attempts},
+    }.get(step.name, {})
+    return {key: str(value) for key, value in fixed.items() if value is not None}
+
+
+def _plan_mutate(c: Context, v: Values) -> Plan:
+    """``mutate`` writes its report to ``regen/runs/mutate/<date>-<unit>-<commit12>[-r<k>].toml``,
+    in a study to ``<study>/mutation/<unit>[-r<k>].toml``."""
+    unit = str(v["unit"])
+    if c.study:
+        path = c.root / c.study / "mutation" / f"{_stem(c, unit)}.toml"
+        rel = path.relative_to(c.root).as_posix()
+        if path.exists():
+            _once(c, rel, "the mutation report of this unit")
+        _closed(c, _facts(c), "A mutation report")
+        if c.plan is not None:
+            if c.plan.units and resolve_unit(c.records, unit).name not in c.plan.units:
+                raise ValueError(
+                    f"Unit: {PLAN} names the units {', '.join(c.plan.units)}"
+                )
+            v = {
+                **v,
+                "timeout": _planned(
+                    "Seconds per evaluation run", v["timeout"], c.plan.mutate_timeout
+                ),
+            }
+            if v["max"]:
+                raise ValueError(
+                    f"Maximum number of mutants: {PLAN} names no limit, so every "
+                    "mutant is planted"
+                )
+    else:
+        stem = f"{_today()}-{_stem(c, unit)}-{_git.commit_of(c.root)[:12]}"
+        path = results.free_path(c.root / "regen" / "runs" / "mutate", stem, ".toml")
+    out = path.relative_to(c.root).as_posix()
+    argv = _command(c, "mutate", unit, "--out", out)
+    for key in ("max", "timeout"):
+        argv += [f"--{key}", v[key]] if v[key] else []
+    return Plan(tuple(argv), out, lambda: results.collect_mutate(c.root, out))
+
+
+def _plan_score(c: Context, v: Values) -> Plan:
+    """``score`` writes a new run directory ``regen/runs/<date>-<unit>-score-<candidate>[-r<k>]/``,
+    in a study the control ``<study>/controls/<candidate>[-r<k>]/``."""
+    unit, candidate = str(v["unit"]), str(v["candidate"])
+    if c.study:
+        name = Path(candidate).stem
+        path = c.root / c.study / "controls" / name
+        rel = path.relative_to(c.root).as_posix()
+        if (path / "run.toml").exists():
+            _once(c, rel, f"the control {name} is scored")
+        _closed(c, _facts(c), "A control")
+        if c.plan is not None and c.plan.controls:
+            planned = c.plan.control(name)
+            if planned is None:
+                names = ", ".join(x.name for x in c.plan.controls)
+                raise ValueError(f"Candidate: {PLAN} names the controls {names}")
+            if resolve_unit(c.records, unit).name != planned.unit:
+                raise ValueError(
+                    f"Unit: {PLAN} scores the control {name} for {planned.unit}"
+                )
+    else:
+        stem = f"{_today()}-{_stem(c, unit)}-score-{Path(candidate).stem}"
+        path = results.free_path(c.root / "regen" / "runs", stem, "")
+    out = path.relative_to(c.root).as_posix()
+    shown = f"./{candidate}" if candidate.startswith("-") else candidate
+    argv = _command(c, "score", unit, shown, "--base", str(v["base"]), "--out", out)
+    return Plan(tuple(argv), out, lambda: results.collect_score(c.root, out))
+
+
+def _local_missing(c: Context) -> list[str]:
+    """What ``local`` still needs: the options of this machine and the protocol record."""
+    local = c.machine.local
+    wanted = (
+        ("Model", local.model),
+        ("Model SHA-256", local.model_sha256),
+        ("Context length", local.context_length),
+    )
+    missing = [f'"{name}" on the settings page' for name, got in wanted if got is None]
+    if c.spec is not None and c.protocol not in c.spec.decisions:
+        missing.append(
+            f"the decision record {c.protocol!r} that fixes the protocol: write it with "
+            "the step new-decision, or choose another record on the start page"
+        )
+    return missing
+
+
+def _study_run(c: Context, v: Values) -> str:
+    """The run directory of ``local`` in a study: ``<study>/canary[-r<k>]`` for a canary,
+    else ``<study>/<unit>-seed<seed>-try<k>`` with the first k that is free, which is the
+    next try after an aborted run. A completed run is refused, unless the form asks for the
+    repetition that the protocol names: its directory is ``<unit>-seed<seed>-again-try<k>``.
+    """
+    base = c.root / c.study
+    facts = _facts(c)
+    _closed(c, facts, "A canary" if v["canary"] else "A run")
+    if v["canary"]:
+        if facts.canary:
+            _once(c, f"{c.study}/canary", "the canary of this study is completed")
+        return results.free_path(base, "canary", "").relative_to(c.root).as_posix()
+    if not v["seed"]:
+        raise ValueError("Seed: a run of a study names its seed")
+    _run_order(c, v, facts)
+    tail = studyfacts.AGAIN if v.get("again") else "-try"
+    stem, k = f"{_stem(c, str(v['unit']))}-seed{v['seed']}{tail}", 1
+    while (base / f"{stem}{k}").exists():
+        record = base / f"{stem}{k}" / "run.toml"
+        if not record.is_file():
+            if not any((base / f"{stem}{k}").iterdir()):
+                break  # an empty directory is no try: its name is used
+            raise ValueError(
+                f"{c.study}/{stem}{k} holds files but no run.toml: a command that was "
+                "killed left it. It is no result of the study. Remove it in a terminal "
+                f"(rm -r {shlex.quote(f'{c.study}/{stem}{k}')}); the run then takes "
+                "this name."
+            )
+        done = read_toml(record)
+        if done.get("abort_class") in status.STOP_CLASSES:
+            raise ValueError(
+                f"{c.study}/{stem}{k} was aborted with the class "
+                f"{done['abort_class']}. This class is no reason for a second try but "
+                "for a stop: the driver, the network isolation or the loaded model is "
+                "not what the protocol says. Find the cause first; a run after it "
+                "belongs to a decision that the protocol record names."
+            )
+        if done.get("status") == "completed":
+            raise ValueError(
+                f"{c.study}/{stem}{k} is a completed run of this unit with this seed. A "
+                "completed run is not repeated, whatever its verdict: babregen report "
+                "lists a second one as a deviation that the protocol must name. "
+                + (
+                    "This repetition is completed as well."
+                    if v.get("again")
+                    else "Choose another seed, or tick the repetition if the protocol "
+                    "record names it."
+                )
+            )
+        k += 1
+    if c.plan is not None and c.plan.tries is not None and k > c.plan.tries:
+        raise ValueError(
+            f"{PLAN} allows {c.plan.tries} tries of one unit and seed, and "
+            f"{c.study}/{stem}{k - 1} is the last of them"
+        )
+    return (base / f"{stem}{k}").relative_to(c.root).as_posix()
+
+
+def _run_order(c: Context, v: Values, facts: studyfacts.StudyFacts) -> None:
+    """Refuse a run of a study that is out of the order of the protocol."""
+    if facts.wrong:
+        raise ValueError(
+            "A control is against its expectation: " + "; ".join(facts.wrong) + ". No "
+            "run starts before this is understood: the judge or the machine is not what "
+            "the protocol assumes."
+        )
+    if not facts.canary:
+        raise ValueError(
+            f"{c.study} holds no completed canary. The canary shows that the model "
+            "server answers as the settings say, and it runs before the first run."
+        )
+    if c.plan is None:
+        return
+    missing = [x.name for x in c.plan.controls if x.name not in facts.controls]
+    if missing:
+        raise ValueError(
+            f"{PLAN} names controls that are not scored yet: {', '.join(missing)}. "
+            "The controls come before the runs."
+        )
+    unit = resolve_unit(c.records, str(v["unit"])).name
+    if c.plan.units and unit not in c.plan.units:
+        raise ValueError(f"Unit: {PLAN} names the units {', '.join(c.plan.units)}")
+    if c.plan.seeds and int(v["seed"]) not in c.plan.seeds:
+        seeds = ", ".join(str(x) for x in c.plan.seeds)
+        raise ValueError(f"Seed: {PLAN} names the seeds {seeds}")
+    if (
+        v.get("again")
+        and c.plan.repetitions
+        and (unit, int(v["seed"])) not in c.plan.repetitions
+    ):
+        named = "; ".join(f"{u}, seed {s}" for u, s in c.plan.repetitions)
+        raise ValueError(
+            f"Repeat a completed run of this seed: {PLAN} names the repetitions "
+            f"{named}, and no other completed run is repeated"
+        )
+
+
+def _plan_local(c: Context, v: Values) -> Plan:
+    """``local`` chooses its own run directory, and the new one is found after the job; in
+    a study the interface names the directory, see `_study_run`."""
+    local = c.machine.local
+    if c.study and c.plan is not None and not v["canary"]:
+        v = {**v, "attempts": _planned("Attempts", v["attempts"], c.plan.attempts)}
+    argv = _command(
+        c, "local", str(v["unit"]), "--model", str(local.model),
+        "--model-sha256", str(local.model_sha256), "--context-length", str(local.context_length),
+        "--protocol", c.protocol,
+    )  # fmt: skip
+    for key in ("endpoint", "template", "reasoning"):
+        argv += [f"--{key}", got] if (got := getattr(local, key)) else []
+    for key in ("attempts", "seed"):
+        argv += [f"--{key}", v[key]] if v[key] else []
+    argv += ["--canary"] if v["canary"] else []
+    out = _study_run(c, v) if c.study else ""
+    argv += ["--out", out] if out else []
+    before = results.run_dirs(c.root)
+    return Plan(tuple(argv), out, lambda: results.collect_local(c.root, before, out))
+
+
+def _study_missing(c: Context) -> list[str]:
+    """What a step of a study still needs: the study directory."""
+    if c.study:
+        return []
+    return ["the study directory, which is named on the start page"]
+
+
+def _plan_rescore(c: Context, v: Values) -> Plan:
+    """``rescore`` scores the runs directly below the study directory again and keeps the
+    rescored runs below ``<study>/rescore/``, where ``babregen report`` reads them."""
+    out = f"{c.study}/rescore"
+    facts = _facts(c)
+    if facts.closed:
+        raise ValueError(
+            f"{out} holds a rescored copy of every run of this study that has a "
+            "verdict, and a rescored run is never overwritten. Remove the directory in "
+            "a terminal to rescore again."
+        )
+    if not facts.verdicts:
+        raise ValueError(
+            f"{c.study} holds no completed run with a final candidate, so there is "
+            "nothing to score again"
+        )
+    argv = _command(c, "rescore", c.study, "--out", out)
+    return Plan(tuple(argv), out, lambda: results.collect_rescore(c.root, c.study, out))
+
+
+def _in_study(c: Context, rel: str, *places: str) -> bool:
+    """Whether the result `rel` belongs to the lists of a start: without a study every
+    result does, with a study one whose directory is one of `places` of the study."""
+    if not c.study:
+        return True
+    return Path(rel).parent.as_posix() in [f"{c.study}{p}" for p in places]
+
+
+def _reports(c: Context) -> list[tuple[str, str]]:
+    """The mutation reports that have survivors, for ``gate start``; in a study those of
+    the study."""
+    listed = []
+    for rel, data in studyfacts.find_results(c.root, c.study).mutations:
+        if not _in_study(c, rel, "/mutation"):
+            continue
+        planted, killed = data.get("planted"), data.get("killed")
+        if type(planted) is int and type(killed) is int and killed < planted:
+            listed.append(
+                (rel, f"{rel}: {data.get('unit')}, {planted - killed} survivors")
+            )
+    return listed
+
+
+def _rejected(c: Context) -> list[tuple[str, str]]:
+    """The completed runs that were rejected, for ``coding start``; in a study its runs.
+    A control is no run: the coding of a study, which babregen report reads, holds none.
+    """
+    return [
+        (rel, f"{rel}: {data.get('unit')}")
+        for rel, data in studyfacts.find_results(c.root).runs
+        if data.get("accepted") is False
+        and data.get("status") == "completed"
+        and _in_study(c, rel, "")
+    ]
+
+
+def _after_machine_part(c: Context, v: Values) -> str:
+    """Why a gate or a coding of a study cannot start yet: its commits would move the
+    base commit of a later result of the machine part."""
+    if not c.study:
+        return ""
+    waits, _ = studyfacts.reviews_wait(c.root, c.study, c.plan)
+    if waits == "runs":
+        return (
+            "The gate and the coding of a study come after its machine part. They "
+            "commit by themselves, and a commit before the last run gives the runs "
+            "another base commit than the controls, which babregen report lists as a "
+            "deviation. First end the runs and rescore them."
+        )
+    if waits == "commit":
+        return (
+            "The machine part of the study is not committed yet. Commit it first "
+            '(the row "commit of the machine part" of the overview): the gate and the '
+            "coding commit by themselves, after it."
+        )
+    return ""
+
+
+def _dirs(c: Context, kind: str) -> list[tuple[str, str]]:
+    return [(i.path, i.path) for i in status.review_dirs(c.records) if i.kind == kind]
+
+
+def _start_dir(c: Context, kind: str, stem: str) -> Path:
+    """The new directory of a gate or a coding; in a study ``<study>/gate`` or
+    ``<study>/coding``, which is refused if it exists, because the report reads one."""
+    if c.study:
+        where = c.root / c.study / kind
+        if where.exists():
+            raise ValueError(
+                f"{c.study}/{kind} exists: the study has its {kind} already, and "
+                "babregen report reads this one directory"
+            )
+        return where
+    name = f"{_today()}-{stem}" if stem else _today()
+    return results.free_path(c.root / "regen" / "runs" / kind, name, "")
+
+
+def _gate_start(c: Context, v: Values, phase: str) -> Outcome:
+    picked = list(v["reports"])
+    if not picked:
+        raise ValueError("choose at least one mutation report")
+    units = {
+        rel: data.get("unit")
+        for rel, data in studyfacts.find_results(c.root, c.study).mutations
+    }
+    stem = unit_stem(c.records, str(units.get(picked[0], "gate")))
+    where = _start_dir(c, "gate", stem)
+    done = gate.start(c.records, where, [c.root / rel for rel in picked])
+    rel = where.relative_to(c.root).as_posix()
+    files = tuple(
+        f"{rel}/{n}"
+        for n in ("gate.toml", "BRIEF-first.md", "BRIEF-second.md", ".gitignore")
+    )
+    return Outcome(
+        "ok", f"{done.survivors} survivors in {done.reports} reports",
+        message=f"The gate directory is {rel}. The gate needs a second role: an operator, who "
+        "does not rate, runs the two agents, the assignment and the seal in a terminal. First, "
+        f"an agent reads BRIEF-first.md and writes {rel}/sealed/first.toml. The page of the "
+        "directory shows each step.",
+        files=files, next=({"text": "Open the gate", "href": f"/review/{status.review_id('gate', rel)}/"},),
+    )  # fmt: skip
+
+
+def _coding_start(c: Context, v: Values, phase: str) -> Outcome:
+    picked = list(v["runs"])
+    if not picked:
+        raise ValueError("choose at least one rejected run")
+    where = _start_dir(c, "coding", "")
+    written = coding.start(c.root, where, [c.root / rel for rel in picked])
+    rel = where.relative_to(c.root).as_posix()
+    files = tuple(f for f in written if (c.root / f).is_file())
+    return Outcome(
+        "ok", f"{len(picked)} runs opened",
+        message=f"The coding directory is {rel}. Build the first page from its page.",
+        files=files, next=({"text": "Open the coding", "href": f"/review/{status.review_id('coding', rel)}/"},),
+    )  # fmt: skip
+
+
+def _gate_check(c: Context, v: Values, phase: str) -> Outcome:
+    done = gate.check(c.records, c.root / str(v["dir"]))
+    tables = []
+    if done.problems:
+        tables.append(
+            {
+                "title": "Problems",
+                "headers": ["problem"],
+                "rows": [[plain(p, c.root)] for p in done.problems],
+            }
+        )
+    if done.notes:
+        tables.append(
+            {
+                "title": "Notes",
+                "headers": ["note"],
+                "rows": [[plain(n, c.root)] for n in done.notes],
+            }
+        )
+    summary = f"reached {done.reached}: {len(done.problems)} problems"
+    return Outcome("result" if done.problems else "ok", summary, tables=tuple(tables))
+
+
+def _coding_refusal(c: Context, v: Values) -> str:
+    """``coding check`` waits for the commit of the own answers if a proposal is present."""
+    for info in status.review_dirs(c.records):
+        if info.kind == "coding" and info.path == v.get("dir"):
+            return reviews.check_refusal(c.root, info)
+    return ""
+
+
+def _coding_check(c: Context, v: Values, phase: str) -> Outcome:
+    notes: list[str] = []
+    found = coding.check(c.root, c.root / str(v["dir"]), None, notes=notes)
+    tables = []
+    if found:
+        rows = [[{"path": p.path, "line": p.line}, p.message] for p in found]
+        tables.append(
+            {"title": "Problems", "headers": ["file", "problem"], "rows": rows}
+        )
+    if notes:
+        tables.append(
+            {"title": "Notes", "headers": ["note"], "rows": [[n] for n in notes]}
+        )
+    return Outcome(
+        "result" if found else "ok", f"{len(found)} problems", tables=tuple(tables)
+    )
+
+
+def _never(c: Context, v: Values, phase: str) -> Outcome:
+    raise ValueError("a long step runs as a subprocess")
+
+
+def hidden_fields(fields: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """The values of a step as the pairs of a form post, so that `read_values` reads back
+    what it was given: a check box that is on is ``on`` and one that is off is absent, a list
+    is one pair per item, anything else is its text."""
+    pairs: list[tuple[str, str]] = []
+    for name, value in fields.items():
+        if value is True:
+            pairs.append((name, "on"))
+        elif isinstance(value, list):
+            pairs += [(name, str(item)) for item in value]
+        elif value is not False:
+            pairs.append((name, str(value)))
+    return pairs
+
+
+def preview(step: Step, plan: Plan, values: Values) -> Outcome:
+    """What a long step would run, before the click: the command line and where it writes."""
+    out = f" It writes {plan.out}." if plan.out else " It writes a new run directory."
+    message = (
+        "Nothing has run yet. Start runs exactly this command line, without a shell, in "
+        f"its own process group, and Cancel stops it.{out}"
+    )
+    fields = {
+        "action": f"/step/{step.name}",
+        "button": "Start",
+        "fields": {**values, "phase": "start", "argv_sha256": plan.digest},
+    }
+    return Outcome(
+        "ok", "preview: " + step.title, message=message,
+        texts=({"title": "Command line", "text": shlex.join(plan.argv)},), form=fields,
+    )  # fmt: skip
+
+
+# --- the writers: first a preview, then the write ------------------------------------------
+
+
+def _lines(value: object) -> list[str]:
+    return [line.strip() for line in str(value).splitlines() if line.strip()]
+
+
+def _day(text: object) -> date | None:
+    return date.fromisoformat(str(text)) if text else None
+
+
+def _writer(step: str, button: str):
+
+    def build(make):
+        def run(c: Context, v: Values, phase: str) -> Outcome:
+            path, text, then, found, *more = make(c.records, v, phase != "write")
+            rel = path.resolve().relative_to(c.root.resolve()).as_posix()
+            also = tuple(more[0]) if more else ()
+            if phase != "write":
+                form = {
+                    "action": f"/step/{step}",
+                    "fields": {**v, "phase": "write"},
+                    "button": button,
+                }
+                message = (
+                    f"This is what would be written to {rel}. Nothing is written yet."
+                    + "".join(f" The write also changes {name}." for name in also)
+                )
+                return Outcome(
+                    "ok",
+                    f"preview: {rel}",
+                    message=message,
+                    texts=({"title": rel, "text": text},),
+                    form=form,
+                )
+            tables = (_findings(list(found)),) if found else ()
+            return Outcome(
+                "ok",
+                f"wrote {rel}",
+                message=f"next: {then}",
+                tables=tables,
+                files=(rel, *also),
+            )
+
+        return run
+
+    return build
+
+
+@_writer("new-unit", "Write the record")
+def _new_unit(spec: RegenSpec, v: Values, dry: bool):
+    if dry:
+        path, text = scaffold_unit(spec, str(v["module"]), str(v["pace"]))
+        return path, text, "", ()
+    done = write_unit(spec, str(v["module"]), str(v["pace"]))
+    return done.path, done.text, done.next, done.findings
+
+
+@_writer("add-intent", "Append the item")
+def _add_intent(spec: RegenSpec, v: Values, dry: bool):
+    done = add_intent(
+        spec, str(v["unit"]), scope=str(v["scope"]), invariant=str(v["invariant"]),
+        reason=str(v["reason"]), item_id=str(v["id"]) or None,
+        evaluations=_lines(v["evaluations"]), decisions=list(v["decisions"]), dry_run=dry,
+    )  # fmt: skip
+    return done.path, done.text, done.next, done.findings
+
+
+@_writer("add-consumer", "Append the consumer")
+def _add_consumer(spec: RegenSpec, v: Values, dry: bool):
+    done = add_consumer(
+        spec, str(v["unit"]), str(v["ref"]), kind=str(v["kind"]) or None,
+        note=str(v["note"]), dry_run=dry,
+    )  # fmt: skip
+    return done.path, done.text, done.next, done.findings
+
+
+@_writer("new-decision", "Write the record")
+def _new_decision(spec: RegenSpec, v: Values, dry: bool):
+    options, reasons = _lines(v["alt_option"]), _lines(v["alt_reason"])
+    if len(options) != len(reasons):
+        raise ValueError(
+            f"{len(options)} rejected options but {len(reasons)} reasons: one reason on each line"
+        )
+    done = new_decision(
+        spec, str(v["id"]), title=str(v["title"]), driver=str(v["driver"]),
+        decision=str(v["decision"]), approved_by=str(v["approved_by"]),
+        decided_on=_day(v["date"]), status=str(v["status"]), review_after=_day(v["review_after"]),
+        evidence=_lines(v["evidence"]), assumes=_lines(v["assumes"]),
+        alternatives=list(zip(options, reasons, strict=True)), cite=bool(v["cite"]),
+        dry_run=dry,
+    )  # fmt: skip
+    cited = ("regen/architecture.toml",) if v["cite"] else ()
+    return done.path, done.text, done.next, done.findings, cited
+
+
+# --- the table -----------------------------------------------------------------------------
+
+
+def _fields(*specs: str) -> tuple[Field, ...]:
+    out = []
+    for spec in specs:
+        name, label, *rest = spec.split("|")
+        rest += [""] * (4 - len(rest))
+        out.append(
+            Field(name, label, rest[0] or "text", rest[1], rest[2] != "*", rest[3])
+        )
+    return tuple(out)
+
+
+_UNIT = "unit|Unit|select|units"
+# fmt: off
+STEPS: dict[str, Step] = {
+    s.name: s
+    for s in (
+        Step("check", "Check", _fields("strict|Fail on warnings as well|check||*"), _check),
+        Step("deletion-test", "Deletion test", _fields(_UNIT), _deletion),
+        Step("context", "Context", _fields(_UNIT, "save|Save it below regen/runs/context/|check||*"), _context),
+        Step("compact", "Compaction", (), _compact),
+        Step("gate-start", "Start a gate", _fields("reports|Mutation reports with survivors|pick|mutation_reports|*"), _gate_start, locks=True, refuses=_after_machine_part),
+        Step("coding-start", "Start a coding", _fields("runs|Rejected runs|pick|rejected_runs|*"), _coding_start, locks=True, refuses=_after_machine_part),
+        Step("gate-check", "Check a gate", _fields("dir|Gate directory|select|gate_dirs"), _gate_check),
+        Step("coding-check", "Check a coding", _fields("dir|Coding directory|select|coding_dirs"), _coding_check, refuses=_coding_refusal),
+        Step("measures", "Measures", (), _measures),
+        Step("schema", "Schema", _fields("kind|Kind|select|schemas", "write|Write it to regen/schemas/ (never overwrites)|check||*"), _schema, needs_spec=False),
+        Step("explain", "Explain", _fields("id|Check|select|checks"), _explain, needs_spec=False),
+        Step("example", "Example", _fields("kind|Kind|select|examples"), _example, needs_spec=False),
+        Step("mutate", "Mutation analysis", _fields(_UNIT, "max|Maximum number of mutants|int|1:1000|*|Empty: every mutant.", "timeout|Seconds per evaluation run|int|1:3600|*|Empty: the default of mutate. A slower mutant counts as killed."), _never, plan=_plan_mutate),
+        Step("score", "Score a candidate", _fields(_UNIT, "candidate|Candidate|select|candidates||A Python file that is judged in place of the module of the unit: a tracked file, or in a study a file of its controls.", "base|Base revision|select|bases||The commit whose records and evaluations judge the candidate. A study uses HEAD."), _never, plan=_plan_score),
+        Step("local", "Regenerate with a local model", _fields(_UNIT, "attempts|Attempts|int|1:10|*|The first try and its repairs. Empty: the default of local.", "seed|Seed|int|0:1000000|*|The seed of the first session. A run of a study needs one.", "canary|Run the canary only|check||*| It judges no module and takes seconds. Run it once before the runs.", "again|Repeat a completed run of this seed|check||*| Only if the protocol record names the repetition. In a study the directory is <unit>-seed<seed>-again-try<k>."), _never, plan=_plan_local, blockers=_local_missing),
+        Step("rescore", "Score the runs of the study again", (), _never, plan=_plan_rescore, blockers=_study_missing),
+        Step("new-unit", "New unit", _fields("module|Module|select|unrecorded", "pace|Pace|select|paces"), _new_unit, writes=True),
+        Step("add-intent", "Add an intent item", _fields(_UNIT, "scope|Scope", "invariant|Invariant|area", "reason|Reason|area", "id|Id|text||*", "evaluations|Evaluations (one test name per line)|area||*", "decisions|Decisions|pick|decisions|*"), _add_intent, writes=True),
+        Step("add-consumer", "Add a consumer", _fields(_UNIT, "ref|Reference (a repository path, or text for external)", "kind|Kind|select|kinds|*", "note|Note|text||*"), _add_consumer, writes=True),
+        Step("new-decision", "New decision", _fields("id|Id (the file name without .toml)", "title|Title", "driver|Driver|area", "decision|Decision|area", "approved_by|Approved by", "date|Date (YYYY-MM-DD, empty: today)|text||*", "status|Status|select|statuses", "review_after|Review after (YYYY-MM-DD)|text||*", "evidence|Evidence (one reference per line)|area||*", "assumes|Assumes (one per line)|area||*", "alt_option|Rejected options (one per line)|area||*", "alt_reason|Reasons (one per line, same order)|area||*", "cite|Cite the record in the list decisions of regen/architecture.toml|check||*| For a record of the whole package, such as the protocol of a study. A record of one unit is cited from an intent item."), _new_decision, writes=True),
+    )
+}
+"""The steps of the interface by name."""

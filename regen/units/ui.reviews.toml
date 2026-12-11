@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+What the page of a gate or a coding directory decides, apart from how it is drawn: who acts
+at each next step, the fixed list of files and the message of each commit, whether the check
+of a coding and an agent are allowed, and which committed file changed."""
+pace = "slow"
+public = [
+    "CHANGED",
+    "CLOCK_LIMITS",
+    "COMMIT_STEPS",
+    "SEALED_FILES",
+    "WHO",
+    "Step",
+    "agent_allowed",
+    "candidate_paths",
+    "candidates",
+    "changed_after_commit",
+    "changed_text",
+    "check_refusal",
+    "commit_files",
+    "next_stage",
+    "run_names",
+    "unit_label",
+]
+depends_on = [
+    "babregen_slm.ui.status",
+]
+evaluations = [
+    "tests/test_regen_eval_ui_reviews_gate.py",
+    "tests/test_regen_eval_ui_reviews_coding.py",
+]
+unit_tests = []
+
+[[intent]]
+id = "UIREV-1"
+scope = "the gate and the coding in the browser against the terminal"
+invariant = """
+A gate and a coding that are taken in the browser leave the files and the report that the
+terminal path leaves. A gate that was started and committed in the browser goes on after the
+seal of the operator."""
+reason = """
+The browser path is a second way through the same engine, and a study may mix the two. If
+the files or the report differed, the path would decide the evidence."""
+evaluations = [
+    "test_a_gate_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
+    "test_a_gate_started_and_committed_in_the_browser_goes_on_after_the_seal_of_the_operator",
+    "test_a_coding_of_two_runs_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-2"
+scope = "changed_after_commit, commit_files: a committed file is no step"
+invariant = """
+A file of the commit lists of a directory that is committed and differs now is never offered
+for a commit: the page shows the problem in place of the next step, and the commit is
+refused. The check of a directory whose rating or own answers were committed a second time
+does not report 0 problems."""
+reason = """
+A blind rating that was changed after the second page showed the proposals was offered as
+the next step "commit the rating", its button committed it, and the finished gate checked
+with 0 problems. The same held for the own answers of a coding (deep check of 2026-12-05, finding F6)."""
+evaluations = [
+    "test_a_blind_rating_that_changed_after_its_commit_is_not_offered_for_commit",
+    "test_a_rewritten_blind_rating_does_not_end_in_a_gate_without_problems",
+    "test_own_answers_that_changed_after_their_commit_are_not_offered_for_commit",
+    "test_rewritten_own_answers_do_not_end_in_a_coding_without_problems",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-3"
+scope = "candidates: the files of the start in every commit list"
+invariant = """
+Every commit list of a directory names the files of its start again. If the seal of a gate
+or the own answers of a coding were committed in a terminal, which names one file, the next
+commit by a button takes the files of the start that are not committed, and the directory
+ends with nothing untracked."""
+reason = """
+gate seal and coding intake tell the user to commit one file. The files of the start were in
+the first commit list only, so a mixed path ended "complete" with gate.toml and the briefs
+untracked, and a clone failed gate check (deep check of 2026-12-05, finding R4-2)."""
+evaluations = [
+    "test_the_start_files_are_committed_when_the_seal_was_committed_in_a_terminal",
+    "test_the_start_files_of_a_coding_are_committed_when_the_own_answers_were_committed_in_a_terminal",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-4"
+scope = "check_refusal, the step propose, the dead ends of the page"
+invariant = """
+The check of a coding is offered once answers-own.toml is committed and unchanged, also for
+a coding of another version. A coding without a proposal is shown as finished after its first
+stage: no wait for an agent, no reload, no error, and not "blocked" on the overview. A page
+file that is not the page that the records give is not served, and the refusal names the file
+and the command that removes it. The job of a commit of a directory links back to it."""
+reason = """
+Each of these was a place where the page offered nothing that worked: the check refused with
+a reason that was not true, a coding waited for an agent for ever, a page file answered 409
+everywhere without naming the way out, and after each commit the next step was two pages
+away (deep check of 2026-12-05, findings F13 and F15 and the class 3 findings of the gate and coding pages)."""
+evaluations = [
+    "test_the_check_is_offered_once_the_final_answers_are_taken_in",
+    "test_a_coding_of_another_version_with_a_proposal_can_be_checked",
+    "test_a_coding_without_a_proposal_is_shown_as_finished_after_the_first_stage",
+    "test_a_page_that_is_not_served_names_a_way_out",
+    "test_the_job_of_a_review_commit_links_back_to_its_directory",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/review_pages.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_review.py"
+kind = "test"
+note = ""
+
+# Add what the tree cannot show as kind = "external": downstream files
+# (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
+# `babregen add-consumer` appends a consumer; say in its note what it relies on.

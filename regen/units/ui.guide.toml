@@ -1,0 +1,200 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The one next action of a study: from what the study directory holds, the plan of
+regen/ui.toml, the settings of this machine and the job that runs, what to do now, who does
+it, where, the words for the page, and a link or a command line."""
+pace = "medium"
+public = [
+    "decide",
+    "CANDIDATES_HREF",
+    "CANDIDATE_NOTE",
+    "KEPT_NOTE",
+    "LEADS",
+    "MADE_NOTE",
+    "SETUP_NOTE",
+    "NO_PLAN",
+    "WHO",
+    "Action",
+    "candidate_file",
+    "candidate_text",
+    "missing_candidates",
+    "next_action",
+    "setup_commands",
+    "source_words",
+    "write_candidates",
+]
+depends_on = [
+    "babregen_slm.ui",
+    "babregen_slm.ui.config",
+    "babregen_slm.ui.jobs",
+    "babregen_slm.ui.project",
+]
+evaluations = [
+    "tests/test_regen_eval_ui_guide.py",
+]
+unit_tests = []
+
+[[intent]]
+id = "UIGDE-1"
+scope = "next_action: one action in every state"
+invariant = """
+Every state of a study has exactly one action, with a lead of LEADS, an actor of WHO, a
+title and a text. A step that runs is the action, and nothing else is offered beside it. A
+record that cannot be read and a control against its expectation stop the study: the action
+has no link and no command of a step. A study whose every stage is done ends with the
+command of the report."""
+reason = """
+The owner walked a study on 2026-12-05 and found that the pages offered several ways on in
+most states, among them ways that the tutorial forbids, and none in others (decision D8). A
+person who is new to a study can follow one action, and cannot choose among five."""
+evaluations = [
+    "test_there_is_exactly_one_action_and_its_words_are_known",
+    "test_a_running_step_is_the_action_and_nothing_else_is_offered",
+    "test_a_record_that_cannot_be_read_stops_before_any_step",
+    "test_a_control_against_its_expectation_stops_the_study",
+    "test_a_study_without_survivors_and_rejections_ends_with_the_report",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIGDE-2"
+scope = "the machine part: the action names what the plan names"
+invariant = """
+With a plan the action names the control with its count and its expected verdict, the unit
+of the mutation analysis with the time limit, and the run with its unit and seed, and its
+link opens the form with these values and with HEAD as the base of a control. A control
+whose candidate is missing is an action for a terminal, which names every candidate file
+that is missing and says that no step of the interface writes them. A candidate may be a
+tracked file of the project. The settings of this machine are asked for before the canary and not before
+a control. The canary comes before the first run. An aborted run is taken again with the
+same unit and seed. After the last run the candidates are scored again, a partial
+reproduction goes on where it stopped, and the machine part is committed once, with the
+check of the records offered beside it. Without a plan the action says that the interface
+cannot count. A repetition that the plan names is the run after the last planned run: the
+action counts it with the runs, opens the form with the unit, the seed and the tick, and
+an aborted try of it is taken again. A completed repetition alone is no first run of its
+unit and seed. The reproduction offers its second link only if the plan names no
+repetition."""
+reason = """
+The forms accepted any unit, seed and limit, and the page could not say which of seven
+controls or eleven runs was next, because the plan was prose in the protocol record (root
+cause A of the deep check of 2026-12-05, decision D1). A form that opens with the right
+values is the difference between being led and being allowed."""
+evaluations = [
+    "test_no_candidate_of_a_control_is_written_in_a_terminal",
+    "test_one_missing_candidate_is_named_with_its_control",
+    "test_a_control_may_be_a_tracked_file_of_the_project",
+    "test_the_next_control_is_named_with_its_count_and_its_expectation",
+    "test_the_mutation_analysis_names_the_unit_and_the_limit_of_the_plan",
+    "test_the_canary_comes_before_the_first_run",
+    "test_missing_settings_come_before_the_canary_and_not_before_the_controls",
+    "test_the_next_run_is_named_with_its_unit_and_its_seed",
+    "test_an_aborted_run_is_taken_again_with_the_same_unit_and_seed",
+    "test_after_the_last_run_the_candidates_are_scored_again",
+    "test_a_partial_reproduction_goes_on_where_it_stopped",
+    "test_the_machine_part_is_committed_once_after_the_check",
+    "test_without_a_plan_the_action_says_that_it_cannot_count",
+    "test_a_repetition_of_the_plan_is_the_run_after_the_last_planned_run",
+    "test_a_repetition_alone_is_no_first_run_of_its_unit_and_seed",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIGDE-3"
+scope = "the gate and the coding"
+invariant = """
+Survivors go to the operator: the action is a command line for a terminal and has no link,
+with the words of status.OPERATOR_NOTE or status.START_NOTE. The command of the operator
+script starts with the line that sets PROPOSER to the model of the settings, because a new
+terminal does not have the variable. Rejected runs without a coding
+start the coding of the runs, and the text says that a control is no run."""
+reason = """
+The interface has no button for the steps of the operator, because whoever draws and seals
+the proposals does not rate (decision D2). The link "start the gate" led to a gate that had
+no next action in the browser, and "start the coding" listed rejected controls as runs
+(findings F11 and F3)."""
+evaluations = [
+    "test_survivors_go_to_the_operator_with_a_command_and_no_link",
+    "test_the_command_of_the_operator_script_starts_with_the_line_of_the_proposer",
+    "test_rejected_runs_without_a_coding_start_the_coding_of_the_runs",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_guide.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_study_page.py"
+kind = "test"
+note = ""
+
+# Add what the tree cannot show as kind = "external": downstream files
+# (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
+# `babregen add-consumer` appends a consumer; say in its note what it relies on.
+
+[[intent]]
+id = "UIGDE-4"
+scope = """
+candidate_text, write_candidates, missing_candidates: the candidate of a control with a source"""
+invariant = """
+A control of the plan may name the source of its candidate: the module of its unit, or the
+docstring of that module alone, each as HEAD holds the module and never as the working tree
+does. The file that is made is byte for byte the file that the listing of a terminal writes with
+git show and ast.get_docstring. With a source the action for a missing candidate is taken in the
+browser, and without one it stays an action for a terminal. Every text is made before the first
+file is written, a file that exists is never replaced, and a control without a source is
+refused."""
+reason = """
+The owner got stuck on the page of the study on 2026-12-06: it asked to write a file that is a
+copy of a module, and named no command. The plan said the name and the verdict of a control and
+not where its candidate comes from. The candidate is evidence of the study, so the interface
+must write exactly what the terminal path writes, from the commit that the controls are judged
+against."""
+evaluations = [
+    "test_a_candidate_with_a_source_is_made_in_the_browser",
+    "test_a_candidate_without_a_source_stays_an_action_for_a_terminal",
+    "test_a_made_candidate_is_the_file_that_the_listing_of_a_terminal_writes",
+    "test_no_candidate_is_replaced_and_none_is_written_if_one_cannot_be_made",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIGDE-5"
+scope = "setup_commands and the state setup: the files of the setup"
+invariant = """
+If the plan names files of the setup and one is missing while the study has no canary and no
+run, the action is to write them, before the first control. It is an action for a terminal with
+the lines that write the missing files: the hash of the model file with the name of the file, as
+the line of the tutorial writes it, and the log of the test suite. Without the variable
+MODEL_FILE the line of the hash writes no file. A file name that the interface knows no command
+for is a comment line. A plan without the key asks for no file, and a study that has begun is
+not asked."""
+reason = """
+The owner skipped the listing of the setup files twice on 2026-12-06, because only the tutorial
+named them and the page of the study led past them. The machine part was committed without the
+two files that clause (7) of the protocol asks for. A late file is no evidence of a setup before
+the runs, so the state ends with the canary."""
+evaluations = [
+    "test_the_files_of_the_setup_come_before_the_first_control",
+    "test_a_study_that_has_begun_is_not_asked_for_its_setup_files",
+    "test_the_command_of_the_hash_writes_the_line_of_the_tutorial_or_nothing",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"
+
+[[consumers]]
+ref = "docs/interface.qmd"
+kind = "doc"
+note = "names the leads of the page Study"

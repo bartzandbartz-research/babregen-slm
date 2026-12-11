@@ -1,0 +1,68 @@
+.FF.FF...F                                                               [100%]
+=================================== FAILURES ===================================
+_______________ test_every_value_is_the_sum_of_the_two_before_it _______________
+
+    def test_every_value_is_the_sum_of_the_two_before_it():
+        for n in range(2, 200):
+>           assert fibonacci(n) == fibonacci(n - 1) + fibonacci(n - 2)
+E           assert 308061521170130 == (190392490709135 + 117669030460994)
+E            +  where 308061521170130 = fibonacci(71)
+E            +  and   190392490709135 = fibonacci((71 - 1))
+E            +  and   117669030460994 = fibonacci((71 - 2))
+
+tests/test_regen_eval_fibonacci.py:22: AssertionError
+______________________ test_a_large_value_is_an_exact_int ______________________
+
+    def test_a_large_value_is_an_exact_int():
+>       assert fibonacci(100) == 354224848179261915075
+E       assert 354224848179263111168 == 354224848179261915075
+E        +  where 354224848179263111168 = fibonacci(100)
+
+tests/test_regen_eval_fibonacci.py:26: AssertionError
+___________ test_an_index_that_is_not_an_int_raises_type_error[1.0] ____________
+
+n = 1.0
+
+    @pytest.mark.parametrize("n", [1.0, 2.5, "3", None, [1]])
+    def test_an_index_that_is_not_an_int_raises_type_error(n):
+>       with pytest.raises(TypeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE TypeError
+
+tests/test_regen_eval_fibonacci.py:39: Failed
+___________ test_an_index_that_is_not_an_int_raises_type_error[2.5] ____________
+
+n = 2.5
+
+    @pytest.mark.parametrize("n", [1.0, 2.5, "3", None, [1]])
+    def test_an_index_that_is_not_an_int_raises_type_error(n):
+>       with pytest.raises(TypeError):
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE TypeError
+
+tests/test_regen_eval_fibonacci.py:39: Failed
+_____________________ test_a_bool_index_raises_type_error ______________________
+
+    def test_a_bool_index_raises_type_error():
+        for n in (True, False):
+>           with pytest.raises(TypeError):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE TypeError
+
+tests/test_regen_eval_fibonacci.py:45: Failed
+5 failed, 5 passed in <time>
+babregen: failing evaluations
+FAILED tests/test_regen_eval_fibonacci.py::test_every_value_is_the_sum_of_the_two_before_it
+    tests/test_regen_eval_fibonacci.py:22: assert 308061521170130 == (190392490709135 + 117669030460994)
+     +  where 308061521170130 = fibonacci(71)
+     +  and   190392490709135 = fibonacci((71 - 1))
+     +  and   117669030460994 = fibonacci((71 - 2))
+FAILED tests/test_regen_eval_fibonacci.py::test_a_large_value_is_an_exact_int
+    tests/test_regen_eval_fibonacci.py:26: assert 354224848179263111168 == 354224848179261915075
+     +  where 354224848179263111168 = fibonacci(100)
+FAILED tests/test_regen_eval_fibonacci.py::test_an_index_that_is_not_an_int_raises_type_error[1.0]
+    tests/test_regen_eval_fibonacci.py:39: Failed: DID NOT RAISE TypeError
+FAILED tests/test_regen_eval_fibonacci.py::test_an_index_that_is_not_an_int_raises_type_error[2.5]
+    tests/test_regen_eval_fibonacci.py:39: Failed: DID NOT RAISE TypeError
+FAILED tests/test_regen_eval_fibonacci.py::test_a_bool_index_raises_type_error
+    tests/test_regen_eval_fibonacci.py:45: Failed: DID NOT RAISE TypeError

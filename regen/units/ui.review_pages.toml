@@ -1,0 +1,198 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The pages of the two human steps in the interface: the page of a gate or coding directory, which
+says who acts next and offers only the buttons of the stage; the review page itself, served
+only if it equals what the engine rebuilds; the intake of the answers from a file chooser; the
+commits of the evidence chain; the agent button of the coding with its approval; the one upload
+parser; the commands of the agents. Everything shown comes from the two status functions and
+the vocabularies, and nothing below sealed/ or proposals/ is ever shown."""
+pace = "medium"
+public = ["ROUTES", "page_policy"]
+depends_on = [
+    "babregen_slm.ui",
+    "babregen_slm.ui.jobs.Busy",
+    "babregen_slm.ui.jobs.Outcome",
+    "babregen_slm.ui.project.load",
+    "babregen_slm.ui.web.App",
+    "babregen_slm.ui.web.Request",
+    "babregen_slm.ui.web.Response",
+    "babregen_slm.ui.web.Route",
+    "babregen_slm.ui.web.busy",
+    "babregen_slm.ui.web.file_states",
+    "babregen_slm.ui.web.problem",
+    "babregen_slm.ui.web.redirect",
+    "babregen_slm.ui.web.render",
+    "babregen_slm.ui.web.start",
+]
+evaluations = ["tests/test_regen_eval_ui_review.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIREV-1"
+scope = "directory_page, WHO"
+invariant = """
+The page of a gate or coding directory is built on the two status functions and the vocabularies only. It
+shows the stage, the facts that the status allows, who acts next (person, operator, agent or git) in plain
+words with the command an operator runs, the reason of the command that refuses a step, and the buttons
+that the stage allows. A gate has no button for its two agents, for assign or for seal; the page of the gate
+says that whoever drew and sealed the proposals does not rate. A directory is named by an address from the
+list, never by a path. The overview links these pages."""
+reason = """
+Decision 3 of the owner: the rater must not press the buttons of the steps that draw and seal. The page waits for
+the operator and shows the new state when it is loaded again."""
+evaluations = [
+    "test_the_page_tells_the_operator_what_to_run_for_each_agent",
+    "test_a_gate_from_its_start_to_verdicts_toml",
+    "test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path",
+    "test_the_directory_pages_show_what_a_status_allows_and_nothing_more",
+    "test_a_gate_and_a_coding_are_started_from_lists_that_the_server_made",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-2"
+scope = "serve_page, page_policy"
+invariant = """
+A review page is served only if its bytes equal what the engine rebuilds for that stage. A file that somebody
+placed there, a page that differs by one byte, a page of a stage that is not reached, and a page of a directory
+of another version are not served. A served page is byte for byte the file, with a policy for this route
+alone that allows exactly its own inline style and script by their hashes and nothing else."""
+reason = """
+The review pages and the control pages share one origin, so one injected script could forge answers and times.
+The order of the stages stays the only way to a proposal."""
+evaluations = [
+    "test_a_page_that_is_not_built_or_of_a_later_stage_is_not_reachable_by_its_address",
+    "test_a_page_that_differs_from_the_rebuild_by_one_byte_is_not_served",
+    "test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_own_inline_code",
+    "test_a_page_text_with_crlf_is_hashed_the_way_a_browser_hashes_it",
+    "test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it",
+    "test_a_coding_page_whose_records_changed_is_a_409_with_no_path_in_it",
+    "test_a_directory_of_another_version_refuses_every_post_with_its_version_text",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-3"
+scope = "post_intake, multipart.parse"
+invariant = """
+The answers come in by a file chooser: a multipart upload that the parser accepts only in one shape (a
+token, a file, a size limit, nothing else), with the same origin and token rules as every POST. The bytes
+go unchanged to a private temporary file below the job directory and from there through the existing
+intake, which decides and whose words the page shows. The interface adds no check of its own, and the
+temporary file is removed."""
+reason = """
+Decision 1 of the owner: no answer travels from the review page to the server by script. An upload is the
+one request whose body the server does not choose."""
+evaluations = [
+    "test_an_answers_file_that_was_changed_is_refused_in_the_words_of_intake",
+    "test_the_bytes_of_the_upload_reach_intake_unchanged",
+    "test_an_intake_is_refused_unless_the_next_step_is_the_intake",
+    "test_the_upload_parser_returns_the_bytes_of_the_file_exactly",
+    "test_the_upload_parser_refuses_what_is_not_the_one_shape",
+    "test_the_upload_parser_refuses_broken_framing",
+    "test_the_upload_parser_refuses_a_boundary_that_is_not_one_plain_token",
+    "test_the_upload_over_the_socket_has_the_same_rules_as_every_post_and_a_limit_of_its_own",
+    "test_the_temporary_file_of_an_upload_is_gone_on_every_path",
+    "test_every_message_of_an_intake_is_the_engines_without_the_upload_or_any_path",
+    "test_a_coding_intake_with_problems_shows_them_without_a_path",
+    "test_the_upload_does_not_ask_the_store_which_job_runs",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-4"
+scope = "post_commit, post_push, post_branch, commit_files"
+invariant = """
+The commits of the evidence chain use the commit button with a fixed list of files and a fixed message per
+step: the seal with the files of the start, each rating with its page, the last rating with its page,
+verdicts.toml, the sealed files and the removal of .gitignore, the own answers with the manifest, the
+briefs and the first page, the final answers with the final page and the proposals. At most one file of
+an evidence chain is in a commit. Files below sealed/ are committed by their fixed names and are never
+listed. After the seal the push button, because the blind page records whether the seal is on the upstream,
+and beside it the button for a new branch without an upstream, for whoever cannot push there."""
+reason = """
+The checks reject two files of a chain in one commit, and a sealed file must not appear on a page."""
+evaluations = [
+    "test_a_gate_from_its_start_to_verdicts_toml",
+    "test_a_coding_from_its_start_to_the_final_answers_with_an_approved_agent",
+    "test_a_commit_step_names_at_most_one_file_of_a_chain_and_never_lists_a_sealed_file",
+    "test_a_post_of_a_step_that_is_not_next_is_a_409_for_page_commit_push_and_agent_alike",
+    "test_the_stages_of_a_gate_follow_its_seal_and_the_pages_follow_them",
+    "test_a_path_outside_the_project_is_refused_before_git_is_asked",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-5"
+scope = "post_agent, agents"
+invariant = """
+A coding agent runs only after answers-own.toml is committed and not once the final page exists, as a long job
+with the approved argument list and the time limit of the record. The command comes from regen/agents.toml,
+loaded strictly, and runs only if it was approved once in a terminal; the approval is bound to the project, the
+role and the whole text of the command, and no request of the browser can give one. A role of the gate is
+refused by the loader. The output of the agent is not shown: the page shows the state and the exit only, until
+the coding is complete."""
+reason = """
+A command line in a repository means that a cloned repository can bring a command with it. The output can hold
+the proposal, which the rater must not see before the own answer is committed."""
+evaluations = [
+    "test_an_agent_command_that_is_not_approved_or_was_changed_is_refused",
+    "test_an_approval_is_bound_to_the_project_and_the_browser_cannot_give_one",
+    "test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_its_place",
+    "test_babregen_ui_approve_is_a_command_of_the_terminal",
+    "test_the_agents_file_is_loaded_strictly_and_a_gate_role_is_refused_with_its_reason",
+    "test_the_template_of_babregen_example_agents_loads_and_names_only_the_two_words",
+    "test_an_agent_that_runs_too_long_is_stopped_and_the_job_says_why",
+    "test_the_checking_agent_has_a_button_only_once_a_proposal_exists_and_a_gate_role_never",
+    "test_nothing_of_a_proposal_is_shown_before_the_final_stage",
+    "test_the_check_of_a_coding_shows_no_proposal_before_the_own_answers_are_committed",
+    "test_a_directory_without_a_proposal_may_be_checked_at_any_stage",
+    "test_an_agent_that_fails_leaves_only_its_exit_code_and_no_word_of_its_output",
+    "test_a_script_of_the_repository_that_changes_after_the_approval_needs_a_new_approval",
+    "test_a_program_of_the_repository_is_bound_by_its_content_and_an_unbound_file_is_not",
+    "test_a_changed_path_never_changes_the_program_that_runs",
+    "test_a_program_that_does_not_resolve_can_be_neither_approved_nor_run",
+    "test_approve_says_which_files_are_bound_and_what_the_approval_does_not_cover",
+    "test_a_corrupt_approvals_file_is_a_plain_message_and_never_a_500_or_a_path",
+    "test_a_run_that_changed_since_the_start_stops_the_agent_and_the_page_says_why",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-6"
+scope = "directory_page of another version"
+invariant = """
+A directory that was started with another babregen version offers the check only and says which version
+continues it; no page is built or served, no answers are taken in, no agent runs and nothing is pushed."""
+reason = """
+A page is built and taken in by the version that built it."""
+evaluations = [
+    "test_the_page_of_a_directory_from_another_version_offers_the_check_only",
+    "test_a_coding_of_another_version_offers_the_check_only_and_no_agent",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-7"
+scope = "the page that opens a review page, the script"
+invariant = """
+The page that opens a review page warns when the clock of the browser differs from the clock of the server by
+more than the limit of the step (2 seconds for the gate, 120 for the coding) and says why the port is fixed. The
+scripts of the interface never read or write a stored answer of a review page, send nothing and make no
+request; every page carries one script file and no inline code."""
+reason = """
+The gate allows no difference between the clock of the browser and the commit time, and the answers live in the
+storage of the origin."""
+evaluations = [
+    "test_the_page_that_opens_a_review_page_warns_about_the_clock_and_the_storage",
+    "test_the_clock_limit_of_a_coding_is_120_seconds",
+    "test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = ""

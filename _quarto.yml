@@ -25,7 +25,7 @@ format:
 
 website:
   title: "babregen-slm"
-  description: "Local SLM-guided interactive orchestrator and coach for babregen regenerative software studies"
+  description: "The graphical interface of babregen in the browser, with a small local language model as coach"
   site-url: "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
   # repo-actions stays off: Quarto builds GitHub-style edit/issue links (404 on GitLab),
   # and the GitLab repository is currently kept private during pre-release.
@@ -33,7 +33,7 @@ website:
     background: primary
     search: true
     right:
-      - text: "babregen Docs"
+      - text: "babregen documentation"
         href: "https://advm1.gm.fh-koeln.de/~bartz/babregen/"
   sidebar:
     style: "docked"
@@ -42,20 +42,18 @@ website:
     contents:
       - text: "Home"
         file: index.qmd
-      - text: "Getting Started"
+      - text: "Getting started"
         file: docs/getting-started.qmd
-      - text: "10-Minute Sandbox Tutorial"
-        file: docs/tutorial.qmd
-      - text: "End-to-End Walkthrough"
-        file: docs/walkthrough.qmd
-      - text: "Recipes & Troubleshooting"
-        file: docs/recipes.qmd
-      - text: "CLI, Web UI & Config Reference"
+      - text: "The interface"
+        file: docs/interface.qmd
+      - text: "The coach and the drafts"
+        file: docs/coach.qmd
+      - text: "Reference"
         file: docs/reference.qmd
-      - text: "Architecture & Design"
+      - text: "Architecture"
         file: docs/architecture.qmd
-      - text: "Hosting & Publishing"
+      - text: "Hosting and publishing"
         file: docs/releasing.qmd
   page-footer:
-    left: "babregen-slm v{{< var version >}} · Zero runtime dependencies (AGPL-3.0-or-later)"
-    right: "Companion to [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/)"
+    left: "babregen-slm v{{< var version >}} · one runtime dependency: babregen (AGPL-3.0-or-later)"
+    right: "The interface and the coach of [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/)"

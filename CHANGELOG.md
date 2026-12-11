@@ -4,6 +4,39 @@ All notable changes to `babregen-slm` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-11
+
+Version 0.2.0 follows a review of 0.1.0 on 2026-12-11. The package is now the graphical interface of babregen in the browser plus a small local language model as coach. babregen decides and checks, in a terminal. This package drives babregen and never replaces its checks.
+
+### Breaking
+- The cockpit of 0.1.0 and its workflow are removed (see Removed). `babregen-slm web` now starts the interface that was `babregen ui` up to babregen 0.11.1. Its options are `--port N`, `--no-browser`, `--approve`, `--check` and `--mock-model`. The option `--live` is removed.
+- The package has one runtime dependency, `babregen>=0.12.0`, and needs Python 3.13 or newer. Version 0.1.0 had no runtime dependency and needed Python 3.11.
+- The settings of a machine are kept in `machine.toml` below the git directory. The plan of a study is the tracked file `regen/ui.toml`, which `babregen plan` writes too. The directory `.babregen-slm/` is no longer used.
+- `draft-intent` and `suggest-evals` take the unit as an argument, and `draft-decision` takes the id as an argument. The option of the fixed answer is `--mock-model` and stands after the command.
+- No command of this package runs a step of a study. The interface does that by a button, and babregen does it in a terminal.
+
+### Added
+- The interface, `babregen_slm.ui`, moved here from babregen (`babregen.ui` of babregen 0.11.1) with its tests and its unit records: the start page, the page "Study" with the one next action, the overview, the steps, the jobs, the settings, and the pages of the gate and the coding. The review page is served by the interface, the answers file is taken in through a file chooser, and each commit of the evidence chain is a button with a fixed list of files. `gate assign` and `gate seal` stay in a terminal.
+- The page "Coach" (`/coach`, `/coach/ask`, `/coach/diagnose`). Every question is a job, so the list of jobs records what was asked and what was answered.
+- `babregen_slm.preflight.require_babregen` checks the installed babregen at every start of the command line. It refuses a missing babregen and one that lacks the module `babregen.studyplan` or `babregen.studyfacts`.
+- `make guard` checks that babregen is the one runtime dependency, and `make records` lets babregen check the records of this package in `regen/`.
+- The decision record `regen/decisions/interface-from-babregen.toml`.
+
+### Fixed
+- The state of a study comes from babregen (`babregen.studyplan`, `babregen.studyfacts`). The state machine of 0.1.0 named the files of a study with the full unit name (`mathregen.fibonacci`) where babregen uses the last part (`fibonacci`). It saw a finished study as not started and offered to run it again.
+- The server follows the rules of the interface of babregen: the exact `Host`, a launch token that is valid once, a session cookie, the own `Origin` and a form token for every POST, a body of at most 64 KiB, and a fixed route table. The cockpit of 0.1.0 executed commands for any web page: a POST from another origin without a token ran, and a negative `Content-Length` crashed the handler.
+- The blinding of a gate rests on what the coach is given. The coach opens no file, and while a gate is blinded the output of a command is not passed to the model. The blinding of 0.1.0 was a filter of file names and question words, which a hard link or a rephrased question passed.
+- `draft-decision --write` creates a record through `babregen.write.new_decision` and never replaces a record that exists. In 0.1.0 it overwrote one.
+- `draft-intent --write` appends through `babregen.write.add_intent` and refuses new items once the study holds results.
+- The check of the home path in `preflight` only reads. The command `scrub-home` of 0.1.0, which could rewrite files that are bound to a hash, is removed.
+- `draft-deviation` keeps the words of the person in the block and prints the wording of the model beside it. In 0.1.0 the wording of the model replaced the words of the person in the block.
+- The documentation no longer calls a log immutable. The audit log of 0.1.0, a plain file `audit.jsonl`, is removed.
+
+### Removed
+- The modules `web.py` (the old cockpit: a single page, no token, no check of `Origin` and `Host`), `workflow.py` (a state machine of its own with 11 stages), `session.py` (the file `session.toml`), `plan.py`, `executor.py` (the file `audit.jsonl` and the approval digests), `blinding.py` and `invariants.py`.
+- The commands `init`, `status`, `show-config`, `next`, `run`, `scrub-home`, `draft-protocol`, `find-intake` and `interactive`.
+- The documentation pages of the removed workflow: the sandbox tutorial, the walkthrough and the recipes.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

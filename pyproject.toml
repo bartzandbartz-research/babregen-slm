@@ -1,7 +1,7 @@
 [project]
 name = "babregen-slm"
-version = "0.1.0"
-description = "Local SLM-guided interactive orchestrator and coach for babregen regenerative software studies"
+version = "0.2.0"
+description = "The graphical interface of babregen, with a small local language model as coach"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -27,16 +27,16 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Quality Assurance",
 ]
-requires-python = ">=3.11"
-# Zero runtime dependencies, aligned with babregen ADR 0001 (standard library only).
-dependencies = []
+requires-python = ">=3.13"
+# One runtime dependency: babregen, the core that this package drives. The plan of a study,
+# the facts of a study directory, the review engine and the writers of records are called,
+# not copied. Everything else is the standard library (make guard: only-babregen).
+dependencies = ["babregen>=0.12.0"]
 
 [project.urls]
 Homepage = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
@@ -49,9 +49,34 @@ Changelog = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/blob/
 babregen-slm = "babregen_slm.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.13.0,<0.14.0"]
+requires = ["uv_build>=0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "black>=24.1.0",
+    "isort>=5.13.0",
+    "ruff>=0.3.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
+python_files = ["test_*.py"]
+markers = [
+    "slow: end-to-end tests with a fake endpoint and scoring in git worktrees (deselect with -m 'not slow')",
+    "regen: durable evaluations of a unit of the interface; they must survive a rewrite of the implementation",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py313"]
+
+[tool.isort]
+profile = "black"
+known_first_party = ["babregen_slm"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"

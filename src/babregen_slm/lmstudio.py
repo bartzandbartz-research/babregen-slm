@@ -2,18 +2,17 @@
 
 Follows babregen's confinement contract:
 - Refuses any non-loopback endpoint (only localhost, 127.0.0.1, ::1).
-- Uses stdlib http.client directly (no proxies, no redirects, zero runtime deps).
+- Uses stdlib http.client directly (no proxies, no redirects).
 - Never uses response_format=json_schema (avoids LM Studio reasoning-model bug
   documented in full-workflow-terminal.qmd lines 1534-1537).
-- Supports a concurrency lock (`busy`) so the Coach never competes with an active
-  `babregen local` (--parallel 1) run.
+- Whether the model may be asked at all is decided by the caller, who knows whether a
+  step of the study runs (`babregen_slm.coach.Situation.busy`).
 """
 
 from __future__ import annotations
 
 import http.client
 import json
-import threading
 import urllib.parse
 from dataclasses import dataclass
 
@@ -41,7 +40,12 @@ def validate_local_endpoint(endpoint: str) -> tuple[str, int, str]:
             f"Refused non-loopback endpoint host '{host}'. "
             f"Allowed hosts: {', '.join(sorted(LOCAL_HOSTS))}"
         )
-    port = parsed.port or 1234
+    try:
+        port = parsed.port or 1234
+    except ValueError as exc:
+        raise NonLocalEndpointError(
+            f"The endpoint {endpoint!r} has no valid port"
+        ) from exc
     base_path = parsed.path.rstrip("/")
     return host, port, base_path
 
@@ -69,30 +73,22 @@ class LmStudioClient:
         self.endpoint = endpoint.rstrip("/")
         self.timeout = timeout
         self.mock = mock
-        self._busy_lock = threading.Lock()
-        self._generator_active = False
-
-    def set_generator_active(self, active: bool) -> None:
-        """Mark whether babregen local (--parallel 1) is actively using LM Studio."""
-        with self._busy_lock:
-            self._generator_active = active
-
-    @property
-    def generator_active(self) -> bool:
-        with self._busy_lock:
-            return self._generator_active
 
     def list_models(self) -> list[str]:
         """Query GET /v1/models on localhost and return loaded model identifiers."""
         if self.mock:
             return ["qwen4-35b-a3b"]
-        conn = http.client.HTTPConnection(self.host, self.port, timeout=min(self.timeout, 10.0))
+        conn = http.client.HTTPConnection(
+            self.host, self.port, timeout=min(self.timeout, 10.0)
+        )
         try:
             conn.request("GET", f"{self.base_path}/v1/models")
             resp = conn.getresponse()
             raw = resp.read().decode("utf-8", errors="replace")
             if resp.status != 200:
-                raise LmStudioError(f"GET /v1/models returned HTTP {resp.status}: {raw[:200]}")
+                raise LmStudioError(
+                    f"GET /v1/models returned HTTP {resp.status}: {raw[:200]}"
+                )
             data = json.loads(raw)
             return [str(item["id"]) for item in data.get("data", []) if "id" in item]
         except OSError as exc:
@@ -114,19 +110,13 @@ class LmStudioClient:
         max_tokens: int = 768,
     ) -> ChatReply:
         """Send a bounded stateless chat completion request to LM Studio."""
-        if self.generator_active:
-            raise LmStudioError(
-                "LM Studio is currently reserved for an active babregen run (--parallel 1). "
-                "Using deterministic fallback while the run completes."
-            )
         if self.mock:
             snippet = user.strip().splitlines()[0][:120] if user.strip() else ""
             return ChatReply(
                 content=(
-                    f"[Mock Local SLM ({model})] Guidance based on your current study state:\n"
-                    f"- Request received: {snippet}\n"
-                    "- Deterministic checks remain authoritative; review the exact command "
-                    "preview before approving any state-changing action."
+                    f"[Mock Local SLM ({model})] A fixed text: no model server was asked.\n"
+                    f"- The request began: {snippet}\n"
+                    "- The checks of babregen decide; this text explains and starts nothing."
                 ),
                 model=model,
                 source="mock",

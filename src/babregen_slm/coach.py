@@ -1,12 +1,18 @@
-"""Bounded local SLM Coach with deterministic troubleshooting fallback.
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
 
-The Coach NEVER executes commands or chooses CLI flags. It receives only:
-- Compact current-stage context (strictly sanitized by BlindingFirewall)
-- A single user question or sanitized stderr snippet
+"""The coach: a small local language model that explains the next action of a study.
 
-If LM Studio is unavailable (e.g., Stage 1 before installation, or busy during
-a `--parallel 1` generator run), it seamlessly falls back to a deterministic
-knowledge base covering the 24+ documented babregen failure modes.
+The coach runs no command, chooses no option and writes no file. It is told the
+`Situation` of the study, which is the text of the page "Study" of the interface, and one
+question or one piece of output that the person gives it. It answers from a fixed list of
+known failures (`TROUBLE_KB`) when the model cannot be asked.
+
+The blinding of a gate rests on what the coach is given, not on a filter of words. A
+`Situation` is built from the status functions of babregen, which open nothing below
+``sealed/`` or ``proposals/``, and the coach opens no file. While a gate is blinded, or a
+step runs, command output is not passed to the model: `SlmCoach.diagnose` then answers from
+the fixed list alone.
 """
 
 from __future__ import annotations
@@ -14,24 +20,94 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from babregen_slm.blinding import BlindingFirewall
 from babregen_slm.lmstudio import ChatReply, LmStudioClient, LmStudioError
-from babregen_slm.plan import ResolvedStudyPlan, load_study_plan
-from babregen_slm.session import StudySession
-from babregen_slm.workflow import NextAction, StageSummary
+
+__all__ = [
+    "SYSTEM_PROMPT",
+    "TROUBLE_KB",
+    "DeviationDraft",
+    "Situation",
+    "SlmCoach",
+    "TroubleRule",
+    "match_deterministic_kb",
+]
 
 SYSTEM_PROMPT = """\
-You are a concise, accurate local assistant guiding a user through a `babregen`
-regenerative-software study.
+You are a concise, accurate local assistant that guides a person through a study with the
+command line tool babregen.
 
-Strict rules:
-1. You NEVER execute commands, edit files, or override `babregen`'s deterministic checks.
-2. You MUST preserve mutation-gate blinding: NEVER speculate about or ask to read
-   anything under `gate/sealed/` (`first.toml`, `second.toml`, `assignment.toml`).
-3. Keep answers short (under 180 words), concrete, and grounded ONLY in the provided
-   study state and troubleshooting facts. Do not invent CLI flags.
-4. When a user hits an error, state: (a) likely cause, (b) exact safe recovery step.
+Rules:
+1. You run no command and edit no file. The checks of babregen decide, not you.
+2. You know nothing of the sealed proposals of a gate and do not guess at them.
+3. Answer in under 180 words, concretely, and only from the study state and the known
+   failures that you are given. Do not invent options of a command.
+4. For an error, state the likely cause and the exact safe step that recovers from it.
 """
+
+MAX_OUTPUT = 2500
+"""How many characters of command output the model is given, counted from the end."""
+
+
+@dataclass(frozen=True)
+class Situation:
+    """What the coach is told about a study: the words of the page "Study".
+
+    Attributes:
+        project (str): The name of the project directory.
+        study (str): The study directory below the project root; ``""`` without a study.
+        protocol (str): The id of the protocol record.
+        lead (str): The lead of the next action, such as ``Next`` or ``Stop``.
+        title (str): What to do next.
+        who (str): Who does it, in the words of the page.
+        text (str): Why, and what is expected.
+        command (str): The command line of the action; ``""`` if it has none.
+        blinded (bool): Whether a gate of the project is not yet rated to its end.
+        busy (bool): Whether a step runs, which may hold the model server.
+    """
+
+    project: str = ""
+    study: str = ""
+    protocol: str = ""
+    lead: str = "Next"
+    title: str = ""
+    who: str = ""
+    text: str = ""
+    command: str = ""
+    blinded: bool = False
+    busy: bool = False
+
+    def lines(self) -> str:
+        """The situation as the lines that the model reads."""
+        out = [
+            f"Project: {self.project}",
+            f"Study directory: {self.study or 'none'} | protocol record: {self.protocol}",
+            f"{self.lead}: {self.title}",
+        ]
+        if self.who:
+            out.append(f"Who acts: {self.who}")
+        if self.text:
+            out.append(f"On the page: {self.text}")
+        if self.command:
+            out.append(f"Command of the page: {self.command}")
+        if self.blinded:
+            out.append(
+                "A gate is blinded: its proposals are sealed and unknown to you."
+            )
+        return "\n".join(out)
+
+
+@dataclass(frozen=True)
+class DeviationDraft:
+    """A draft of one entry of ``deviations.toml``.
+
+    Attributes:
+        block (str): The TOML block, with the words of the person and nothing else.
+        suggestion (str): A wording that the model proposes; ``""`` if it was not asked
+            or gave none. It is never part of `block`: the person copies it or not.
+    """
+
+    block: str
+    suggestion: str = ""
 
 
 @dataclass(frozen=True)
@@ -42,78 +118,98 @@ class TroubleRule:
     fix: str
 
 
-# Deterministic knowledge base built directly from full-workflow-setup.qmd
-# (§sec-fw-trouble) and full-workflow-terminal.qmd (§sec-fw-trouble).
+# The fixed list of known failures, from the sections on trouble of the two workflow
+# tutorials of babregen (full-workflow-setup.qmd, full-workflow-terminal.qmd).
 TROUBLE_KB: tuple[TroubleRule, ...] = (
     TroubleRule(
         "COMPACT06",
-        re.compile(r"COMPACT06|no intent item references this decision", re.I),
+        re.compile(r"COMPACT06|no intent item references this decision", re.IGNORECASE),
         "`babregen new-decision` was run without `--cite`, so `regen/architecture.toml` does not cite the protocol record.",
         "Before the freeze commit: remove the decision file and re-run `new-decision` with `--cite`. After the freeze: add the decision ID to `regen/architecture.toml`, run `babregen check --strict`, and make a dedicated citation commit without moving the freeze tag.",
     ),
     TroubleRule(
         "LMS_DUPLICATE",
-        re.compile(r":2\b|loaded twice|second lms load", re.I),
+        re.compile(r":2\b|loaded twice|second lms load", re.IGNORECASE),
         "`lms load` never replaces an already-loaded model; calling it twice loads a duplicate (`<model>:2`) consuming another ~36 GB RAM.",
-        "Run `lms ps` to inspect identifiers and unload the duplicate with `lms unload \"<model>:2\"`.",
+        'Run `lms ps` to inspect identifiers and unload the duplicate with `lms unload "<model>:2"`.',
     ),
     TroubleRule(
         "WRONG_CWD",
-        re.compile(r"regen/regen|pathspec.*did not match|templates/study.*No such file", re.I),
+        re.compile(
+            r"regen/regen|pathspec.*did not match|templates/study.*No such file",
+            re.IGNORECASE,
+        ),
         "A git or file command was run from inside `regen/` or the parent repo instead of the package root (`.../mathregen`).",
-        "Ensure commands execute in `project_root` (the folder containing `pyproject.toml`, `regen/`, `src/`, `tests/`). `babregen-slm` pins `cwd` automatically.",
+        "Run the command in the project root, the directory that holds `pyproject.toml`, `regen/`, `src/` and `tests/`. The steps of the interface run there.",
     ),
     TroubleRule(
         "DIRTY_TREE",
-        re.compile(r"dirty working tree|changed file|uncommitted|refuses a working tree", re.I),
+        re.compile(
+            r"dirty working tree|changed file|uncommitted|refuses a working tree",
+            re.IGNORECASE,
+        ),
         "`babregen local` refuses to run when tracked files differ from HEAD (only untracked files under `regen/runs/` are allowed between freeze and the machine commit).",
         "Run `git status --short`. Restore accidental edits to tracked files with `git restore <file>` rather than committing mid-study.",
     ),
     TroubleRule(
         "QWEN4_REASONING",
-        re.compile(r"template qwen4.*reasoning|empty think block|no_module", re.I),
+        re.compile(
+            r"template qwen4.*reasoning|empty think block|no_module", re.IGNORECASE
+        ),
         "`--template qwen4` requires `--reasoning off` because LM Studio omits closing `</think>` tags in completions.",
-        "Keep `template = \"qwen4\"` and `reasoning = \"off\"` in `session.toml`.",
+        'Keep `template = "qwen4"` and `reasoning = "off"` in the settings of the interface.',
     ),
     TroubleRule(
         "OLD_BABREGEN",
-        re.compile(r"invalid choice: 'qwen4'|version.*below 0\.11|BABREGEN_VERSION_MISMATCH|outside supported range", re.I),
-        "The project's `babregen` CLI version is outside the supported `0.11.x` contract (often because the clone was not checked out at `babregen-v0.11.0` or `uv sync` was skipped).",
-        "Clone with `--branch babregen-v0.11.0`, switch to branch `study`, and run `uv sync` (then verify `uv run babregen --version`).",
+        re.compile(
+            r"invalid choice: 'qwen4'|invalid choice: 'plan'|needs babregen|No module named 'babregen\.study",
+            re.IGNORECASE,
+        ),
+        "The `babregen` of the project is older than the study or this package needs, often because `uv sync` was skipped after a checkout.",
+        "Run `uv sync` in the project root and check `uv run babregen --version` against the version that the setup of the study names.",
     ),
     TroubleRule(
         "MACHINE_NOT_COMMITTED",
-        re.compile(r"machine part is not committed|not all reproduced", re.I),
+        re.compile(r"machine part is not committed|not all reproduced", re.IGNORECASE),
         "`gate start` and `coding start` require all runs to be rescored (`babregen rescore`) and the machine archive committed first.",
-        "Complete Stage 8: run `babregen rescore`, scrub `$HOME` in non-hash-bound logs, run `babregen check --strict`, and commit `regen/runs/study`.",
+        "Run `babregen rescore` for every run, then `babregen check --strict`, and commit the study directory, as the page Study of the interface or the tutorial names it.",
     ),
     TroubleRule(
         "NO_REJECTED_RUNS",
-        re.compile(r"no run directory was given", re.I),
+        re.compile(r"no run directory was given", re.IGNORECASE),
         "No regeneration run was rejected (`accepted = false`), so the study has no real coding to perform.",
         "This is a valid study result (`babregen report` prints 'not done' for coding). Optionally run a practice coding in `regen/runs/study/practice/coding` on `controls/fibonacci_binet`.",
     ),
     TroubleRule(
         "INTAKE_GLOB_OR_ORDER",
-        re.compile(r"unrecognized arguments|out of order|stage is taken in once|cannot find.*toml", re.I),
+        re.compile(
+            r"unrecognized arguments|out of order|stage is taken in once|cannot find.*toml",
+            re.IGNORECASE,
+        ),
         "Either multiple old `*.toml` files matched in `~/Downloads`, or a download from a different gate/coding stage was supplied.",
         "Run `babregen gate check <gate_dir>` (or `coding check`) to confirm the current stage, and pass the single newest downloaded `.toml` matching that stage's hash.",
     ),
     TroubleRule(
         "LMS_SERVER_DOWN",
-        re.compile(r"server does not answer|Connection refused|not offered by the server", re.I),
+        re.compile(
+            r"server does not answer|Connection refused|not offered by the server",
+            re.IGNORECASE,
+        ),
         "LM Studio's local HTTP server (`127.0.0.1:1234`) is not running or the expected model is not loaded.",
         "Run `lms server start` and verify `lms ps` shows your model with context 32768 and parallel 1.",
     ),
     TroubleRule(
         "PUBLISH_COLLISION",
-        re.compile(r"already exists|fetch first|Could not read from remote repository", re.I),
+        re.compile(
+            r"already exists|fetch first|Could not read from remote repository",
+            re.IGNORECASE,
+        ),
         "Either the publish remote URL is wrong/unwritable, or `ARCHIVE`/`PUBLISHED_TAG` collides with an existing study archive on the server.",
         "Check `git ls-remote <url> 'refs/heads/archive/*' 'refs/tags/mathregen-study-*'` and pick the next unused version number. Never force-push.",
     ),
     TroubleRule(
         "PROV08",
-        re.compile(r"PROV08", re.I),
+        re.compile(r"PROV08", re.IGNORECASE),
         "`PROV08` warns that a unit's intent record or docstring changed after archived runs were produced.",
         "Changes to records are hypotheses tested in a *new* study with a new protocol record and freeze tag; do not overwrite or re-tag an archived study.",
     ),
@@ -125,219 +221,131 @@ def match_deterministic_kb(text: str) -> list[TroubleRule]:
     return [rule for rule in TROUBLE_KB if rule.pattern.search(text)]
 
 
-def render_protocol_draft(
-    session: StudySession,
-    plan: ResolvedStudyPlan | None = None,
-) -> str:
-    """Render a synchronized 13-clause protocol record draft + exact `new-decision --cite` command.
-
-    Keeps the human-readable protocol clauses aligned by construction with
-    `session.toml` and `plan.toml` / `regen/ui.toml`.
-    """
-    active_plan = plan if plan is not None else load_study_plan(session)
-    sha_display = (
-        session.model.sha256
-        if session.model.has_valid_sha()
-        else "<MISSING: run `babregen-slm init --compute-sha` before freezing>"
-    )
-    units_list = ", ".join(active_plan.units)
-    seeds_desc = (
-        f"{active_plan.seeds[0]}..{active_plan.seeds[-1]} ({len(active_plan.seeds)} seeds)"
-        if active_plan.seeds
-        else "none"
-    )
-    reps_desc = (
-        ", ".join(f"{u} seed {sd}" for u, sd in active_plan.repetitions)
-        if active_plan.repetitions
-        else "none"
-    )
-    controls_desc = "; ".join(
-        f"{c.name} ({c.unit} -> {'accept' if c.expected_accepted else 'reject'})"
-        for c in active_plan.controls
-    )
-    lines = [
-        f"# Protocol Record Draft: {session.protocol}",
-        f"# Synchronized with session.toml & {active_plan.source_path or 'default plan'}",
-        "",
-        "Clauses (review carefully, then pass to `babregen new-decision --cite`):",
-        f" (1) Target project & base: `{session.root_path.name}` on branch `{session.branch}`, frozen at tag `{session.freeze_tag}`.",
-        f" (2) Archive location: `{session.study_dir}` (single machine-part commit after rescore, before gate/coding).",
-        f" (3) Controls ({len(active_plan.controls)}): {controls_desc}. Any unexpected verdict stops the study.",
-        f" (4) Units in scope: {units_list}.",
-        f" (5) Mutation analysis: `babregen mutate UNIT --timeout {active_plan.mutate_timeout}` for each unit; surviving mutants enter the blinded gate.",
-        f" (6) Generator model (G): `{session.model.generator}` (weights `{session.model.model_file}`, SHA-256 `{sha_display}`).",
-        f" (7) Serving & sampling: loopback `{session.model.endpoint}`, context={session.model.context_length}, parallel={session.model.parallel}, template=`{session.model.template}`, reasoning=`{session.model.reasoning}`, attempts={session.model.attempts}, temperature={session.model.temperature}, top_p={session.model.top_p}, top_k={session.model.top_k}, score_timeout={session.model.score_timeout}s.",
-        f" (8) Run schedule & retry rule: seeds {seeds_desc} per unit plus repetition(s) [{reps_desc}] ({active_plan.planned_run_count} total runs). Completed runs are never repeated; retryable aborted runs retry up to {active_plan.max_tries} tries; `internal`/`egress`/`model_mismatch` aborts stop the study.",
-        " (9) Confinement: `setup/model-sha256.txt`, `setup/pytest.log`, and `babregen local --canary` must succeed before runs.",
-        " (10) Reproduction: `babregen rescore` must reproduce 100% of completed run verdicts with 0 differences prior to the machine commit.",
-        f" (11) Mutation gate (blinded): Operator O runs `operate_gate.sh` with proposer P (`{session.model.proposer}`); `gate/sealed/` remains strictly inaccessible to M until final intake.",
-        f" (12) Coding of rejected runs: all completed runs with `accepted = false` are coded in `{session.study_dir}/coding` with proposer `{session.model.proposer}`; if 0 runs are rejected, study coding is validly 'not done'.",
-        " (13) Deviations & reporting: any departure from clauses (1)-(12) is logged in `deviations.toml`; final archive includes `REPORT.md`, `REPORT.html`, and `figures/`.",
-        "",
-        "Exact command to create and cite the decision record (avoids COMPACT06):",
-        f"  uv run babregen new-decision {session.protocol} --cite --title \"Regenerative study protocol ({session.protocol})\"",
-    ]
-    return "\n".join(lines) + "\n"
-
-
 class SlmCoach:
-    """Bounded local SLM assistant with hard blinding and offline deterministic fallback."""
+    """The coach of one project.
 
-    def __init__(
-        self,
-        session: StudySession,
-        client: LmStudioClient,
-        firewall: BlindingFirewall,
-    ) -> None:
-        self.session = session
+    Args:
+        client: The client of the local model server.
+        model: The identifier of the model; ``None`` if the settings name none, and the
+            coach then answers from the fixed list alone.
+    """
+
+    def __init__(self, client: LmStudioClient, model: str | None) -> None:
         self.client = client
-        self.firewall = firewall
+        self.model = model
 
-    def _build_state_context(
-        self,
-        action: NextAction,
-        stages: list[StageSummary],
-    ) -> str:
-        done_count = sum(1 for st in stages if st.status == "done")
-        lines = [
-            f"Study root: {self.session.project_root}",
-            f"Protocol: {self.session.protocol} | Freeze tag: {self.session.freeze_tag}",
-            f"Model: {self.session.model.generator} (template={self.session.model.template}, reasoning={self.session.model.reasoning})",
-            f"Progress: {done_count}/11 stages complete",
-            f"Current stage: #{action.stage_number} ({action.stage_id}) — {action.title}",
-            f"Role: {action.role} | Gate blinded: {self.firewall.is_gate_blinded()}",
-            f"Stage summary: {action.explanation}",
-        ]
-        if action.blockers:
-            lines.append("Blockers: " + " ; ".join(action.blockers))
-        return self.firewall.sanitize_context_lines("\n".join(lines))
-
-    def ask(
-        self,
-        question: str,
-        action: NextAction,
-        stages: list[StageSummary],
-    ) -> ChatReply:
-        """Answer a user question grounded in the current stage, respecting blinding."""
-        refusal = self.firewall.check_user_query(question)
-        if refusal is not None:
-            return ChatReply(content=refusal, model="blinding-firewall", source="fallback")
-
-        kb_hits = match_deterministic_kb(question)
-        context = self._build_state_context(action, stages)
-        kb_note = ""
-        if kb_hits:
-            kb_note = "\n\nRelevant deterministic reference:\n" + "\n".join(
-                f"- [{r.rule_id}] Cause: {r.cause} Fix: {r.fix}" for r in kb_hits[:2]
-            )
-
-        user_prompt = (
-            f"Current study state:\n{context}{kb_note}\n\n"
-            f"User question:\n{self.firewall.sanitize_context_lines(question)}"
+    def ask(self, question: str, situation: Situation) -> ChatReply:
+        """Answer a question of the person from the situation of the study."""
+        hits = match_deterministic_kb(question)
+        prompt = (
+            f"Study state:\n{situation.lines()}{_known(hits, 2)}\n\n"
+            f"Question:\n{question.strip()}"
         )
-        return self._query_or_fallback(user_prompt, kb_hits, action)
+        return self._query(prompt, hits, situation)
 
-    def diagnose(
-        self,
-        error_text: str,
-        action: NextAction,
-        stages: list[StageSummary],
-    ) -> ChatReply:
-        """Diagnose a failed command output using deterministic KB + local SLM."""
-        sanitized_err = self.firewall.sanitize_context_lines(error_text)[-2500:]
-        kb_hits = match_deterministic_kb(sanitized_err)
-        context = self._build_state_context(action, stages)
-        kb_note = ""
-        if kb_hits:
-            kb_note = "\n\nMatched known babregen troubleshooting rule(s):\n" + "\n".join(
-                f"- [{r.rule_id}] Cause: {r.cause} Fix: {r.fix}" for r in kb_hits[:3]
+    def diagnose(self, output: str, situation: Situation) -> ChatReply:
+        """Explain a failed command from its output.
+
+        While a gate is blinded the output is not passed to the model: the fixed list
+        answers alone.
+        """
+        tail = output[-MAX_OUTPUT:]
+        hits = match_deterministic_kb(tail)
+        if situation.blinded:
+            return _fallback(
+                hits,
+                situation,
+                "a gate is blinded, so command output is not passed to the model",
             )
-
-        user_prompt = (
-            f"Current study state:\n{context}{kb_note}\n\n"
-            f"Command failure output (truncated):\n```\n{sanitized_err}\n```\n\n"
-            "Explain the root cause concisely and give the exact safe recovery step."
+        prompt = (
+            f"Study state:\n{situation.lines()}{_known(hits, 3)}\n\n"
+            f"Output of the failed command (the end of it):\n```\n{tail}\n```\n\n"
+            "State the cause and the exact safe step that recovers from it."
         )
-        return self._query_or_fallback(user_prompt, kb_hits, action)
+        return self._query(prompt, hits, situation)
 
     def draft_deviation(
-        self,
-        clause: int,
-        what_happened: str,
-        next_id: str = "D1",
-    ) -> str:
-        """Draft a valid TOML block for `deviations.toml` (deterministic schema + optional SLM polish)."""
-        clean_text = " ".join(what_happened.strip().split())
-        prompt = (
-            f"Rewrite this babregen protocol deviation in 1-2 crisp, objective sentences "
-            f"suitable for clause ({clause}) of deviations.toml. Return ONLY the prose sentence(s).\n\n"
-            f"Input: {clean_text}"
-        )
-        try:
-            reply = self.client.chat(
-                self.session.model.effective_coach,
-                "You edit scientific study deviation notes into concise, neutral prose.",
-                prompt,
-                temperature=0.1,
-                max_tokens=160,
-            )
-            polished = " ".join(reply.content.strip().strip('"').split())
-            if polished:
-                clean_text = polished
-        except LmStudioError:
-            pass
-        escaped = clean_text.replace("\\", "\\\\").replace('"', '\\"')
-        return (
+        self, clause: int, what_happened: str, next_id: str = "D1", polish: bool = True
+    ) -> DeviationDraft:
+        """Draft one entry of ``deviations.toml`` from the words of the person.
+
+        The block holds the words of the person. A wording of the model is returned
+        beside it and never inside it, so that no text of a model enters a record unseen.
+        """
+        own = " ".join(what_happened.split())
+        if not own:
+            raise ValueError("say what happened: the text of a deviation is not empty")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", next_id):
+            raise ValueError(f"{next_id!r} is not an id of a deviation")
+        block = (
             "[[deviation]]\n"
             f'id = "{next_id}"\n'
-            f"clause = {clause}\n"
-            f'text = "{escaped}"\n'
+            f"clause = {int(clause)}\n"
+            f"text = {_toml(own)}\n"
         )
+        suggestion = ""
+        if polish and self.model:
+            try:
+                reply = self.client.chat(
+                    self.model,
+                    "You edit notes on deviations of a scientific study into concise, "
+                    "neutral prose. Return the sentences only.",
+                    f"Rewrite in one or two objective sentences for clause ({clause}):"
+                    f"\n\n{own}",
+                    temperature=0.1,
+                    max_tokens=160,
+                )
+                suggestion = " ".join(reply.content.strip().strip('"').split())
+            except LmStudioError:
+                suggestion = ""
+        return DeviationDraft(block, suggestion)
 
-    def _query_or_fallback(
-        self,
-        user_prompt: str,
-        kb_hits: list[TroubleRule],
-        action: NextAction,
+    def _query(
+        self, prompt: str, hits: list[TroubleRule], situation: Situation
     ) -> ChatReply:
-        model_id = self.session.model.effective_coach
-        try:
-            return self.client.chat(model_id, SYSTEM_PROMPT, user_prompt)
-        except LmStudioError as exc:
-            return self._deterministic_fallback(kb_hits, action, reason=str(exc))
-
-    def _deterministic_fallback(
-        self,
-        kb_hits: list[TroubleRule],
-        action: NextAction,
-        *,
-        reason: str,
-    ) -> ChatReply:
-        lines: list[str] = [
-            f"[Offline Deterministic Coach — LM Studio unavailable: {reason}]",
-            "",
-        ]
-        if kb_hits:
-            for rule in kb_hits[:3]:
-                lines.append(f"Matched rule `{rule.rule_id}`:")
-                lines.append(f"  Cause: {rule.cause}")
-                lines.append(f"  Fix:   {rule.fix}")
-                lines.append("")
-        else:
-            lines.append(
-                f"Current Stage #{action.stage_number} ({action.stage_id}): {action.title}"
+        if not self.model:
+            return _fallback(hits, situation, "the settings name no model")
+        if situation.busy:
+            return _fallback(
+                hits, situation, "a step runs, and the model server serves one request"
             )
-            lines.append(f"Guidance: {action.explanation}")
-            if action.blockers:
-                lines.append("Blockers:")
-                for b in action.blockers:
-                    lines.append(f"  - {b}")
-            if action.commands:
-                lines.append("Next deterministic command(s):")
-                for cmd in action.commands[:3]:
-                    lines.append(f"  - {cmd.description}: `{cmd.display}`")
-        return ChatReply(
-            content="\n".join(lines).strip(),
-            model="deterministic-kb",
-            source="fallback",
-        )
+        try:
+            return self.client.chat(self.model, SYSTEM_PROMPT, prompt)
+        except LmStudioError as exc:
+            return _fallback(hits, situation, str(exc))
+
+
+def _toml(text: str) -> str:
+    """`text` as a basic TOML string on one line."""
+    out = text.replace("\\", "\\\\").replace('"', '\\"')
+    out = "".join(c if c >= " " and c != "\x7f" else f"\\u{ord(c):04x}" for c in out)
+    return f'"{out}"'
+
+
+def _known(hits: list[TroubleRule], most: int) -> str:
+    if not hits:
+        return ""
+    return "\n\nKnown failures that match:\n" + "\n".join(
+        f"- [{rule.rule_id}] Cause: {rule.cause} Fix: {rule.fix}"
+        for rule in hits[:most]
+    )
+
+
+def _fallback(hits: list[TroubleRule], situation: Situation, reason: str) -> ChatReply:
+    """The answer without a model: the known failures that match, else the next action."""
+    lines = [f"[The model was not asked: {reason}.]", ""]
+    if hits:
+        for rule in hits[:3]:
+            lines += [
+                f"Known failure {rule.rule_id}:",
+                f"  Cause: {rule.cause}",
+                f"  Fix:   {rule.fix}",
+                "",
+            ]
+    else:
+        lines.append(f"{situation.lead}: {situation.title}")
+        if situation.text:
+            lines.append(situation.text)
+        if situation.command:
+            lines.append(f"Command of the page: {situation.command}")
+    return ChatReply("\n".join(lines).strip(), "fixed-list", "fallback")

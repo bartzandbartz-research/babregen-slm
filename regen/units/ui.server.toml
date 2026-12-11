@@ -1,0 +1,140 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The server of the interface: http.server on 127.0.0.1 for one project, the launch address
+with its one-time token, the session of a browser, the form token, the port and the lock of
+the project, and the stop that ends a running job."""
+pace = "slow"
+public = [
+    "ServerLock",
+    "MAX_BODY",
+    "AlreadyRunning",
+    "Handler",
+    "POLICY",
+    "TIMEOUT",
+    "UPLOAD_PATH",
+    "UiServer",
+    "create_server",
+]
+depends_on = ["babregen_slm.ui", "babregen_slm.ui.jobs", "babregen_slm.ui.project"]
+evaluations = [
+    "tests/test_regen_eval_ui_server.py",
+    "tests/test_regen_eval_ui_shutdown.py",
+]
+unit_tests = []
+
+[[intent]]
+id = "UISRV-1"
+scope = "the launch address, the session cookie and the form token"
+invariant = """
+The launch address gives a browser its session by a page that the server answers itself, so
+the way in does not depend on a cookie that a redirect from a file would drop. The cookie is
+SameSite=Lax and outlives the browser. The used launch address leads a browser that has a
+session to the start page. A refusal without a session names a way that still exists: a
+second babregen-slm web of the project prints a new one-time address of the running server. Every
+tab of a session has the same form token. After a restart an old cookie and the post of an
+old tab are refused in words that say how to go on, and a wrong form token says to go back."""
+reason = """
+The default start showed "403 No session" in Chrome and Edge: the launch file is a file://
+page, and the browser followed the redirect without the strict cookie. The advice was a
+restart, which stops a long job, and a lost cookie could not be replaced in any other way
+(deep check of 2026-12-05, findings F8 and F10, decision D6). Every change is a POST with the origin and the form
+token, so Lax costs no protection."""
+evaluations = [
+    "test_the_launch_does_not_depend_on_a_strict_cookie_in_a_redirect",
+    "test_the_used_launch_address_leads_a_browser_with_a_session_to_the_start_page",
+    "test_the_refusal_without_a_session_names_a_way_that_still_exists",
+    "test_a_session_can_be_had_again_without_stopping_the_server",
+    "test_the_session_cookie_outlives_the_browser",
+    "test_a_second_tab_and_the_back_button_use_the_same_form_token",
+    "test_an_old_cookie_after_a_restart_is_refused_in_words",
+    "test_the_post_of_an_old_tab_after_a_restart_says_how_to_go_on",
+    "test_a_wrong_form_token_says_to_go_back_not_to_reload",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISRV-2"
+scope = "the port and the lock of the project"
+invariant = """
+A restart right after a stop gets the port again, also if no request was served. Two servers
+never share a port. One server runs per project: a second start says how to reach the first
+and gets a new address of it, and it signals only a server that says that it renews. A killed
+server leaves a lock that the next start takes. A port that differs from the settings is
+named, a change of the port in the settings takes effect at the next start, and the message
+of a taken port warns of what another port costs before it offers one."""
+reason = """
+A restart within about 30 seconds was refused with "port not available ... Stop what uses
+it", although nothing listened (deep check of 2026-12-05, finding F9). The port is part of the origin under which
+the browser keeps the answers of a review page, so another port hides begun answers, and the
+message has to say so."""
+evaluations = [
+    "test_a_restart_right_after_a_stop_gets_the_port_again",
+    "test_a_restart_gets_the_port_again_if_no_request_was_served",
+    "test_two_servers_never_share_a_port",
+    "test_a_second_server_of_the_project_says_how_to_reach_the_first",
+    "test_a_second_start_gets_a_new_address_of_the_running_server",
+    "test_a_server_that_does_not_say_renews_is_not_signalled",
+    "test_a_killed_server_leaves_a_lock_that_the_next_start_takes",
+    "test_a_port_that_differs_from_the_settings_is_named",
+    "test_a_taken_port_message_warns_before_it_offers_another_port",
+    "test_a_settings_change_of_the_port_takes_effect_at_the_next_start",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISRV-3"
+scope = "the stop of the server"
+invariant = """
+Ctrl-C, SIGTERM and a closed terminal (SIGHUP) stop the running job and record it, and the
+server says which job it stopped. A second Ctrl-C does not leave a job behind."""
+reason = """
+A job that outlives its server writes into a study that no page watches, and a closed
+terminal left the job running (deep check of 2026-12-05, class 3 findings of the session). The record of the stop
+is what the page of the job shows after the next start."""
+evaluations = [
+    "test_ctrl_c_and_sigterm_stop_the_job_and_record_it",
+    "test_the_stopped_server_says_that_it_stopped_a_job",
+    "test_a_closed_terminal_stops_the_job_like_ctrl_c",
+    "test_a_second_ctrl_c_does_not_leave_a_job_behind",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/__init__.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_runner.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_server.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_command.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_server.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/ui_client.py"
+kind = "test"
+note = ""
+
+# Add what the tree cannot show as kind = "external": downstream files
+# (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
+# `babregen add-consumer` appends a consumer; say in its note what it relies on.
+
+[[consumers]]
+ref = "src/babregen_slm/cli.py"
+kind = "code"

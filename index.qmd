@@ -1,66 +1,51 @@
 ---
 title: "babregen-slm"
-subtitle: "Local SLM-guided interactive orchestrator and coach for babregen studies (v{{< var version >}})"
+subtitle: "The graphical interface of babregen, with a small local language model as coach (v{{< var version >}})"
 ---
 
-::: {.callout-note}
-## Private Pre-Release
-`babregen-slm` v{{< var version >}} is currently kept **private** during pre-release development (guarded by `"Private :: Do Not Upload"` in `pyproject.toml`). Its Python package structure, documentation, and release runbook are prepared for a future public GitLab and PyPI release.
-:::
+babregen-slm is an add-on of [babregen]({{< var babregen_docs_url >}}), the command line
+tool for studies of regenerative software. It adds two things: the interface, which shows a
+study as pages in a browser, and the coach, a small language model on this machine that
+explains the next action. The server of the interface binds `127.0.0.1` only, and the coach
+asks a model server on this machine only.
 
-`babregen-slm` is a **zero-dependency** (Python 3.11+ standard library only, matching `babregen` ADR 0001) standalone companion tool that guides you step by step through all **11 stages** of a [`babregen`]({{< var babregen_docs_url >}}) regenerative-software study—eliminating fragile shell variables, preventing common protocol violations, and pairing deterministic execution with a **bounded local Small Language Model (SLM) Coach**.
+## Two packages, two roles
 
-## Why a Hybrid Orchestrator + Local SLM Coach?
+babregen decides and checks, in a terminal. Its commands validate the records, score a
+candidate, run the mutation analysis, hold the gate and the coding, and write the report.
 
-Running a full `babregen` study manually requires tracking 10 ephemeral shell variables across terminal restarts, enforcing strict working-directory and git-cleanliness invariants, managing LM Studio (`lms`) memory pitfalls (`:2` duplicate loads), executing 41 sequential regeneration runs, and preserving strict mutation-gate blinding.
+babregen-slm shows, guides and drafts. The interface runs the steps of babregen by a
+button and calls the same functions and commands, so a result is the same in both places.
+The coach explains. It runs no command, chooses no option and writes no file. A draft of a
+record is written only through babregen, which checks it as its own commands do.
 
-`babregen-slm` separates **deterministic control** from **bounded cognitive assistance**:
+The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
+of this package, as `babregen-slm web`. babregen 0.12.0 has no `ui` command.
 
-| Layer | Owns | Never Allowed To |
-|:--|:--|:--|
-| **Deterministic Core** (`babregen-slm`) | Persistent `.babregen-slm/session.toml`, 11-stage state machine, dynamic `regen/ui.toml` plan loading, preflight checks, exact `argv` previews (`shell=False`), SHA-256 digest approval, `.babregen-slm/audit.jsonl` | Run state-changing actions without explicit human approval |
-| **Bounded Local SLM Coach & Author** (`SlmCoach`, `SlmAuthor`) | Explaining stages & concepts, answering grounded Q&A, diagnosing sanitized failures, interactively drafting schema-validated `[[intent]]` / `decisions` / `@pytest.mark.regen` evaluation outlines | Execute commands, pick CLI flags, contact cloud/frontier APIs, read `gate/sealed/`, or override `babregen` verdicts |
-| **Deterministic Judge** (`babregen` {{< var babregen_range >}}) | Static checks, scoring, mutation analysis, rescoring, gate/coding verification, and deterministic reporting | Depend on any SLM or LM Studio glue |
+## Install
 
-## Quickstart
+The package is private and not on PyPI. It needs Python 3.13 or newer and has one runtime
+dependency, babregen 0.12.0 or later (`babregen>=0.12.0`). Everything else is the standard library.
+[Getting started](docs/getting-started.qmd) gives the commands for a checkout.
+
+## Start
 
 ```bash
-# 1. Install from a local checkout (zero runtime dependencies)
-uv tool install .
-# or run directly from source:
-# PYTHONPATH=src python3 -m babregen_slm --version
-
-# 2. Initialize a persistent study session (caches the 36 GB GGUF SHA-256 once)
-babregen-slm init \
-  --project-root ~/regen-study/babregen-examples/mathregen \
-  --model qwen4-35b-a3b \
-  --compute-sha
-
-# 3. Inspect resolved config and verify host tools, babregen version, git, and LM Studio
-babregen-slm show-config
-babregen-slm preflight
-
-# 4. Inspect all 11 stages and preview exact next commands + SHA-256 digests
-babregen-slm status
-babregen-slm next
-
-# 5. Preview (dry-run) or execute with interactive approval gating (use --limit N for batches)
-babregen-slm run --dry-run
-babregen-slm run --limit 5
-
-# 6. Ask the local SLM Coach (live localhost LM Studio, offline KB fallback, or --mock-slm)
-babregen-slm ask "Why did babregen check report COMPACT06?"
-
-# 7. Launch the loopback Local Web Cockpit (dry-run by default)
-babregen-slm web --port 8765
+cd my-project          # the directory that holds regen/, inside a git repository
+babregen-slm web
 ```
 
-## Documentation Map
+The server opens the start page in the browser and prints its address. Ctrl-C stops it.
 
-- [**Getting Started**](docs/getting-started.qmd) — Prerequisites, private/local installation, relationship to `babregen` and `babregen ui`, session setup, and coaching modes.
-- [**10-Minute Sandbox Tutorial**](docs/tutorial.qmd) — Self-contained hands-on tour in `/tmp/babregen-slm-sandbox` (no LM Studio required) covering orchestration, interactive `draft-intent`, `$HOME` scrubbing, blinding, and the Web Cockpit.
-- [**End-to-End Walkthrough**](docs/walkthrough.qmd) — Architecture diagram and illustrated Stage 1–11 guide across both the CLI Copilot and Local Web Cockpit.
-- [**Recipes & Troubleshooting**](docs/recipes.qmd) — Worked solutions for `COMPACT06`, `:2` duplicate models, resuming Stage 7 runs, Stage 9 blinding & `find-intake`, Stage 10 practice coding, and `$HOME` scrubbing.
-- [**CLI, Web UI & Config Reference**](docs/reference.qmd) — Complete reference for all 17 subcommands, `session.toml`, `audit.jsonl`, HTTP API endpoints, `InvariantGuard` check IDs, and `TROUBLE_KB` rules.
-- [**Architecture & Design**](docs/architecture.qmd) — Five-role integrity rules, evaluated architectural options, trade-off matrix, and fault-injection validation criteria.
-- [**Hosting & Publishing**](docs/releasing.qmd) — Private safeguards, deploying this Quarto site via `scp`, and the future public GitLab + PyPI release checklist.
+## Pages
+
+- [Getting started](docs/getting-started.qmd): install, the first start, the pages, the
+  settings, and a trial without a model.
+- [The interface](docs/interface.qmd): the guide of the pages, from the start page to the
+  gate and the coding.
+- [The coach and the drafts](docs/coach.qmd): what the model is given, when it is not
+  asked, and the drafts of records.
+- [Reference](docs/reference.qmd): the command line, option by option, and the two files.
+- [Architecture](docs/architecture.qmd): the modules, what is called from babregen, the
+  rules of the server, and the tests.
+- [Hosting and publishing](docs/releasing.qmd): how this site is built and uploaded.

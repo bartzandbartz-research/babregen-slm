@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The route table and the pages of the interface: the start page with the pilots and the study,
+the overview with the units, the study and the review directories, the pages of a step and of
+a job, the settings of this machine, and the commit of the machine part of a study."""
+pace = "slow"
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "resolve", "unit_rows"]
+depends_on = [
+    "babregen_slm.ui",
+    "babregen_slm.ui.jobs",
+    "babregen_slm.ui.project",
+    "babregen_slm.ui.web",
+]
+evaluations = [
+    "tests/test_regen_eval_ui_settings.py",
+    "tests/test_regen_eval_ui_study_pages.py",
+]
+unit_tests = []
+
+[[intent]]
+id = "UIRTE-1"
+scope = "the settings page"
+invariant = """
+The settings refuse an endpoint that the step local would refuse and accept what it accepts.
+A wrong value is refused with its field and nothing is written, the form comes back with what
+was typed, and values are saved as typed with their spaces cut. The page and the form of
+local name a missing value by the same label, and the page says where a value comes from."""
+reason = """
+The settings saved http://127.0.0.1:1234/v1 and said that local had what it needed. The
+started run then failed, after the form was left (deep check of 2026-12-05, finding R1-10). One wrong field of
+seven cost the other six, because the refusal was a bare page."""
+evaluations = [
+    "test_the_settings_refuse_an_endpoint_that_local_refuses",
+    "test_the_settings_accept_what_local_accepts",
+    "test_the_settings_page_shows_a_refused_endpoint_before_the_run",
+    "test_a_wrong_value_is_refused_with_the_field_and_nothing_is_written",
+    "test_the_values_come_back_as_typed_and_spaces_are_cut",
+    "test_a_refused_form_keeps_what_was_typed",
+    "test_the_missing_values_have_the_same_names_on_both_pages",
+    "test_the_settings_say_where_a_value_comes_from",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-2"
+scope = "a damaged or hand-written configuration file"
+invariant = """
+A regen/ui.toml that cannot be read leaves the pages that do not read it, and the page that
+needs it names the file below the project and says to correct it and to reload. A damaged
+machine.toml is shown on the settings page above a form whose save writes the file anew, and
+it stops only the step that reads it. A save of the start page that changes nothing leaves a
+hand-written regen/ui.toml as it is, and the job of the pilots says if no study directory is
+named. A reserved directory cannot be the study directory by another case."""
+reason = """
+One wrong character in a configuration file turned every page into "500", also the settings
+page, which is the one editor of a file below the git directory. "Save and continue" without
+a change rewrote a tracked file that a study freezes (deep check of 2026-12-05, finding F16 and R1-11, R1-12)."""
+evaluations = [
+    "test_a_damaged_ui_toml_leaves_the_pages_that_do_not_read_it",
+    "test_the_page_of_a_damaged_file_says_what_to_do",
+    "test_a_damaged_machine_toml_is_shown_on_the_settings_page",
+    "test_a_damaged_machine_toml_stops_only_the_step_that_reads_it",
+    "test_a_save_repairs_a_damaged_machine_toml",
+    "test_a_save_without_a_change_leaves_a_hand_written_ui_toml_as_it_is",
+    "test_the_job_of_the_pilots_says_that_no_study_directory_is_named",
+    "test_a_study_cannot_take_a_reserved_directory_by_its_case",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-3"
+scope = "the overview and the commit of the machine part"
+invariant = """
+The counter "not committed" of the bar counts what git status lists, so it agrees with the
+row of the study and returns to zero when everything is committed. A removed file of the
+machine part is counted. A practice coding and the report are no machine part, a file that
+git ignores and the gate stay out of the commit, and a file that appears between the page and
+the button stops the commit. A run record or a mutation report of an odd shape, and a file
+without the right to read, are listed and leave the rest of the page. A record of the study
+that cannot be read is said in the section of the study, which then does not call the study
+done. The overview has no field that its reload could empty."""
+reason = """
+The overview is the page that a person reads before every step, and it contradicted git and
+babregen report: the bar said 0 where the row said 2, a run.toml whose generator was a text
+answered 500, and "Every stage is done. Write the report" stood above a study that the
+report refuses (deep check of 2026-12-05, findings F16, R3-20 to R3-26)."""
+evaluations = [
+    "test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same",
+    "test_the_counter_returns_to_zero_when_everything_is_committed",
+    "test_a_removed_file_of_the_machine_part_is_counted",
+    "test_a_practice_coding_and_the_report_are_no_machine_part",
+    "test_ignored_files_and_the_gate_stay_out_of_the_commit",
+    "test_a_file_that_appears_between_the_page_and_the_button_stops_the_commit",
+    "test_one_odd_run_record_does_not_take_the_overview_down",
+    "test_one_odd_mutation_report_does_not_take_the_overview_down",
+    "test_a_file_without_the_right_to_read_is_listed_and_the_page_goes_on",
+    "test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study",
+    "test_the_overview_has_no_field_that_a_reload_could_empty",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/server.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_job_ends.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_server.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_workflow.py"
+kind = "test"
+note = ""
+
+# Add what the tree cannot show as kind = "external": downstream files
+# (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
+# `babregen add-consumer` appends a consumer; say in its note what it relies on.
+
+[[consumers]]
+ref = "tests/test_ui_study_page.py"
+kind = "test"
+note = "the page Study and the text NO_STUDY"

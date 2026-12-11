@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = "The interface comes from babregen, with its rules, its tests and its records"
+date = 2026-12-11
+status = "active"
+driver = """
+The owner decided on 2026-12-11 that babregen is a command line tool and that this package holds
+the graphical interface. The cockpit of this package before 0.2.0 ran commands for any web page:
+it had no launch token and no check of Origin and Host."""
+decision = """
+The package babregen.ui of babregen 0.11.1 is this package's babregen_slm.ui since 0.2.0, with
+its tests and its unit records. Its design is ADR 0002 of babregen
+(docs/adr/0002-browser-interface.md there) and the decision records browser-interface,
+review-pages and study-report of babregen, which the intent items of the moved records cited;
+here they cite this record. The old cockpit, its state machine, its session file and its audit
+log are removed. The plan of a study and the facts of a study directory are called from babregen
+(studyplan, studyfacts) and not copied. This protects one set of rules for a server that can
+start commands and commit."""
+approved_by = "bartzbeielstein"
+assumes = [
+    """
+    The first supported version of babregen is stated in pyproject.toml, without an upper
+    bound, and checked at every start.""",
+]
+
+[[alternatives]]
+option = "Harden the old cockpit and keep its own state machine"
+rejected_because = """
+It named the files of a study by other rules than babregen does, so it saw a finished study as
+not started; two state machines drift apart."""
