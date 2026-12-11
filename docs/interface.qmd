@@ -129,6 +129,16 @@ and the page lists the commits it would send. After a refused push the interface
 pull, rebase or merge. That is left to you, because a rebase gives the commits of an evidence
 chain a new time.
 
+A branch without an upstream gets the button "Publish the branch … as a new branch" in
+the place of the push button, if the project has exactly one remote. The page shows the
+address that the remote pushes to and the commit. The press first asks the remote with
+`git ls-remote` whether it holds a branch of that name. A name that the remote holds is
+never written over, and nothing is pushed then. Otherwise the branch is published with
+`git push -u`, never forced, and that branch is its upstream from then on. With no
+remote, or with more than one, the page names the line for a terminal as before. The
+freeze of a study is published in a terminal before the interface starts, so the button
+serves the commits that the interface makes on a branch that was never published.
+
 ## Long steps
 
 `mutate`, `score`, `local` and, in a study, `rescore` can run for minutes or hours. The

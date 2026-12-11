@@ -10,6 +10,7 @@ pace = "slow"
 public = [
     "CHAINS",
     "BranchPlan",
+    "FirstPush",
     "COMMIT_TIMEOUT",
     "PUSH_TIMEOUT",
     "Plan",
@@ -19,10 +20,12 @@ public = [
     "plan_commit",
     "plan_branch",
     "plan_files",
+    "plan_first_push",
     "plan_push",
     "run_branch",
     "run_commit",
     "run_files",
+    "run_first_push",
     "run_plan",
     "run_push",
 ]
@@ -207,3 +210,24 @@ decisions = ["interface-from-babregen"]
 ref = "tests/test_regen_eval_ui_longsteps.py"
 kind = "test"
 note = "the message of the commit of the report"
+
+[[intent]]
+id = "UICMT-8"
+scope = "plan_first_push, run_first_push, FirstPush"
+invariant = """
+A branch without an upstream is published by one button as a new branch of the same name on the
+one remote of the project, and that branch becomes its upstream. The page shows the address that
+the remote pushes to and the commit. Before the push the remote is asked whether it holds a
+branch of that name, and a name that it holds is never written over. The push is git push -u
+with the remote and the branch as arguments, never forced, and it needs the head and the address
+that the page showed. With no remote or more than one, nothing is offered."""
+reason = """
+A branch without an upstream was published with git push -u in a terminal. The owner decided on
+2026-12-11 that this is a button, with the address shown and git ls-remote as the proof that the
+name is free."""
+evaluations = [
+    "test_the_first_push_publishes_a_new_branch_under_a_free_name_and_sets_the_upstream",
+    "test_the_first_push_refuses_a_name_that_the_remote_holds_and_never_forces",
+    "test_the_job_page_of_a_commit_offers_the_first_push_with_the_address",
+]
+decisions = ["interface-from-babregen"]

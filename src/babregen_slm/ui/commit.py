@@ -497,6 +497,110 @@ def plan_push(root: Path) -> PushPlan:
     return PushPlan(branch, upstream, remote, ref, head, tuple(log.splitlines()), count)
 
 
+@dataclass(frozen=True)
+class FirstPush:
+    """What the first push of a branch without an upstream would do.
+
+    Attributes:
+        branch (str): The branch, which becomes a new branch of the remote by this name.
+        remote (str): The one remote of the project.
+        url (str): The address that the remote pushes to.
+        head (str): The commit that is published.
+    """
+
+    branch: str
+    remote: str
+    url: str
+    head: str
+
+
+def plan_first_push(root: Path) -> FirstPush:
+    """What the first push of the branch would do: publish it under its own name on the
+    one remote of the project and set that as its upstream.
+
+    Raises:
+        ConfigurationError: If the head is detached, the branch has an upstream, or the
+            project has no remote or more than one, so that the page cannot know where
+            the branch belongs.
+    """
+    branch = _branch(root)
+    upstream = _upstream(root)
+    if upstream is not None:
+        raise ConfigurationError(f"The branch {branch} has the upstream {upstream}.")
+    remotes = (_text(root, "remote") or "").split()
+    if len(remotes) != 1:
+        raise ConfigurationError(
+            f"The project has {len(remotes)} remotes, so the page cannot know where "
+            f"the branch {branch} belongs. Set the upstream in a terminal "
+            f"(git push -u <remote> {branch}), then reload this page."
+        )
+    remote = remotes[0]
+    url = _text(root, "remote", "get-url", "--push", remote) or ""
+    head = _text(root, "rev-parse", "HEAD") or ""
+    if remote.startswith("-") or branch.startswith("-") or not url or not head:
+        raise ConfigurationError(f"The remote {remote} has no address to push to.")
+    return FirstPush(branch, remote, url, head)
+
+
+def run_first_push(root: Path, offered_head: str, offered_url: str) -> Outcome:
+    """Publish the branch as a new branch of the remote and set its upstream, never
+    forced. The remote is asked first whether it holds a branch of that name.
+
+    Raises:
+        ConfigurationError: With the reason, if the head or the address is not the one
+            that the page showed, the remote cannot be asked, it already holds a branch
+            of that name, git refuses the push, or the upstream does not hold the head
+            afterwards. Nothing is pushed then.
+    """
+    plan = plan_first_push(root)
+    if plan.head != offered_head:
+        raise ConfigurationError(
+            "The head moved since the page was shown; reload the job page."
+        )
+    if plan.url != offered_url:
+        raise ConfigurationError(
+            "The address of the remote changed since the page was shown; reload the "
+            "job page."
+        )
+    ref = f"refs/heads/{plan.branch}"
+    asked = _git(
+        root, "ls-remote", "--heads", "--", plan.remote, ref, timeout=PUSH_TIMEOUT
+    )
+    if asked.returncode != 0:
+        raise ConfigurationError(
+            f"git could not ask {plan.url} which branches it holds: {_shown(asked)}. "
+            "Nothing was pushed."
+        )
+    if asked.stdout.strip():
+        raise ConfigurationError(
+            f"{plan.url} already holds a branch {plan.branch}. A first push publishes "
+            "a new name and never writes over one. Nothing was pushed: choose another "
+            "name for the branch, or set the upstream in a terminal."
+        )
+    done = _git(
+        root, "push", "-u", "--", plan.remote, plan.branch, timeout=PUSH_TIMEOUT
+    )
+    if done.returncode != 0:
+        raise ConfigurationError(
+            f"git push was refused or failed: {_shown(done)}. The interface does not "
+            "pull, rebase, merge or force; resolve it in a terminal."
+        )
+    upstream = _upstream(root)
+    if (
+        upstream != f"{plan.remote}/{plan.branch}"
+        or _git(root, "merge-base", "--is-ancestor", plan.head, "@{u}").returncode != 0
+    ):
+        raise ConfigurationError(
+            f"{plan.remote}/{plan.branch} does not hold {plan.head[:12]} after the push"
+        )
+    return Outcome(
+        "ok",
+        f"published the branch {plan.branch} at {plan.url}",
+        message=f"{plan.remote}/{plan.branch} is the upstream of the branch now and "
+        f"holds {plan.head[:12]}.",
+    )
+
+
 def run_push(root: Path, offered_head: str) -> Outcome:
     """Push the branch to its upstream, never forced; verify that the upstream has the head.
 

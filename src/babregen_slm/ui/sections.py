@@ -83,7 +83,7 @@ def push_block(request: Request, action: str) -> str:
     try:
         plan = commit.plan_push(request.app.project.root)
     except ConfigurationError as exc:
-        return f"<p>{html.esc(exc)}</p>"
+        return _first_push_block(request, action) or f"<p>{html.esc(exc)}</p>"
     if plan.count == 0:
         return f"<p>{html.esc(plan.upstream)} holds every commit.</p>"
     listed = "".join(f"<li>{html.esc(c)}</li>" for c in plan.commits)
@@ -97,6 +97,35 @@ def push_block(request: Request, action: str) -> str:
         f"<p>The push sends every commit that {html.esc(plan.upstream)} lacks, not only "
         f"this one:</p><ul>{listed}</ul>{more}"
         + html.form(action, request.token, field, "Push")
+        + f'<p class="note">{PUSH_NOTE}</p>'
+    )
+
+
+def _first_push_block(request: Request, action: str) -> str:
+    """The first push of a branch without an upstream: where it goes, and its button.
+    Empty if the branch has an upstream or the page cannot know its remote."""
+    try:
+        plan = commit.plan_first_push(request.app.project.root)
+    except ConfigurationError:
+        return ""
+    fields = html.Html(
+        '<input type="hidden" name="first" value="on">'
+        f'<input type="hidden" name="head" value="{html.esc(plan.head)}">'
+        f'<input type="hidden" name="url" value="{html.esc(plan.url)}">'
+    )
+    return (
+        f"<p>The branch {html.esc(plan.branch)} has no upstream. The button publishes "
+        f"it as a new branch {html.esc(plan.branch)} at</p>"
+        f'<pre class="log">{html.esc(plan.url)}</pre>'
+        f"<p>with the commit {html.esc(plan.head[:12])}, and sets that branch as the "
+        "upstream. It first asks the remote whether the name is free: a name that the "
+        "remote holds is never written over.</p>"
+        + html.form(
+            action,
+            request.token,
+            fields,
+            f"Publish the branch {plan.branch} as a new branch",
+        )
         + f'<p class="note">{PUSH_NOTE}</p>'
     )
 
@@ -129,14 +158,12 @@ def push_job(
     """Run a push as a job of its own: the head that the page showed is checked first."""
     root = request.app.project.root
     head = request.one("head")
-    return start(
-        request,
-        "push",
-        title,
-        inputs,
-        _led(lambda: commit.run_push(root, head), back),
-        True,
-    )
+    if request.one("first") == "on":  # a branch without an upstream, under a new name
+        url = request.one("url")
+        run = lambda: commit.run_first_push(root, head, url)
+    else:
+        run = lambda: commit.run_push(root, head)
+    return start(request, "push", title, inputs, _led(run, back), True)
 
 
 BRANCH_NOTE = (

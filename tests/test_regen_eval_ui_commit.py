@@ -479,8 +479,10 @@ def test_the_button_routes_refuse_what_is_not_a_job_of_theirs(clone):
         )
 
 
-def test_no_upstream_shows_the_reason_on_the_commit_job(clone):
+def test_no_upstream_shows_the_reason_on_the_commit_job(clone, tmp_path):
     git(clone, "checkout", "-q", "-b", "lonely")
+    # with two remotes the page cannot know where the branch belongs: no button
+    git(clone, "remote", "add", "second", str(tmp_path / "upstream.git"))
     with running(clone) as srv:
         browser = Client(srv)
         browser.login()
@@ -716,3 +718,89 @@ def test_a_sealed_file_that_changes_while_staged_is_not_named_in_the_message(
     assert "(a sealed file)" in str(refused.value) and "first.toml" not in str(
         refused.value
     )
+
+
+# -- the first push of a branch to a new name (owner decision of 2026-12-11: a button)
+
+
+def test_the_first_push_publishes_a_new_branch_under_a_free_name_and_sets_the_upstream(
+    clone, tmp_path
+):
+    """A branch without an upstream was published with git push -u in a terminal."""
+    git(clone, "checkout", "-q", "-b", "archive/study-v9")
+    write(clone, "regen/ui.toml")
+    j = job("regen/ui.toml")
+    commit.run_commit(clone, j, commit.plan_commit(clone, j).digest)
+    plan = commit.plan_first_push(clone)
+    assert (plan.branch, plan.remote) == ("archive/study-v9", "origin")
+    assert plan.url == str(tmp_path / "upstream.git")
+    with pytest.raises(ConfigurationError, match="head moved"):
+        commit.run_first_push(clone, "0" * 40, plan.url)
+    with pytest.raises(ConfigurationError, match="address of the remote changed"):
+        commit.run_first_push(clone, plan.head, "elsewhere")
+    done = commit.run_first_push(clone, plan.head, plan.url)
+    assert done.exit_class == "ok" and "archive/study-v9" in done.summary
+    assert git(clone, "rev-parse", "origin/archive/study-v9") == plan.head
+    assert git(clone, "rev-parse", "--abbrev-ref", "@{u}") == "origin/archive/study-v9"
+    # the branch has its upstream now: the first push is over
+    with pytest.raises(ConfigurationError, match="has the upstream"):
+        commit.plan_first_push(clone)
+
+
+def test_the_first_push_refuses_a_name_that_the_remote_holds_and_never_forces(
+    clone, tmp_path, monkeypatch
+):
+    git(clone, "checkout", "-q", "-b", "taken")
+    git(clone, "push", "-q", "origin", "taken")  # no upstream is set by this
+    write(clone, "regen/ui.toml")
+    j = job("regen/ui.toml")
+    commit.run_commit(clone, j, commit.plan_commit(clone, j).digest)
+    plan = commit.plan_first_push(clone)
+    before = git(clone, "ls-remote", "origin", "refs/heads/taken")
+    with pytest.raises(ConfigurationError, match="already holds a branch taken"):
+        commit.run_first_push(clone, plan.head, plan.url)
+    assert git(clone, "ls-remote", "origin", "refs/heads/taken") == before
+    # two remotes: the page cannot know which one is meant
+    git(clone, "remote", "add", "second", str(tmp_path / "upstream.git"))
+    with pytest.raises(ConfigurationError, match="2 remotes"):
+        commit.plan_first_push(clone)
+    git(clone, "remote", "remove", "second")
+    seen = []
+    real = commit._git
+    monkeypatch.setattr(
+        commit, "_git", lambda root, *a, **k: seen.append(a) or real(root, *a, **k)
+    )
+    git(clone, "checkout", "-q", "-b", "fresh")
+    plan = commit.plan_first_push(clone)
+    commit.run_first_push(clone, plan.head, plan.url)
+    pushes = [a for a in seen if a[0] == "push"]
+    assert pushes == [("push", "-u", "--", "origin", "fresh")]
+    assert not any("force" in word or word.startswith("+") for a in seen for word in a)
+
+
+def test_the_job_page_of_a_commit_offers_the_first_push_with_the_address(
+    clone, tmp_path
+):
+    git(clone, "checkout", "-q", "-b", "lonely")
+    with running(clone) as server:
+        web = Client(server)
+        web.login()
+        page = web.get(
+            web.post("/pilots", {"pilot": "samplepkg.core"}).headers["location"]
+        ).body
+        action = re.search(r'action="(/commit/[^"]+)"', page).group(1)
+        digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page).group(1)
+        made = web.post(action, {"digest": digest})
+        page = web.get(made.headers["location"]).body
+        assert ">Publish the branch lonely as a new branch</button>" in page
+        assert str(tmp_path / "upstream.git") in page
+        assert "asks the remote whether the name is free" in page
+        fields = dict(
+            re.findall(
+                r'<input type="hidden" name="(first|head|url)" value="([^"]*)"', page
+            )
+        )
+        assert fields["first"] == "on"
+        sent = web.post(f"/push/{made.headers['location'].rsplit('/', 1)[1]}", fields)
+        assert sent.status == 303
+    assert git(clone, "rev-parse", "--abbrev-ref", "@{u}") == "origin/lonely"
