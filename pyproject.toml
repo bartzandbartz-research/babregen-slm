@@ -1,0 +1,57 @@
+[project]
+name = "babregen-slm"
+version = "0.1.0"
+description = "Local SLM-guided interactive orchestrator and coach for babregen regenerative software studies"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [
+    { name = "bartzbeielstein", email = "32470350+bartzbeielstein@users.noreply.github.com" },
+]
+keywords = [
+    "babregen",
+    "regenerative-software",
+    "slm",
+    "lm-studio",
+    "local-llm",
+    "reproducibility",
+]
+classifiers = [
+    # Safety rail while the repository is private; PyPI rejects uploads carrying this
+    # classifier. Remove it only when ready to publish the first public release.
+    "Private :: Do Not Upload",
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Quality Assurance",
+]
+requires-python = ">=3.11"
+# Zero runtime dependencies, aligned with babregen ADR 0001 (standard library only).
+dependencies = []
+
+[project.urls]
+Homepage = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
+Repository = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
+Issues = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/issues"
+Documentation = "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
+Changelog = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/blob/main/CHANGELOG.md"
+
+[project.scripts]
+babregen-slm = "babregen_slm.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

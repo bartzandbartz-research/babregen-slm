@@ -1,0 +1,89 @@
+# Byte-compiled Python / tool caches
+__pycache__/
+*.py[codz]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.tox/
+.nox/
+
+# Python packaging & build outputs (PEP 517 / 518 / 621, uv_build)
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+pip-wheel-metadata/
+sdist/
+wheels/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Test & coverage reports
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+junit.xml
+
+# Quarto & Jupyter artifacts
+/_site/
+/.quarto/
+/_freeze/
+/_inv/
+/objects.json
+/_variables.yml
+**/*.quarto_ipynb
+*_files/
+site_libs/
+/_environment.local
+/_*.local
+.ipynb_checkpoints/
+
+# LaTeX / XeLaTeX / latexmk auxiliary build files
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.dvi
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+*.xdv
+
+# babregen-slm runtime state, secrets & local logs
+.babregen-slm/
+.env
+.env.*
+.pypirc
+/.release-notes.md
+/verify.log
+
+# OS, editor & local assistant files
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.claude/
+CLAUDE.local.md

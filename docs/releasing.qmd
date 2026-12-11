@@ -1,0 +1,105 @@
+---
+title: "Hosting & Publishing"
+subtitle: "Private safeguards, deploying Quarto docs via scp, and future public GitLab + PyPI release checklist"
+---
+
+This runbook covers:
+
+1. **Private repository safeguards** while `babregen-slm` remains private during pre-release development.
+2. **Deploying this Quarto website via `scp`** to `{{< var site_url >}}`.
+3. **Going public later** on GitLab and PyPI when ready.
+
+## 1. Current Private Safeguards
+
+While `babregen-slm` stays private:
+
+- **GitLab visibility:** Keep `{{< var repo_url >}}` set to **Private** (`Settings -> General -> Visibility`).
+- **PyPI accidental-upload guard:** `pyproject.toml` carries the official PyPI Trove classifier:
+
+```toml
+"Private :: Do Not Upload",
+```
+
+Both PyPI and TestPyPI reject any upload carrying this classifier, preventing accidental public release while still allowing local `uv build`, `uv tool install .`, and `uv pip install -e .`.
+
+## 2. Building & Publishing Quarto Docs via `scp`
+
+All documentation commands live in the self-contained `Makefile`:
+
+```bash
+# 1. Run full local verification (zero deps, bytecode syntax, tests, Quarto render & link check)
+make verify
+
+# 2. Preview locally in your browser with live reload
+make doc-preview
+
+# 3. Dry-run the scp upload (prints exact ssh + scp commands without transferring)
+make doc-publish DRY_RUN=1
+
+# 4. Publish _site/ to advm1 via scp
+make doc-publish
+```
+
+Default deployment variables (override on the command line as needed):
+
+| Variable | Default |
+|:--|:--|
+| `DEPLOY_USER` | `bartz` |
+| `DEPLOY_HOST` | `advm1.gm.fh-koeln.de` |
+| `DEPLOY_PATH` | `/home/bartz/public_html/babregen-slm` |
+| `DEPLOY_URL` | `{{< var site_url >}}` |
+
+Example staging deploy:
+
+```bash
+make doc-publish DEPLOY_PATH=/home/bartz/public_html/babregen-slm-staging
+```
+
+## 3. Pushing to the Private GitLab Repository
+
+```bash
+git remote -v
+# origin  git@maans04.gm.fh-koeln.de:bartzbeielstein/babregen-slm.git (fetch)
+# origin  git@maans04.gm.fh-koeln.de:bartzbeielstein/babregen-slm.git (push)
+
+git add -A
+git commit -m "chore: package structure and Quarto documentation"
+git push -u origin main
+```
+
+## 4. Going Public Later (Public GitLab + PyPI Checklist)
+
+Only run these steps when you explicitly decide to publish `babregen-slm` publicly:
+
+1. **Audit repo contents & history:** Confirm no private notes, local session files (`.babregen-slm/`), or internal-only paths are tracked.
+2. **Remove the PyPI upload guard:** Delete `"Private :: Do Not Upload",` from `[project].classifiers` in `pyproject.toml`.
+3. **Update public metadata & docs:**
+   - Remove the "Private Pre-Release" banners in `README.md`, `index.qmd`, and `docs/getting-started.qmd`.
+   - Point `README.md` documentation links to `{{< var site_url >}}` (or public GitLab URLs) so PyPI renders clickable links.
+   - Promote `uv tool install babregen-slm` as the primary installation command.
+4. **Switch GitLab visibility to Public** (`Settings -> General -> Visibility`).
+5. **Tag and push the release:**
+
+```bash
+git tag -a v{{< var version >}} -m "Release v{{< var version >}}"
+git push origin main
+git push origin v{{< var version >}}
+```
+
+6. **Build and rehearse on TestPyPI first:**
+
+```bash
+make build
+uv publish \
+  --publish-url https://test.pypi.org/legacy/ \
+  --token "$TEST_PYPI_TOKEN"
+
+uv tool run --index-url https://test.pypi.org/simple/ babregen-slm --version
+```
+
+7. **Publish to PyPI** (switch to a project-scoped API token immediately after the initial release; never commit tokens):
+
+```bash
+uv publish --token "$PYPI_TOKEN"
+uv tool install --upgrade babregen-slm
+```

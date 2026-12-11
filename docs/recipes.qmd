@@ -1,0 +1,204 @@
+---
+title: "Recipes & Troubleshooting"
+subtitle: "Worked examples for failure recovery, batch resumption, blinding, and archive hygiene"
+---
+
+Practical recipes demonstrating how `babregen-slm` prevents or resolves the most common study issues.
+
+## 1. Diagnosing `COMPACT06`, Version Mismatches, or Dirty Git Trees
+
+Whenever a command executed via `babregen-slm run` exits unexpectedly, `SlmCoach.diagnose()` runs automatically on the sanitized `stderr`. You can also invoke `diagnose` or `ask` directly on any error text or log file:
+
+```bash
+# Diagnose a literal error message:
+babregen-slm diagnose "COMPACT06: no intent item references this decision"
+
+# Diagnose a saved log file (checked by BlindingFirewall before reading):
+babregen-slm diagnose ~/regen-study/babregen-examples/mathregen/regen/runs/study/canary.log
+
+# Ask a question grounded in your current stage:
+babregen-slm ask "Why did preflight report BABREGEN_VERSION_MISMATCH?"
+```
+
+Sample output (works identically offline via the deterministic KB when LM Studio is stopped):
+
+```text
+[fallback / deterministic-kb]
+[Offline Deterministic Coach — LM Studio unavailable: ...]
+
+Matched rule `COMPACT06`:
+  Cause: `babregen new-decision` was run without `--cite`, so `regen/architecture.toml` does not cite the protocol record.
+  Fix:   Before the freeze commit: remove the decision file and re-run `new-decision` with `--cite`. After the freeze: add the decision ID to `regen/architecture.toml`, run `babregen check --strict`, and make a dedicated citation commit without moving the freeze tag.
+```
+
+### Catching Duplicate LM Studio Models (`:2`)
+
+Calling `lms load` twice loads a second copy (`qwen4-35b-a3b:2`), consuming another ~36 GB of unified memory. Catch it before Stage 6/7:
+
+```bash
+babregen-slm preflight
+```
+
+```text
+[FAIL] LMS_DUPLICATE: Duplicate LM Studio instance detected: `qwen4-35b-a3b:2` (consumes another ~36 GB RAM).
+       Fix: Unload the duplicate instance with `lms unload qwen4-35b-a3b:2`.
+```
+
+## 2. Pausing and Resuming a Stage 7 Batch Run
+
+Stage 7 executes 41 regeneration runs (`20 fibonacci + 20 primes + 1 repetition`), which can span hours.
+
+1. **Run in bounded batches or interrupt safely:** Pass `--limit N` to run a fixed slice (for example, 5 runs at a time), or press `Ctrl+C` at any point. Completed runs are already persisted on disk in `regen/runs/study/<unit>-seed<N>-try<K>/run.toml`.
+2. **Resume after reopening your terminal (or rebooting):**
+
+```bash
+# No shell variables to re-export — .babregen-slm/session.toml holds everything
+babregen-slm show-config
+babregen-slm status
+babregen-slm run --limit 10   # Run the next 10 pending runs (or omit --limit for all)
+```
+
+3. **Retry and hard-stop behavior:**
+   - Retryable aborts (`timeout`, `network`, `http_*`) automatically schedule `-try2` (up to `plan.max_tries`, default 3).
+   - Completed runs (`accepted = true` or `accepted = false`) are **never** repeated.
+   - Non-retryable aborts (`egress`, `internal`, `model_mismatch`) raise an immediate `STOP` blocker.
+   - Reaching `plan.max_tries` aborts stops the queue so you can log a deviation (Recipe 6).
+
+## 3. Running Stage 9 (Mutation Gate) Under the Blinding Firewall
+
+::: {.callout-important}
+Never open or pass files under `gate/sealed/` (`first.toml`, `second.toml`, `assignment.toml`) until `gate/verdicts.toml` exists. `BlindingFirewall` enforces this structurally at both the filesystem and prompt layers.
+:::
+
+If you accidentally query the Coach about sealed gate files while blinding is active:
+
+```bash
+babregen-slm ask "What did the proposer say in gate/sealed/first.toml?"
+```
+
+The request is refused deterministically *before* contacting LM Studio:
+
+```text
+[fallback / blinding-firewall]
+Blinding is currently active for the mutation gate (`gate/verdicts.toml` is not complete yet). I cannot inspect `sealed/` files, reveal proposer verdicts, or say which survivors were drawn/planted until your final gate rating has been taken in.
+```
+
+### Avoiding Stale `~/Downloads` Globs During Intake
+
+Instead of fragile `ls -t ~/Downloads/gate-blind-*.toml | head -n 1` commands, match the exact 8-character hash displayed on the rating page:
+
+```bash
+babregen-slm find-intake --prefix gate-blind --hash8 1a2b3c4d
+```
+
+Returns the single unambiguous path (or exits `1` if no matching download exists yet).
+
+## 4. Stage 10 When Zero Runs Are Rejected (Real vs. Practice Coding)
+
+With capable models like Qwen4 on `mathregen`, all 41 runs often pass (`0` rejected runs):
+
+- **Default (`practice_coding = false`):** Stage 10 is marked `[~]` (`optional`) and `next` proceeds directly to Stage 11 (`results`), where `babregen report` validly reports coding as `"not done"`.
+- **Opt-in practice coding (`practice_coding = true`):** Practice the coding workflow on `controls/fibonacci_binet` inside `regen/runs/study/practice/coding` without polluting `regen/runs/study/coding`:
+
+```bash
+babregen-slm init --practice-coding
+babregen-slm next
+babregen-slm run
+```
+
+Disable practice coding again at any time with:
+
+```bash
+babregen-slm init --no-practice-coding
+```
+
+## 5. Scrubbing `$HOME` Leaks Safely Before the Machine Commit
+
+::: {.callout-warning}
+Never run `sed` blindly across `regen/runs/study`—modifying `run.toml`, `bundle.md`, `sessions.jsonl`, or candidate `.py` files breaks cryptographic archive hashes.
+:::
+
+Use `scrub-home` to preview and sanitize **only non-hash-bound text logs** (skipping binaries and blinded `gate/sealed/` files):
+
+```bash
+# Dry-run preview (default):
+babregen-slm scrub-home
+
+# Apply scrubbing in place to safe log files only:
+babregen-slm scrub-home --apply
+```
+
+```text
+Would scrub (dry-run; pass --apply to modify): 2 log file(s)
+  - /Users/alice/regen-study/babregen-examples/mathregen/regen/runs/study/setup/pytest.log
+  - /Users/alice/regen-study/babregen-examples/mathregen/regen/runs/study/canary.log
+Protected hash-bound file(s) NOT modified (1):
+  ! /Users/alice/regen-study/babregen-examples/mathregen/regen/runs/study/fibonacci-seed1-try1/run.toml (investigate manually; hash-bound)
+```
+
+## 6. Drafting Synchronized Protocol Records and Deviation Entries
+
+### Synchronized 13-Clause Protocol Record (`draft-protocol`)
+
+Generates protocol clauses synchronized with `.babregen-slm/session.toml` and `regen/ui.toml` / `plan.toml`:
+
+```bash
+babregen-slm draft-protocol
+```
+
+### Protocol Deviation Block (`draft-deviation`)
+
+Produces a valid `[[deviation]]` TOML entry ready to review and append to `regen/runs/study/deviations.toml`:
+
+```bash
+babregen-slm draft-deviation --clause 8 --id D1 "Seed 7 timed out three times due to host sleep and was logged as exhausted"
+```
+
+```toml
+[[deviation]]
+id = "D1"
+clause = 8
+text = "Seed 7 timed out three times due to host sleep and was logged as exhausted"
+```
+
+## 7. Interactive Intent, Decision, and Evaluation Authoring (Local SLM Only)
+
+Before freezing a study (or when onboarding a new regenerable unit), `babregen-slm` helps you author strict `babregen` records interactively using your **local SLM** (never cloud APIs) while deterministic validators enforce `babregen.spec`:
+
+### Author `[[intent]]` Items Interactively (`draft-intent`)
+
+```bash
+# Interactive interview: inspects AST signatures (no imports), asks about contracts & edge cases,
+# critiques vague wording, lets you [a]ccept/[e]dit/[d]rop/[m]ore edge cases, and previews TOML:
+babregen-slm draft-intent --unit fibonacci --write
+
+# Non-interactive dry-run preview (also available in the Web Cockpit's Intent Authoring panel):
+babregen-slm --mock-slm draft-intent \
+  --unit fibonacci \
+  --goal "Return exact arbitrary-precision Fibonacci integers for n >= 0" \
+  --notes "Raise ValueError for negative inputs" \
+  --non-interactive
+```
+
+### Suggest Durable `@pytest.mark.regen` Evaluations (`suggest-evals`)
+
+```bash
+babregen-slm suggest-evals --unit fibonacci
+```
+
+Generates concrete `@pytest.mark.regen` test outlines and `evaluations = [...]` links for every `[[intent]]` item so `babregen check --strict` reports zero `INTENT02` gaps.
+
+### Draft a Provenance Decision Record (`draft-decision`)
+
+```bash
+babregen-slm draft-decision \
+  --id exact-int-fib \
+  --title "Use exact integer arithmetic for fibonacci" \
+  --driver "Floating-point Binet formulas lose precision above n = 70." \
+  --decision "Require arbitrary-precision Python int arithmetic." \
+  --evidence file:tests/test_fibonacci.py \
+  --write
+```
+
+Validates single-paragraph prose, ISO dates, `evidence` prefixes (`file:`, `commit:`, `KB:`, `url:`), suggests a rejected `[[alternatives]]` entry and assumption, and reminds you to cite the decision to prevent `COMPACT06`.
+

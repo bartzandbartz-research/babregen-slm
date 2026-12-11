@@ -1,0 +1,61 @@
+# Documentation of babregen-slm (Quarto), deployed to advm1 via scp (make doc-publish).
+#
+# Build pipeline (make doc):
+#   1. docs/pre-render.py -> _variables.yml (version & metadata from pyproject.toml)
+#   2. quarto render      -> _site/
+
+project:
+  type: website
+  output-dir: _site
+  # Explicit allowlist so Quarto never renders README.md, CHANGELOG.md, or scratch files
+  # onto the published website.
+  render:
+    - "index.qmd"
+    - "docs/*.qmd"
+  pre-render: python3 docs/pre-render.py
+
+execute:
+  freeze: auto
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    code-copy: true
+
+website:
+  title: "babregen-slm"
+  description: "Local SLM-guided interactive orchestrator and coach for babregen regenerative software studies"
+  site-url: "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
+  # repo-actions stays off: Quarto builds GitHub-style edit/issue links (404 on GitLab),
+  # and the GitLab repository is currently kept private during pre-release.
+  navbar:
+    background: primary
+    search: true
+    right:
+      - text: "babregen Docs"
+        href: "https://advm1.gm.fh-koeln.de/~bartz/babregen/"
+  sidebar:
+    style: "docked"
+    search: false
+    collapse-level: 1
+    contents:
+      - text: "Home"
+        file: index.qmd
+      - text: "Getting Started"
+        file: docs/getting-started.qmd
+      - text: "10-Minute Sandbox Tutorial"
+        file: docs/tutorial.qmd
+      - text: "End-to-End Walkthrough"
+        file: docs/walkthrough.qmd
+      - text: "Recipes & Troubleshooting"
+        file: docs/recipes.qmd
+      - text: "CLI, Web UI & Config Reference"
+        file: docs/reference.qmd
+      - text: "Architecture & Design"
+        file: docs/architecture.qmd
+      - text: "Hosting & Publishing"
+        file: docs/releasing.qmd
+  page-footer:
+    left: "babregen-slm v{{< var version >}} · Zero runtime dependencies (AGPL-3.0-or-later)"
+    right: "Companion to [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/)"
