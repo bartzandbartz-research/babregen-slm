@@ -163,8 +163,15 @@ deviation (@sec-run-deviation) and find the reason first.
 
 Load the model in LM Studio as Part 1 of the setup page says, once, with the context
 length of the protocol record. The block now reads "enter the settings of this machine".
-Enter the model, the hash of the model file and the context length. The page compares
-them with the protocol record.
+The settings page proposes the three values that are missing: the model and the context
+length as the model server reports them, and the hash from
+`regen/runs/study/setup/model-sha256.txt`. Each stands in its field as "Proposed and not
+saved yet". Compare them with clause (6) and the line `assumes` of the record, choose the
+template `qwen4` and the reasoning mode `off` as clause (6) names them, and press "Save".
+If a field stays empty, the model server did not answer or has more than one model loaded:
+type the value then, as `lms ps` and `cat regen/runs/study/setup/model-sha256.txt` print
+it. The proposals were added on 2026-12-11, after the freeze of the first study that this
+page led, and that study typed the values.
 
 Then follow the block: the canary, and after it one run at a time. The block names the
 unit, the seed and the count, for example "start run 1 of 41". The last run is the

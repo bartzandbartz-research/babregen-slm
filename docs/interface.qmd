@@ -165,6 +165,15 @@ the context length and the endpoint, in a file below the git directory that belo
 clone and cannot be committed. Until these values are set, the step says what is missing
 instead of offering its button.
 
+The page proposes a needed value that is not set, if the machine holds it. The model and
+its context length are proposed if the model server has exactly one language model loaded.
+The hash is proposed from `setup/model-sha256.txt` of the study directory, which the setup
+of the study wrote. A proposed value stands in its field with the words "Proposed and not
+saved yet" and its source. Nothing is written until you press "Save", a saved value is
+never replaced, and the question to the model server is a list of models and no prompt.
+Compare each proposed value with the protocol record before you save. The template and the
+reasoning mode are not proposed: choose them as the record names them.
+
 The endpoint is `http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`,
 with nothing after the port. The settings refuse every other form, such as an address with
 `/v1`, because the step `local` would refuse it when it runs. A refused form comes back with

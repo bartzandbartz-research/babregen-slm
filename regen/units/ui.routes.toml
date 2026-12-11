@@ -8,6 +8,7 @@ a job, the settings of this machine, and the commit of the machine part of a stu
 pace = "slow"
 public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "resolve", "unit_rows"]
 depends_on = [
+    "babregen_slm.lmstudio",
     "babregen_slm.ui",
     "babregen_slm.ui.jobs",
     "babregen_slm.ui.project",
@@ -129,3 +130,28 @@ note = ""
 ref = "tests/test_ui_study_page.py"
 kind = "test"
 note = "the page Study and the text NO_STUDY"
+
+[[intent]]
+id = "UIRTE-4"
+scope = "proposed values on the settings page"
+invariant = """
+For a needed setting that is not set, the settings page proposes the value that the machine
+holds and says where it was read: the model and its context length if the model server has
+exactly one language model loaded, and the hash from the file that the setup of the study wrote.
+A proposal stands in the form and is marked as not saved. Nothing is written until the person
+saves, a saved value is never replaced, and no prompt is sent to the model."""
+reason = """
+In the study of 2026-12-11 the page said that three values were missing and left the person to
+find them, although the model server and the study directory held all three."""
+evaluations = [
+    "test_the_settings_propose_what_the_machine_can_read_and_save_nothing",
+    "test_the_settings_propose_no_model_if_the_choice_is_not_clear",
+    "test_a_saved_value_is_not_replaced_by_a_proposal",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/conftest.py"
+kind = "test"
+note = """
+the fixture that keeps the settings page from asking the model server of the test machine"""

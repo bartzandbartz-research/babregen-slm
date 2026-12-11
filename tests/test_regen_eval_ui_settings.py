@@ -183,6 +183,67 @@ def test_the_settings_say_where_a_value_comes_from(client):
     ), page
 
 
+# -- the study of 2026-12-11: the three needed values were typed by hand
+
+
+def _field(page: str, name: str) -> str:
+    return re.search(rf'name="{name}" value="([^"]*)"', page)[1]
+
+
+def test_the_settings_propose_what_the_machine_can_read_and_save_nothing(
+    client, git_repo, monkeypatch
+):
+    """The page said "Missing: Model, Model SHA-256, Context length" and left the person
+    to find three values that the machine holds: the model server names the loaded model
+    and its context length, and the setup of the study wrote the hash of the model file.
+    """
+    from babregen_slm.ui import routes
+
+    digest = "ab" * 32
+    studyplan.write_ui(git_repo, studyplan.UiConfig(study="study"))
+    setup = git_repo / "regen" / "runs" / "study" / "setup"
+    setup.mkdir(parents=True)
+    (setup / "model-sha256.txt").write_text(f"{digest}  model.gguf\n", encoding="utf-8")
+    monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [("m-1", 4096)])
+
+    page = client.get("/settings").body
+    assert _field(page, "model") == "m-1"
+    assert _field(page, "context_length") == "4096"
+    assert _field(page, "model_sha256") == digest
+    text = main_text(page)
+    assert "Missing: Model, Model SHA-256, Context length." in text
+    assert "proposed value for: Model, Model SHA-256, Context length." in text
+    assert "Nothing is saved yet" in text
+    assert "regen/runs/study/setup/model-sha256.txt" in text
+    assert text.count("Proposed and not saved yet") == 3
+    # nothing was written: the values are saved by the person only
+    assert config.load_machine(Project.open(git_repo).state_dir).local.model is None
+
+
+def test_the_settings_propose_no_model_if_the_choice_is_not_clear(
+    client, git_repo, monkeypatch
+):
+    from babregen_slm.ui import routes
+
+    monkeypatch.setattr(
+        routes, "loaded_models", lambda endpoint, mock: [("m-1", 4096), ("m-2", 8192)]
+    )
+    page = client.get("/settings").body
+    assert _field(page, "model") == "" and _field(page, "context_length") == ""
+    assert "Proposed and not saved yet" not in page
+
+
+def test_a_saved_value_is_not_replaced_by_a_proposal(client, git_repo, monkeypatch):
+    from babregen_slm.ui import routes
+
+    monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [("m-1", 4096)])
+    client.post("/settings", {"model": "other", "context_length": "100"})
+    page = client.get("/settings").body
+    assert _field(page, "model") == "other"
+    assert _field(page, "context_length") == "100"
+    assert "the model server" not in main_text(page).split("Model SHA-256")[0]
+
+
 # -- R1-11: a damaged file while the server runs
 
 DAMAGE = {

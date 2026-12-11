@@ -27,6 +27,7 @@ from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import SpecError
 
+from babregen_slm.lmstudio import LmStudioClient, LmStudioError
 from babregen_slm.ui import (
     coach_pages,
     commit,
@@ -1115,9 +1116,67 @@ def _setting(key: str, label: str, hint: str, value: str) -> str:
     )
 
 
+_NEEDED = ("model", "model_sha256", "context_length")
+"""The settings without which the step local does not start."""
+
+_HASH_LINE = re.compile(r"([0-9a-f]{64})(\s|$)")
+
+
+def loaded_models(endpoint: str | None, mock: bool) -> list[tuple[str, int]]:
+    """The language models that the model server of this machine has loaded, with their
+    context lengths. An empty list if the server does not answer: the page then proposes
+    nothing. The question is a list of models and no prompt."""
+    try:
+        client = LmStudioClient(
+            endpoint or "http://127.0.0.1:1234", timeout=2.0, mock=mock
+        )
+        return client.loaded_models()
+    except (LmStudioError, ValueError):
+        return []
+
+
+def _proposals(request: Request, saved: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """What the page can read for the needed settings that are not set: the value and
+    where it was read. Nothing is saved: the person compares and presses "Save"."""
+    missing = [key for key in _NEEDED if not saved[key]]
+    if not missing:
+        return {}
+    app = request.app
+    found: dict[str, tuple[str, str]] = {}
+    if "model_sha256" in missing:
+        try:
+            ui = studyplan.load_ui(app.project.root)
+            name = f"{ui.study_dir}/setup/model-sha256.txt" if ui.study else ""
+            text = (app.project.root / name).read_text(encoding="utf-8") if name else ""
+        except (ConfigurationError, OSError, ValueError):
+            text = ""
+        line = _HASH_LINE.match(text)
+        if line:
+            found["model_sha256"] = (
+                line[1],
+                f"read from {name}, which the setup of the study wrote",
+            )
+    if "model" in missing or "context_length" in missing:
+        loaded = loaded_models(saved["endpoint"] or None, app.mock_model)
+        if len(loaded) == 1:
+            model, length = loaded[0]
+            if "model" in missing:
+                found["model"] = (
+                    model,
+                    "the one model that the model server has loaded",
+                )
+            if "context_length" in missing and saved["model"] in ("", model):
+                found["context_length"] = (
+                    str(length),
+                    f"the model server reports it for the loaded model {model}",
+                )
+    return found
+
+
 def settings_page(request: Request) -> Response:
     """``GET /settings``: the values of this machine. A ``machine.toml`` that cannot be
-    read is said above an empty form, whose save writes the file anew."""
+    read is said above an empty form, whose save writes the file anew. A needed value that
+    is not set is proposed if the page can read it, and is saved only by the person."""
     try:
         values = _values(config.load_machine(request.app.project.state_dir))
         damaged = ""
@@ -1129,25 +1188,49 @@ def settings_page(request: Request) -> Response:
             "The file cannot be read, so the form is empty. Enter the values again and "
             "save: the file is then written anew.</p>"
         )
-    return render(request, "Settings", damaged + _settings_form(request, values))
+    proposed = _proposals(request, values)
+    return render(
+        request, "Settings", damaged + _settings_form(request, values, proposed)
+    )
 
 
-def _settings_form(request: Request, values: dict[str, str]) -> str:
-    """The form of the settings with `values`, and what the step local still misses."""
+def _settings_form(
+    request: Request,
+    values: dict[str, str],
+    proposed: dict[str, tuple[str, str]] | None = None,
+) -> str:
+    """The form of the settings with `values`, and what the step local still misses. A
+    value of `proposed` stands in its empty field and is marked as not saved."""
+    proposed = proposed or {}
     inner = "".join(
-        _setting(key, label, hint, values[key]) for key, label, hint in _FIELDS
+        _setting(
+            key,
+            label,
+            (
+                f"Proposed and not saved yet: {proposed[key][1]}. {hint}"
+                if key in proposed
+                else hint
+            ),
+            proposed[key][0] if key in proposed else values[key],
+        )
+        for key, label, hint in _FIELDS
     )
     needed = [
-        label
-        for key, label, _hint in _FIELDS
-        if key in ("model", "model_sha256", "context_length") and not values[key]
+        label for key, label, _hint in _FIELDS if key in _NEEDED and not values[key]
     ]
+    offered = [label for key, label, _hint in _FIELDS if key in proposed]
     ready = (
         f'<p class="error">The step local cannot start yet. Missing: '
         f"{html.esc(', '.join(needed))}.</p>"
         if needed
         else "<p>The step local has the values that it needs from this page.</p>"
     )
+    if offered:
+        ready += (
+            f"<p>The form holds a proposed value for: {html.esc(', '.join(offered))}. "
+            "Nothing is saved yet. Compare each value with the protocol record of the "
+            'study, then press "Save".</p>'
+        )
     return (
         "<p>These values belong to this clone on this machine. They are kept below the "
         "git directory and are never committed. Empty means not set.</p>"

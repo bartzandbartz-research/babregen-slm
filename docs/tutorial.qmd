@@ -302,6 +302,11 @@ the model, the hash that `cat regen/runs/study/setup/model-sha256.txt` printed, 
 length 32768, the template `qwen4` and the reasoning mode `off`. Save. The settings are
 kept below the git directory, in `machine.toml`, and are never committed.
 
+The page proposes the model, the context length and the hash if the machine holds them:
+the fields are then filled and marked "Proposed and not saved yet". Compare them with the
+record, choose the template and the reasoning mode, and save. The trial of this page was
+run before the proposals existed and typed the three values.
+
 ## The canary and the runs {#sec-tut-runs}
 
 The block reads "Next: run the canary". The canary shows that the model server answers as

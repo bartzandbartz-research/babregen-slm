@@ -100,6 +100,45 @@ class LmStudioClient:
         finally:
             conn.close()
 
+    def loaded_models(self) -> list[tuple[str, int]]:
+        """Query GET /api/v0/models on localhost: the language models that are loaded,
+        each with the context length it was loaded with. No prompt is sent."""
+        if self.mock:
+            return [("qwen4-35b-a3b", 32768)]
+        conn = http.client.HTTPConnection(
+            self.host, self.port, timeout=min(self.timeout, 10.0)
+        )
+        try:
+            conn.request("GET", f"{self.base_path}/api/v0/models")
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8", errors="replace")
+            if resp.status != 200:
+                raise LmStudioError(
+                    f"GET /api/v0/models returned HTTP {resp.status}: {raw[:200]}"
+                )
+            found = []
+            for item in json.loads(raw).get("data", []):
+                length = item.get("loaded_context_length")
+                if (
+                    item.get("state") == "loaded"
+                    and item.get("type") in ("llm", "vlm")
+                    and isinstance(length, int)
+                    and not isinstance(length, bool)
+                    and length > 0
+                ):
+                    found.append((str(item["id"]), length))
+            return found
+        except OSError as exc:
+            raise LmStudioError(
+                f"Cannot reach local LM Studio server at {self.endpoint}: {exc}"
+            ) from exc
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise LmStudioError(
+                f"Unexpected /api/v0/models JSON payload: {exc}"
+            ) from exc
+        finally:
+            conn.close()
+
     def chat(
         self,
         model: str,

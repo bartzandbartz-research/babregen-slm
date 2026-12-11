@@ -169,3 +169,13 @@ def _no_home_directory_in_the_logs(monkeypatch):
     from babregen_slm.ui import guide
 
     monkeypatch.setattr(guide, "home_directory", lambda: "/home/of-nobody")
+
+
+@pytest.fixture(autouse=True)
+def _no_model_server_for_the_settings(monkeypatch):
+    """The settings page asks the model server of the machine which model is loaded. A
+    test must not depend on what the machine of the tests has loaded: the page is told
+    that nothing is. The tests of the proposals set their own answer."""
+    from babregen_slm.ui import routes
+
+    monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [])
