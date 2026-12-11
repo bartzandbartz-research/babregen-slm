@@ -406,6 +406,35 @@ def _guide(app: App, spec, ui: studyplan.UiConfig) -> tuple[guide.Action, tuple,
     return action, stages, len(status.study_rows(found, study))
 
 
+def landing(app: App) -> str:
+    """Where the interface opens: the page Study if the project names a study, which
+    says what to do next, and the start page otherwise."""
+    try:
+        return "/study" if studyplan.load_ui(app.project.root).study else "/"
+    except ConfigurationError:
+        return "/"
+
+
+def _steps_html(stages: tuple[status.Stage, ...]) -> str:
+    """The stages of the study as one line of steps: done, here, to come. The stage that
+    is next shows its count, as "3 of 7"."""
+    at = next((i for i, s in enumerate(stages) if s.next), len(stages))
+    items = []
+    for i, stage in enumerate(stages):
+        if i < at:
+            items.append(f'<li class="done">{html.esc(stage.name)} &#10003;</li>')
+        elif i == at:
+            count = re.search(r"[0-9]+ of [0-9]+", stage.holds)
+            said = f" {count.group(0)}" if count else ""
+            items.append(
+                f'<li class="here" aria-current="step">{html.esc(stage.name)}'
+                f"{html.esc(said)}</li>"
+            )
+        else:
+            items.append(f"<li>{html.esc(stage.name)}</li>")
+    return f'<ol class="steps">{"".join(items)}</ol>'
+
+
 NO_STUDY = (
     "No study directory is named. Name one on the start page: the steps then write where "
     "babregen report reads, and this page says what to do next."
@@ -443,14 +472,16 @@ def study_page(request: Request) -> Response:
     found = studyfacts.find_results(app.project.root, ui.study_dir)
     rows = status.study_rows(found, ui.study_dir)
     held = (
-        f"<h2>The results of the study ({results})</h2>"
+        f"<details><summary>The results of the study ({results})</summary>"
         + html.table(["part", "name", "unit", "result"], rows)
+        + "</details>"
         if rows
         else ""
     )
     body = (
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '
         f"{html.esc(ui.protocol)}.</p>"
+        + _steps_html(stages)
         + _action_html(action, _start_form(request, action, loaded.spec, ui))
         + plan
         + "<h2>The stages of the study</h2>"
@@ -468,8 +499,10 @@ def _next_of_study(request: Request) -> str:
     app = request.app
     loaded = load(app.project.root)
     ui = studyplan.load_ui(app.project.root)
-    action, _stages, _n = _guide(app, loaded.spec, ui)
-    return _action_html(action, _start_form(request, action, loaded.spec, ui))
+    action, stages, _n = _guide(app, loaded.spec, ui)
+    return _steps_html(stages) + _action_html(
+        action, _start_form(request, action, loaded.spec, ui)
+    )
 
 
 def _back_to_study(app: App, job: Job) -> dict | None:
@@ -1344,7 +1377,10 @@ def post_settings(request: Request) -> Response:
             "settings saved",
             message=f"{path.name} was written below the git directory. A new port "
             "takes effect at the next start.",
-            next=({"text": "Back to the settings", "href": "/settings"},),
+            next=(
+                {"text": "Back to the study", "href": landing(app)},
+                {"text": "Back to the settings", "href": "/settings"},
+            ),
         )
 
     try:
@@ -1414,6 +1450,35 @@ def server_ready(local: config.LocalOptions) -> tuple[str, ...]:
     )
 
 
+def job_title(step: steps.Step, context: steps.Context, values: dict) -> str:
+    """The title of the job of a long step. A run of a study is named with its place in
+    the plan, "Run 12 of 41: unit, seed 3", so that the bar and the page of the job say
+    which run it is."""
+    if step.name != "local" or not context.study:
+        return step.title
+    if values.get("canary"):
+        return "Canary"
+    unit, seed, plan = (
+        str(values.get("unit", "")),
+        str(values.get("seed", "")),
+        context.plan,
+    )
+    said = f"{unit}, seed {seed}"
+    if plan is None:
+        return f"Run: {said}"
+    total = plan.planned
+    if values.get("again"):
+        places = [(u, str(s)) for u, s in plan.repetitions]
+        if (unit, seed) in places:
+            at = len(plan.runs) + places.index((unit, seed)) + 1
+            return f"Run {at} of {total}: the repetition of {said}"
+        return f"Run: the repetition of {said}"
+    places = [(u, str(s)) for u, s in plan.runs]
+    if (unit, seed) in places:
+        return f"Run {places.index((unit, seed)) + 1} of {total}: {said}"
+    return f"Run: {said}"
+
+
 NOT_STARTED = (
     "The run was not started. No run directory was made, so no try of the study is "
     "used."
@@ -1462,7 +1527,12 @@ def _long(
         inputs = {**inputs, "out": plan.out}
     try:
         job = request.app.store.runner.start(
-            step.name, step.title, inputs, list(plan.argv), context.root, plan.collect()
+            step.name,
+            job_title(step, context, values),
+            inputs,
+            list(plan.argv),
+            context.root,
+            plan.collect(),
         )
     except Busy as exc:
         return busy(request, exc)

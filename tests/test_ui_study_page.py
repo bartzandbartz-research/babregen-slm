@@ -58,6 +58,56 @@ def test_the_bar_links_the_page_of_the_study(sub):
     assert '<a href="/study">Study</a>' in reply.body
 
 
+def test_the_bar_starts_with_the_study_and_marks_the_page_that_is_open(sub):
+    """Six links looked alike, the first was "Start", and nothing said which page was
+    open (walk of the study of 2026-12-11)."""
+    named(sub)
+    bar = page(sub, "/study").body.split('<nav class="nav">')[1].split("</nav>")[0]
+    assert bar.startswith('<a href="/study" aria-current="page">Study</a>')
+    assert bar.count("aria-current") == 1
+    other = page(sub, "/settings").body.split('<nav class="nav">')[1].split("</nav>")[0]
+    assert '<a href="/settings" aria-current="page">Settings</a>' in other
+    assert '<a href="/study">Study</a>' in other
+
+
+def test_the_launch_lands_on_the_study_if_the_project_names_one(sub):
+    with running(sub) as server:
+        assert Client(server).login().headers["location"] == "/"
+    named(sub)
+    with running(sub) as server:
+        assert Client(server).login().headers["location"] == "/study"
+
+
+def test_the_stages_stand_above_the_action_as_a_line_of_steps(sub):
+    """The stages stood in a table below the block, and nothing on the page of a job said
+    how far the study was."""
+    from study_walk import press_the_block, wait_job
+
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        first = web.get("/study").body
+        done = wait_job(web, press_the_block(web, first))
+        result = web.get(f"/jobs/{done.id}").body
+    for body in (first, result):
+        steps_ = body.split('<ol class="steps">')[1].split("</ol>")[0]
+        assert body.index('<ol class="steps">') < body.index('<div class="lead')
+        assert '<li class="here" aria-current="step">controls' in steps_
+        assert steps_.count("<li") >= 6 and "runs" in steps_
+    assert "1 of 2" in result.split('<ol class="steps">')[1].split("</ol>")[0]
+
+
+def test_the_results_of_the_study_fold_away_below_the_action(sub):
+    named(sub)
+    candidates(sub)
+    base = {"commit": git(sub, "rev-parse", "HEAD")}
+    run_toml(sub / STUDY / "controls" / "calc-positive", accepted=True, base=base)
+    body = page(sub).body
+    assert "<details><summary>The results of the study (1)</summary>" in body
+
+
 def test_without_a_study_directory_the_page_says_where_to_name_one(sub):
     reply = page(sub)
     assert reply.status == 200
@@ -266,3 +316,20 @@ def test_the_setup_files_of_the_plan_are_asked_for_with_their_commands(sub):
     assert "You act, in a terminal, in the project root." in block
     assert f"mkdir -p {STUDY}/setup" in block and "uv run pytest -q" in block
     assert 'class="go"' not in body.split('<div class="lead', 1)[1].split("</div>")[0]
+
+
+def test_the_job_of_a_run_is_named_with_its_place_in_the_plan(sub):
+    """The bar and the page of the job said "Regenerate with a local model" for every one
+    of 41 runs."""
+    from ui_longhelp import context, values
+
+    from babregen_slm.ui import routes, steps
+
+    step = steps.STEPS["local"]
+    ctx = context(sub, study=STUDY, plan=PLAN)
+    assert (
+        routes.job_title(step, ctx, values(step, unit=UNIT, seed="2"))
+        == f"Run 2 of 2: {UNIT}, seed 2"
+    )
+    assert routes.job_title(step, ctx, values(step, unit=UNIT, canary=True)) == "Canary"
+    assert routes.job_title(step, context(sub), values(step, unit=UNIT)) == step.title

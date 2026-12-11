@@ -63,6 +63,15 @@ label.text input[type=number]{width:9rem}
 .about{background:#fff;border:1px solid #d8d8d2;border-radius:8px;padding:.6rem 1rem;margin:.8rem 0}
 .about p{margin:.3rem 0}
 h2{margin-top:1.4rem}
+nav.nav a[aria-current]{font-weight:700;text-decoration:none;border-bottom:2px solid #fff}
+ol.steps{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem .4rem;padding:0;margin:.6rem 0 0;font-size:.85rem}
+ol.steps li{padding:.1rem .6rem;border:1px solid #c9c9c2;border-radius:1rem;background:#fff;color:#666}
+ol.steps li.done{color:#1d6b2f;border-color:#1d6b2f}
+ol.steps li.here{color:#1f3a5f;border:2px solid #1f3a5f;font-weight:700}
+.lead form button{padding:.45rem 1.1rem;border:1px solid #1f3a5f;border-radius:.3rem;background:#1f3a5f;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.lead details{margin:.5rem 0}
+.lead summary,main>details>summary{cursor:pointer;color:#555;font-size:.9rem}
+main>details>summary{font-size:1.1rem;font-weight:600;color:inherit;margin-top:1.4rem}
 """
 """The rules that the interface adds to the style sheet of the review pages."""
 
@@ -233,6 +242,7 @@ def page(
     body: str,
     refresh: int = 0,
     nav: bool = True,
+    here: str = "",
 ) -> str:
     """One complete page: the sticky bar with the project name and counters, then ``<main>``.
 
@@ -244,6 +254,7 @@ def page(
         refresh: Seconds after which the page reloads itself; 0 for never.
         nav: Whether the bar links the pages of the interface. A refusal for a browser
             without a session links nothing, because every link would be refused too.
+        here: The path of the page; the link of the bar that leads to it is marked.
 
     Returns:
         str: The document.
@@ -257,16 +268,39 @@ def page(
         f'<link rel="stylesheet" href="{STYLE_PATH}"></head>'
         f'<body data-refresh="{int(refresh)}">'
         f'<div class="bar"><strong>babregen &middot; {esc(project)}</strong>'
-        + (
-            '<nav class="nav"><a href="/">Start</a><a href="/study">Study</a><a href="/overview">Overview</a>'
-            '<a href="/jobs">Jobs</a><a href="/coach">Coach</a><a href="/settings">Settings</a></nav>'
-            if nav
-            else ""
-        )
+        + (_nav(here) if nav else "")
         + f'<span class="count">{shown}</span></div>'
         f"<main><h1>{esc(title)}</h1>\n{body}\n</main>"
         f'<script src="{SCRIPT_PATH}"></script></body></html>\n'
     )
+
+
+NAV = (
+    ("/study", "Study"),
+    ("/", "Start"),
+    ("/overview", "Overview"),
+    ("/jobs", "Jobs"),
+    ("/coach", "Coach"),
+    ("/settings", "Settings"),
+)
+"""The links of the bar. The study comes first: it says what to do next."""
+
+
+def _nav(here: str) -> str:
+    """The links of the bar; the one that leads to the page `here` is marked."""
+
+    def at(address: str) -> bool:
+        if address == "/":
+            return here == "/"
+        return here == address or here.startswith(address + "/")
+
+    links = "".join(
+        f'<a href="{address}"'
+        + (' aria-current="page"' if at(address) else "")
+        + f">{text}</a>"
+        for address, text in NAV
+    )
+    return f'<nav class="nav">{links}</nav>'
 
 
 def stylesheet() -> str:

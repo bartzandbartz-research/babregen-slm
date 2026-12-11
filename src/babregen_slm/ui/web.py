@@ -172,6 +172,7 @@ def render(
         counters=shown,
         body=body,
         refresh=refresh,
+        here=request.path,
     )
     return Response(status_code, text.encode("utf-8"))
 

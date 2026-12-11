@@ -603,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
             if self._session() is not None:
                 # a reload of the launch address, or the back button to it: the browser
                 # has its session already
-                self._send(web.redirect("/"))
+                self._send(web.redirect(routes.landing(self.ui.app)))
                 return
             self._fail(
                 403,
@@ -612,4 +612,4 @@ class Handler(BaseHTTPRequestHandler):
                 "runs, it keeps running with its job and opens a new address for it.",
             )
             return
-        self._send(web.redirect("/"), cookie=session)
+        self._send(web.redirect(routes.landing(self.ui.app)), cookie=session)

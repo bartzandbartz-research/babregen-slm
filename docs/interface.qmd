@@ -84,7 +84,12 @@ the line under a unit is left out for these steps.
 
 A mutation report or a run is marked stale when the module or the evaluations it was made
 from have changed, and the overview then proposes the rerun. The top bar links the pages
-"Start", "Study", "Overview", "Jobs", "Coach" and "Settings". It shows the pilots,
+"Study", "Start", "Overview", "Jobs", "Coach" and "Settings", and marks the page that is
+open. The interface opens on "Study" if the project names a study, and on "Start"
+otherwise. On "Study" and on the page of a result of the study, a line of steps stands
+above the block of the next action: the stages that are done, the stage that is open with
+its count, such as "controls 3 of 7", and the stages to come. The job of a run is named
+with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the pilots,
 the job that runs and the number of files that are not committed. The number is what
 `git status` lists below the project, whoever wrote the files, and it is the same on every
 page. If `regen/ui.toml` cannot be read, the bar says so in the place of the pilots, and the
