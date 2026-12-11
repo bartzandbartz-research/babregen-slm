@@ -129,7 +129,10 @@ def setup_files(sub, *names: str) -> None:
 
 def test_the_files_of_the_setup_come_before_the_first_control(sub):
     action = act(sub, plan=WITH_SETUP)
-    assert action.state == "setup" and action.who == "terminal" and not action.href
+    assert action.state == "setup" and action.who == "browser"
+    assert (
+        action.href == "/study/setup" and action.label == "write the files of the setup"
+    )
     assert action.title == "write the 2 files of the setup"
     assert f"{STUDY}/setup/model-sha256.txt, {STUDY}/setup/pytest.log" in action.text
     assert guide.SETUP_NOTE in action.text

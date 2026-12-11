@@ -401,9 +401,13 @@ and writes it to `<study>/controls/candidates/<name>.py` on a button
 a terminal. It never replaces a file. A control without a source is a file that the
 user writes or a tracked file of the project. The key `setup` lists the files that
 the study wants below `<study>/setup/` before its first run. While one is missing and
-the study has no canary and no run, the page "Study" asks for them first, with the
-lines for a terminal: for `model-sha256.txt` the hash of the model file with its name,
-for `pytest.log` the log of the test suite, and a comment line for any other name.
+the study has no canary and no run, the page "Study" asks for them first. The page
+`/study/setup` writes each missing file with one button: for `pytest.log` what the
+test suite of the project prints, for `model-sha256.txt` the hash of a model file
+that LM Studio holds, with its name. The hash is written only if it is the setting
+Model SHA-256, the file is one of the list and never a typed path, and a file that is
+there is never written again. Nothing is committed. The block and the page also show the
+lines for a terminal, with a comment line for any other name, which no button writes.
 `mutate_timeout`, `attempts` and `tries` may be
 left out. A table `[[plan.repetitions]]` names one completed run that the protocol
 repeats once, with its unit and its seed. The repetitions come after the runs and are

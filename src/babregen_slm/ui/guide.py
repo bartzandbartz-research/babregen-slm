@@ -296,15 +296,27 @@ MADE_NOTE = f"The next page shows each file before it is written. {KEPT_NOTE}"
 """What the page "Study" says about candidates that the interface makes."""
 
 SETUP_NOTE = (
-    "The plan names these files of the setup, and no step of the interface writes "
-    "them: the hash is computed and the test suite runs on this machine, before the "
-    "first control. MODEL_FILE is the model file, as the setup of the study sets it. "
+    "The plan names these files of the setup: the hash is computed and the test suite "
+    "runs on this machine, before the first control. The page of the setup files "
+    "writes each with one button. The lines below do the same in a terminal, where "
+    "MODEL_FILE is the model file, as the setup of the study sets it. "
     "Without it the line of the hash writes nothing and says so. The hash that "
     "cat prints must be the hash of the settings, and the log must end with a line "
     "that counts only passed tests. The files need no commit now: they go into the "
     "commit of the machine part. Then load this page again."
 )
 """What the page "Study" says below the commands of the setup files."""
+
+
+SETUP_HREF = "/study/setup"
+"""The page that writes the files of the setup with one button each."""
+
+
+def missing_setup(root: Path, study: str, plan: StudyPlan | None) -> tuple[str, ...]:
+    """The files of the setup that the plan names and that are not there."""
+    if plan is None or not study:
+        return ()
+    return tuple(n for n in plan.setup if not (root / study / "setup" / n).is_file())
 
 
 def setup_commands(study: str, names: Collection[str]) -> str:
@@ -351,8 +363,10 @@ def _setup(root: Path, study: str, plan: StudyPlan | None, facts) -> Action | No
             if len(missing) == 1
             else f"write the {len(missing)} files of the setup"
         ),
-        "terminal",
+        "browser",
         f"Not there: {files}. {SETUP_NOTE}",
+        "write the files of the setup",
+        SETUP_HREF,
         command=setup_commands(study, missing),
     )
 

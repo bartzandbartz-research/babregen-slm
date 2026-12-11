@@ -173,3 +173,8 @@ note = "the settings of the test of the question to the model server before a ru
 ref = "tests/test_ui_server.py"
 kind = "test"
 note = "the address of the model server, which the settings page shows as text"
+
+[[consumers]]
+ref = "tests/test_ui_study_page.py"
+kind = "test"
+note = "the hash of the settings that the file of the setup must hold"

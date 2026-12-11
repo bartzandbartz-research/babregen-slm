@@ -228,10 +228,13 @@ the step".
 
 ### The files of the setup
 
-The first block reads "Next: write the 2 files of the setup" and says that you act in a
-terminal. The plan names two files that no step of the interface writes: the hash of the
-model file and the log of the test suite. The block shows the lines. Type them in a second
-terminal, with `MODEL_FILE` set to the model file:
+The first block reads "Next: write the 2 files of the setup". The plan names two files:
+the hash of the model file and the log of the test suite. The link "write the files of
+the setup" opens a page with one button for each. "Run the tests and write pytest.log"
+runs the test suite. "Hash the model file and write model-sha256.txt" reads a model
+file that LM Studio holds, and writes nothing if its hash differs from the setting
+Model SHA-256. A file that is there is never written again. The block also shows the
+lines that do the same in a second terminal, with `MODEL_FILE` set to the model file:
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen

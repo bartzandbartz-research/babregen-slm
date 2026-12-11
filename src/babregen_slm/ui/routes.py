@@ -18,6 +18,8 @@ from __future__ import annotations
 import hashlib
 import re
 import shlex
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -653,6 +655,7 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         "commit",
         "report",
         "home",
+        "setup",
         *REVIEW_JOBS,
     ):
         return None
@@ -960,6 +963,189 @@ def post_study_home(request: Request) -> Response:
         work,
         writes=True,
     )
+
+
+# --- the files of the setup ------------------------------------------------------------
+
+SETUP_TIMEOUT = 1800
+"""Seconds that the test suite of the project may take for the log of the setup."""
+
+SETUP_TITLE = "The files of the setup"
+
+
+def setup_test_command() -> list[str]:
+    """The command whose output is the log of the setup: the test suite of the project,
+    with the Python that runs the interface."""
+    return [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+
+def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> str:
+    parts = []
+    if "pytest.log" in missing:
+        parts.append(
+            "<h2>pytest.log</h2><p>The button runs the test suite of the project and "
+            f"writes what it prints to {html.esc(study)}/setup/pytest.log. The log must "
+            "end with a line that counts only passed tests.</p>"
+            f'<pre class="log">{html.esc(shlex.join(setup_test_command()))}</pre>'
+            + str(
+                html.form(
+                    guide.SETUP_HREF,
+                    request.token,
+                    '<input type="hidden" name="name" value="pytest.log">',
+                    "Run the tests and write pytest.log",
+                )
+            )
+        )
+    if "model-sha256.txt" in missing:
+        files = model_files()
+        if files:
+            options = "".join(
+                f'<label><input type="radio" name="file" value="{html.esc(p)}"'
+                f"{' checked' if len(files) == 1 else ''}> "
+                f"{html.esc(p.parent.name)}/{html.esc(p.name)}</label><br>"
+                for p in files
+            )
+            chooser = str(
+                html.form(
+                    guide.SETUP_HREF,
+                    request.token,
+                    '<input type="hidden" name="name" value="model-sha256.txt">'
+                    + options,
+                    "Hash the model file and write model-sha256.txt",
+                )
+            )
+        else:
+            chooser = (
+                "<p>LM Studio holds no model file on this machine, so the page has "
+                "nothing to hash. Use the lines for a terminal below.</p>"
+            )
+        parts.append(
+            "<h2>model-sha256.txt</h2><p>The button reads the chosen model file, which "
+            "takes a while for a file of many gigabytes, and writes its SHA-256 and "
+            f"its name to {html.esc(study)}/setup/model-sha256.txt. It writes nothing "
+            "if the hash differs from the setting Model SHA-256.</p>" + chooser
+        )
+    return "".join(parts)
+
+
+def study_setup_page(request: Request) -> Response:
+    """``GET /study/setup``: the files of the setup that are missing, each with the
+    button that writes it, and the lines that do the same in a terminal."""
+    app = request.app
+    ui = studyplan.load_ui(app.project.root)
+    if not ui.study:
+        return problem(request, 409, SETUP_TITLE, NO_STUDY)
+    missing = guide.missing_setup(app.project.root, ui.study_dir, ui.plan)
+    back = f"<p>{html.link('/study', 'Back to the study')}</p>"
+    if not missing:
+        return render(
+            request,
+            SETUP_TITLE,
+            "<p>Every file of the setup that the plan names is there.</p>" + back,
+        )
+    other = [n for n in missing if n not in studyplan.SETUP_FILES]
+    body = (
+        "<p>A file that is there is never written again. Nothing is committed: the "
+        "commit of the machine part takes the files.</p>"
+        + _setup_buttons(request, ui.study_dir, missing)
+        + (
+            f"<p>No button writes {html.esc(', '.join(other))}: only the protocol says "
+            "what such a file holds.</p>"
+            if other
+            else ""
+        )
+        + "<details><summary>The same in a terminal</summary>"
+        f'<pre class="log">{html.esc(guide.setup_commands(ui.study_dir, missing))}</pre>'
+        "</details>" + back
+    )
+    return render(request, SETUP_TITLE, body)
+
+
+def post_study_setup(request: Request) -> Response:
+    """``POST /study/setup``: write one file of the setup that is missing. The model
+    file is one that `model_files` lists, never a path of the request."""
+    app = request.app
+    root = app.project.root
+    ui = studyplan.load_ui(root)
+    name = request.one("name")
+    missing = guide.missing_setup(root, ui.study_dir, ui.plan) if ui.study else ()
+    if name not in missing or name not in studyplan.SETUP_FILES:
+        return problem(
+            request,
+            409,
+            SETUP_TITLE,
+            "The file is there, or the plan does not name it, or no button writes it. "
+            "Nothing was written.",
+        )
+    target = root / ui.study_dir / "setup" / name
+    rel = f"{ui.study_dir}/setup/{name}"
+    back = ({"text": "Back to the study", "href": "/study"},)
+    if name == "model-sha256.txt":
+        chosen = request.one("file")
+        path = next((p for p in model_files() if str(p) == chosen), None)
+        if path is None:
+            return problem(
+                request, 400, SETUP_TITLE,
+                "Choose one of the model files that the page lists.",
+            )  # fmt: skip
+
+        def work() -> Outcome:
+            digest = file_sha256(path)
+            wanted = config.load_machine(app.project.state_dir).local.model_sha256
+            if digest != wanted:
+                return Outcome(
+                    "failed",
+                    "the hash of the file differs from the setting",
+                    message=f"The SHA-256 of {path.parent.name}/{path.name} is {digest}. "
+                    f"It differs from the setting Model SHA-256, {wanted or 'which is empty'}. "
+                    "Nothing was written. Choose the file of the model that the study "
+                    "names, or correct the setting.",
+                    next=(
+                        {
+                            "text": "Back to the files of the setup",
+                            "href": guide.SETUP_HREF,
+                        },
+                    ),
+                )
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as stream:
+                stream.write(f"{digest}  {path.name}\n")
+            return Outcome(
+                "ok", f"{rel} written",
+                message=f"{rel} holds the hash {digest} and the name {path.name}. "
+                "Nothing was committed.",
+                next=back,
+            )  # fmt: skip
+
+        return start(request, "setup", f"write {name}", {"file": path.name}, work, True)
+
+    def run() -> Outcome:
+        try:
+            done = subprocess.run(
+                setup_test_command(), cwd=root, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                encoding="utf-8", errors="replace", timeout=SETUP_TIMEOUT, check=False,
+            )  # fmt: skip
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return Outcome(
+                "failed", "the test suite did not end",
+                message=f"{exc}. Nothing was written.",
+                next=({"text": "Back to the files of the setup", "href": guide.SETUP_HREF},),
+            )  # fmt: skip
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("x", encoding="utf-8") as stream:
+            stream.write(done.stdout)
+        last = (done.stdout.strip().splitlines() or ["no output"])[-1]
+        return Outcome(
+            "ok" if done.returncode == 0 else "result",
+            f"{rel} written",
+            message=f"The test suite ended with the code {done.returncode}. The last "
+            f"line of the log is: {last}. The log must count only passed tests. "
+            "Nothing was committed.",
+            next=back,
+        )
+
+    return start(request, "setup", f"write {name}", {}, run, True)
 
 
 def study_commit_page(request: Request) -> Response:
@@ -2039,6 +2225,8 @@ ROUTES: tuple[Route, ...] = (
     _route("POST", r"/project", post_project),
     _route("GET", r"/study", study_page),
     _route("POST", r"/study/chain", post_chain),
+    _route("GET", r"/study/setup", study_setup_page),
+    _route("POST", r"/study/setup", post_study_setup),
     _route("GET", r"/study/home", study_home_page),
     _route("POST", r"/study/home", post_study_home),
     _route("GET", r"/study/commit", study_commit_page),

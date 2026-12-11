@@ -313,9 +313,13 @@ def test_the_setup_files_of_the_plan_are_asked_for_with_their_commands(sub):
     body = page(sub).body
     block = lead(body)
     assert "Next: write the 2 files of the setup" in block
-    assert "You act, in a terminal, in the project root." in block
+    assert "You act, in the browser." in block
     assert f"mkdir -p {STUDY}/setup" in block and "uv run pytest -q" in block
-    assert 'class="go"' not in body.split('<div class="lead', 1)[1].split("</div>")[0]
+    block_html = body.split('<div class="lead', 1)[1].split("</div>")[0]
+    assert (
+        '<a class="go" href="/study/setup">write the files of the setup</a>'
+        in block_html
+    )
 
 
 def test_the_job_of_a_run_is_named_with_its_place_in_the_plan(sub):
@@ -466,3 +470,68 @@ def test_the_page_offers_the_chain_only_before_a_run_and_one_press_turns_it_off(
         assert ">Stop the chain after the run that runs now</button>" in page
         assert web.post("/study/chain", {"chain": "off"}).status == 303
         assert not server.app.chain
+
+
+# -- the files of the setup are written by buttons
+
+
+def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
+    sub, tmp_path, monkeypatch
+):
+    """The pytest log and the hash of the model file were typed lines with a variable
+    MODEL_FILE that the person had to set (study walk of 2026-12-11)."""
+    import hashlib
+    import sys
+
+    from babregen_slm.ui import config
+
+    named(sub, dataclasses.replace(PLAN, setup=studyplan.SETUP_FILES))
+    model = tmp_path / "m" / "q.gguf"
+    model.parent.mkdir()
+    model.write_bytes(b"weights")
+    digest = hashlib.sha256(b"weights").hexdigest()
+    monkeypatch.setattr(routes, "model_files", lambda: (model,))
+    monkeypatch.setattr(
+        routes,
+        "setup_test_command",
+        lambda: [sys.executable, "-c", "print('2 passed')"],
+    )
+    place = sub / STUDY / "setup"
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        assert 'href="/study/setup"' in web.get("/study").body
+        shown = web.get("/study/setup").body
+        assert ">Run the tests and write pytest.log</button>" in shown
+        assert ">Hash the model file and write model-sha256.txt</button>" in shown
+        assert "mkdir -p" in shown  # the lines for a terminal stay as the other way
+        # a path that the page did not list is not read
+        assert (
+            web.post(
+                "/study/setup", {"name": "model-sha256.txt", "file": "/etc/passwd"}
+            ).status
+            == 400
+        )
+        # the hash must be the hash of the settings
+        refused = web.get(
+            web.post(
+                "/study/setup", {"name": "model-sha256.txt", "file": str(model)}
+            ).headers["location"]
+        ).body
+        assert (
+            "differs from the setting" in refused
+            and not (place / "model-sha256.txt").exists()
+        )
+        state = server.app.project.state_dir
+        machine = config.load_machine(state)
+        local = dataclasses.replace(machine.local, model_sha256=digest)
+        config.write_machine(state, dataclasses.replace(machine, local=local))
+        web.post("/study/setup", {"name": "model-sha256.txt", "file": str(model)})
+        assert (place / "model-sha256.txt").read_text() == f"{digest}  q.gguf\n"
+        web.post("/study/setup", {"name": "pytest.log"})
+        assert (place / "pytest.log").read_text() == "2 passed\n"
+        # a file that is there is never written again
+        (place / "pytest.log").write_text("kept\n")
+        assert web.post("/study/setup", {"name": "pytest.log"}).status == 409
+        assert (place / "pytest.log").read_text() == "kept\n"
+        assert web.post("/study/setup", {"name": "notes.txt"}).status == 409
