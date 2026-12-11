@@ -38,7 +38,7 @@ __all__ = [
     "situation_of",
 ]
 
-DEFAULT_ENDPOINT = "http://127.0.0.1:1234"
+DEFAULT_ENDPOINT = config.DEFAULT_ENDPOINT
 """The model server that is asked if the settings name none."""
 
 MAX_TEXT = 8000

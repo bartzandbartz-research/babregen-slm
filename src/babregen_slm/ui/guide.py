@@ -182,6 +182,8 @@ def _settings(machine: MachineConfig, ui: UiConfig, spec: RegenSpec) -> Action |
             ("Model", local.model),
             ("Model SHA-256", local.model_sha256),
             ("Context length", local.context_length),
+            ("Template", local.template),
+            ("Reasoning", local.reasoning),
         )
         if value is None
     ]
@@ -190,9 +192,10 @@ def _settings(machine: MachineConfig, ui: UiConfig, spec: RegenSpec) -> Action |
             "settings",
             "enter the settings of this machine",
             "browser",
-            f"Missing: {', '.join(missing)}. The step local needs them to reach the "
-            f"model server, and the protocol record {ui.protocol} names the values that "
-            "the study expects.",
+            f"Missing: {', '.join(missing)}. A run needs them to reach the model server "
+            f"and to write its prompt, and the protocol record {ui.protocol} names the "
+            "values that the study expects. An empty template would be the default of "
+            "the tool and not the template of the record.",
             "open the settings",
             "/settings",
         )

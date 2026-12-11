@@ -9,6 +9,7 @@ directory; never committed. It is loaded strictly, by the reader of regen/ui.tom
 step."""
 pace = "slow"
 public = [
+    "DEFAULT_ENDPOINT",
     "DEFAULT_PORT",
     "REASONING",
     "TEMPLATES",

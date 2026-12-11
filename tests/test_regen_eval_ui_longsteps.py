@@ -271,6 +271,36 @@ def test_local_uses_the_settings_of_the_machine_and_nothing_free(sub):
     assert plan.out == ""
 
 
+def test_a_run_of_a_study_needs_the_template_and_the_reasoning_mode(sub):
+    """An empty template meant that no option was passed, and ``local`` then took its
+    default ``chatml``, whatever the protocol record of the study said. Nothing compared
+    the two, so a whole study could run with the wrong prompt format (study of
+    2026-12-11)."""
+    step = steps.STEPS["local"]
+    bare = config.MachineConfig(None, config.LocalOptions("m", "cd" * 32, 4096))
+    study = context(sub, machine=bare, protocol="why-add", study="regen/runs/study")
+    blocked = " ".join(step.blockers(study))
+    assert '"Template" on the settings page' in blocked
+    assert '"Reasoning" on the settings page' in blocked
+    # outside a study the defaults of local are a choice of the person
+    assert step.blockers(context(sub, machine=bare, protocol="why-add")) == []
+
+
+def test_local_is_told_the_endpoint_also_if_the_settings_name_none(sub):
+    step = steps.STEPS["local"]
+    machine = config.MachineConfig(
+        None, config.LocalOptions("m", "cd" * 32, 4096, None, "qwen4", "off")
+    )
+    ctx = context(sub, machine=machine, protocol="why-add")
+    argv = step.plan(ctx, values(step, unit=UNIT, canary=True)).argv
+    for option, value in (
+        ("--endpoint", config.DEFAULT_ENDPOINT),
+        ("--template", "qwen4"),
+        ("--reasoning", "off"),
+    ):
+        assert argv[argv.index(option) + 1] == value
+
+
 # -- the commands themselves, run to the end (slow)
 
 
@@ -572,13 +602,16 @@ def test_a_job_without_listed_files_offers_no_commit_button(browser, sub):
 # -- a study: the template of the machine, and the places that the report reads
 
 STUDY = "regen/runs/study"
-MACHINE = config.MachineConfig(None, config.LocalOptions("m", "cd" * 32, 4096))
+MACHINE = config.MachineConfig(
+    None, config.LocalOptions("m", "cd" * 32, 4096, None, "chatml", "off")
+)
 
 
 def test_local_passes_the_template_and_the_reasoning_of_the_machine(sub):
     step = steps.STEPS["local"]
+    bare = config.MachineConfig(None, config.LocalOptions("m", "cd" * 32, 4096))
     plain = step.plan(
-        context(sub, machine=MACHINE, protocol="why-add"), values(step, unit=UNIT)
+        context(sub, machine=bare, protocol="why-add"), values(step, unit=UNIT)
     )
     assert "--template" not in plain.argv and "--reasoning" not in plain.argv
     local = config.LocalOptions("m", "cd" * 32, 4096, None, "qwen4", "off")
@@ -795,7 +828,9 @@ def test_a_plan_that_names_its_repetitions_refuses_the_tick_for_another_run(sub)
 
 def test_every_form_says_what_its_step_does_and_where_it_writes(browser, sub):
     assert set(steps.ABOUT) == set(steps.STEPS)
-    options = config.LocalOptions("qwen4-35b-a3b", "cd" * 32, 32768, None, "qwen4")
+    options = config.LocalOptions(
+        "qwen4-35b-a3b", "cd" * 32, 32768, None, "qwen4", "off"
+    )
     machine = config.MachineConfig(None, options)
     bare = context(sub, machine=machine, protocol="why-add")
     named = context(sub, machine=machine, protocol="why-add", study=STUDY)
@@ -805,10 +840,7 @@ def test_every_form_says_what_its_step_does_and_where_it_writes(browser, sub):
     assert f"{STUDY}/mutation/<unit>.toml" in told["mutate"]
     assert f"{STUDY}/controls/candidates/" in told["score"]
     assert f"{STUDY}/<unit>-seed<seed>-try<k>" in told["local"]
-    assert (
-        "Generator: qwen4-35b-a3b, template qwen4, reasoning the default"
-        in told["local"]
-    )
+    assert "Generator: qwen4-35b-a3b, template qwen4, reasoning off" in told["local"]
     assert "Protocol: why-add." in told["local"]
     assert f"{STUDY}/rescore" in told["rescore"]
     assert f"{STUDY}/gate" in told["gate-start"]

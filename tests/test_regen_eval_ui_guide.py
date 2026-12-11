@@ -39,7 +39,13 @@ PLAN = studyplan.StudyPlan(
     tries=3,
 )
 SET = config.MachineConfig(
-    local=config.LocalOptions(model="m", model_sha256="0" * 64, context_length=4096)
+    local=config.LocalOptions(
+        model="m",
+        model_sha256="0" * 64,
+        context_length=4096,
+        template="chatml",
+        reasoning="off",
+    )
 )
 
 
@@ -330,7 +336,13 @@ def test_missing_settings_come_before_the_canary_and_not_before_the_controls(sub
     mutated(sub)
     action = act(sub, machine=config.MachineConfig())
     assert action.state == "settings" and action.href == "/settings"
-    assert "Model, Model SHA-256, Context length" in action.text
+    assert "Model, Model SHA-256, Context length, Template, Reasoning" in action.text
+    # a template that is not chosen is missing: the default of local is not the study's
+    half = config.MachineConfig(
+        local=config.LocalOptions(model="m", model_sha256="0" * 64, context_length=4096)
+    )
+    action = act(sub, machine=half)
+    assert action.state == "settings" and "Missing: Template, Reasoning." in action.text
 
 
 def test_the_next_run_is_named_with_its_unit_and_its_seed(sub):

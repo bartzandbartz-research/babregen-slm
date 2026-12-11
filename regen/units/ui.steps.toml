@@ -259,3 +259,21 @@ decisions = ["interface-from-babregen"]
 ref = "tests/test_ui_parity.py"
 kind = "test"
 note = "compares the plan and the files of a step with the command of the terminal"
+
+[[intent]]
+id = "UISTP-9"
+scope = "the prompt format of a run of a study"
+invariant = """
+In a study the step local does not start before the settings name a template and a reasoning
+mode, and it names both as missing with the labels of the settings page. The command line of
+local always holds the endpoint, also when the settings name none, so a run does not depend on a
+default of the tool that the interface does not show."""
+reason = """
+In the study of 2026-12-11 an empty template meant the default of the tool, chatml, while the
+protocol record named qwen4. Nothing compared the two, and a reasoning mode that the record does
+not name was saved without a word."""
+evaluations = [
+    "test_a_run_of_a_study_needs_the_template_and_the_reasoning_mode",
+    "test_local_is_told_the_endpoint_also_if_the_settings_name_none",
+]
+decisions = ["interface-from-babregen"]

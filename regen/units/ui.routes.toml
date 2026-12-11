@@ -155,3 +155,17 @@ ref = "tests/conftest.py"
 kind = "test"
 note = """
 the fixture that keeps the settings page from asking the model server of the test machine"""
+
+[[intent]]
+id = "UIRTE-5"
+scope = "the settings page of a project with a study"
+invariant = """
+If the project names a study, the settings page lists the template and the reasoning mode as
+missing until both are chosen, and says that an empty choice would be the default of the tool
+and not the value of the record."""
+reason = """
+In the study of 2026-12-11 an empty template meant the default of the tool, chatml, while the
+protocol record named qwen4. Nothing compared the two, and a reasoning mode that the record does
+not name was saved without a word."""
+evaluations = ["test_the_settings_of_a_study_miss_the_template_and_the_reasoning_mode"]
+decisions = ["interface-from-babregen"]

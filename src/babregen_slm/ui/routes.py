@@ -1119,6 +1119,17 @@ def _setting(key: str, label: str, hint: str, value: str) -> str:
 _NEEDED = ("model", "model_sha256", "context_length")
 """The settings without which the step local does not start."""
 
+_OF_A_STUDY = ("template", "reasoning")
+"""The settings that a run of a study needs as well: its record fixes the prompt format."""
+
+
+def _names_a_study(request: Request) -> bool:
+    try:
+        return bool(studyplan.load_ui(request.app.project.root).study)
+    except ConfigurationError:
+        return False
+
+
 _HASH_LINE = re.compile(r"([0-9a-f]{64})(\s|$)")
 
 
@@ -1128,7 +1139,7 @@ def loaded_models(endpoint: str | None, mock: bool) -> list[tuple[str, int]]:
     nothing. The question is a list of models and no prompt."""
     try:
         client = LmStudioClient(
-            endpoint or "http://127.0.0.1:1234", timeout=2.0, mock=mock
+            endpoint or config.DEFAULT_ENDPOINT, timeout=2.0, mock=mock
         )
         return client.loaded_models()
     except (LmStudioError, ValueError):
@@ -1215,8 +1226,10 @@ def _settings_form(
         )
         for key, label, hint in _FIELDS
     )
+    study = _names_a_study(request)
+    wanted = _NEEDED + (_OF_A_STUDY if study else ())
     needed = [
-        label for key, label, _hint in _FIELDS if key in _NEEDED and not values[key]
+        label for key, label, _hint in _FIELDS if key in wanted and not values[key]
     ]
     offered = [label for key, label, _hint in _FIELDS if key in proposed]
     ready = (
@@ -1225,6 +1238,12 @@ def _settings_form(
         if needed
         else "<p>The step local has the values that it needs from this page.</p>"
     )
+    if study and any(not values[key] for key in _OF_A_STUDY):
+        ready += (
+            "<p>Choose the template and the reasoning mode that the record of the study "
+            "names. An empty choice would be the default of the tool, which the record "
+            "may not name, and nothing would say so.</p>"
+        )
     if offered:
         ready += (
             f"<p>The form holds a proposed value for: {html.esc(', '.join(offered))}. "

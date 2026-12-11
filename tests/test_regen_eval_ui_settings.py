@@ -211,7 +211,7 @@ def test_the_settings_propose_what_the_machine_can_read_and_save_nothing(
     assert _field(page, "context_length") == "4096"
     assert _field(page, "model_sha256") == digest
     text = main_text(page)
-    assert "Missing: Model, Model SHA-256, Context length." in text
+    assert "Missing: Model, Model SHA-256, Context length, Template, Reasoning." in text
     assert "proposed value for: Model, Model SHA-256, Context length." in text
     assert "Nothing is saved yet" in text
     assert "regen/runs/study/setup/model-sha256.txt" in text
@@ -242,6 +242,18 @@ def test_a_saved_value_is_not_replaced_by_a_proposal(client, git_repo, monkeypat
     assert _field(page, "model") == "other"
     assert _field(page, "context_length") == "100"
     assert "the model server" not in main_text(page).split("Model SHA-256")[0]
+
+
+def test_the_settings_of_a_study_miss_the_template_and_the_reasoning_mode(
+    client, git_repo
+):
+    assert "Missing: Model, Model SHA-256, Context length." in main_text(
+        client.get("/settings").body
+    )
+    studyplan.write_ui(git_repo, studyplan.UiConfig(study="study"))
+    page = main_text(client.get("/settings").body)
+    assert "Missing: Model, Model SHA-256, Context length, Template, Reasoning." in page
+    assert "the record of the study names" in page
 
 
 # -- R1-11: a damaged file while the server runs

@@ -51,7 +51,7 @@ from babregen.write import (
 )
 
 from babregen_slm.ui import html, results, reviews, status
-from babregen_slm.ui.config import MachineConfig
+from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import pilot_modules, plain, read_toml, unit_stem
 
@@ -762,6 +762,9 @@ def _local_missing(c: Context) -> list[str]:
         ("Model SHA-256", local.model_sha256),
         ("Context length", local.context_length),
     )
+    if c.study:
+        # a study fixes the prompt format: the default of local is no choice of its record
+        wanted += (("Template", local.template), ("Reasoning", local.reasoning))
     missing = [f'"{name}" on the settings page' for name, got in wanted if got is None]
     if c.spec is not None and c.protocol not in c.spec.decisions:
         missing.append(
@@ -880,7 +883,8 @@ def _plan_local(c: Context, v: Values) -> Plan:
         "--model-sha256", str(local.model_sha256), "--context-length", str(local.context_length),
         "--protocol", c.protocol,
     )  # fmt: skip
-    for key in ("endpoint", "template", "reasoning"):
+    argv += ["--endpoint", local.endpoint or DEFAULT_ENDPOINT]
+    for key in ("template", "reasoning"):
         argv += [f"--{key}", got] if (got := getattr(local, key)) else []
     for key in ("attempts", "seed"):
         argv += [f"--{key}", v[key]] if v[key] else []

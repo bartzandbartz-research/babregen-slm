@@ -23,6 +23,7 @@ from babregen.spec import toml_string
 from babregen.studyplan import FORMAT, read_strict, strict_keys, write_file
 
 __all__ = [
+    "DEFAULT_ENDPOINT",
     "DEFAULT_PORT",
     "REASONING",
     "TEMPLATES",
@@ -37,6 +38,10 @@ __all__ = [
 
 DEFAULT_PORT = 8765
 """The port of the server until the person changes it in the settings."""
+
+DEFAULT_ENDPOINT = "http://127.0.0.1:1234"
+"""The model server that is asked if the settings name no endpoint; the default of
+``babregen local``. The interface passes it, so a run does not depend on that default."""
 
 TEMPLATES = ("chatml", "mistral", "qwen4")
 """The values of ``--template`` of ``local``. The command line is the source; a test compares."""
