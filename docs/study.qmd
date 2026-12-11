@@ -1,0 +1,296 @@
+---
+title: "Runbook: the full study in the interface"
+subtitle: "The study of 41 runs on mathregen, with every step that the interface can take"
+---
+
+This page leads through the full study on the package `mathregen`: seven controls, the
+mutation analysis of two units, a canary, 41 runs, their reproduction, the gate on the
+surviving mutants, the coding of the rejected runs, and the report. Its protocol record is
+the one of
+[the setup page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html).
+The setup is typed in a terminal, as that page says. From the first control on, the study
+is led by the page "Study" of the interface, and this page takes the place of
+[the terminal page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-terminal.html).
+
+Walk [the trial](tutorial.qmd) once before this study. It has the same pages with five
+runs and can be thrown away. This page does not explain a page again that the trial
+explains.
+
+Every file of the study is written by a command or copied from a template. No file is
+typed in an editor.
+
+## Who acts where {#sec-run-where}
+
+| step | where | section |
+|:--|:--|:--|
+| tools, model, hash of the model file | terminal | Part 1 of the setup page |
+| clone, environment, interface | terminal | @sec-run-clone |
+| helper scripts, protocol record, plan, freeze | terminal | @sec-run-freeze |
+| first push of a published study | terminal | @sec-run-freeze |
+| two files of the setup | terminal, the page shows the lines | @sec-run-machine |
+| candidates, seven controls, mutation analysis | interface | @sec-run-machine |
+| settings, canary, 41 runs | interface | @sec-run-runs |
+| a deviation | interface makes the entry, terminal appends it | @sec-run-deviation |
+| reproduction | interface | @sec-run-commit |
+| home directory in the logs | terminal, the page shows the lines | @sec-run-commit |
+| commit of the machine part, and each push | interface | @sec-run-commit |
+| gate: start and seal | terminal, by an operator | @sec-run-gate |
+| gate: seal commit, three pages, ratings, check | interface | @sec-run-gate |
+| coding: approval of the agents | terminal | @sec-run-coding |
+| coding: start, pages, answers, agents, check | interface | @sec-run-coding |
+| a practice coding, if no run was rejected: start | terminal | @sec-run-coding |
+| report and its commit | terminal | @sec-run-report |
+
+: The steps of the study and where each is taken. {#tbl-run-where}
+
+Four steps stay in a terminal on purpose. The freeze is a tag that a person sets. The
+operator of the gate must not be the rater, and the interface is the tool of the rater.
+The browser cannot approve a command of an agent. A push to a new name on a server is
+typed by the person who owns the archive.
+
+## What was tested for this page {#sec-run-tested}
+
+The study of 41 runs was not run for this page. Its parts were tested as follows, on
+2026-12-11, with babregen 0.12.0 and babregen-slm 0.2.0, on scratch clones.
+
+- The listings of @sec-run-clone and @sec-run-freeze were run as written, against the two
+  servers, up to the tag of the freeze. The plan of `regen/ui.toml` then held twenty seeds
+  and one repetition.
+- On that clone, the page "Study" led through the two files of the setup, the four
+  candidates, the seven controls and the two mutation analyses. All controls gave the
+  expected verdict, 11 of 11 mutants of `fibonacci` and 28 of 31 of `primes` were killed.
+  The walk stopped at the settings, because the next step asks the model server.
+- From the settings to the report, the pages were tested in [the trial](tutorial.qmd),
+  with the model Qwen4-35B-A3B and a plan of two seeds. A run of 41 runs presses the same
+  form 41 times.
+- The step of the home directory (@sec-run-commit) was tested on a copy of the trial. The
+  page named 9 files, the two lines replaced the path, the commit held 123 files, none of
+  them with the path, and `babregen check --strict` reported 0 errors.
+- The practice coding (@sec-run-coding) was tested on a copy of the trial up to the commit
+  of the own answers. The proposals and the final answers were not run: they need the
+  approval of a person and the model.
+- The form of the deviation and the push after a commit are covered by the tests of the
+  package, the push with a repository on the same machine.
+
+Three things were not tested. No person clicked a page: a script sent the requests that
+the buttons send. No person rated a mutant or coded a run: the answers of the tests were
+placeholders. The coding of a rejected run was never run with a model, because no run of
+the trial was rejected.
+
+## The clone, the environment, the interface {#sec-run-clone}
+
+Take Part 1 of the setup page first. It ends with the variables `MODEL`, `MODEL_FILE` and
+`SHA` in the terminal. Then take its section "The clone" as written. The listing is
+repeated here, because one listing follows it that the setup page does not have:
+
+```bash
+cd ~
+mkdir ~/regen-study
+cd ~/regen-study
+git clone --branch babregen-v0.12.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
+cd babregen-examples/mathregen
+git switch -c study
+uv sync
+pwd
+```
+
+`mkdir` fails if `~/regen-study` exists. Then an earlier study lies there. Move it away
+or choose another directory, and read that name in every later listing.
+
+The next listing adds the interface to the environment of the study and commits the two
+files that change. The commit comes before the freeze, so the tag of the freeze names the
+interface that led the study:
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv add --dev "babregen-slm @ git+ssh://git@maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm.git"
+uv run babregen --version
+uv run babregen-slm --version
+git commit -m "chore: the interface of the study" pyproject.toml uv.lock
+git status --short
+```
+
+The two versions are `babregen 0.12.0` and `babregen-slm 0.2.0`, and the status prints
+nothing. `uv.lock` pins the commit of babregen-slm that was installed.
+
+## The scripts, the protocol record and the freeze {#sec-run-freeze}
+
+Go on with the setup page, from its section "The first check" to its end, as written:
+the first check, the helper scripts, the protocol record `my-study`, the plan, and the
+commit with the tag `my-study-v1`. In the test for this page the commit of the freeze
+held seven files.
+
+A study that others shall be able to check is pushed now, with the section "Publish the
+freeze" of the setup page. Its listing sets an upstream for the branch `study`. The
+interface offers a push after each of its commits from then on, and never forces one.
+Without that section nothing is pushed, and the interface says so and goes on.
+
+Where the setup page sends you to the terminal page, come back here.
+
+## Start the interface {#sec-run-start}
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv run babregen-slm preflight --no-server
+uv run babregen-slm web
+```
+
+The preflight must report `BABREGEN_PIN_OK` and no failed check. The second command
+serves the interface on `127.0.0.1` and opens the start page. Leave this terminal open
+and take a second one for the lines that the pages show. Set `MODEL_FILE` there again, as
+Part 2 of the setup page says.
+
+The coach is asked through the page "Coach" at any time. It explains and decides
+nothing. While a step runs and while a gate is blinded, the model is not asked.
+
+## The machine part without the model {#sec-run-machine}
+
+Open "Study" and follow its first block, as in the trial:
+
+1. "write the 2 files of the setup": type the lines of the block in the second terminal.
+2. "make the 4 candidates of controls that are missing": one button.
+3. Seven controls, each with "Preview" and "Start". Four must be accepted and three
+   rejected, as the block says before each one.
+4. Two mutation analyses. In the test for this page the one of `primes` took 73 seconds.
+
+A control that does not give the expected verdict stops the study. Do not go on: enter a
+deviation (@sec-run-deviation) and find the reason first.
+
+## The settings, the canary and the 41 runs {#sec-run-runs}
+
+Load the model in LM Studio as Part 1 of the setup page says, once, with the context
+length of the protocol record. The block now reads "enter the settings of this machine".
+Enter the model, the hash of the model file and the context length. The page compares
+them with the protocol record.
+
+Then follow the block: the canary, and after it one run at a time. The block names the
+unit, the seed and the count, for example "start run 1 of 41". The last run is the
+repetition of `fibonacci` with seed 1, which clause (8) plans. Each run is one "Preview"
+and one "Start". In the trial a run took between 19 and 33 seconds.
+
+Three rules of the record hold while the runs are made:
+
+- Nothing is committed between the freeze and the commit of the machine part. The
+  interface offers no commit before.
+- A run that ends accepted or rejected is a result and is not repeated. The block does
+  not offer it again.
+- An aborted run is tried again, at most three times. The block offers the same unit and
+  seed.
+
+The study can be stopped between two runs. Stop the server with Ctrl-C, and start it
+again later with the listing of @sec-run-start. The page "Study" counts what the study
+directory holds and goes on with the next run.
+
+## A deviation is written down when it occurs {#sec-run-deviation}
+
+Whatever happens that the record does not say is a deviation: a run that was started
+twice, a step in another order, a defect of the tool. Open "Coach" and fill the form
+"Write down a deviation": the id (`D1`, then `D2`), the number of the clause, and what
+happened, in your words. The page returns the block and the lines for a terminal that
+append it to `regen/runs/study/deviations.toml`. The interface writes no record. Type the
+lines in the second terminal.
+
+An entry that is written before the commit of the machine part goes into that commit.
+A later entry gets a commit of its own, with the line that the same page shows.
+
+## Reproduction, the home directory, the commit {#sec-run-commit}
+
+After the last run the block reads "score every final candidate again". The step calls no
+model and writes a copy of every run below `rescore/`.
+
+A log of pytest can hold the path of your home directory, and with it the name of your
+account. If a file of the study holds it, the block then reads "replace the home
+directory in … files" and shows two lines. They are the lines of the terminal page:
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+grep -rlI "$HOME" regen/runs/study
+grep -rlI "$HOME" regen/runs/study | xargs sed -i '' "s|$HOME|/Users/USER|g"
+```
+
+The first line lists the files, the second writes the directory as `/Users/USER` in them.
+On Linux the page shows `sed -i` without the empty argument. Load the page again. If the
+block reads "a file that a hash binds holds the home directory", stop: such a file must
+not change, and the block says what can be done.
+
+The block then reads "commit the machine part" with the number of files. Run the check of
+the records with the link beside it, then open the page of the commit. It lists every
+file and commits them with one button. In a published study, the page of the job offers
+the push.
+
+## The gate {#sec-run-gate}
+
+If a mutant survived, the block shows the command of the operator: the line `PROPOSER=`
+and the line of the script `operate_gate.sh`. An operator types both in a terminal. With
+one person, you are operator and rater, and the report of the study says so. The script
+prints no verdict. Do not open `regen/runs/study/gate/sealed/`.
+
+Then follow the page of the gate directory, as in the trial: commit the seal, and for
+each page build it, open it, rate, download the answers, take the file in, and commit.
+Run the check of the gate at the end. In a published study, push after each commit with
+the button of the job page: the page of the gate records whether the seal was pushed
+before the first rating.
+
+## The coding {#sec-run-coding}
+
+If a run was rejected, the block reads "start the coding of the rejected runs" and starts
+it with one button. The agents that write and check the proposals run only after their
+commands are approved. Stop the server and approve the two agent commands of
+`regen/agents.toml`, once, in a terminal:
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv run babregen-slm web --approve
+```
+
+Start the interface again and follow the page of the coding directory: build the own
+page, answer, take the file in, commit, run the proposing agent and the checking agent
+with their buttons, build the final page, answer, take the file in, commit, and run the
+check of the coding.
+
+If no run was rejected, the study has no coding, and the block goes on to the report. The
+path of the coding can then be walked once as a practice, on the control
+`fibonacci_binet`, which is wrong by construction:
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv run babregen coding start regen/runs/study/practice/coding regen/runs/study/controls/fibonacci_binet
+```
+
+The page "Overview" lists the directory. Its page leads as the page of a coding does.
+The answers of a practice are no result of the study, and `babregen report` does not read
+them.
+
+## The report {#sec-run-report}
+
+When every stage is done, the block starts with "Done:" and names the command of the
+report. Write the report, read it, and commit it:
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv run babregen report regen/runs/study --html --figures regen/runs/study/figures
+open regen/runs/study/REPORT.html
+git add regen/runs/study/REPORT.md regen/runs/study/REPORT.html regen/runs/study/figures
+git commit -m "study: the report and its figures"
+```
+
+The report lists the second run of `fibonacci` with seed 1 as a deviation, because it
+cannot know that the protocol plans it. Say so where the results are written up. In a
+published study, push the branch once more, with the last line of the section "Publish
+the freeze" of the setup page.
+
+The section "Results and the last check" of the terminal page reads the report: what each
+part says, how a recommendation becomes a change, and what a study of this size can
+claim.
+
+## If something fails
+
+- Paste the output of a failed command into the form "Explain a failed command" of the
+  page "Coach". During a blinded gate the fixed list of known failures answers, not the
+  model.
+- `uv run babregen-slm preflight` checks the tools, the pin of babregen, the settings and
+  the model server.
+- The tables "Troubleshooting" of the two pages of babregen name the failures of the
+  terminal steps.
+- A defect of the tool that is found after the freeze is entered as a deviation and is
+  not repaired before the last run, as clause (13) says.

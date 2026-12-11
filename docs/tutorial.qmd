@@ -6,8 +6,7 @@ subtitle: "One small study on mathregen, from the clone to the report"
 This page walks through one small study with the interface. The study is a trial: two
 units, two seeds for each unit, five runs. It is made to learn the pages, and its five runs
 support no statement about a model. A study that is meant to be published follows
-[the full workflow of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html),
-whose protocol record names 41 runs.
+[the runbook](study.qmd), whose protocol record names 41 runs.
 
 Every file of the trial is written by a command or copied from a template. No file is
 typed in an editor.
@@ -325,6 +324,11 @@ When every planned run is completed, the block reads "Next: score every final ca
 again". This step has no field and calls no model. It writes a rescored copy of every run.
 In the run for this page it reported "runs rescored: 5, every run is reproduced".
 
+If a log of the study holds the path of your home directory, the block first reads
+"replace the home directory" and shows two lines for a terminal. Type them and load the
+page again. The run for this page was made before the interface had this step, and its
+commit held the path in nine logs.
+
 The block then leads to the page "Commit the machine part of the study". The page lists
 every file that is new or changed, with the check of the records beside it, and commits
 them with one button and a fixed message. This is the first commit after the freeze. In
@@ -429,7 +433,5 @@ and go with it.
   protects the server.
 - [The coach](coach.qmd) describes what the model is given and the drafts of records.
 - [The reference](reference.qmd) lists every command and option.
-- A study to publish follows
-  [the full workflow of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html),
-  with its protocol record and its 41 runs. The interface leads through it in the same
-  way as through this trial.
+- [The runbook](study.qmd) leads through the full study with its protocol record and its
+  41 runs, and names the steps that stay in a terminal.

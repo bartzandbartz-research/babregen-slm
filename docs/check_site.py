@@ -17,6 +17,7 @@ EXPECTED_PAGES: tuple[str, ...] = (
     "index.html",
     "docs/getting-started.html",
     "docs/tutorial.html",
+    "docs/study.html",
     "docs/interface.html",
     "docs/coach.html",
     "docs/reference.html",

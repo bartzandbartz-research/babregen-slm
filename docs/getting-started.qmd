@@ -142,6 +142,7 @@ the known failures that match the text, or the next action of the study as the p
 ## Where to go on
 
 [The tutorial](tutorial.qmd) walks one small study from the clone to the report.
+[The runbook](study.qmd) leads through the full study of 41 runs.
 [The interface](interface.qmd) explains every page, the study and the two human steps.
 [The coach and the drafts](coach.qmd) explains what the model is given and how a draft
 becomes a record.
