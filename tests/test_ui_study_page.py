@@ -535,3 +535,10 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
         assert web.post("/study/setup", {"name": "pytest.log"}).status == 409
         assert (place / "pytest.log").read_text() == "kept\n"
         assert web.post("/study/setup", {"name": "notes.txt"}).status == 409
+
+
+def test_the_list_of_what_the_interface_did_is_called_history(sub):
+    """ "Jobs" is a word of the code: the page lists what was done, with its result."""
+    body = page(sub, "/jobs").body
+    assert '<a href="/jobs" aria-current="page">History</a>' in body
+    assert "<h1>History</h1>" in body and ">Jobs<" not in body

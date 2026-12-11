@@ -206,7 +206,7 @@ The server binds `127.0.0.1` and opens the start page in the browser. Leave the 
 open: Ctrl-C stops the server. Leave out `--mock-model` if the model server runs and the
 coach shall ask it (@sec-tut-model).
 
-The bar of every page has five entries: Study, Start, Overview, Jobs and Settings. The
+The bar of every page has five entries: Study, Start, Overview, History and Settings. The
 coach stands beside every page as a panel.
 The entry of the page that is open is marked.
 The trial needs one of them most of the time.

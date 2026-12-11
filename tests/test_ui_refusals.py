@@ -96,7 +96,7 @@ def test_a_link_never_leaves_the_server_also_with_a_tab_in_it(href):
 
 def test_the_page_of_a_refusal_of_the_server_has_no_links_that_are_refused_too(live):
     """Without a session every page is the bare refusal, with the top bar: "Start",
-    "Overview", "Jobs", "Settings". Each of the four answers the same refusal. Right is a
+    "Overview", "History", "Settings". Each of the four answers the same refusal. Right is a
     refusal without links that cannot work."""
     reply = Client(live).get("/overview")
     assert reply.status == 403

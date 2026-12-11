@@ -87,7 +87,7 @@ The bar at the top of every page links six pages.
 | Start | `/` | the choice of the pilots, the protocol record and the study directory |
 | Study | `/study` | the one next action of the study, the stages against the plan, every result |
 | Overview | `/overview` | one line per module of the pilots, and every gate and coding directory |
-| Jobs | `/jobs` | the actions that the interface took, each with its result |
+| History | `/jobs` | the actions that the interface took, each with its result |
 | Coach | `/coach` | a question about the next action, or a failed command to explain |
 | Settings | `/settings` | the port and the model of this machine |
 

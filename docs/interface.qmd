@@ -84,7 +84,7 @@ the line under a unit is left out for these steps.
 
 A mutation report or a run is marked stale when the module or the evaluations it was made
 from have changed, and the overview then proposes the rerun. The top bar links the pages
-"Study", "Start", "Overview", "Jobs" and "Settings", and marks the page that is
+"Study", "Start", "Overview", "History" and "Settings", and marks the page that is
 open. The interface opens on "Study" if the project names a study, and on "Start"
 otherwise. On "Study" and on the page of a result of the study, a line of steps stands
 above the block of the next action: the stages that are done, the stage that is open with

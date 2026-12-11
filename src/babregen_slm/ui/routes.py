@@ -1301,7 +1301,7 @@ def jobs_page(request: Request) -> Response:
         )
     else:
         body = html.Html("<p>No action has run yet.</p>")
-    return render(request, "Jobs", body)
+    return render(request, "History", body)
 
 
 def _result_cell(value: object, root: Path) -> object:
