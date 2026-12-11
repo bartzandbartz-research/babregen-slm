@@ -150,3 +150,14 @@ def test_a_draft_that_a_model_worded_is_not_written_on_yes_alone(
     assert main(argv) == 2
     assert "the model worded" in capsys.readouterr().err
     assert not (git_repo / "regen/decisions/worded.toml").exists()
+
+
+def test_the_interface_does_not_start_with_another_babregen_than_the_pin(
+    git_repo, capsys
+):
+    (git_repo / "uv.lock").write_text(
+        'version = 1\n\n[[package]]\nname = "babregen"\nversion = "0.0.1"\n'
+    )
+    assert main(["--root", str(git_repo), "web", "--check"]) == 2
+    err = capsys.readouterr().err
+    assert "pins babregen 0.0.1" in err and "uv run babregen-slm web" in err

@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
@@ -27,7 +28,9 @@ __all__ = [
     "UnsupportedBabregen",
     "check_lms_loaded",
     "parse_lms_ps",
+    "pinned_babregen",
     "require_babregen",
+    "require_pinned_babregen",
     "run_preflight",
     "scan_home_leaks",
 ]
@@ -110,6 +113,49 @@ def require_babregen() -> str:
             f"package needs babregen {_range()}."
         ) from exc
     return text
+
+
+def pinned_babregen(root: Path) -> str | None:
+    """The version of babregen that ``uv.lock`` of the project at `root` pins.
+
+    ``None`` if the project has no such file, if the file cannot be read, or if it does not
+    name babregen.
+    """
+    try:
+        lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    for package in lock.get("package", ()):
+        if isinstance(package, dict) and package.get("name") == "babregen":
+            version = package.get("version")
+            return version if isinstance(version, str) else None
+    return None
+
+
+def require_pinned_babregen(root: Path) -> str:
+    """The version of the running babregen, if it is the one that the project pins.
+
+    A step of the interface runs babregen with the Python that runs the interface. A study
+    names ``uv.lock`` in its protocol record as the pin of the tool, so an interface that
+    is started from another environment would judge with another babregen than the study
+    states. A project without ``uv.lock``, or whose file does not name babregen, has no
+    pin, and every supported babregen is accepted.
+
+    Raises:
+        UnsupportedBabregen: If ``uv.lock`` of the project pins another version than the
+            one that runs.
+    """
+    running = require_babregen()
+    pinned = pinned_babregen(root)
+    if pinned is not None and pinned != running:
+        raise UnsupportedBabregen(
+            f"this interface runs babregen {running}, and uv.lock of the project pins "
+            f"babregen {pinned}. A step would judge with another babregen than the "
+            "project states. Start the interface in the environment of the project: "
+            "`uv run babregen-slm web` in the project root, with babregen-slm among its "
+            "dependencies."
+        )
+    return running
 
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -348,6 +394,21 @@ def run_preflight(
         )
     except UnsupportedBabregen as exc:
         results.append(CheckResult("BABREGEN_VERSION", "fail", str(exc)))
+    else:
+        pinned = pinned_babregen(root)
+        try:
+            require_pinned_babregen(root)
+        except UnsupportedBabregen as exc:
+            results.append(CheckResult("BABREGEN_PIN", "fail", str(exc)))
+        else:
+            if pinned is not None:
+                results.append(
+                    CheckResult(
+                        "BABREGEN_PIN_OK",
+                        "ok",
+                        f"babregen {pinned} is the version that uv.lock pins.",
+                    )
+                )
     if not (root / "regen" / "architecture.toml").is_file():
         results.append(
             CheckResult(

@@ -44,7 +44,12 @@ from babregen_slm.authoring import (
     write_intents,
 )
 from babregen_slm.lmstudio import LmStudioClient, NonLocalEndpointError
-from babregen_slm.preflight import UnsupportedBabregen, require_babregen, run_preflight
+from babregen_slm.preflight import (
+    UnsupportedBabregen,
+    require_babregen,
+    require_pinned_babregen,
+    run_preflight,
+)
 
 __all__ = ["USER_ERRORS", "build_parser", "main"]
 
@@ -84,6 +89,7 @@ def _web(args: argparse.Namespace) -> int:
 
         approve(root)
         return 0
+    require_pinned_babregen(root)
     if args.check:
         print(ui.check(root, args.port))
         return 0

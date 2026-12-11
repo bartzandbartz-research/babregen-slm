@@ -50,6 +50,11 @@ Without these values the Makefile runs `uv run python`, the environment of this 
 The package defines the command `babregen-slm`. The form `python -m babregen_slm` is the
 same command, and the rest of this documentation writes `babregen-slm`.
 
+A step of the interface runs babregen with the Python that runs the interface. If the
+project has a file `uv.lock` that pins another babregen than the one that runs,
+`babregen-slm web` does not start and says so: start it in the environment of the project,
+with `uv run babregen-slm web`. The [tutorial](tutorial.qmd) shows the install.
+
 Every start of the command line checks the installed babregen. If babregen is missing, or
 lacks a module that this package calls, every command stops with one line and the exit
 code 2. A babregen later than 0.12.0 is accepted.

@@ -87,3 +87,33 @@ def test_the_preflight_reports_a_project_without_records_and_no_model(tmp_path):
     assert found["PROJECT_NO_RECORDS"].status == "fail"
     assert found["MODEL_NOT_SET"].status == "warn"
     assert found["BABREGEN_VERSION_OK"].status == "ok"
+
+
+def lock(root, version):
+    (root / "uv.lock").write_text(
+        f'version = 1\n\n[[package]]\nname = "other"\nversion = "9"\n\n'
+        f'[[package]]\nname = "babregen"\nversion = "{version}"\n'
+    )
+
+
+def test_the_interface_runs_the_babregen_that_the_project_pins(tmp_path):
+    running = preflight.require_babregen()
+    assert preflight.pinned_babregen(tmp_path) is None  # no uv.lock: no pin
+    assert preflight.require_pinned_babregen(tmp_path) == running
+    (tmp_path / "uv.lock").write_text("not toml [")
+    assert preflight.pinned_babregen(tmp_path) is None
+    lock(tmp_path, running)
+    assert preflight.require_pinned_babregen(tmp_path) == running
+    assert (
+        ids(preflight.run_preflight(tmp_path, None, None, None))[
+            "BABREGEN_PIN_OK"
+        ].status
+        == "ok"
+    )
+    lock(tmp_path, "0.0.1")
+    with pytest.raises(preflight.UnsupportedBabregen, match=r"pins babregen 0\.0\.1"):
+        preflight.require_pinned_babregen(tmp_path)
+    assert (
+        ids(preflight.run_preflight(tmp_path, None, None, None))["BABREGEN_PIN"].status
+        == "fail"
+    )
