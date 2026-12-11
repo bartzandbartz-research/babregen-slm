@@ -193,6 +193,7 @@ class UiServer(ThreadingHTTPServer):
             self.lock.release()
             raise
         self.app = web.App(project, store, panel=coach_pages.panel)
+        store.runner.after = lambda job: routes.chain_after(self.app, job)
         self.launch_token: str | None = secrets.token_urlsafe(32)
         self.sessions: set[str] = set()
         self.on_launch = None

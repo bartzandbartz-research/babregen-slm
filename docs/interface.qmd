@@ -483,6 +483,31 @@ model file and the log of the test suite, for example). The report is a step of 
 interface: its job lists `REPORT.md` and `REPORT.html` and has the commit button. The
 figures as files of their own are written in a terminal, with the option `--figures`.
 
+## The chain of runs {#sec-ui-chain}
+
+The runs of a study can follow one another without a press for each. The chain is off at
+every start of the server. Before a run of the plan, the page "Study" holds the folded
+line "Run the remaining runs without a press for each" with the button "Run the remaining
+runs one after the other". The press starts the run that the block names. When a run has
+completed, accepted or rejected, the server starts the next run as the button of the
+block would: with the same plan, the same refusals and the same question to the model
+server. The page script takes no part, so the chain does not need an open tab.
+
+The chain ends
+
+- at the first run that does not complete: an aborted, failed or cancelled run,
+- when the next action is no run of the plan, for example a stop or the reproduction,
+- when the model server is not ready or a refusal of the step applies,
+- with the button "Stop the chain after the run that runs now",
+- when the server stops.
+
+It never starts a second try. The page "Study" says why the chain ended by itself.
+
+After a stop class or the last try of the plan, the block reads "Stop". Once a block of
+`deviations.toml` of the study names the run directory that stopped it, the block offers
+"End the runs here: score the completed runs again". This is the reproduction of the
+completed runs and starts no run. The decision record `chain-of-runs` holds both rules.
+
 ## The coach beside every page {#sec-ui-coach}
 
 The coach stands beside every page as a panel: at the right in a wide window, below the

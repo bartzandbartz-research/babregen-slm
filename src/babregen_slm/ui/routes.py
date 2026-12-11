@@ -357,7 +357,8 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
             {**values, "phase": "start", "argv_sha256": plan.digest}
         )
     )
-    label = action.title[:1].upper() + action.title[1:]
+    said = action.label if action.lead == "Stop" else action.title
+    label = said[:1].upper() + said[1:]
     return (
         "<details open><summary>The command line that the button starts</summary>"
         f'<pre class="log">{html.esc(shlex.join(plan.argv))}</pre></details>'
@@ -365,6 +366,140 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
         + f'<p class="note">{html.link(action.href, "Open the form of the step")} '
         "shows the same values.</p>"
     )
+
+
+# --- the chain of runs -----------------------------------------------------------------
+
+CHAIN_STATES = ("runs", "repetition")
+"""The states of the guide whose action is the first try of a run of the plan."""
+
+CHAIN_RULE = (
+    "Each run starts when the run before it has completed. The chain ends at the first "
+    "run that does not complete, at anything the page would stop for, and when the "
+    "server stops. It never starts a second try."
+)
+
+
+def _is_run(action: guide.Action) -> bool:
+    return action.state in CHAIN_STATES and action.href.startswith("/step/local")
+
+
+def start_next(app: App) -> Job | str:
+    """Start the run that the page Study names as the next action, as its button does:
+    the same plan, the same refusals and the same question to the model server.
+
+    Returns:
+        Job | str: The job of the run, or the reason that nothing was started.
+    """
+    try:
+        loaded = load(app.project.root)
+        ui = studyplan.load_ui(app.project.root)
+        if loaded.spec is None or not ui.study:
+            return "The records do not load, or the project names no study."
+        action, _stages, _n = _guide(app, loaded.spec, ui)
+        if not _is_run(action):
+            return (
+                f"The next action is no run of the plan: {action.lead}: {action.title}."
+            )
+        step = steps.STEPS["local"]
+        machine = config.load_machine(app.project.state_dir)
+        context = steps.Context(
+            app.project.root, loaded.spec, ui.pilots, machine, ui.protocol,
+            ui.study_dir, ui.plan,
+        )  # fmt: skip
+        query = action.href.partition("?")[2]
+        chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
+        values = steps.read_values(step, context, {k: [v] for k, v in chosen.items()})
+        missing = step.blockers(context) if step.blockers else []
+        if missing:
+            return "Missing: " + "; ".join(missing)
+        if step.refuses and (reason := step.refuses(context, values)):
+            return reason
+        assert step.plan is not None
+        plan = step.plan(context, values)
+        against = server_ready(machine.local)
+        if against:
+            return f"{NOT_STARTED} {' '.join(against)}"
+        inputs = {k: v for k, v in values.items() if v not in ("", False)}
+        return app.store.runner.start(
+            step.name,
+            job_title(step, context, values),
+            {**inputs, "phase": "start", "out": plan.out, "chain": True},
+            list(plan.argv),
+            context.root,
+            plan.collect(),
+        )
+    except (ConfigurationError, SpecError, ValueError, Busy) as exc:
+        return str(exc)
+
+
+def chain_after(app: App, job: Job) -> None:
+    """What follows a long job while the chain is on: after a run of the study that has
+    completed, the next run; after a run that has not, nothing, and the chain is off.
+    A job of another kind leaves the chain as it is."""
+    if not app.chain or job.kind != "local":
+        return
+    if job.exit_class not in ("ok", "result"):
+        app.chain = False
+        app.chain_note = (
+            f"The chain of runs ended: {job.title} did not complete "
+            f"({job.exit_class}). No run was started after it."
+        )
+        return
+    started = start_next(app)
+    if isinstance(started, str):
+        app.chain = False
+        app.chain_note = f"The chain of runs ended after {job.title}. {started}"
+
+
+def _chain_html(request: Request, action: guide.Action) -> str:
+    """The control of the chain on the page Study: the button that turns it on before a
+    run, the button that turns it off while it is on, and why it ended by itself."""
+    app = request.app
+    note = f'<p class="error">{html.esc(app.chain_note)}</p>' if app.chain_note else ""
+    if app.chain:
+        return f"<p>The runs follow one another. {html.esc(CHAIN_RULE)}</p>" + str(
+            html.form(
+                "/study/chain",
+                request.token,
+                '<input type="hidden" name="chain" value="off">',
+                "Stop the chain after the run that runs now",
+            )
+        )
+    if not _is_run(action):
+        return note
+    return (
+        note
+        + "<details><summary>Run the remaining runs without a press for each</summary>"
+        f"<p>{html.esc(CHAIN_RULE)} The button starts the run that the block above "
+        "names, and every run after it.</p>"
+        + str(
+            html.form(
+                "/study/chain",
+                request.token,
+                '<input type="hidden" name="chain" value="on">',
+                "Run the remaining runs one after the other",
+            )
+        )
+        + "</details>"
+    )
+
+
+def post_chain(request: Request) -> Response:
+    """``POST /study/chain``: turn the chain of runs on, which starts the next run now,
+    or off, which lets the run that runs end and starts none after it."""
+    app = request.app
+    if request.one("chain") != "on":
+        app.chain = False
+        app.chain_note = ""
+        return redirect("/study")
+    app.chain_note = ""
+    started = start_next(app)
+    if isinstance(started, str):
+        app.chain = False
+        return problem(request, 409, "The chain of runs", started)
+    app.chain = True
+    return redirect(f"/jobs/{started.id}")
 
 
 def _action_html(action: guide.Action, start: str = "") -> str:
@@ -485,6 +620,7 @@ def study_page(request: Request) -> Response:
         f"{html.esc(ui.protocol)}.</p>"
         + _steps_html(stages)
         + _action_html(action, _start_form(request, action, loaded.spec, ui))
+        + _chain_html(request, action)
         + plan
         + "<h2>The stages of the study</h2>"
         + html.table(["stage", "the study holds"], lines)
@@ -502,8 +638,10 @@ def _next_of_study(request: Request) -> str:
     loaded = load(app.project.root)
     ui = studyplan.load_ui(app.project.root)
     action, stages, _n = _guide(app, loaded.spec, ui)
-    return _steps_html(stages) + _action_html(
-        action, _start_form(request, action, loaded.spec, ui)
+    return (
+        _steps_html(stages)
+        + _action_html(action, _start_form(request, action, loaded.spec, ui))
+        + _chain_html(request, action)
     )
 
 
@@ -1900,6 +2038,7 @@ ROUTES: tuple[Route, ...] = (
     _route("POST", r"/settings/hash", post_hash),
     _route("POST", r"/project", post_project),
     _route("GET", r"/study", study_page),
+    _route("POST", r"/study/chain", post_chain),
     _route("GET", r"/study/home", study_home_page),
     _route("POST", r"/study/home", post_study_home),
     _route("GET", r"/study/commit", study_commit_page),

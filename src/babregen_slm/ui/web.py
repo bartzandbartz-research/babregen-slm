@@ -55,6 +55,9 @@ class App:
             the panel as HTML and whether an answer is still awaited.
         coach_job (str): The id of the last job of the panel of the coach, kept while
             the server runs.
+        chain (bool): Whether the next run of the study starts by itself when a run has
+            completed. Off at every start of the server.
+        chain_note (str): Why the chain ended by itself, for the page Study.
 
     """
 
@@ -63,6 +66,8 @@ class App:
     mock_model: bool = False
     panel: Callable[[Request, bool], tuple[str, bool]] | None = None
     coach_job: str = ""
+    chain: bool = False
+    chain_note: str = ""
 
 
 @dataclass

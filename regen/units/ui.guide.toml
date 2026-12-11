@@ -280,3 +280,18 @@ recorded as a run of the study (study of 2026-12-11). babregen 0.13.0 has the ta
 [plan.generator]."""
 evaluations = ["test_settings_that_differ_from_the_generator_of_the_plan_stop_before_a_run"]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIGDE-10"
+scope = "the end of the runs after a stop"
+invariant = """
+A study whose run was stopped by a stop class or by the last try of the plan offers no way on
+until a block of deviations.toml of the study names the run directory. Then the block of the
+stop offers the reproduction of the completed runs under the words end the runs here, and it
+offers no run. Without a completed run it offers nothing."""
+reason = """
+After a stop the page named no way on, although the completed runs can be reproduced and the
+report lists the missing ones (study of 2026-12-11). The owner decided that the runs end only
+once a deviation names the run."""
+evaluations = ["test_a_deviation_that_names_the_stopped_run_lets_the_runs_end_there"]
+decisions = ["chain-of-runs"]

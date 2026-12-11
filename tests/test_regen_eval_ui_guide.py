@@ -662,3 +662,26 @@ def test_settings_that_differ_from_the_generator_of_the_plan_stop_before_a_run(s
         PLAN, generator=studyplan.Generator("m", "0" * 64, 4096, "chatml", "off")
     )
     assert act(sub, plan=same).state != "settings"
+
+
+def test_a_deviation_that_names_the_stopped_run_lets_the_runs_end_there(sub):
+    """After a stop class the page said "Stop" and named no way on, although the runs
+    that were completed can be reproduced and reported (owner decision of 2026-12-11:
+    the runs end only once a deviation names the run)."""
+    from babregen.commands import add_deviation
+
+    canary(sub)
+    base = {"commit": git(sub, "rev-parse", "HEAD")}
+    run(sub, "core.calc-seed1-try1", 1, accepted=True, base=base)
+    run(sub, "core.calc-seed2-try1", 2, status="aborted", abort_class="egress")
+    action = act(sub)
+    assert action.state == "stopped" and not action.href
+    assert "Once a deviation names core.calc-seed2-try1" in action.text
+    add_deviation.append(sub / STUDY, 8, "Seed 1 was slow.")  # names another thing
+    assert not act(sub).href
+    add_deviation.append(sub / STUDY, 8, "core.calc-seed2-try1 reached the network.")
+    action = act(sub)
+    assert (action.state, action.lead, action.who) == ("stopped", "Stop", "browser")
+    assert action.label == "end the runs here: score the completed runs again"
+    assert query(action)[0] == "/step/rescore"
+    assert "The deviation D2 names core.calc-seed2-try1" in action.text

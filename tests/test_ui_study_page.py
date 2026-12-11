@@ -370,3 +370,99 @@ def test_a_button_replaces_the_home_directory_in_the_logs_that_the_page_names(
         assert "<button" not in page.split("<main>")[1].split("</main>")[0]
         assert web.post("/study/home", {"files_sha256": digest}).status == 409
         assert "/Users/somebody" in bound.read_text()
+
+
+# -- the chain of runs (owner decision of 2026-12-11: allowed, off by default)
+
+
+def a_job(kind="local", exit_class="ok"):
+    from babregen_slm.ui.jobs import Job
+
+    return Job("x", kind, "t", {}, "now", ended="then", exit_class=exit_class)
+
+
+def test_the_chain_is_off_by_default_and_starts_the_next_run_only_after_a_completed_one(
+    sub, monkeypatch
+):
+    """41 runs were 41 presses with a wait of minutes between them."""
+    named(sub)
+    started = []
+    monkeypatch.setattr(routes, "start_next", lambda app: started.append(1) or a_job())
+    with running(sub) as server:
+        app = server.app
+        assert app.chain is False
+        routes.chain_after(app, a_job())
+        assert started == []  # off: nothing follows a run by itself
+        app.chain = True
+        routes.chain_after(app, a_job("mutate"))  # no run of the study: the chain waits
+        assert started == [] and app.chain
+        routes.chain_after(app, a_job(exit_class="result"))  # completed, rejected
+        assert started == [1] and app.chain
+        # a run that did not complete ends the chain, and nothing is tried again
+        routes.chain_after(app, a_job(exit_class="failed"))
+        assert started == [1] and not app.chain
+        assert "did not complete" in app.chain_note
+        # what cannot start ends the chain with its reason
+        app.chain = True
+        monkeypatch.setattr(
+            routes, "start_next", lambda app: "The next action is no run."
+        )
+        routes.chain_after(app, a_job())
+        assert not app.chain and "The next action is no run." in app.chain_note
+
+
+def test_the_runner_tells_when_a_long_job_has_ended(sub):
+    import sys
+    import time
+
+    from babregen_slm.ui.jobs import Outcome
+
+    with running(sub) as server:
+        seen = []
+        server.app.store.runner.after = seen.append
+        job = server.app.store.runner.start(
+            "local",
+            "t",
+            {},
+            [sys.executable, "-c", "pass"],
+            sub,
+            lambda code: Outcome(),
+        )
+        for _ in range(200):
+            if seen:
+                break
+            time.sleep(0.02)
+        assert [j.id for j in seen] == [job.id] and seen[0].ended
+
+
+def test_the_page_offers_the_chain_only_before_a_run_and_one_press_turns_it_off(
+    sub, monkeypatch
+):
+    named(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        assert "/study/chain" not in web.get("/study").body  # a candidate is next
+        run_action = guide.Action(
+            "runs",
+            "start run 3 of 41: u, seed 3",
+            "browser",
+            "",
+            "start",
+            "/step/local?unit=u&seed=3",
+        )
+        monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (run_action, (), 0))
+        page = web.get("/study").body
+        assert ">Run the remaining runs one after the other</button>" in page
+        assert "never starts a second try" in page
+        monkeypatch.setattr(
+            routes, "start_next", lambda app: "The model server is not ready."
+        )
+        refused = web.post("/study/chain", {"chain": "on"})
+        assert refused.status == 409 and not server.app.chain
+        assert "The model server is not ready." in refused.body
+        server.app.chain = True
+        page = web.get("/study").body
+        assert ">Stop the chain after the run that runs now</button>" in page
+        assert web.post("/study/chain", {"chain": "off"}).status == 303
+        assert not server.app.chain

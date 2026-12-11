@@ -184,6 +184,7 @@ class Action:
     command: str = ""
     lead: str = "Next"
     also: tuple[tuple[str, str], ...] = ()
+    subject: str = ""
 
 
 def _step(name: str, **values: object) -> str:
@@ -700,6 +701,7 @@ def _stopped(
             'cause down as a deviation on the page "Coach". Whether the runs go on is '
             "a decision that the protocol record must name.",
             lead="Stop",
+            subject=name,
         )
     if allowed is not None and tries >= allowed:
         return Action(
@@ -711,8 +713,55 @@ def _stopped(
             'as a deviation on the page "Coach". Whether the runs go on is a decision '
             "that the protocol record must name.",
             lead="Stop",
+            subject=name,
         )
     return None
+
+
+def _names_the_run(root: Path, study: str, name: str) -> str:
+    """The id of a deviation of the study whose text names the run directory `name`;
+    ``""`` if there is none or the file cannot be read."""
+    try:
+        data = tomllib.loads((root / study / "deviations.toml").read_text("utf-8"))
+    except (OSError, ValueError):
+        return ""
+    for block in data.get("deviation", []):
+        if isinstance(block, dict) and name in str(block.get("text", "")):
+            return str(block.get("id", ""))
+    return ""
+
+
+END_RUNS = "end the runs here: score the completed runs again"
+"""The button of a stopped study once a deviation names the run that stopped it."""
+
+
+def _end_runs(
+    action: Action, root: Path, study: str, facts: studyfacts.StudyFacts
+) -> Action:
+    """A stopped study may end its runs once a deviation names the run that stopped it:
+    the completed runs are then scored again, and the report lists what is missing. The
+    page decides nothing: the deviation is the person's, and so is the press."""
+    if action.state != "stopped" or not action.subject:
+        return action
+    named = _names_the_run(root, study, action.subject)
+    if not named:
+        return replace(
+            action,
+            text=f"{action.text} Once a deviation names {action.subject}, this block "
+            "offers to end the runs here.",
+        )
+    if not facts.verdicts or facts.closed:
+        return action
+    return replace(
+        action,
+        who="browser",
+        text=f"{action.text} The deviation {named} names {action.subject}. The button "
+        "ends the runs here: it scores the completed runs again, as the reproduction "
+        "does, and starts no further run. babregen report lists the runs that are "
+        "missing as deviations.",
+        label=END_RUNS,
+        href=_step("rescore"),
+    )
 
 
 def _run(
@@ -1003,7 +1052,7 @@ def next_action(
         differs = _against_canary(machine, generator, plan, begun)
         if differs is not None:
             return differs
-        action = _run(spec, plan, facts)
+        action = _end_runs(_run(spec, plan, facts), root, study, facts)
         if generator and not begun and action.state == "runs":
             action = replace(
                 action, text=f"{action.text} {_recorded(generator, ui.protocol)}"

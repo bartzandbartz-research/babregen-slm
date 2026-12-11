@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The runs of a study may follow one another, and a stopped study may end its runs once a
+deviation names the run"""
+date = 2026-12-11
+status = "active"
+driver = """
+A study of 41 runs was 41 presses with a wait of minutes between them. After a stop class the
+page said Stop and named no way on, although the completed runs can be reproduced and reported
+(study of 2026-12-11)."""
+decision = """
+The chain of runs is off at every start of the server. One press on the page Study turns it on
+and starts the run that the page names. After a run that has completed, the server starts the
+next run as the button of the page would: the same plan, the same refusals and the same question
+to the model server. The chain ends at the first run that does not complete, at anything the
+page would stop for, and with one press, and it never starts a second try. A stopped study
+offers to end its runs only once a block of deviations.toml names the run directory that stopped
+it. The button is the reproduction of the completed runs and starts no run. This protects the
+rule that nothing starts without a press that names it, and that the page decides nothing about
+the protocol."""
+approved_by = "bartzbeielstein"
+
+[[alternatives]]
+option = "Start the next run from the page script"
+rejected_because = """
+The page script sends nothing and makes no request, and a chain would stop with the browser tab."""
+
+[[alternatives]]
+option = "Try an aborted run again inside the chain"
+rejected_because = """
+An aborted try uses one of the tries of the plan, and the cause is the person's to find."""
