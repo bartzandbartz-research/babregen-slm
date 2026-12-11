@@ -8,6 +8,8 @@ it, where, the words for the page, and a link or a command line."""
 pace = "medium"
 public = [
     "decide",
+    "GENERATOR_KEYS",
+    "generator_differences",
     "REPLACED",
     "home_directory",
     "home_leaks",
@@ -261,4 +263,20 @@ evaluations = [
     "test_settings_that_differ_from_the_canary_ask_for_a_new_canary",
     "test_settings_that_change_after_a_run_stop_the_study",
 ]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIGDE-9"
+scope = "the generator of the plan against the settings"
+invariant = """
+If the plan of the study names a generator, a setting of this machine that differs from it stops
+the study before the canary and before a run: the action names each value of the plan and of the
+settings and leads to the settings page. A value that the plan leaves open and a setting that is
+not set are not compared."""
+reason = """
+The template and the reasoning mode of a study stood in the prose of the protocol record only,
+so nothing compared the settings with them, and a run with other settings would have been
+recorded as a run of the study (study of 2026-12-11). babregen 0.13.0 has the table
+[plan.generator]."""
+evaluations = ["test_settings_that_differ_from_the_generator_of_the_plan_stop_before_a_run"]
 decisions = ["interface-from-babregen"]

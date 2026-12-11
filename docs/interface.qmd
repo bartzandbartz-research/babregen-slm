@@ -186,6 +186,12 @@ never replaced, and the question to the model server is a list of models and no 
 Compare each proposed value with the protocol record before you save. The template and the
 reasoning mode are not proposed: choose them as the record names them.
 
+If the plan of the study has the table `[plan.generator]`, its values are proposed
+first, the template and the reasoning mode included, and a saved value that differs from
+the plan is said in the table with the value of the plan. The page "Study" then stops
+before the canary and before a run with "the settings differ from the plan of the
+study".
+
 Above the fields a table shows every value with where it comes from: saved, read by the
 page, a default, or not set. If the page read a value, the button "Use these values"
 below the table saves what the table shows and changes no other value, so the three
@@ -514,10 +520,10 @@ for a deviation and the form for the output of a failed command. The panel links
 The page `/coach` asks the coach, a small language model on this
 machine. It has three forms. "Ask about the next action" takes a question. "Explain a failed
 command" takes the output of a command, as the terminal printed it. "Write down a
-deviation" takes an id, the number of a clause and your words, and returns the block for
-`deviations.toml` of the study with the lines for a terminal that append it. The page
-writes no file, and the block holds your words only. A wording of the model is shown
-beside it. A field holds at most 8000 characters.
+deviation" takes the number of a clause and your words, and its button appends the block
+to `deviations.toml` of the study through `babregen add-deviation`, which counts the ids
+and leaves earlier blocks as they are. The button names the file, the block holds your
+words only, and nothing is committed. A wording of the model is shown beside it. A field holds at most 8000 characters.
 
 Above the forms the page shows the lines that the coach is told: the project, the study
 directory, the protocol record and the next action in the words of the page "Study". The

@@ -58,7 +58,7 @@ These steps are taken only after the decision to publish the package.
 3. Remove the sentences on the private state from `README.md`, `index.qmd` and
    `docs/getting-started.qmd`, and state the install command of the release there.
 4. Make sure that the dependency can be installed where this package is published. The
-   package needs babregen 0.12.0 or later.
+   package needs babregen 0.13.0 or later.
 5. Set the visibility of the repository to public.
 6. Tag the release and push the tag.
 7. Build with `make build`, rehearse the upload on TestPyPI, and then publish. A token is

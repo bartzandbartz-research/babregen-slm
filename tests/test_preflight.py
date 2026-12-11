@@ -26,7 +26,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.setitem(sys.modules, "babregen.studyplan", None)
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.11.1")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.12\.0"
+        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.13\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()

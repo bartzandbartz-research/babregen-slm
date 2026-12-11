@@ -105,7 +105,9 @@ with an id, the number of the clause and the text. The text is the words of the 
 with line breaks folded to spaces. If a model is set, it is asked for a neutral wording
 in one or two sentences.
 That wording is printed below the block as a comment and is never part of it, so no text of
-a model enters a record unseen. The command writes nothing.
+a model enters a record unseen. The command writes nothing. To write the block, use
+`babregen add-deviation` of babregen 0.13.0, or the form of the page of the coach, which
+calls it.
 
 ### draft-intent
 

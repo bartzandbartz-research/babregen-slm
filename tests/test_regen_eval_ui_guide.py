@@ -642,3 +642,23 @@ def test_the_home_directory_is_replaced_before_the_machine_part_is_committed(
     bound.write_text(bound.read_text().replace('# "/Users/somebody"\n', ""))
     log.write_text("rootdir: /Users/USER/study\n")
     assert act(sub).state == "commit"
+
+
+def test_settings_that_differ_from_the_generator_of_the_plan_stop_before_a_run(sub):
+    """The template and the reasoning mode of the study stood in the prose of the record
+    only, so nothing compared the settings with them (study of 2026-12-11)."""
+    mutated(sub)
+    wanted = studyplan.Generator("m", "0" * 64, 4096, "qwen4", "off")
+    plan = dataclasses.replace(PLAN, generator=wanted)
+    action = act(sub, plan=plan)
+    assert (action.state, action.href) == ("settings", "/settings")
+    assert action.title == "the settings differ from the plan of the study"
+    assert "Template: the plan names qwen4, the settings have chatml" in action.text
+    assert "Model" not in action.text.split("Template")[0]  # equal values are not named
+    # a value that the plan leaves open is not compared
+    part = dataclasses.replace(PLAN, generator=studyplan.Generator(reasoning="off"))
+    assert act(sub, plan=part).state != "settings"
+    same = dataclasses.replace(
+        PLAN, generator=studyplan.Generator("m", "0" * 64, 4096, "chatml", "off")
+    )
+    assert act(sub, plan=same).state != "settings"

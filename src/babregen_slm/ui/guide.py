@@ -202,6 +202,32 @@ def _names(spec: RegenSpec, module: str) -> tuple[str, str]:
         return module, module
 
 
+GENERATOR_KEYS = (
+    ("model", "Model"),
+    ("model_sha256", "Model SHA-256"),
+    ("context_length", "Context length"),
+    ("template", "Template"),
+    ("reasoning", "Reasoning"),
+)
+"""The values of the generator that the plan of a study can name, with the labels of the
+settings page."""
+
+
+def generator_differences(machine: MachineConfig, plan: StudyPlan | None) -> list[str]:
+    """Where the settings of this machine differ from the generator that the plan of the
+    study names. A value that the plan leaves open, or that is not set, is not compared.
+    """
+    made = plan.generator if plan is not None else None
+    if made is None:
+        return []
+    out = []
+    for key, label in GENERATOR_KEYS:
+        wanted, have = getattr(made, key), getattr(machine.local, key)
+        if wanted not in ("", None) and have is not None and str(have) != str(wanted):
+            out.append(f"{label}: the plan names {wanted}, the settings have {have}")
+    return out
+
+
 def _settings(machine: MachineConfig, ui: UiConfig, spec: RegenSpec) -> Action | None:
     local = machine.local
     missing = [
@@ -224,6 +250,18 @@ def _settings(machine: MachineConfig, ui: UiConfig, spec: RegenSpec) -> Action |
             f"and to write its prompt, and the protocol record {ui.protocol} names the "
             "values that the study expects. An empty template would be the default of "
             "the tool and not the template of the record.",
+            "open the settings",
+            "/settings",
+        )
+    differs = generator_differences(machine, ui.plan)
+    if differs:
+        return Action(
+            "settings",
+            "the settings differ from the plan of the study",
+            "browser",
+            f"{'. '.join(differs)}. The plan of regen/ui.toml repeats what the protocol "
+            f"record {ui.protocol} fixes for the generator, so a run with these settings "
+            "would be a deviation. Set the values of the plan on the settings page.",
             "open the settings",
             "/settings",
         )

@@ -1363,9 +1363,21 @@ def _sources(
     """Every value of the settings with where it comes from, and one button that saves
     the values that the page read. The button sends what the table shows."""
     study = _names_a_study(request)
+    planned = _planned(request)
     rows = []
     for key, label, _hint in _FIELDS:
-        if values[key]:
+        if values[key] and planned.get(key, values[key]) != values[key]:
+            rows.append(
+                [
+                    label,
+                    values[key],
+                    (
+                        "saved, and it differs from the plan of the study, which "
+                        f"names {planned[key]}"
+                    ),
+                ]
+            )
+        elif values[key]:
             rows.append([label, values[key], "saved"])
         elif key in proposed:
             rows.append(
@@ -1468,14 +1480,35 @@ def post_hash(request: Request) -> Response:
     )
 
 
+def _planned(request: Request) -> dict[str, str]:
+    """The values of the generator that the plan of the study names, by the key of the
+    setting. Empty without a study, without a plan or without the table."""
+    try:
+        plan = studyplan.load_ui(request.app.project.root).plan
+    except ConfigurationError:
+        return {}
+    made = plan.generator if plan is not None else None
+    if made is None:
+        return {}
+    return {
+        key: str(getattr(made, key))
+        for key, _label in guide.GENERATOR_KEYS
+        if getattr(made, key) not in ("", None)
+    }
+
+
 def _proposals(request: Request, saved: dict[str, str]) -> dict[str, tuple[str, str]]:
     """What the page can read for the needed settings that are not set: the value and
     where it was read. Nothing is saved: the person compares and presses "Save"."""
-    missing = [key for key in _NEEDED if not saved[key]]
-    if not missing:
-        return {}
     app = request.app
-    found: dict[str, tuple[str, str]] = {}
+    found: dict[str, tuple[str, str]] = {
+        key: (value, "the plan of the study names it, in regen/ui.toml")
+        for key, value in _planned(request).items()
+        if not saved[key]
+    }
+    missing = [key for key in _NEEDED if not saved[key] and key not in found]
+    if not missing:
+        return found
     if "model_sha256" in missing:
         try:
             ui = studyplan.load_ui(app.project.root)

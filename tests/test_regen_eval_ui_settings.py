@@ -308,6 +308,49 @@ def test_the_hash_of_a_model_file_is_made_by_a_button_and_saved(
     assert "/settings/hash" not in client.get("/settings").body
 
 
+def test_the_plan_of_the_study_proposes_the_generator_and_a_saved_value_is_compared(
+    client, git_repo, monkeypatch
+):
+    """Template and reasoning mode were chosen from two lists by reading clause (6)."""
+    from babregen_slm.ui import routes
+
+    digest = "ef" * 32
+    made = studyplan.Generator("m-plan", digest, 8192, "qwen4", "off")
+    studyplan.write_ui(
+        git_repo,
+        studyplan.UiConfig(study="study", plan=studyplan.StudyPlan(generator=made)),
+    )
+    # the model server has another model loaded: the plan of the study is what counts
+    monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [("m-1", 4096)])
+    page = client.get("/settings").body
+    for name, value in (
+        ("model", "m-plan"),
+        ("model_sha256", digest),
+        ("context_length", "8192"),
+    ):
+        assert _field(page, name) == value
+    main = page.split("<main>")[1].split("</main>")[0]
+    first = main.split(">Use these values</button>")[0].rsplit("<form", 1)[1]
+    sent = dict(
+        re.findall(r'<input type="hidden" name="([a-z_0-9]+)" value="([^"]*)"', first)
+    )
+    del sent["token"]
+    assert (sent["template"], sent["reasoning"]) == ("qwen4", "off")
+    table = main.split("<table", 1)[1].split("</table>")[0]
+    assert table.count("read, not saved: the plan of the study names it") == 5
+    assert client.post("/settings", sent).status == 303
+    local = config.load_machine(Project.open(git_repo).state_dir).local
+    assert (local.model, local.template, local.reasoning) == ("m-plan", "qwen4", "off")
+    after = main_text(client.get("/settings").body)
+    assert "differs" not in after and "Missing" not in after
+    # a saved value that differs from the plan is said, and never replaced
+    client.post("/settings", {**sent, "template": "chatml"})
+    after = main_text(client.get("/settings").body)
+    assert (
+        "saved, and it differs from the plan of the study, which names qwen4" in after
+    )
+
+
 def test_the_settings_propose_no_model_if_the_choice_is_not_clear(
     client, git_repo, monkeypatch
 ):

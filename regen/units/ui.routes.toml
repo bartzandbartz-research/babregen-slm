@@ -220,3 +220,20 @@ evaluations = [
     "test_the_hash_of_a_model_file_is_made_by_a_button_and_saved",
 ]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-9"
+scope = "the generator of the plan on the settings page"
+invariant = """
+A value of the generator that the plan of the study names is proposed for a setting that is not
+set, before what the model server or a file of the setup holds, and the template and the
+reasoning mode are proposed this way too. The button that takes the proposals saves them. A
+saved value that differs from the plan is said in the table with the value of the plan, and it
+is never replaced."""
+reason = """
+Template and reasoning mode were chosen from two lists by reading clause (6) of the record, and
+nothing said that a saved value was not the one of the study (study of 2026-12-11)."""
+evaluations = [
+    "test_the_plan_of_the_study_proposes_the_generator_and_a_saved_value_is_compared",
+]
+decisions = ["interface-from-babregen"]

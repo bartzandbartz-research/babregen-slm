@@ -36,7 +36,7 @@ __all__ = [
     "scan_home_leaks",
 ]
 
-MINIMUM_BABREGEN = (0, 12, 0)
+MINIMUM_BABREGEN = (0, 13, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -88,7 +88,8 @@ def require_babregen() -> str:
     """The version of the installed babregen, if this package supports it.
 
     There is no upper bound. The lower bound is what this package calls: the modules
-    ``babregen.studyplan`` and ``babregen.studyfacts``, which exist from 0.12.0 on, so
+    ``babregen.studyplan`` and ``babregen.studyfacts``, which exist from 0.12.0 on, and the
+    generator of a plan and ``add-deviation``, which exist from 0.13.0 on, so
     that a checkout of babregen before its release is accepted too.
 
     Raises:
@@ -106,6 +107,7 @@ def require_babregen() -> str:
             ) from exc
         text = str(getattr(babregen, "__version__", "of a source tree"))
     try:
+        import babregen.commands.add_deviation  # from 0.13.0 on
         import babregen.studyfacts
         import babregen.studyplan
     except ImportError as exc:

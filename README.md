@@ -20,7 +20,7 @@ of this package as `babregen-slm web`.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.12.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.13.0`.
 Everything else is the standard library.
 
 ```bash

@@ -30,7 +30,7 @@ typed in an editor.
 | two files of the setup | terminal, the page shows the lines | @sec-run-machine |
 | candidates, seven controls, mutation analysis | interface | @sec-run-machine |
 | settings, canary, 41 runs | interface | @sec-run-runs |
-| a deviation | interface makes the entry, terminal appends it | @sec-run-deviation |
+| a deviation | interface | @sec-run-deviation |
 | reproduction | interface | @sec-run-commit |
 | home directory in the logs | terminal, the page shows the lines | @sec-run-commit |
 | commit of the machine part, and each push | interface | @sec-run-commit |
@@ -163,18 +163,19 @@ deviation (@sec-run-deviation) and find the reason first.
 
 Load the model in LM Studio as Part 1 of the setup page says, once, with the context
 length of the protocol record. The block now reads "enter the settings of this machine".
-The settings page proposes the three values that are missing: the model and the context
-length as the model server reports them, and the hash from
-`regen/runs/study/setup/model-sha256.txt`. Each stands in its field as "Proposed and not
-saved yet", and the table above the fields names each value and its source. Compare them
-with clause (6) and the line `assumes` of the record and press "Use these values". Then
-choose the template `qwen4` and the reasoning mode `off` as clause (6) names them, and
-press "Save".
-The page lists both as missing until they are chosen, and no run starts before.
-If a field stays empty, the model server did not answer or has more than one model loaded:
-type the value then, as `lms ps` and `cat regen/runs/study/setup/model-sha256.txt` print
-it. The proposals were added on 2026-12-11, after the freeze of the first study that this
-page led, and that study typed the values.
+The settings page proposes the five values of the generator from the table
+`[plan.generator]` of the plan, which the freeze wrote into `regen/ui.toml` from
+`templates/study/plan.toml`: the model, the hash of the model file, the context length,
+the template `qwen4` and the reasoning mode `off`. The table above the fields names each
+value and its source. Compare them with clause (6) and the line `assumes` of the record
+and press "Use these values". Nothing is typed. No run starts before the five values are
+set, and a saved value that differs from the plan stops the study with the block "the
+settings differ from the plan of the study". Before the canary the page also asks the
+model server which model is loaded, and a model or a context length that differs from
+the settings starts nothing. A plan without the table leaves the model and the context
+length to what the model server reports, the hash to
+`regen/runs/study/setup/model-sha256.txt`, and the template and the reasoning mode to two
+lists. The table needs babregen 0.13.0 and the examples at the tag `babregen-v0.13.0`.
 
 Then follow the block: the canary first. The block of run 1 then shows what the canary
 recorded: the model, the hash, the context length, the template, the reasoning mode, the
@@ -213,14 +214,21 @@ directory holds and goes on with the next run.
 ## A deviation is written down when it occurs {#sec-run-deviation}
 
 Whatever happens that the record does not say is a deviation: a run that was started
-twice, a step in another order, a defect of the tool. Follow "Write down a deviation" in the panel of the coach and fill the form
-"Write down a deviation": the id (`D1`, then `D2`), the number of the clause, and what
-happened, in your words. The page returns the block and the lines for a terminal that
-append it to `regen/runs/study/deviations.toml`. The interface writes no record. Type the
-lines in the second terminal.
+twice, a step in another order, a defect of the tool. Follow "Write down a deviation" in
+the panel of the coach and fill the form: the number of the clause, and what happened,
+in your words. The button "Append the deviation to regen/runs/study/deviations.toml"
+writes the block through `babregen add-deviation`, which counts the ids (`D1`, then
+`D2`) and leaves earlier blocks as they are. The page of the job shows the block. Nothing
+is committed by it.
 
 An entry that is written before the commit of the machine part goes into that commit.
-A later entry gets a commit of its own, with the line that the same page shows.
+A later entry gets a commit of its own, with the line that the same page shows. In a
+terminal the same entry is one command:
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv run babregen add-deviation regen/runs/study --clause 8 --text "What the clause says, what happened, and when."
+```
 
 ## Reproduction, the home directory, the commit {#sec-run-commit}
 

@@ -21,6 +21,8 @@ import threading
 
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
+from babregen.commands import add_deviation
+from babregen.spec import SpecError
 
 from babregen_slm.coach import Situation, SlmCoach
 from babregen_slm.lmstudio import LmStudioClient
@@ -191,20 +193,19 @@ def coach_page(request: Request) -> Response:
     if now.study:
         parts.append(
             '<p class="note">A deviation from the protocol record is entered when it '
-            f"occurs, as one block of {html.esc(now.study)}/deviations.toml. The form "
-            "makes the block from your words and the lines for a terminal that append "
-            "it. Nothing is written by this page.</p>"
+            f"occurs, as one block of {html.esc(now.study)}/deviations.toml. The button "
+            "appends the block with your words, through babregen add-deviation, which "
+            "counts the ids. An earlier block stays as it is, and nothing is "
+            "committed.</p>"
         )
         parts.append(
             html.form(
                 "/coach/deviation",
                 request.token,
-                '<p><label>Id, counting your entries: D1, D2, ...<br><input type="text" '
-                'name="id" value="D1" maxlength="20" required></label></p>'
                 "<p><label>Clause of the protocol record<br>"
                 '<input type="number" name="clause" min="1" max="99" required></label></p>'
                 + _area("text", "What the clause says, what happened, and when"),
-                "Make the entry",
+                f"Append the deviation to {now.study}/deviations.toml",
             )
         )
     else:
@@ -482,8 +483,13 @@ def post_diagnose(request: Request) -> Response:
 
 
 def post_deviation(request: Request) -> Response:
-    """``POST /coach/deviation``: the block of a deviation from the words of the person,
-    with the lines for a terminal that append it. The page writes no file."""
+    """``POST /coach/deviation``: append one deviation to ``deviations.toml`` of the study.
+
+    The block holds the words of the person and is written by babregen
+    (``babregen add-deviation``), which counts the ids and leaves earlier blocks as they
+    are. A wording of the model stands beside it and never inside it. Nothing is
+    committed.
+    """
     app = request.app
     now = situation(app)
     # while a step runs the model server is held: the block needs no model
@@ -496,19 +502,22 @@ def post_deviation(request: Request) -> Response:
         clause = request.one("clause").strip()
         if not clause.isdigit() or not 1 <= int(clause) <= 99:
             raise ValueError("the clause is a number of the protocol record")
-        draft = coach.draft_deviation(
-            int(clause), text, request.one("id").strip(), polish=not now.busy
-        )
-        target = f"{now.study}/deviations.toml"
-        lines = f"cat >> {target} <<'EOF'\n{draft.block}EOF"
+        try:
+            path, block_id, block = add_deviation.append(
+                app.project.root / now.study, int(clause), text
+            )
+        except (SpecError, ConfigurationError) as exc:
+            raise ValueError(str(exc)) from exc
+        target = path.relative_to(app.project.root).as_posix()
         texts = [
-            {"title": "Type this in a terminal, in the project root", "text": lines},
+            {"title": f"The block that was appended to {target}", "text": block},
             {
                 "title": "After the commit of the machine part, a later entry gets a "
-                "commit of its own",
+                "commit of its own, in a terminal",
                 "text": f'git add {target} && git commit -m "study: a deviation"',
             },
         ]
+        draft = coach.draft_deviation(int(clause), text, block_id, polish=not now.busy)
         if draft.suggestion:
             texts.append(
                 {
@@ -519,15 +528,18 @@ def post_deviation(request: Request) -> Response:
             )
         return Outcome(
             "ok",
-            "entry made, nothing written",
-            message="The entry holds your words. Nothing was written: the lines for a "
-            "terminal append it to the file of the deviations.",
+            f"deviation {block_id} appended",
+            message=f"The deviation {block_id} was appended to {target} with your "
+            "words. Nothing was committed: before the commit of the machine part the "
+            "file is committed with the archive.",
             texts=tuple(texts),
             next=({"text": "Back to the coach", "href": "/coach"},),
         )
 
     first = re.sub(r"\s+", " ", request.one("text")).strip()[:80]
-    return start(request, "coach", "entry of a deviation", {"begins": first}, work)
+    return start(
+        request, "coach", "entry of a deviation", {"begins": first}, work, writes=True
+    )
 
 
 ROUTES: tuple[Route, ...] = (

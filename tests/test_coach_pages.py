@@ -147,34 +147,45 @@ def test_a_request_with_an_odd_or_an_oversized_length_is_refused_and_the_server_
     assert mocked.get("/coach").status == 200
 
 
-def test_a_deviation_becomes_lines_for_a_terminal_and_no_file(mocked, sub):
+def test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person(mocked, sub):
+    """The form made lines with cat and a here-document for a terminal, and the person
+    counted the ids (study of 2026-12-11)."""
+    import tomllib
+
     from babregen import studyplan
 
     assert "Name the study directory" in mocked.get("/coach").body
-    fields = {
-        "id": "D2",
-        "clause": "8",
-        "text": 'Seed 3 was "stopped"\nby a power cut.',
-    }
+    fields = {"clause": "8", "text": 'Seed 3 was "stopped"\nby a power cut.'}
     none = mocked.post("/coach/deviation", fields)
     assert "no study directory" in mocked.get(none.headers["location"]).body
     studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), study="study"))
-    before = sorted(p for p in sub.rglob("*") if ".git" not in p.parts)
-    assert "regen/runs/study/deviations.toml" in mocked.get("/coach").body
+    (sub / "regen/runs/study").mkdir(parents=True)
+    form = mocked.get("/coach").body
+    assert ">Append the deviation to regen/runs/study/deviations.toml</button>" in form
+    assert 'name="id"' not in form  # babregen counts the ids
     sent = mocked.post("/coach/deviation", fields)
     page = mocked.get(sent.headers["location"]).body
-    assert "cat &gt;&gt; regen/runs/study/deviations.toml" in page
-    assert "id = &quot;D2&quot;" in page and "clause = 8" in page
-    assert "Seed 3 was \\&quot;stopped\\&quot; by a power cut." in page
-    assert "git add regen/runs/study/deviations.toml" in page
-    assert sorted(p for p in sub.rglob("*") if ".git" not in p.parts) == before
-    for bad in (
-        {**fields, "clause": "x"},
-        {**fields, "id": "../D"},
-        {**fields, "text": " "},
-    ):
+    assert "The deviation D1 was appended to regen/runs/study/deviations.toml" in page
+    assert "id = &quot;D1&quot;" in page and "clause = 8" in page
+    assert "Nothing was committed" in page
+    held = tomllib.loads((sub / "regen/runs/study/deviations.toml").read_text())
+    assert held["deviation"] == [
+        {"id": "D1", "clause": 8, "text": 'Seed 3 was "stopped" by a power cut.'}
+    ]
+    mocked.post("/coach/deviation", {"clause": "13", "text": "second"})
+    held = tomllib.loads((sub / "regen/runs/study/deviations.toml").read_text())
+    assert [b["id"] for b in held["deviation"]] == ["D1", "D2"]
+    for bad in ({**fields, "clause": "x"}, {**fields, "text": " "}):
         job_page = mocked.get(mocked.post("/coach/deviation", bad).headers["location"])
-        assert "cat &gt;&gt;" not in job_page.body
+        assert "was appended" not in job_page.body
+    assert (
+        len(
+            tomllib.loads((sub / "regen/runs/study/deviations.toml").read_text())[
+                "deviation"
+            ]
+        )
+        == 2
+    )
     refused = mocked.request(
         "POST", "/coach/deviation", fields, headers={"Origin": "http://evil.example"}
     )
