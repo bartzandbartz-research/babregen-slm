@@ -28,6 +28,7 @@ from babregen._tools import ConfigurationError
 from babregen.spec import SpecError
 
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError
+from babregen_slm.preflight import ready
 from babregen_slm.ui import (
     coach_pages,
     commit,
@@ -1340,6 +1341,22 @@ def step_page(request: Request) -> Response:
     )
 
 
+def server_ready(local: config.LocalOptions) -> tuple[str, ...]:
+    """What the model server says against the settings, before a run starts; empty if
+    the run may start. See `babregen_slm.preflight.ready`."""
+    return ready(
+        str(local.model),
+        int(local.context_length or 0),
+        local.endpoint or config.DEFAULT_ENDPOINT,
+    )
+
+
+NOT_STARTED = (
+    "The run was not started. No run directory was made, so no try of the study is "
+    "used."
+)
+
+
 def _long(
     request: Request,
     step: steps.Step,
@@ -1368,6 +1385,15 @@ def _long(
             "The command line differs from the one that the preview showed. "
             "Preview it again.",
         )
+    if step.name == "local":  # the one step that asks the model server
+        against = server_ready(context.machine.local)
+        if against:
+            return problem(
+                request,
+                409,
+                step.title,
+                f"{NOT_STARTED} {' '.join(against)} Then start the run again.",
+            )
     if plan.out:
         inputs = {**inputs, "out": plan.out}
     try:

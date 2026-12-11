@@ -27,6 +27,11 @@ class LmStudioError(RuntimeError):
     """Raised when LM Studio is unreachable or returns an invalid reply."""
 
 
+class NoLoadedList(LmStudioError):
+    """Raised when the server answers but has no list of loaded models: another server
+    than LM Studio, which can say which models it offers but not what is loaded."""
+
+
 def validate_local_endpoint(endpoint: str) -> tuple[str, int, str]:
     """Validate that `endpoint` is http://<loopback>[:port] and return (host, port, base_path)."""
     parsed = urllib.parse.urlparse(endpoint.strip())
@@ -112,6 +117,10 @@ class LmStudioClient:
             conn.request("GET", f"{self.base_path}/api/v0/models")
             resp = conn.getresponse()
             raw = resp.read().decode("utf-8", errors="replace")
+            if resp.status == 404:
+                raise NoLoadedList(
+                    f"the model server at {self.endpoint} has no list of loaded models"
+                )
             if resp.status != 200:
                 raise LmStudioError(
                     f"GET /api/v0/models returned HTTP {resp.status}: {raw[:200]}"

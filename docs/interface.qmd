@@ -180,6 +180,15 @@ are chosen. An empty choice would be the default of `babregen local`, the templa
 command line of a run always names the endpoint, the default `http://127.0.0.1:1234` if
 the settings name none.
 
+Before a run starts, the interface asks the model server which model is loaded. The run
+starts only if the server answers and has exactly the model of the settings loaded, with
+the context length of the settings. Otherwise nothing is started: no job and no run
+directory, so no try of a study is used, and the page names the difference. A server
+without a list of loaded models, which is any server other than LM Studio, is asked which
+models it offers, and its context length is not compared. The check and the start are two
+moments: a model that is unloaded between them is still found by `babregen local`, which
+aborts the run with the class `model_mismatch`.
+
 The endpoint is `http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`,
 with nothing after the port. The settings refuse every other form, such as an address with
 `/v1`, because the step `local` would refuse it when it runs. A refused form comes back with

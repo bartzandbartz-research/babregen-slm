@@ -179,3 +179,13 @@ def _no_model_server_for_the_settings(monkeypatch):
     from babregen_slm.ui import routes
 
     monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [])
+
+
+@pytest.fixture(autouse=True)
+def _no_model_server_before_a_run(monkeypatch):
+    """Before a run starts, the interface asks the model server what is loaded. With no
+    endpoint in the settings that is the server of the machine of the tests, so a test
+    is told that the run may start. The tests of the question set the real function."""
+    from babregen_slm.ui import routes
+
+    monkeypatch.setattr(routes, "server_ready", lambda local: ())

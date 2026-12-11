@@ -117,3 +117,54 @@ def test_the_interface_runs_the_babregen_that_the_project_pins(tmp_path):
         ids(preflight.run_preflight(tmp_path, None, None, None))["BABREGEN_PIN"].status
         == "fail"
     )
+
+
+# -- the question to the model server before a run starts
+
+
+class Server:
+    """A client that answers as a test says."""
+
+    def __init__(self, loaded=None, offered=(), fails=None):
+        self.loaded, self.offered, self.fails = loaded, offered, fails
+
+    def loaded_models(self):
+        if self.fails:
+            raise self.fails
+        return self.loaded
+
+    def list_models(self):
+        return list(self.offered)
+
+
+def held(**answer) -> str:
+    return " ".join(
+        preflight.ready("m", 4096, "http://127.0.0.1:1", client=Server(**answer))
+    )
+
+
+def test_a_run_may_start_if_the_one_loaded_model_is_the_model_of_the_settings():
+    assert held(loaded=[("m", 4096)]) == ""
+
+
+def test_the_server_is_asked_before_a_run_and_every_difference_is_named():
+    from babregen_slm.lmstudio import LmStudioError
+
+    assert "did not answer: refused" in held(fails=LmStudioError("refused"))
+    assert "has no model loaded. Load m with the context length 4096" in held(loaded=[])
+    two = held(loaded=[("m", 4096), ("other", 4096)])
+    assert "has 2 models loaded (m, other)" in two and "must not share" in two
+    assert "has other loaded, and the settings name m" in held(loaded=[("other", 4096)])
+    length = held(loaded=[("m", 8192)])
+    assert "context length 8192, and the settings name 4096" in length
+
+
+def test_a_server_without_a_list_of_loaded_models_is_asked_what_it_offers():
+    from babregen_slm.lmstudio import NoLoadedList
+
+    assert held(fails=NoLoadedList("no list"), offered=("m",)) == ""
+    assert "does not offer the model m" in held(fails=NoLoadedList("no list"))
+
+
+def test_an_endpoint_that_is_not_of_this_machine_is_a_reason_and_no_error():
+    assert "did not answer" in " ".join(preflight.ready("m", 1, "http://example.org"))

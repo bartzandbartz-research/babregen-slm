@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+from html import unescape
 
 import pytest
 from babregen import studyfacts, studyplan
@@ -30,7 +31,10 @@ from ui_study_help import (
     upcoming,
 )
 
+from babregen_slm.ui import config, routes
 from babregen_slm.ui.jobs import Outcome
+from babregen_slm.ui.project import Project
+from babregen_slm.ui.routes import server_ready as SERVER_READY  # before a fixture
 
 pytestmark = pytest.mark.regen
 
@@ -364,3 +368,37 @@ def test_the_job_of_the_pilots_says_that_no_study_directory_is_named(sub):
     assert studyplan.load_ui(sub).study == ""  # recorded: the typed name is not saved
     # what would be right: the result says that the study directory is still not named
     assert "study" in text_of(said.split("<main>", 1)[1]).lower()
+
+
+def test_a_run_does_not_start_against_a_server_that_is_not_ready(
+    browser, sub, monkeypatch
+):
+    """A run against a server that was down was recorded as aborted and cost one of the
+    tries of the study, and nothing asked the server first (walk of 2026-12-11)."""
+    monkeypatch.setattr(routes, "server_ready", SERVER_READY)
+    machine = config.MachineConfig(
+        None, config.LocalOptions("fake-model", "ab" * 32, 32768, "http://127.0.0.1:9")
+    )
+    config.write_machine(Project.open(sub).state_dir, machine)
+    studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), "why-add"))
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "protocol")
+    fields = {"unit": "samplepkg.core.calc", "attempts": "1", "seed": "5"}
+    page = browser.get(
+        browser.post("/step/local", {**fields, "phase": "preview"}).headers["location"]
+    ).body
+    form = re.search(
+        r'<form method="post" action="/step/local">(.*?)</form>', page, re.DOTALL
+    ).group(1)
+    posted = {
+        name: unescape(value)
+        for name, value in re.findall(r'name="([a-z0-9_]+)" value="([^"]*)"', form)
+    }
+    posted.pop("token")
+    reply = browser.post("/step/local", posted)
+    assert reply.status == 409, reply.body
+    assert "The run was not started" in reply.body and "no try" in reply.body
+    assert "did not answer" in reply.body
+    assert not list((sub / "regen" / "runs").glob("**/run.toml"))
+    jobs = Project.open(sub).state_dir / "jobs"
+    assert len(list(jobs.iterdir())) == 1  # the preview, and no job of a run

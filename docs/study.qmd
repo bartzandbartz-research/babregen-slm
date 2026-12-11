@@ -179,6 +179,11 @@ unit, the seed and the count, for example "start run 1 of 41". The last run is t
 repetition of `fibonacci` with seed 1, which clause (8) plans. Each run is one "Preview"
 and one "Start". In the trial a run took between 19 and 33 seconds.
 
+Before each start the interface asks the model server which model is loaded. If the
+server is down, or another model or another context length is loaded, the page says "The
+run was not started" and names the difference. No try is used then: load the model as the
+settings say and start the run again.
+
 Three rules of the record hold while the runs are made:
 
 - Nothing is committed between the freeze and the commit of the machine part. The

@@ -163,3 +163,8 @@ kind = "code"
 [[consumers]]
 ref = "src/babregen_slm/ui/coach_pages.py"
 kind = "code"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_study_pages.py"
+kind = "test"
+note = "the settings of the test of the question to the model server before a run"

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-from babregen_slm.lmstudio import LmStudioClient, LmStudioError
+from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NoLoadedList
 
 __all__ = [
     "MINIMUM_BABREGEN",
@@ -29,6 +29,7 @@ __all__ = [
     "check_lms_loaded",
     "parse_lms_ps",
     "pinned_babregen",
+    "ready",
     "require_babregen",
     "require_pinned_babregen",
     "run_preflight",
@@ -315,6 +316,72 @@ def check_lms_loaded(
     elif mine is not None:
         results.append(CheckResult("LMS_LOADED", "ok", f"The model {model} is loaded."))
     return results
+
+
+def ready(
+    model: str, context_length: int, endpoint: str, client: LmStudioClient | None = None
+) -> tuple[str, ...]:
+    """Why a run must not start now: what the model server says against the settings.
+
+    A run that starts against a server that is down, or that has another model loaded,
+    is recorded as aborted and costs a try of the study. This question is asked first.
+    It is a list of models and no prompt.
+
+    Args:
+        model: The model of the settings.
+        context_length: The context length of the settings.
+        endpoint: The address of the model server.
+        client: A client to ask in the place of one for `endpoint`.
+
+    Returns:
+        tuple[str, ...]: One sentence for each difference; empty if the run may start. A
+            server without a list of loaded models is asked which models it offers, and
+            its context length cannot be compared.
+    """
+    try:
+        client = client or LmStudioClient(endpoint, timeout=3.0)
+        try:
+            loaded = client.loaded_models()
+        except NoLoadedList:
+            if model in client.list_models():
+                return ()
+            return (
+                f"The model server at {endpoint} does not offer the model {model}.",
+            )
+    except (LmStudioError, ValueError) as exc:
+        return (f"The model server at {endpoint} did not answer: {exc}",)
+    if not loaded:
+        return (
+            (
+                f"The model server at {endpoint} has no model loaded. Load {model} "
+                f"with the context length {context_length}."
+            ),
+        )
+    if len(loaded) > 1:
+        names = ", ".join(name for name, _ in loaded)
+        return (
+            (
+                f"The model server has {len(loaded)} models loaded ({names}). Unload "
+                f"all but {model}: a run must not share the server."
+            ),
+        )
+    name, length = loaded[0]
+    if name != model:
+        return (
+            (
+                f"The model server has {name} loaded, and the settings name {model}. "
+                "Load the model of the settings, or correct the settings."
+            ),
+        )
+    if length != context_length:
+        return (
+            (
+                f"{model} is loaded with the context length {length}, and the "
+                f"settings name {context_length}. Load it again with the context "
+                "length of the settings, or correct the settings."
+            ),
+        )
+    return ()
 
 
 def scan_home_leaks(study_dir: Path, home: str | None = None) -> tuple[str, ...]:
