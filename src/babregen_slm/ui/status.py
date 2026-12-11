@@ -93,8 +93,8 @@ _AGENT_STEPS = ("write-first", "write-second")
 their reason is a wait and not a block."""
 
 GATE_COMMANDS = {
-    "assign": "babregen gate assign {dir}",
-    "seal": "babregen gate seal {dir}",
+    "assign": "uv run babregen gate assign {dir}",
+    "seal": "uv run babregen gate seal {dir}",
 }
 """The command line of each next step of a gate that the operator runs in a terminal, with
 ``{dir}`` for the gate directory below the project root."""
@@ -457,7 +457,7 @@ def study_stages(
             if root is not None and (root / script).is_file():
                 command = f"bash {script} {study}/gate $PROPOSER {given}"
             else:
-                command = f"babregen gate start {study}/gate {given}"
+                command = f"uv run babregen gate start {study}/gate {given}"
             return Stage(kind, holds, command=command)
         return Stage(kind, holds, f"start the {kind}", f"/step/{kind}-start")
 

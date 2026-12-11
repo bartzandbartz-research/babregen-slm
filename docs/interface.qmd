@@ -611,9 +611,9 @@ new state when it is loaded again:
 |:--|:--|:--|
 | rater | `gate start` with a mutation report | interface |
 | operator | the first agent writes its proposal from `BRIEF-first.md` | terminal |
-| operator | `babregen gate assign DIR` | terminal |
+| operator | `uv run babregen gate assign DIR` | terminal |
 | operator | the second agent, in a fresh session, from `BRIEF-second.md` | terminal |
-| operator | `babregen gate seal DIR` | terminal |
+| operator | `uv run babregen gate seal DIR` | terminal |
 | rater | commit `seal.toml`, then push it | interface |
 | rater | build the blind page, rate, take the answers in, commit | interface |
 | rater | the same for the second page and, if a mutant was drawn, the third | interface |
@@ -631,10 +631,10 @@ project root, with `DIR` for the gate directory:
 
 1. Open a fresh agent session with the prompt `Follow DIR/BRIEF-first.md exactly.` It writes
    `DIR/sealed/first.toml`.
-2. Run `babregen gate assign DIR`.
+2. Run `uv run babregen gate assign DIR`.
 3. Open another fresh session, not a continuation of the first, with the prompt
    `Follow DIR/BRIEF-second.md exactly.` It writes `DIR/sealed/second.toml`.
-4. Run `babregen gate seal DIR`.
+4. Run `uv run babregen gate seal DIR`.
 
 The rater does not watch these sessions and does not open `DIR/sealed/`.
 

@@ -571,9 +571,9 @@ def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
     look()
     assert seen == {
         "write-first": (True, ""),
-        "assign": (True, f"babregen gate assign {rel}"),
+        "assign": (True, f"uv run babregen gate assign {rel}"),
         "write-second": (True, ""),
-        "seal": (True, f"babregen gate seal {rel}"),
+        "seal": (True, f"uv run babregen gate seal {rel}"),
         "commit-seal": (False, ""),
     }
     assert set(seen) - {"commit-seal"} == set(status.OPERATOR_STEPS)
@@ -694,7 +694,8 @@ def test_the_overview_lists_what_the_study_holds_and_links_its_steps(sub):
     # an operator starts the gate: the row shows the command and no link (decision D2)
     assert 'href="/step/gate-start"' not in committed
     assert (
-        f"babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml" in committed
+        f"uv run babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
+        in committed
     )
     assert html.esc(status.START_NOTE) in committed
     assert 'href="/study/commit"' not in committed
@@ -766,7 +767,7 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
     assert upcoming() == ["gate"]  # committed: the survivors come next
     assert (stages()["gate"].action, stages()["gate"].href) == ("", "")
     assert stages()["gate"].command == (
-        f"babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
+        f"uv run babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
     )
     (sub / STUDY / status.OPERATOR_SCRIPT).write_text("#!/bin/sh\n", encoding="utf-8")
     found = studyfacts.find_results(sub, STUDY)
@@ -783,7 +784,7 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
         f"PROPOSER='a model'\n{scripted.command}"
     )
     assert status.operator_lines(scripted.command) == f"PROPOSER=\n{scripted.command}"
-    plain_start = f"babregen gate start {STUDY}/gate x.toml"
+    plain_start = f"uv run babregen gate start {STUDY}/gate x.toml"
     assert status.operator_lines(plain_start, "m") == plain_start
     (sub / STUDY / status.OPERATOR_SCRIPT).unlink()
     assert stages()["coding"].action == ""
@@ -1013,3 +1014,16 @@ def test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps(sub):
     assert "next: run the mutation analysis" not in named
     assert 'colspan="7"' in bare  # the line of a unit spans the row
     assert '<span class="badge running">here</span>' in named
+
+
+def test_every_line_for_a_terminal_starts_with_uv_run():
+    """The pages showed "babregen gate assign", which a shell outside the environment of
+    the project does not find (study walk of 2026-12-11)."""
+    from babregen_slm.ui import reviews
+
+    for line in status.GATE_COMMANDS.values():
+        assert line.startswith("uv run babregen ")
+    for steps_of in reviews.WHO.values():
+        for step in steps_of.values():
+            for line in (step.command, step.then):
+                assert not line.startswith("babregen "), line

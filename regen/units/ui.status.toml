@@ -313,3 +313,15 @@ note = "finds the results of the fixture study"
 [[consumers]]
 ref = "src/babregen_slm/ui/coach_pages.py"
 kind = "code"
+
+[[intent]]
+id = "UISTA-9"
+scope = "GATE_COMMANDS and the lines of a gate for a terminal"
+invariant = """
+Every command line that a page shows for a terminal starts with uv run, so that it runs in the
+environment of the project."""
+reason = """
+The pages showed babregen gate assign, which a shell outside the environment of the project does
+not find (study walk of 2026-12-11)."""
+evaluations = ["test_every_line_for_a_terminal_starts_with_uv_run"]
+decisions = ["interface-from-babregen"]

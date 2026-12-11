@@ -79,7 +79,7 @@ def test_the_next_stage_after_the_commit_is_not_a_link_that_ends_in_a_terminal(
     assert (gate.holds, gate.action, gate.href) == ("not started: 2 survivors", "", "")
     # the stage carries the command of the operator and no link
     assert gate.command == (
-        f"babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
+        f"uv run babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
     )
     assert re.search("operator.*terminal", status.START_NOTE)
 

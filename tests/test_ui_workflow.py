@@ -128,7 +128,9 @@ def start_gate(web: Browser, flow: SubFlow) -> str:
 
 def printed_command(page: str, word: str) -> list[str]:
     """The arguments of the ``babregen gate <word> DIR`` line that a gate page prints."""
-    found = re.search(rf'<pre class="log">(babregen gate {word} [^<]+)</pre>', page)
+    found = re.search(
+        rf'<pre class="log">uv run (babregen gate {word} [^<]+)</pre>', page
+    )
     need(found, f"the page of the gate prints no command for {word}")
     return shlex.split(_html.unescape(found.group(1)))[1:]
 
@@ -287,7 +289,9 @@ def test_a_row_that_waits_for_a_command_shows_the_command_with_its_directory(
     if word == "seal":
         operator_runs(flow, web.get(address).body, "assign")
         flow.write_second()
-    command = " ".join(["babregen", *printed_command(web.get(address).body, word)])
+    command = " ".join(
+        ["uv", "run", "babregen", *printed_command(web.get(address).body, word)]
+    )
     need(command.endswith(flow.dir.relative_to(flow.root).as_posix()), command)
     line = next_line(overview(web))
     need(status.GATE_NEXT[word] in text_of(line), text_of(line))

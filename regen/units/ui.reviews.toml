@@ -129,3 +129,8 @@ note = ""
 # Add what the tree cannot show as kind = "external": downstream files
 # (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
 # `babregen add-consumer` appends a consumer; say in its note what it relies on.
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_status.py"
+kind = "test"
+note = "the command lines that the pages of a gate show to the operator"

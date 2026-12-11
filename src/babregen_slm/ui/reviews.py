@@ -100,7 +100,7 @@ WHO: dict[str, dict[str, Step]] = {
             "loaded again.",
             brief="BRIEF-first.md",
             writes="sealed/first.toml",
-            then="babregen gate assign {dir}",
+            then="uv run babregen gate assign {dir}",
         ),
         "assign": Step(
             "operator",
@@ -113,7 +113,7 @@ WHO: dict[str, dict[str, Step]] = {
             "that sees nothing of the first. The operator does it in a terminal.",
             brief="BRIEF-second.md",
             writes="sealed/second.toml",
-            then="babregen gate seal {dir}",
+            then="uv run babregen gate seal {dir}",
         ),
         "seal": Step(
             "operator",

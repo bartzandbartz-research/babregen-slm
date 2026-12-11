@@ -76,7 +76,7 @@ def test_the_page_tells_the_operator_what_to_run_for_each_agent(web, flow):
         assert f"<code>{rel}/BRIEF-{which}.md</code>" in part
         assert f"<code>{rel}/sealed/{which}.toml</code>" in part
         assert f">Follow {rel}/BRIEF-{which}.md exactly.</pre>" in part
-        assert f">babregen gate {then} {rel}</pre>" in part
+        assert f">uv run babregen gate {then} {rel}</pre>" in part
         assert "hand it to the operator" in part
         assert "Waiting for: " in part
         assert "<form" not in part and 'class="error"' not in part
@@ -111,10 +111,10 @@ def test_a_gate_from_its_start_to_verdicts_toml(web, flow):
         409,
     )
     flow.write_first()
-    assert "babregen gate assign" in web.get(address).body
+    assert "uv run babregen gate assign" in web.get(address).body
     gate.assign(flow.spec, flow.dir)
     flow.write_second()
-    assert "babregen gate seal" in web.get(address).body
+    assert "uv run babregen gate seal" in web.get(address).body
     gate.seal(flow.spec, flow.dir)
     # the seal is committed from the page, with the files of the start that are not committed
     page = web.get(address).body

@@ -525,7 +525,7 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     assert after["action"] == "" and after["next"]
     way = str(after["way"])
     assert f"{A}/gate {A}/mutation/{STEM}.toml" in way.replace("$PROPOSER ", "")
-    assert way.startswith(("bash ", "babregen gate start "))
+    assert way.startswith(("bash ", "uv run babregen gate start "))
     _, report = report_of(study, tmp_path)
     assert "the files name 2 base commits" not in section(report, "Deviations")
 

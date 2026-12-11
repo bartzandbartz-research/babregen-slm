@@ -556,7 +556,7 @@ def test_survivors_go_to_the_operator_with_a_command_and_no_link(sub):
     action = act(sub)
     assert action.state == "gate-start" and action.who == "operator"
     assert not action.href
-    assert action.command.startswith(("bash ", "babregen gate start "))
+    assert action.command.startswith(("bash ", "uv run babregen gate start "))
     assert f"{STUDY}/gate" in action.command
     assert action.text in (status.OPERATOR_NOTE, status.START_NOTE)
 
