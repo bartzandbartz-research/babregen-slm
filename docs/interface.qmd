@@ -287,6 +287,7 @@ to the study" and the action that is next now, so a study is one loop in one tab
 | a run of the plan is missing | start it, with unit, seed and attempts |
 | the last try of a run was aborted | the same unit and seed again |
 | every planned run is completed | score the final candidates again |
+| the reproduction is complete and a file of the study holds the home directory | two lines for a terminal that replace it, no button |
 | the reproduction is complete | commit the machine part, with the check of the records beside it |
 | mutants survived and the gate is not sealed | the command of the operator, no button |
 | a gate or a coding is open | the page of its directory |
@@ -427,9 +428,12 @@ model file and the log of the test suite, for example), and `babregen report` it
 ## The page "Coach" {#sec-ui-coach}
 
 The page "Coach" of the bar (`/coach`) asks the coach, a small language model on this
-machine. It has two forms. "Ask about the next action" takes a question. "Explain a failed
-command" takes the output of a command, as the terminal printed it. A field holds at most
-8000 characters.
+machine. It has three forms. "Ask about the next action" takes a question. "Explain a failed
+command" takes the output of a command, as the terminal printed it. "Write down a
+deviation" takes an id, the number of a clause and your words, and returns the block for
+`deviations.toml` of the study with the lines for a terminal that append it. The page
+writes no file, and the block holds your words only. A wording of the model is shown
+beside it. A field holds at most 8000 characters.
 
 Above the forms the page shows the lines that the coach is told: the project, the study
 directory, the protocol record and the next action in the words of the page "Study". The

@@ -145,3 +145,37 @@ def test_a_request_with_an_odd_or_an_oversized_length_is_refused_and_the_server_
     assert reply.status in (400, 411, 413), reply
     assert [j for j in jobs_of(mocked.server) if j.kind == "coach"] == []
     assert mocked.get("/coach").status == 200
+
+
+def test_a_deviation_becomes_lines_for_a_terminal_and_no_file(mocked, sub):
+    from babregen import studyplan
+
+    assert "Name the study directory" in mocked.get("/coach").body
+    fields = {
+        "id": "D2",
+        "clause": "8",
+        "text": 'Seed 3 was "stopped"\nby a power cut.',
+    }
+    none = mocked.post("/coach/deviation", fields)
+    assert "no study directory" in mocked.get(none.headers["location"]).body
+    studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), study="study"))
+    before = sorted(p for p in sub.rglob("*") if ".git" not in p.parts)
+    assert "regen/runs/study/deviations.toml" in mocked.get("/coach").body
+    sent = mocked.post("/coach/deviation", fields)
+    page = mocked.get(sent.headers["location"]).body
+    assert "cat &gt;&gt; regen/runs/study/deviations.toml" in page
+    assert "id = &quot;D2&quot;" in page and "clause = 8" in page
+    assert "Seed 3 was \\&quot;stopped\\&quot; by a power cut." in page
+    assert "git add regen/runs/study/deviations.toml" in page
+    assert sorted(p for p in sub.rglob("*") if ".git" not in p.parts) == before
+    for bad in (
+        {**fields, "clause": "x"},
+        {**fields, "id": "../D"},
+        {**fields, "text": " "},
+    ):
+        job_page = mocked.get(mocked.post("/coach/deviation", bad).headers["location"])
+        assert "cat &gt;&gt;" not in job_page.body
+    refused = mocked.request(
+        "POST", "/coach/deviation", fields, headers={"Origin": "http://evil.example"}
+    )
+    assert refused.status == 403

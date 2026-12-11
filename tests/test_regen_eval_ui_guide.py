@@ -484,3 +484,30 @@ def test_without_a_plan_the_action_says_that_it_cannot_count(sub):
     assert action.href == "/step/score?base=HEAD"
     canary(sub)
     assert guide.NO_PLAN in act(sub, plan=None).text
+
+
+def test_the_home_directory_is_replaced_before_the_machine_part_is_committed(
+    sub, monkeypatch
+):
+    rescored(sub)
+    monkeypatch.setattr(guide, "home_directory", lambda: "/Users/somebody")
+    log = sub / STUDY / "core.calc-seed1-try1" / "unit_tests.txt"
+    log.write_text("rootdir: /Users/somebody/study\n")
+    before = log.read_bytes()
+    action = act(sub)
+    assert (action.state, action.lead, action.who) == ("home", "Next", "terminal")
+    assert action.title == "replace the home directory in 1 file"
+    assert action.href == "" and f'grep -rlI "$HOME" {STUDY}' in action.command
+    assert '"s|$HOME|/Users/USER|g"' in action.command
+    assert "core.calc-seed1-try1/unit_tests.txt" in action.text
+    assert log.read_bytes() == before  # the page names the file and changes nothing
+    # a file that a hash binds cannot be rewritten: the study stops and says so
+    bound = sub / STUDY / "core.calc-seed1-try1" / "run.toml"
+    bound.write_text(bound.read_text() + '# "/Users/somebody"\n')
+    action = act(sub)
+    assert (action.state, action.lead) == ("home", "Stop")
+    assert action.command == "" and "core.calc-seed1-try1/run.toml" in action.text
+    # without the path the commit is next again
+    bound.write_text(bound.read_text().replace('# "/Users/somebody"\n', ""))
+    log.write_text("rootdir: /Users/USER/study\n")
+    assert act(sub).state == "commit"

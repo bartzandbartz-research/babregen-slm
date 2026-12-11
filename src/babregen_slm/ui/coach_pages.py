@@ -177,6 +177,31 @@ def coach_page(request: Request) -> Response:
             "Explain",
         )
     )
+    parts.append("<h2>Write down a deviation</h2>")
+    if now.study:
+        parts.append(
+            '<p class="note">A deviation from the protocol record is entered when it '
+            f"occurs, as one block of {html.esc(now.study)}/deviations.toml. The form "
+            "makes the block from your words and the lines for a terminal that append "
+            "it. Nothing is written by this page.</p>"
+        )
+        parts.append(
+            html.form(
+                "/coach/deviation",
+                request.token,
+                '<p><label>Id, counting your entries: D1, D2, ...<br><input type="text" '
+                'name="id" value="D1" maxlength="20" required></label></p>'
+                "<p><label>Clause of the protocol record<br>"
+                '<input type="number" name="clause" min="1" max="99" required></label></p>'
+                + _area("text", "What the clause says, what happened, and when"),
+                "Make the entry",
+            )
+        )
+    else:
+        parts.append(
+            '<p class="note">The file of the deviations belongs to a study. Name the '
+            "study directory on the start page first.</p>"
+        )
     return render(request, "Coach", "".join(parts))
 
 
@@ -226,8 +251,58 @@ def post_diagnose(request: Request) -> Response:
     return _answer(request, "output", "failed command for the coach")
 
 
+def post_deviation(request: Request) -> Response:
+    """``POST /coach/deviation``: the block of a deviation from the words of the person,
+    with the lines for a terminal that append it. The page writes no file."""
+    app = request.app
+    now = situation(app)
+    # while a step runs the model server is held: the block needs no model
+    coach = coach_of(app.project, app.mock_model)
+
+    def work() -> Outcome:
+        if not now.study:
+            raise ValueError("no study directory is named, so there is no file")
+        text = _text(request, "text")
+        clause = request.one("clause").strip()
+        if not clause.isdigit() or not 1 <= int(clause) <= 99:
+            raise ValueError("the clause is a number of the protocol record")
+        draft = coach.draft_deviation(
+            int(clause), text, request.one("id").strip(), polish=not now.busy
+        )
+        target = f"{now.study}/deviations.toml"
+        lines = f"cat >> {target} <<'EOF'\n{draft.block}EOF"
+        texts = [
+            {"title": "Type this in a terminal, in the project root", "text": lines},
+            {
+                "title": "After the commit of the machine part, a later entry gets a "
+                "commit of its own",
+                "text": f'git add {target} && git commit -m "study: a deviation"',
+            },
+        ]
+        if draft.suggestion:
+            texts.append(
+                {
+                    "title": "A wording that the model proposes. It is no part of the "
+                    "entry",
+                    "text": draft.suggestion,
+                }
+            )
+        return Outcome(
+            "ok",
+            "entry made, nothing written",
+            message="The entry holds your words. Nothing was written: the lines for a "
+            "terminal append it to the file of the deviations.",
+            texts=tuple(texts),
+            next=({"text": "Back to the coach", "href": "/coach"},),
+        )
+
+    first = re.sub(r"\s+", " ", request.one("text")).strip()[:80]
+    return start(request, "coach", "entry of a deviation", {"begins": first}, work)
+
+
 ROUTES: tuple[Route, ...] = (
     Route("GET", re.compile(r"/coach"), coach_page),
     Route("POST", re.compile(r"/coach/ask"), post_ask),
     Route("POST", re.compile(r"/coach/diagnose"), post_diagnose),
+    Route("POST", re.compile(r"/coach/deviation"), post_deviation),
 )

@@ -159,3 +159,13 @@ def browser(sub):
         who = Client(srv)
         who.login()
         yield who
+
+
+@pytest.fixture(autouse=True)
+def _no_home_directory_in_the_logs(monkeypatch):
+    """The logs of pytest name the Python of this machine, which may lie in the home
+    directory. A study of a test is led as if it did not: the step of the page "Study"
+    that replaces the home directory has a test of its own, which sets the path."""
+    from babregen_slm.ui import guide
+
+    monkeypatch.setattr(guide, "home_directory", lambda: "/home/of-nobody")

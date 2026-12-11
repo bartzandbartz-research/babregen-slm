@@ -26,6 +26,7 @@ public = [
     "write_candidates",
 ]
 depends_on = [
+    "babregen_slm.preflight",
     "babregen_slm.ui",
     "babregen_slm.ui.config",
     "babregen_slm.ui.jobs",
@@ -198,3 +199,23 @@ kind = "code"
 ref = "docs/interface.qmd"
 kind = "doc"
 note = "names the leads of the page Study"
+
+[[intent]]
+id = "UIGDE-6"
+scope = "next_action, the commit of the machine part"
+invariant = """
+Before the commit of the machine part, the next action names every file of the study directory
+that holds the path of the home directory and gives the two lines for a terminal that replace
+it. The page changes no file. If a file that a hash binds holds the path, the action is a stop
+without a command."""
+reason = """
+A log of pytest can hold the home directory, and the commit of the machine part would publish it
+with the archive. The terminal path of the tutorial replaces it before the commit, and a study
+through the interface must not skip that step."""
+evaluations = ["test_the_home_directory_is_replaced_before_the_machine_part_is_committed"]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/conftest.py"
+kind = "test"
+note = "sets a home directory that no log of a test holds"

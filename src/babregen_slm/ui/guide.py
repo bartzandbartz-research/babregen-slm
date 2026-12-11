@@ -17,6 +17,7 @@ detail that a table row cannot carry, such as which control, which unit and whic
 from __future__ import annotations
 
 import ast
+import sys
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,7 @@ from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec, module_path
 from babregen.studyplan import Control, StudyPlan, UiConfig
 
+from babregen_slm.preflight import scan_home_leaks
 from babregen_slm.ui import status
 from babregen_slm.ui.config import MachineConfig
 from babregen_slm.ui.jobs import Job
@@ -45,6 +47,60 @@ WHO = {
 """Who takes the next action and where, as the page says it."""
 
 LEADS = ("Next", "Running", "Stop", "Done")
+
+BOUND = ("bundle.md", "run.toml", "sessions.jsonl")
+"""The files of a result that a hash binds, with every candidate (``*.py``): a changed byte
+in one of them breaks the chain of the study."""
+
+
+def home_directory() -> str:
+    """The home directory of whoever runs the interface, as a path."""
+    return str(Path.home())
+
+
+def _home(study: str, root: Path) -> Action | None:
+    """The action that keeps the home directory out of the commit of the machine part.
+
+    A log of pytest can hold the path of the home directory, and with it the name of the
+    account. The page names the files and the two lines for a terminal. It changes no
+    file itself.
+    """
+    hits = scan_home_leaks(root / study, home_directory())
+    if not hits:
+        return None
+    bound = [h for h in hits if h.rsplit("/", 1)[-1] in BOUND or h.endswith(".py")]
+    if bound:
+        return Action(
+            "home",
+            "a file that a hash binds holds the home directory",
+            "terminal",
+            f"These files below {study} hold the path of your home directory and are "
+            f"bound by a hash, so no line of them may change: {', '.join(bound)}. The "
+            "commit of the machine part would publish the path with the archive. Decide "
+            "in a terminal: enter a deviation and commit the files as they are, or "
+            "repeat the study in a directory outside your home directory.",
+            lead="Stop",
+        )
+    inplace = "sed -i ''" if sys.platform == "darwin" else "sed -i"
+    names = ", ".join(hits[:8]) + (
+        f" and {len(hits) - 8} more" if len(hits) > 8 else ""
+    )
+    return Action(
+        "home",
+        f"replace the home directory in {len(hits)} file{'' if len(hits) == 1 else 's'}",
+        "terminal",
+        f"These files below {study} hold the path of your home directory: {names}. "
+        "They are logs and outputs of pytest, and no hash binds them. The commit of the "
+        "machine part would publish the path with the archive. The first line lists the "
+        "files again, the second writes the directory as /Users/USER in them. Then load "
+        "this page again.",
+        command=(
+            f'grep -rlI "$HOME" {study}\n'
+            f'grep -rlI "$HOME" {study} | xargs {inplace} "s|$HOME|/Users/USER|g"'
+        ),
+    )
+
+
 """How the heading of an action starts. "Next" is used for the one next action only."""
 
 REPETITION = (
@@ -732,6 +788,9 @@ def next_action(
             also=() if facts.begun or (plan and plan.repetitions) else (REPETITION,),
         )
     if upcoming.name == "commit of the machine part":
+        leak = _home(study, root)
+        if leak is not None:
+            return leak
         return Action(
             "commit",
             f"commit the machine part, {changed} file{'' if changed == 1 else 's'}",
