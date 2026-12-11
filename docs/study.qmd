@@ -166,8 +166,10 @@ length of the protocol record. The block now reads "enter the settings of this m
 The settings page proposes the three values that are missing: the model and the context
 length as the model server reports them, and the hash from
 `regen/runs/study/setup/model-sha256.txt`. Each stands in its field as "Proposed and not
-saved yet". Compare them with clause (6) and the line `assumes` of the record, choose the
-template `qwen4` and the reasoning mode `off` as clause (6) names them, and press "Save".
+saved yet", and the table above the fields names each value and its source. Compare them
+with clause (6) and the line `assumes` of the record and press "Use these values". Then
+choose the template `qwen4` and the reasoning mode `off` as clause (6) names them, and
+press "Save".
 The page lists both as missing until they are chosen, and no run starts before.
 If a field stays empty, the model server did not answer or has more than one model loaded:
 type the value then, as `lms ps` and `cat regen/runs/study/setup/model-sha256.txt` print

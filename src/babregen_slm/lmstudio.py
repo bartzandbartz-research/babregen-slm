@@ -11,16 +11,45 @@ Follows babregen's confinement contract:
 
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import urllib.parse
 from dataclasses import dataclass
+from pathlib import Path
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class NonLocalEndpointError(ValueError):
     """Raised when an endpoint is not strictly local loopback."""
+
+
+MODEL_GLOB = ".lmstudio/models/*/*/*.gguf"
+"""Where LM Studio keeps the files of its models, below the home directory."""
+
+
+def model_files(home: Path | None = None) -> tuple[Path, ...]:
+    """The model files that LM Studio holds on this machine, by name. The directory is
+    listed and no file is opened.
+
+    Args:
+        home: The home directory; that of the user if left out.
+    """
+    try:
+        return tuple(sorted((home or Path.home()).glob(MODEL_GLOB)))
+    except OSError:
+        return ()
+
+
+def file_sha256(path: Path) -> str:
+    """The SHA-256 of a file as 64 hexadecimal digits, read in pieces: a model file has
+    many gigabytes."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for piece in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(piece)
+    return digest.hexdigest()
 
 
 class LmStudioError(RuntimeError):

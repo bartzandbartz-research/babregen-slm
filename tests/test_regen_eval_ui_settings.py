@@ -220,6 +220,94 @@ def test_the_settings_propose_what_the_machine_can_read_and_save_nothing(
     assert config.load_machine(Project.open(git_repo).state_dir).local.model is None
 
 
+def test_one_button_takes_the_values_that_the_page_read(client, git_repo, monkeypatch):
+    """The proposals stood in seven text fields, and nothing said in one place which
+    value was saved, which was read and which was still open (study of 2026-12-11)."""
+    from babregen_slm.ui import routes
+
+    digest = "cd" * 32
+    studyplan.write_ui(git_repo, studyplan.UiConfig(study="study"))
+    setup = git_repo / "regen" / "runs" / "study" / "setup"
+    setup.mkdir(parents=True)
+    (setup / "model-sha256.txt").write_text(f"{digest}  model.gguf\n", encoding="utf-8")
+    monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [("m-1", 4096)])
+
+    page = client.get("/settings").body
+    main = page.split("<main>")[1].split("</main>")[0]
+    table = main.split("<table", 1)[1].split("</table>")[0]
+    cut = [
+        [
+            re.sub(r"<[^>]+>", "", c).strip()
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", r)
+        ]
+        for r in table.split("<tr>")[2:]
+    ]
+    rows = {cells[0]: cells[1:] for cells in cut}
+    assert rows["Model"] == [
+        "m-1",
+        "read, not saved: the one model that the model server has loaded",
+    ]
+    assert rows["Model SHA-256"][0] == digest
+    assert rows["Context length"][0] == "4096"
+    assert rows["Port of the server"] == [str(config.DEFAULT_PORT), "the default"]
+    assert rows["Endpoint"] == [config.DEFAULT_ENDPOINT, "the default of local"]
+    assert rows["Template"] == [
+        "",
+        "not set: choose it below, as the record of the study names it",
+    ]
+    assert main.index("<table") < main.index(">Use these values</button>")
+    first = main.split(">Use these values</button>")[0].rsplit("<form", 1)[1]
+    sent = dict(
+        re.findall(r'<input type="hidden" name="([a-z_0-9]+)" value="([^"]*)"', first)
+    )
+    del sent["token"]
+    assert sent["model"] == "m-1" and sent["template"] == ""
+    saved = client.post("/settings", sent)
+    assert saved.status == 303
+    local = config.load_machine(Project.open(git_repo).state_dir).local
+    assert (local.model, local.context_length, local.model_sha256) == (
+        "m-1",
+        4096,
+        digest,
+    )
+    # nothing is left to take: the button is gone, the table says saved
+    after = client.get("/settings").body.split("<main>")[1].split("</main>")[0]
+    assert ">Use these values</button>" not in after
+    assert "saved" in after.split("<table", 1)[1].split("</table>")[0]
+
+
+def test_the_hash_of_a_model_file_is_made_by_a_button_and_saved(
+    client, git_repo, tmp_path, monkeypatch
+):
+    """The hash was made with shasum in a terminal and pasted into the field."""
+    import hashlib
+
+    from babregen_slm.ui import routes
+
+    one, two = tmp_path / "pub" / "m" / "a.gguf", tmp_path / "pub" / "m" / "b.gguf"
+    one.parent.mkdir(parents=True)
+    one.write_bytes(b"weights of a")
+    two.write_bytes(b"weights of b")
+    assert "/settings/hash" not in client.get("/settings").body  # no file, no button
+    monkeypatch.setattr(routes, "model_files", lambda: (one, two))
+    page = client.get("/settings").body
+    assert f'<input type="radio" name="file" value="{one}"' in page
+    assert ">Hash the chosen file and save its SHA-256</button>" in page
+    # only a file of the list is hashed, never a path that the request names
+    other = tmp_path / "secret.txt"
+    other.write_text("x")
+    assert client.post("/settings/hash", {"file": str(other)}).status == 400
+    assert client.post("/settings/hash", {}).status == 400
+    sent = client.post("/settings/hash", {"file": str(two)})
+    assert sent.status == 303
+    local = config.load_machine(Project.open(git_repo).state_dir).local
+    assert local.model_sha256 == hashlib.sha256(b"weights of b").hexdigest()
+    result = client.get(sent.headers["location"]).body
+    assert "b.gguf" in result and local.model_sha256 in result
+    # a saved hash is not replaced without a word: the chooser is gone
+    assert "/settings/hash" not in client.get("/settings").body
+
+
 def test_the_settings_propose_no_model_if_the_choice_is_not_clear(
     client, git_repo, monkeypatch
 ):

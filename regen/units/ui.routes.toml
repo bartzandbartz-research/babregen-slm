@@ -6,7 +6,7 @@ The route table and the pages of the interface: the start page with the pilots a
 the overview with the units, the study and the review directories, the pages of a step and of
 a job, the settings of this machine, and the commit of the machine part of a study."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "job_title", "landing", "resolve", "server_ready", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "job_title", "landing", "model_files", "resolve", "server_ready", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",
@@ -200,3 +200,23 @@ The coach was a page of its own, so a person left the step to ask about it, and 
 the page until the model had answered (study of 2026-12-11)."""
 evaluations = ["test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it"]
 decisions = ["coach-panel"]
+
+[[intent]]
+id = "UIRTE-8"
+scope = "the settings without typing"
+invariant = """
+The settings page shows every value with where it comes from: saved, read by the page, a
+default, or not set. One button saves the values that the page read, as the table shows them,
+and changes no other value. If no hash of the model file is saved or read, the page lists the
+model files of the model server, and a button hashes the chosen file and saves the hash. Only a
+file of that list is read, never a path that a request names. Nothing is saved without a press
+of a button that says so."""
+reason = """
+The values stood in seven text fields, nothing said in one place which value was saved and which
+was read, and the hash of the model file was made with shasum in a terminal and pasted (study of
+2026-12-11)."""
+evaluations = [
+    "test_one_button_takes_the_values_that_the_page_read",
+    "test_the_hash_of_a_model_file_is_made_by_a_button_and_saved",
+]
+decisions = ["interface-from-babregen"]

@@ -186,6 +186,18 @@ never replaced, and the question to the model server is a list of models and no 
 Compare each proposed value with the protocol record before you save. The template and the
 reasoning mode are not proposed: choose them as the record names them.
 
+Above the fields a table shows every value with where it comes from: saved, read by the
+page, a default, or not set. If the page read a value, the button "Use these values"
+below the table saves what the table shows and changes no other value, so the three
+needed values need no typing.
+
+If no hash is saved and none is read, the page lists the model files that LM Studio holds
+below `~/.lmstudio/models/`. Choose the file of the model and press "Hash the chosen file
+and save its SHA-256". The file is read once as a job, and the hash is saved as the
+setting. Only a file of that list is read. In a study the hash comes from
+`setup/model-sha256.txt`, which belongs to the freeze, so the chooser shows where no
+study wrote that file.
+
 In a project with a study, a run does not start before the template and the reasoning mode
 are chosen. An empty choice would be the default of `babregen local`, the template
 `chatml`, whatever the record of the study names, and no check compares the two. The

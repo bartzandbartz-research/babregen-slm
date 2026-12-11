@@ -14,6 +14,7 @@ from babregen._tools import ConfigurationError
 from ui_client import Client, running
 
 from babregen_slm.ui import html, server
+from babregen_slm.ui.config import DEFAULT_ENDPOINT
 from babregen_slm.ui.project import Project
 
 POLICY_PARTS = [
@@ -284,9 +285,9 @@ def test_the_pages_carry_no_inline_script_style_or_foreign_resource(client):
         assert "<style" not in body and ' style="' not in body
         assert "onclick" not in body and "javascript:" not in body
         assert body.count("<script") == 1 and '<script src="/static/ui.js">' in body
-        assert (
-            "http://" not in body.replace("http://www.w3.org", "") or "vscode" in body
-        )
+        # the settings name the address of the model server of this machine as text
+        text = body.replace("http://www.w3.org", "").replace(DEFAULT_ENDPOINT, "")
+        assert "http://" not in text or "vscode" in body
 
 
 def test_the_script_never_touches_the_stored_answers_of_a_review_page():

@@ -168,3 +168,8 @@ kind = "code"
 ref = "tests/test_regen_eval_ui_study_pages.py"
 kind = "test"
 note = "the settings of the test of the question to the model server before a run"
+
+[[consumers]]
+ref = "tests/test_ui_server.py"
+kind = "test"
+note = "the address of the model server, which the settings page shows as text"

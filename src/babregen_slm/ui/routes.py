@@ -27,7 +27,8 @@ from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import SpecError
 
-from babregen_slm.lmstudio import LmStudioClient, LmStudioError
+from babregen_slm.lmstudio import LmStudioClient, LmStudioError, file_sha256
+from babregen_slm.lmstudio import model_files as _model_files
 from babregen_slm.preflight import ready
 from babregen_slm.ui import (
     coach_pages,
@@ -1243,6 +1244,131 @@ def loaded_models(endpoint: str | None, mock: bool) -> list[tuple[str, int]]:
         return []
 
 
+def model_files() -> tuple[Path, ...]:
+    """The model files of the model server on this machine, for the hash of one of them."""
+    return _model_files()
+
+
+_UNSET = {
+    "port": (str(config.DEFAULT_PORT), "the default"),
+    "endpoint": (config.DEFAULT_ENDPOINT, "the default of local"),
+    "template": ("", "the default of local"),
+    "reasoning": ("", "the default of local"),
+}
+"""What stands for a value that is not set and not needed: what is used, and why."""
+
+
+def _sources(
+    request: Request, values: dict[str, str], proposed: dict[str, tuple[str, str]]
+) -> str:
+    """Every value of the settings with where it comes from, and one button that saves
+    the values that the page read. The button sends what the table shows."""
+    study = _names_a_study(request)
+    rows = []
+    for key, label, _hint in _FIELDS:
+        if values[key]:
+            rows.append([label, values[key], "saved"])
+        elif key in proposed:
+            rows.append(
+                [label, proposed[key][0], f"read, not saved: {proposed[key][1]}"]
+            )
+        elif key in _OF_A_STUDY and study:
+            rows.append(
+                [
+                    label,
+                    "",
+                    "not set: choose it below, as the record of the study names it",
+                ]
+            )
+        elif key in _NEEDED:
+            rows.append([label, "", "not set, and the page found no value to read"])
+        else:
+            rows.append([label, *_UNSET[key]])
+    out = str(html.table(["setting", "value", "where it comes from"], rows))
+    if proposed:
+        hidden = "".join(
+            f'<input type="hidden" name="{key}" value="'
+            f'{html.esc(proposed[key][0] if key in proposed else values[key])}">'
+            for key, _label, _hint in _FIELDS
+        )
+        out += (
+            "<p>Compare the values that were read with the protocol record of the "
+            "study. The button saves them as the table shows them and changes no other "
+            "value.</p>"
+            + str(html.form("/settings", request.token, hidden, "Use these values"))
+        )
+    return out
+
+
+def _hash_chooser(request: Request, values: dict[str, str], proposed: dict) -> str:
+    """The model files of this machine with a button that hashes the chosen one and saves
+    the hash. Empty if a hash is saved or read, or if no file is found."""
+    if values["model_sha256"] or "model_sha256" in proposed:
+        return ""
+    files = model_files()
+    if not files:
+        return ""
+    picks = "".join(
+        f'<label><input type="radio" name="file" value="{html.esc(path)}"'
+        f'{" checked" if len(files) == 1 else ""} required> '
+        f"{html.esc(path.parent.name)}/{html.esc(path.name)}</label><br>"
+        for path in files
+    )
+    return (
+        "<h2>The hash of the model file</h2>"
+        "<p>The model server holds these model files. Choose the file of the model that "
+        "the study uses. The file is read once, which takes about a minute for 20 GB, "
+        "and its SHA-256 is saved as the setting Model SHA-256.</p>"
+        + str(
+            html.form(
+                "/settings/hash",
+                request.token,
+                f"<p>{picks}</p>",
+                "Hash the chosen file and save its SHA-256",
+            )
+        )
+    )
+
+
+def post_hash(request: Request) -> Response:
+    """``POST /settings/hash``: hash one model file of the list and save the hash as the
+    setting. Only a file that `model_files` lists is read, never a path of the request.
+    """
+    app = request.app
+    chosen = request.one("file")
+    path = next((p for p in model_files() if str(p) == chosen), None)
+    if path is None:
+        return problem(
+            request,
+            400,
+            "Settings",
+            "Choose one of the model files that the page lists.",
+        )
+
+    def work() -> Outcome:
+        digest = file_sha256(path)
+        fields = _values(config.load_machine(app.project.state_dir))
+        fields["model_sha256"] = digest
+        config.write_machine(app.project.state_dir, config.machine_from_fields(fields))
+        return Outcome(
+            "ok",
+            "hash of the model file saved",
+            message=f"The SHA-256 of {path.parent.name}/{path.name} is {digest}. It was "
+            "saved as the setting Model SHA-256. Compare it with the protocol record of "
+            "the study.",
+            next=({"text": "Back to the settings", "href": "/settings"},),
+        )
+
+    return start(
+        request,
+        "settings",
+        "hash of the model file",
+        {"file": path.name},
+        work,
+        writes=True,
+    )
+
+
 def _proposals(request: Request, saved: dict[str, str]) -> dict[str, tuple[str, str]]:
     """What the page can read for the needed settings that are not set: the value and
     where it was read. Nothing is saved: the person compares and presses "Save"."""
@@ -1351,6 +1477,9 @@ def _settings_form(
         "<p>These values belong to this clone on this machine. They are kept below the "
         "git directory and are never committed. Empty means not set.</p>"
         + ready
+        + _sources(request, values, proposed)
+        + _hash_chooser(request, values, proposed)
+        + "<h2>Change a value by hand</h2>"
         + html.form("/settings", request.token, inner, "Save")
     )
 
@@ -1636,6 +1765,7 @@ ROUTES: tuple[Route, ...] = (
     _route("GET", rf"/jobs/({JOB_ID.pattern})", job_page),
     _route("GET", r"/settings", settings_page),
     _route("POST", r"/settings", post_settings),
+    _route("POST", r"/settings/hash", post_hash),
     _route("POST", r"/project", post_project),
     _route("GET", r"/study", study_page),
     _route("GET", r"/study/commit", study_commit_page),

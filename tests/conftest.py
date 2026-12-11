@@ -179,6 +179,7 @@ def _no_model_server_for_the_settings(monkeypatch):
     from babregen_slm.ui import routes
 
     monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [])
+    monkeypatch.setattr(routes, "model_files", tuple)  # nor on its model files
 
 
 @pytest.fixture(autouse=True)
