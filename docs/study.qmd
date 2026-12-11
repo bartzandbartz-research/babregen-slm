@@ -152,7 +152,7 @@ Open "Study" and follow its first block, as in the trial:
 
 1. "write the 2 files of the setup": type the lines of the block in the second terminal.
 2. "make the 4 candidates of controls that are missing": one button.
-3. Seven controls, each with "Preview" and "Start". Four must be accepted and three
+3. Seven controls, each with one button. Four must be accepted and three
    rejected, as the block says before each one.
 4. Two mutation analyses. In the test for this page the one of `primes` took 73 seconds.
 
@@ -182,8 +182,8 @@ the settings after the canary, the block asks for the canary again and names wha
 
 After the canary, take one run at a time. The block names the
 unit, the seed and the count, for example "start run 1 of 41". The last run is the
-repetition of `fibonacci` with seed 1, which clause (8) plans. Each run is one "Preview"
-and one "Start". In the trial a run took between 19 and 33 seconds.
+repetition of `fibonacci` with seed 1, which clause (8) plans. Each run is one press of the
+button of the block, and the page of its result holds the button of the next run. In the trial a run took between 19 and 33 seconds.
 
 Before each start the interface asks the model server which model is loaded. If the
 server is down, or another model or another context length is loaded, the page says "The

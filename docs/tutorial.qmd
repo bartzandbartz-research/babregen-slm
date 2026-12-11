@@ -213,9 +213,13 @@ and where. It has one button or one block of command lines, and nothing else is 
 beside it. After each step, the result page links back with "Back to the study", and the
 block names the next action. The rest of this page follows that block.
 
-A step with a button always shows two pages. The form opens with the values of the
-action. "Preview" shows the command line that will run, and "Start" runs it as a job. The
-page of the job shows the state, the output and the result.
+A long step of the study starts with one press. The block shows the command line that the
+button starts, and the button is named after the action, for example "Score the control
+fibonacci-positive (1 of 7)". The page of the job shows the state, the output and the
+result, and below its facts the block of the action that follows, so the study goes on
+from there. The trial for this page was run before this: it opened the form of each step,
+pressed "Preview" and then "Start". That way still exists, by the link "Open the form of
+the step".
 
 ### The files of the setup
 
@@ -245,8 +249,8 @@ its button. The files go to `regen/runs/study/controls/candidates/` and need no 
 ### The seven controls
 
 The block now reads "Next: score the control fibonacci-positive (1 of 7)" and names the
-verdict that the plan expects. Open the form, press "Preview", then "Start". The job ends
-with the verdict. Go back to the study and repeat this for each control. In the run for
+verdict that the plan expects. Press the button of the block. The job ends with the
+verdict, and its page holds the block of the next control. Repeat this for each control. In the run for
 this page the seven verdicts were:
 
 | control | expected | verdict |

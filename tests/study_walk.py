@@ -1257,32 +1257,49 @@ def lead_of(page: str) -> tuple[str, str]:
     block = page.split('<div class="lead', 1)[1].split("</div>", 1)[0]
     title = text_of(re.search(r"<h2>(.*?)</h2>", block, re.DOTALL).group(1)).strip()
     go = re.search(r'<a class="go" href="([^"]+)"', block)
+    start = re.search(r'<form method="post" action="(/step/[a-z-]+)"', block)
+    if start:  # a long step: the block starts it with one press
+        return title, start.group(1)
     return title, _html.unescape(go.group(1)) if go else ""
 
 
+def press_the_block(web: Browser, page: str):
+    """Press the one button of the block of the next action; the reply of the server."""
+    block = page.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    values = form_values(block)
+    address = re.search(r'<form method="post" action="([^"]+)"', block).group(1)
+    assert 'name="phase" value="start"' in block and len(values["argv_sha256"]) == 64
+    return web.post(address, {**values, "phase": "start"})
+
+
 def follow_the_study(web: Browser, limit: int = 30) -> list[str]:
-    """A person who knows nothing but the page "Study": read the next action, follow its
-    one control, press the form as it opens, and come back by the link of the result page.
-    Ends at the first action without a control of a step. Returns the headings read."""
+    """A person who knows nothing but the page "Study": read the next action and press
+    its one button. A long step starts with that press, and the page of its result holds
+    the block of the action that follows, so the person goes on from there. Ends at the
+    first action without a control of a step. Returns the headings read."""
     read: list[str] = []
+    page = web.get("/study").body
     for _ in range(limit):
-        title, href = lead_of(web.get("/study").body)
+        title, href = lead_of(page)
         read.append(title)
         if href.startswith("/step/"):
-            step = href.split("?")[0].removeprefix("/step/")
-            done, _line = start_long(web, step, form_values(web.get(href).body))
+            done = wait_job(web, press_the_block(web, page))
             result = web.get(f"/jobs/{done.id}").body
             assert done.exit_class in ("ok", "result"), (
                 title,
                 done.summary,
                 text_of(result)[-700:],
             )
-            assert 'href="/study"' in result, f"{step}: no way back to the study"
+            assert 'href="/study"' in result, f"{href}: no way back to the study"
+            # one press per step: the page of the result is where the study goes on
+            assert '<div class="lead' in result, f"{href}: no next action on the result"
+            page = result
         elif href == "/study/commit":
             page = web.get(href).body
             digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page).group(1)
             done = wait_job(web, web.post(href, {"digest": digest}))
             assert done.exit_class == "ok", done.summary
+            page = web.get("/study").body
         else:
             return read
     raise AssertionError(f"the study does not end: {read[-3:]}")

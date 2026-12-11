@@ -70,13 +70,62 @@ def test_the_page_has_one_next_action_with_one_control(sub):
     candidates(sub)
     reply = page(sub)
     assert reply.status == 200
-    assert reply.body.count("Next:") == 1 and reply.body.count('class="go"') == 1
+    assert reply.body.count("Next:") == 1
     said = lead(reply.body)
     assert said.startswith("Next: score the control calc-positive (1 of 2)")
     assert guide.WHO["browser"] in said and "Expected: accepted" in said
-    go = re.search(r'<a class="go" href="([^"]+)"([^>]*)>', reply.body)
-    assert go and go.group(1).startswith("/step/score?")
-    assert "target=" not in go.group(2)  # the step opens in the same tab
+    # a long step starts from the block with one press: the command line and one button
+    block = reply.body.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    assert block.count("<form") == 1 and block.count("<button") == 1
+    assert '<form method="post" action="/step/score">' in block
+    assert 'name="phase" value="start"' in block
+    assert re.search(r'name="argv_sha256" value="[0-9a-f]{64}"', block)
+    assert ">Score the control calc-positive (1 of 2)</button>" in block
+    shown = block.split('<pre class="log">')[1].split("</pre>")[0]
+    assert " score " in shown and "calc-positive.py" in shown
+    assert 'class="go"' not in block
+    go = re.search(r'<a href="(/step/score\?[^"]+)"([^>]*)>', block)
+    assert go and "target=" not in go.group(2)  # the form opens in the same tab
+
+
+def test_one_press_of_the_block_starts_the_step_and_its_result_leads_on(sub):
+    """A step of the study cost four presses and four pages: the form, its preview, the
+    start and the way back. The preview page showed "Back to the study" above "Start",
+    which led in a loop (walk of the study of 2026-12-11)."""
+    from study_walk import press_the_block, wait_job
+
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        done = wait_job(web, press_the_block(web, web.get("/study").body))
+        result = web.get(f"/jobs/{done.id}").body
+    assert done.kind == "score" and done.exit_class in ("ok", "result"), done.summary
+    said = lead(result)
+    assert said.startswith("Next: score the control calc-negative (2 of 2)")
+    block = result.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    assert ">Score the control calc-negative (2 of 2)</button>" in block
+    assert result.index('<div class="lead') < result.index("<h2>Inputs</h2>")
+
+
+def test_a_preview_has_one_control_and_no_way_back_above_it(sub):
+    from ui_longhelp import job_id
+
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        fields = {
+            "unit": UNIT,
+            "candidate": f"{STUDY}/controls/candidates/calc-positive.py",
+            "base": "HEAD",
+            "phase": "preview",
+        }
+        body = web.get(f"/jobs/{job_id(web.post('/step/score', fields))}").body
+    assert '<div class="lead' not in body and 'class="go"' not in body
+    assert ">Start</button>" in body
 
 
 def test_the_link_of_the_action_opens_the_form_with_its_values(sub):
@@ -86,7 +135,7 @@ def test_the_link_of_the_action_opens_the_form_with_its_values(sub):
         web = Client(server)
         web.login()
         body = web.get("/study").body
-        href = re.search(r'<a class="go" href="([^"]+)"', body).group(1)
+        href = re.search(r'<a href="(/step/score\?[^"]+)"', body).group(1)
         form = web.get(href.replace("&amp;", "&"))
     assert form.status == 200
     chosen = re.findall(r'<option value="([^"]+)" selected', form.body)
@@ -145,10 +194,10 @@ def test_the_result_of_a_step_of_the_study_leads_back_at_its_top(sub):
         job = job_id(web.post("/step/check", {}))
         finish(web, job)
         body = web.get(f"/jobs/{job}").body
-    top = body.split("<h2>", 1)[0]
-    assert 'class="go" href="/study"' in top
-    assert "Back to the study. Next: score the control calc-positive (1 of 2)" in top
-    assert body.count('href="/study"') == 3  # the bar, the top and the list "Next"
+    top = body.split("<h2>Inputs</h2>", 1)[0]
+    assert "Next: score the control calc-positive (1 of 2)" in lead(top)
+    assert ">Score the control calc-positive (1 of 2)</button>" in top
+    assert body.count('href="/study"') == 2  # the bar and the list "Next"
 
 
 def test_a_step_outside_a_study_has_no_way_back_to_one(sub):

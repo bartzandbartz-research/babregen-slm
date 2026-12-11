@@ -554,7 +554,7 @@ def test_a_start_whose_command_line_differs_from_the_preview_is_refused(browser,
         refused = browser.post("/step/mutate", posted)
         assert (
             refused.status == 400
-            and "differs from the one that the preview showed" in refused.body
+            and "differs from the one that the page showed" in refused.body
         ), posted
     assert browser.server.app.store.runner.running() is None
     assert not [

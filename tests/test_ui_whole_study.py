@@ -546,7 +546,9 @@ def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
         person.run(2)
         person.rescore()
         person.commit_machine_part()
-    assert 'action="/commit/' not in page and 'href="/study/commit"' in page
+    # no button and, before the reproduction, no link that would only refuse
+    assert 'action="/commit/' not in page and 'href="/study/commit"' not in page
+    assert "The page Study leads there" in text_of(page)
     assert "which is committed once, after the reproduction" in text_of(page)
     assert pressed.status == 409
     assert early.status == 400 and "after its reproduction" in text_of(early.body)

@@ -127,7 +127,14 @@ chain a new time.
 ## Long steps
 
 `mutate`, `score`, `local` and, in a study, `rescore` can run for minutes or hours. The
-first press shows the exact command line, and the second starts it as a process of its own. The page of the job refreshes
+first press shows the exact command line, and the second starts it as a process of its own.
+On the page "Study" the block of the next action shows that command line itself and starts
+the step with one press: the button sends the digest of the command line that the page
+showed, and a start whose command line differs is refused. The page of a result of the
+study holds the block of the action that follows. A preview has one control, its "Start"
+button. A refusal leads back to the page "Study" if the project names a study. The page of
+a result links the commit of the machine part only after the reproduction, when that
+commit is possible. The page of the job refreshes
 itself and shows the elapsed time, the end of the log and a cancel button. For `mutate` it
 counts the mutants that are done.
 

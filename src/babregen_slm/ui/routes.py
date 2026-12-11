@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode
 
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
@@ -322,8 +322,52 @@ def _review_rows(reviews: tuple[status.ReviewDir, ...]) -> html.Html:
     return html.table(["directory", "kind", "stage", "next", "facts"], rows)
 
 
-def _action_html(action: guide.Action) -> str:
-    """The block of the one next action: its heading, who acts, the words, and one control."""
+def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
+    """The form that starts the long step of `action` with one press: the command line as
+    the step plans it now, and a button that sends its digest. Empty if the action is no
+    long step or cannot be planned: the page then links the form of the step, which says
+    why."""
+    if not action.href.startswith("/step/"):
+        return ""
+    name, _, query = action.href.removeprefix("/step/").partition("?")
+    step = steps.STEPS.get(name)
+    if step is None or step.plan is None:
+        return ""
+    app = request.app
+    try:
+        machine = config.load_machine(app.project.state_dir)
+        context = steps.Context(
+            app.project.root, spec, ui.pilots, machine, ui.protocol, ui.study_dir,
+            ui.plan,
+        )  # fmt: skip
+        chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
+        values = steps.read_values(step, context, {k: [v] for k, v in chosen.items()})
+        if step.blockers and step.blockers(context):
+            return ""
+        if step.refuses and step.refuses(context, values):
+            return ""
+        plan = step.plan(context, values)
+    except (ConfigurationError, SpecError, ValueError):
+        return ""
+    hidden = "".join(
+        f'<input type="hidden" name="{html.esc(k)}" value="{html.esc(x)}">'
+        for k, x in steps.hidden_fields(
+            {**values, "phase": "start", "argv_sha256": plan.digest}
+        )
+    )
+    label = action.title[:1].upper() + action.title[1:]
+    return (
+        "<details open><summary>The command line that the button starts</summary>"
+        f'<pre class="log">{html.esc(shlex.join(plan.argv))}</pre></details>'
+        + str(html.form(f"/step/{name}", request.token, hidden, label))
+        + f'<p class="note">{html.link(action.href, "Open the form of the step")} '
+        "shows the same values.</p>"
+    )
+
+
+def _action_html(action: guide.Action, start: str = "") -> str:
+    """The block of the one next action: its heading, who acts, the words, and one
+    control. `start` is the form of `_start_form`, in the place of the link."""
     look = {"Stop": " stop", "Done": " done"}.get(action.lead, "")
     parts = [
         (
@@ -336,7 +380,9 @@ def _action_html(action: guide.Action) -> str:
         parts.append(f"<p>{html.esc(action.text)}</p>")
     if action.command:
         parts.append(f'<pre class="log">{html.esc(action.command)}</pre>')
-    if action.href:
+    if start:
+        parts.append(start)
+    elif action.href:
         go = html.link(action.href, action.label)
         parts.append(f"<p>{str(go).replace('<a ', '<a class="go" ', 1)}</p>")
     for text, href in action.also:
@@ -405,7 +451,7 @@ def study_page(request: Request) -> Response:
     body = (
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '
         f"{html.esc(ui.protocol)}.</p>"
-        + _action_html(action)
+        + _action_html(action, _start_form(request, action, loaded.spec, ui))
         + plan
         + "<h2>The stages of the study</h2>"
         + html.table(["stage", "the study holds"], lines)
@@ -414,6 +460,16 @@ def study_page(request: Request) -> Response:
         "steps for work outside the study.</p>"
     )
     return render(request, "Study", body, refresh=5 if action.state == "running" else 0)
+
+
+def _next_of_study(request: Request) -> str:
+    """The block of the next action of the study, for the page of a result: the study
+    goes on from there with one press."""
+    app = request.app
+    loaded = load(app.project.root)
+    ui = studyplan.load_ui(app.project.root)
+    action, _stages, _n = _guide(app, loaded.spec, ui)
+    return _action_html(action, _start_form(request, action, loaded.spec, ui))
 
 
 def _back_to_study(app: App, job: Job) -> dict | None:
@@ -630,7 +686,7 @@ NOT_REPRODUCED = (
     "The machine part of a study is committed once, after its reproduction: every run "
     "with a verdict has its rescored copy then. A commit before that moves HEAD, and a "
     "result that follows names another base commit, which babregen report lists as a "
-    "deviation. Go on with the stage that the overview marks as next."
+    "deviation. Go on with the next action of the page Study."
 )
 """Why the commit of the machine part is refused before the reproduction is complete."""
 
@@ -808,11 +864,18 @@ def _commit_section(request: Request, job: Job, states: dict[str, str]) -> str:
     if all(states[f] == "clean" for f in job.files):
         return "<h2>Commit</h2><p>The files are committed as they are.</p>"
     if _of_study(root, job):
-        return (
-            f'<h2>Commit</h2><p class="note">{html.esc(STUDY_RESULT)}</p>'
-            f"<p>{html.link('/study/commit', 'The commit of the machine part')} takes "
-            "this result with the others.</p>"
-        )
+        try:
+            _study_plan(request.app)
+            way = (
+                f"<p>{html.link('/study/commit', 'The commit of the machine part')} "
+                "takes this result with the others.</p>"
+            )
+        except ConfigurationError:
+            way = (
+                "<p>The commit of the machine part takes this result with the others, "
+                "after the reproduction. The page Study leads there.</p>"
+            )
+        return f'<h2>Commit</h2><p class="note">{html.esc(STUDY_RESULT)}</p>{way}'
     try:
         plan = commit.plan_commit(root, job)
     except ConfigurationError as exc:
@@ -951,9 +1014,9 @@ def job_page(request: Request) -> Response:
         + "</dl>"
     ]
     back = None if job.running else _back_to_study(app, job)
-    if back:
-        go = str(html.link(back["href"], back["text"]))
-        parts.append(f"<p>{go.replace('<a ', '<a class=\"go\" ', 1)}</p>")
+    if back and job.inputs.get("phase") != "preview":
+        # a preview has one control, its Start button: a link back above it led in a loop
+        parts.append(_next_of_study(request))
     shown = [
         (k, ", ".join(v) if isinstance(v, list) else str(v))
         for k, v in job.inputs.items()
@@ -1382,8 +1445,9 @@ def _long(
             request,
             400,
             step.title,
-            "The command line differs from the one that the preview showed. "
-            "Preview it again.",
+            "The command line differs from the one that the page showed, so nothing "
+            "was started. Load the page Study again, or preview the step again: the "
+            "page then shows the command line as it is now.",
         )
     if step.name == "local":  # the one step that asks the model server
         against = server_ready(context.machine.local)

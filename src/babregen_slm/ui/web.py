@@ -176,11 +176,23 @@ def render(
     return Response(status_code, text.encode("utf-8"))
 
 
+def way_back(app: App) -> html.Html:
+    """Where a refusal leads: the page Study if the project names a study, which says
+    what is next, and the overview otherwise."""
+    try:
+        study = bool(studyplan.load_ui(app.project.root).study)
+    except ConfigurationError:
+        study = False
+    if study:
+        return html.Html(f"back to the {html.link('/study', 'study')}")
+    return html.Html(f"to the {html.link('/overview', 'overview')}")
+
+
 def problem(request: Request, status_code: int, title: str, message: str) -> Response:
     body = (
         f'<p class="error">{html.esc(message)}</p>'
         '<p class="note">Nothing was changed. The back button of the browser returns to '
-        f"the page you came from, or go to the {html.link('/overview', 'overview')}.</p>"
+        f"the page you came from, or go {way_back(request.app)}.</p>"
     )
     return render(request, title, body, status_code=status_code, counters=[])
 
@@ -225,6 +237,10 @@ def busy(request: Request, exc: Busy) -> Response:
     body = f'<p class="error">{html.esc(exc)}</p>'
     if exc.job_id:
         body += f"<p>{html.link(f'/jobs/{exc.job_id}', 'Open the running job')}</p>"
+    body += (
+        '<p class="note">Nothing was changed: a second press of a button, or another '
+        f"action that is still running, is refused. Go {way_back(request.app)}.</p>"
+    )
     return render(request, "Busy", body, status_code=409, counters=[])
 
 
