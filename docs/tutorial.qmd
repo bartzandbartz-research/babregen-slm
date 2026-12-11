@@ -15,7 +15,10 @@ typed in an editor.
 
 The whole trial was run on a scratch clone on 2026-12-11, with babregen 0.12.0,
 babregen-slm 0.2.0 and the model Qwen4-35B-A3B (the file `Qwen4-35B-A3B-Q4_K_M.gguf`) in
-LM Studio. The results that this page names are the results of that run.
+LM Studio. The results that this page names are the results of that run. The listings
+now name the tag `babregen-v0.12.1` of the examples, which installs babregen 0.12.1. The
+source of 0.12.1 is the source of 0.12.0, and the trial was not run again with the new
+tag.
 
 - The listings were run as written, with two exceptions. The clone and the install took
   the two repositories from this machine, at the tag and the commit that the listings name
@@ -69,13 +72,13 @@ published.
 # any directory
 mkdir ~/regen-trial
 cd ~/regen-trial
-git clone --branch babregen-v0.12.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
+git clone --branch babregen-v0.12.1 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
 cd babregen-examples/mathregen
 git switch -c study
 ```
 
-The tag of the examples pins babregen 0.12.0, the first release that the interface
-supports. The next command adds babregen-slm to the environment of the project, from its
+The tag of the examples pins babregen 0.12.1. The interface supports babregen from 0.12.0
+on. The next command adds babregen-slm to the environment of the project, from its
 repository.
 
 ```bash
@@ -85,7 +88,7 @@ uv run babregen --version
 uv run babregen-slm --version
 ```
 
-The two last lines print `babregen 0.12.0` and `babregen-slm 0.2.0`. `pyproject.toml` of
+The two last lines print `babregen 0.12.1` and `babregen-slm 0.2.0`. `pyproject.toml` of
 the trial now names the repository, and `uv.lock` pins the commit that was installed. No
 path of this machine is written.
 
