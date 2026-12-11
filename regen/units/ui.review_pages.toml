@@ -196,3 +196,16 @@ decisions = ["interface-from-babregen"]
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
 note = ""
+
+[[intent]]
+id = "UIREV-8"
+scope = "the page that a job built"
+invariant = """
+The job that built a page of a gate or a coding links that page first and the directory second,
+so the page is opened from the result with one press. The link is made only for a page whose
+name the server serves."""
+reason = """
+After the page was built the person went back to the directory, found the link there and opened
+it: three presses for one step (study of 2026-12-11)."""
+evaluations = ["test_the_job_that_built_a_page_opens_it_with_one_press"]
+decisions = ["interface-from-babregen"]

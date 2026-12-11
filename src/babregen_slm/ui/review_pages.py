@@ -546,10 +546,16 @@ def post_page(request: Request) -> Response:
                 f"{len(problems)} problems", [plain(p.format(), root) for p in problems]
             )
         rel = path.resolve().relative_to(root.resolve()).as_posix()
+        name = Path(rel).name
+        opens = (
+            ({"text": f"Open the page {name}", "href": f"/review/{info.id}/{name}"},)
+            if re.fullmatch(rf"{_PAGE}\.html", name)
+            else ()
+        )
         return Outcome(
-            "ok", f"built {Path(rel).name}",
-            message=f"The page {rel} was built from the records. It is opened from the page of the directory.",
-            files=(rel,), next=({"text": "Back to the directory", "href": f"/review/{info.id}/"},),
+            "ok", f"built {name}",
+            message=f"The page {rel} was built from the records. Open it, answer there and export the answers.",
+            files=(rel,), next=(*opens, *_back(info)),
         )  # fmt: skip
 
     return start(

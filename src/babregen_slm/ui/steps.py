@@ -377,6 +377,10 @@ def read_values(step: Step, context: Context, form: Mapping[str, list[str]]) -> 
     return values
 
 
+STARTS = ("gate-start", "coding-start")
+"""The steps that start a review of the results of a study."""
+
+
 def form_html(
     step: Step, context: Context, token: str, chosen: Mapping[str, str]
 ) -> html.Html:
@@ -406,13 +410,25 @@ def form_html(
                 f"{hint}<br>"
             )
         elif f.kind == "pick":
+            # a study asks for every listed result: leaving one out is a deviation
+            on = " checked" if context.study and step.name in STARTS else ""
             boxes = (
                 "".join(
-                    f'<label><input type="checkbox" name="{name}" value="{e(v)}"> {e(t)}</label> '
+                    f'<label><input type="checkbox" name="{name}" value="{e(v)}"{on}> {e(t)}</label> '
                     for v, t in options
                 )
                 or '<span class="note">The list is empty.</span>'
             )
+            if on and options:
+                hint += (
+                    '<span class="note">Every run is chosen, as the study asks. A '
+                    "result that is left out is a deviation, which babregen report "
+                    "lists.</span>"
+                    if step.name == "coding-start"
+                    else '<span class="note">Every report is chosen, as the study '
+                    "asks. A report that is left out is a deviation, which babregen "
+                    "report lists.</span>"
+                )
             rows.append(
                 f"<fieldset><legend>{e(f.label)}</legend>{boxes}{hint}</fieldset>"
             )

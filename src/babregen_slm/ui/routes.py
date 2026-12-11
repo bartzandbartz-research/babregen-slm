@@ -509,7 +509,14 @@ def _next_of_study(request: Request) -> str:
 
 def _back_to_study(app: App, job: Job) -> dict | None:
     """The link of a result page back to the study, with the action that is next now."""
-    if job.kind not in (*STUDY_STEPS, "check", "commit"):
+    if job.kind not in (
+        *STUDY_STEPS,
+        "check",
+        "commit",
+        "report",
+        "home",
+        *REVIEW_JOBS,
+    ):
         return None
     loaded = load(app.project.root)
     try:
@@ -524,6 +531,9 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         "href": "/study",
     }
 
+
+REVIEW_JOBS = ("review-intake", "review-commit")
+"""The jobs of a gate or a coding after which the study may go on with another action."""
 
 STUDY_STEPS = ("score", "mutate", "local", "rescore", "gate-start", "coding-start")
 """The steps that write into the study directory, in the order of a study."""

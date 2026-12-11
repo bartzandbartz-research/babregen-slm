@@ -1061,3 +1061,17 @@ def test_the_report_is_a_step_with_a_fixed_command_line_and_a_commit_of_its_own(
     assert outcome.files == (f"{STUDY}/REPORT.html", f"{STUDY}/REPORT.md")
     job = Job("x", "report", "t", {}, "now", files=outcome.files, exit_class="ok")
     assert commit.message_for(job) == "docs(study): write the report of the study"
+
+
+def test_in_a_study_the_start_of_a_coding_has_every_rejected_run_chosen(sub):
+    """The plan asks for the coding of every rejected run, and a run that is left out is
+    a deviation, yet every box was empty and each run was ticked by hand."""
+    step = steps.STEPS["coding-start"]
+    run_toml(sub / STUDY / "core.calc-seed1-try1", accepted=False)
+    run_toml(sub / STUDY / "core.calc-seed2-try1", accepted=False)
+    named = str(steps.form_html(step, context(sub, study=STUDY), "t", {}))
+    assert named.count('type="checkbox"') == 2 and named.count(" checked>") == 2
+    assert "Every run is chosen, as the study asks" in named
+    # outside a study the choice is the person's
+    bare = str(steps.form_html(step, context(sub), "t", {}))
+    assert " checked>" not in bare

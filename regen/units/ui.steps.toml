@@ -295,3 +295,16 @@ babregen report was a line for a terminal at the end of the study, and its commi
 hand (study of 2026-12-11)."""
 evaluations = ["test_the_report_is_a_step_with_a_fixed_command_line_and_a_commit_of_its_own"]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UISTP-11"
+scope = "the start of a gate or a coding in a study"
+invariant = """
+In a project with a study, the form that starts a gate or a coding has every listed report or
+run chosen, and says that a result that is left out is a deviation. Outside a study no box is
+chosen."""
+reason = """
+The plan asks for every rejected run and every report with survivors, yet each box was empty and
+was ticked by hand (study of 2026-12-11)."""
+evaluations = ["test_in_a_study_the_start_of_a_coding_has_every_rejected_run_chosen"]
+decisions = ["interface-from-babregen"]

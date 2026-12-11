@@ -545,7 +545,12 @@ only the buttons of the stage that is reached. What it shows comes from the file
 names and from git, and from nothing below `sealed/` or `proposals/`.
 
 `gate start` and `coding start` are steps with forms: the mutation reports that have
-survivors, or the runs that were judged and rejected, as lists to tick.
+survivors, or the runs that were judged and rejected, as lists to tick. In a project
+with a study every entry of the list is chosen when the form opens, because the study
+asks for all of them, and the form says that a result that is left out is a deviation.
+The job that built a page of a gate or a coding links that page first, so it is opened
+from the result with one press. The page of a job that took answers in, or that committed
+them, holds the block of the next action of the study.
 
 Both are rated in the same way. The interface serves the review page. The person answers
 on it in the browser, downloads the answers file, and gives that file to the page of the

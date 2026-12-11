@@ -1974,3 +1974,18 @@ def test_a_commit_step_names_at_most_one_file_of_a_chain_and_never_lists_a_seale
     assert "files below sealed/" in last and "held back, not displayed" in last
     for page in pages:
         assert not re.search(r"sealed/\w", re.sub(r"<[^>]*>", " ", page))
+
+
+def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
+    """After "Build the own page" the person went back to the directory, found the link
+    of the page there and opened it: three presses for one step (study of 2026-12-11).
+    """
+    address = start_coding(cweb, project)
+    built = wait_job(cweb, press(cweb, address, "page", cweb.get(address).body))
+    assert built.exit_class == "ok", built.summary
+    result = cweb.get(f"/jobs/{built.id}").body
+    assert (
+        f'<a href="{address}coding-own.html">Open the page coding-own.html</a>'
+        in result
+    )
+    assert result.index("Open the page") < result.index("Back to the directory")
