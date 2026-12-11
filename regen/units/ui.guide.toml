@@ -219,3 +219,22 @@ decisions = ["interface-from-babregen"]
 ref = "tests/conftest.py"
 kind = "test"
 note = "sets a home directory that no log of a test holds"
+
+[[intent]]
+id = "UIGDE-7"
+scope = "a run that must not be tried again"
+invariant = """
+After a try that was aborted with a stop class (internal, egress, model_mismatch), and after the
+last try that the plan allows, the page Study says Stop, names the run directory and the cause,
+points to the deviation, and offers no link to a further try. The same holds for the repetition
+of a run."""
+reason = """
+The page offered a second try after any aborted run, and the form of the step then refused it
+for a stop class: after a wrong model there was no way on that a page named (walk of the study
+of 2026-12-11)."""
+evaluations = [
+    "test_a_stop_class_stops_the_runs_and_offers_no_second_try",
+    "test_a_stop_class_stops_the_repetition_as_well",
+    "test_the_tries_of_the_plan_end_the_second_tries",
+]
+decisions = ["interface-from-babregen"]

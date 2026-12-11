@@ -187,6 +187,11 @@ Three rules of the record hold while the runs are made:
   not offer it again.
 - An aborted run is tried again, at most three times. The block offers the same unit and
   seed.
+- After the third aborted try, and after a try that was aborted with the class
+  `model_mismatch`, `egress` or `internal`, the block reads "Stop" and offers no further
+  try. Find the cause, for example another model that is loaded, and enter a deviation
+  (@sec-run-deviation). The record names no way on after such a stop, so going on is a
+  decision that you write down there.
 
 The study can be stopped between two runs. Stop the server with Ctrl-C, and start it
 again later with the listing of @sec-run-start. The page "Study" counts what the study

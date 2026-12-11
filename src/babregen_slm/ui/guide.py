@@ -507,6 +507,47 @@ def _canary(plan: StudyPlan | None) -> Action:
     )
 
 
+STOP_WHY = {
+    "model_mismatch": "The model server answered with another model than the settings "
+    "name. Load the model of the protocol record alone, with its context length, and "
+    'compare the page "Settings" with the record.',
+    "egress": "The run reached for the network, which the protocol forbids.",
+    "internal": "The tool failed, not the model server and not the model.",
+}
+"""What a stop class says about its cause, for the block of the page."""
+
+
+def _stopped(
+    position: int, total: int, name: str, why: str, tries: int, allowed: int | None
+) -> Action | None:
+    """The block for a run that must not be tried again: a stop class, or the last try
+    that the plan allows. The form of the step refuses the same, so the page offers no
+    link to it."""
+    if why in status.STOP_CLASSES:
+        return Action(
+            "stopped",
+            f"run {position} of {total} was aborted with the class {why}",
+            "nobody",
+            f"{STOP_WHY[why]} This class is no reason for a second try: the run "
+            f"directory {name} stays as it is and no further run starts. Write the "
+            'cause down as a deviation on the page "Coach". Whether the runs go on is '
+            "a decision that the protocol record must name.",
+            lead="Stop",
+        )
+    if allowed is not None and tries >= allowed:
+        return Action(
+            "stopped",
+            f"run {position} of {total} used the {allowed} tries of the plan",
+            "nobody",
+            f"The last try, {name}, was aborted ({why}). The plan allows no further "
+            "try of this unit and seed, so no run starts. Write down what happened "
+            'as a deviation on the page "Coach". Whether the runs go on is a decision '
+            "that the protocol record must name.",
+            lead="Stop",
+        )
+    return None
+
+
 def _run(
     spec: RegenSpec, plan: StudyPlan | None, facts: studyfacts.StudyFacts
 ) -> Action:
@@ -534,8 +575,11 @@ def _run(
             if studyfacts.AGAIN not in t[0]
         ]
         if tries:
-            _name, last = tries[-1]
+            name, last = tries[-1]
             why = str(last.get("abort_class", "") or "no class is recorded")
+            stopped = _stopped(position, total, name, why, len(tries), plan.tries)
+            if stopped:
+                return stopped
             return Action(
                 "aborted",
                 f"start run {position} of {total} again: {unit}, seed {seed}, "
@@ -560,11 +604,19 @@ def _run(
         keys = [(name, str(seed)) for name in _names(spec, unit)]
         if any(key in facts.repeated for key in keys):
             continue
-        tries = sum(
-            studyfacts.AGAIN in name
+        again = [
+            t
             for key in keys
-            for name, _ in facts.tries.get(key, [])
-        )
+            for t in facts.tries.get(key, [])
+            if studyfacts.AGAIN in t[0]
+        ]
+        tries = len(again)
+        if again:
+            name, last = again[-1]
+            why = str(last.get("abort_class", "") or "no class is recorded")
+            stopped = _stopped(position, total, name, why, tries, plan.tries)
+            if stopped:
+                return stopped
         return Action(
             "repetition",
             f"start run {position} of {total}: the repetition of {unit}, seed {seed}"

@@ -357,6 +357,46 @@ def test_the_next_run_is_named_with_its_unit_and_its_seed(sub):
     assert query(second)[1]["seed"] == "2"
 
 
+@pytest.mark.parametrize("why", status.STOP_CLASSES)
+def test_a_stop_class_stops_the_runs_and_offers_no_second_try(sub, why):
+    """The page offered "start run 1 of 2 again" after any aborted try, and the form of
+    the step then refused it: after a wrong model, an egress or an internal error there
+    was no way on that the page named (study walk of 2026-12-11)."""
+    canary(sub)
+    run(sub, "core.calc-seed1-try1", 1, status="aborted", abort_class=why)
+    action = act(sub)
+    assert action.state == "stopped" and action.lead == "Stop"
+    assert action.who == "nobody" and not action.href and not action.also
+    assert f"run 1 of 2 was aborted with the class {why}" in action.title
+    assert "core.calc-seed1-try1" in action.text
+    assert "deviation" in action.text
+
+
+def test_a_stop_class_stops_the_repetition_as_well(sub):
+    plan = studyplan.StudyPlan(
+        PLAN.controls, PLAN.units, PLAN.seeds, 10, 3, 3, repetitions=((UNIT, 1),)
+    )
+    runs(sub)
+    run(
+        sub,
+        "core.calc-seed1-again-try1",
+        1,
+        status="aborted",
+        abort_class="model_mismatch",
+    )
+    action = act(sub, plan)
+    assert action.state == "stopped" and not action.href
+
+
+def test_the_tries_of_the_plan_end_the_second_tries(sub):
+    canary(sub)
+    for k in (1, 2, 3):
+        run(sub, f"core.calc-seed1-try{k}", 1, status="aborted", abort_class="network")
+    action = act(sub)
+    assert action.state == "stopped" and action.lead == "Stop" and not action.href
+    assert "3 tries" in action.title
+
+
 def test_an_aborted_run_is_taken_again_with_the_same_unit_and_seed(sub):
     canary(sub)
     run(sub, "core.calc-seed1-try1", 1, status="aborted", abort_class="network")

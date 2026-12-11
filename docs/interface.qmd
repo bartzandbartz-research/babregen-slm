@@ -301,6 +301,7 @@ to the study" and the action that is next now, so a study is one loop in one tab
 | a step runs | wait; the page of the step is linked |
 | a run of the plan is missing | start it, with unit, seed and attempts |
 | the last try of a run was aborted | the same unit and seed again |
+| a try was aborted with the class `internal`, `egress` or `model_mismatch`, or the tries of the plan are used | "Stop": the run directory and the cause, no link to a further try, and the deviation to write |
 | every planned run is completed | score the final candidates again |
 | the reproduction is complete and a file of the study holds the home directory | two lines for a terminal that replace it, no button |
 | the reproduction is complete | commit the machine part, with the check of the records beside it |
