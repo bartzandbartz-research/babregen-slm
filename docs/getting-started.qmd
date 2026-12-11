@@ -3,7 +3,8 @@ title: "Getting started"
 subtitle: "Install, the first start, the pages, the settings, and a trial without a model"
 ---
 
-This page leads from a checkout to the first page in the browser. The guide of the pages is
+This page leads from a checkout to the first page in the browser. A first study is walked in the
+[tutorial](tutorial.qmd), the guide of the pages is
 [The interface](interface.qmd), and the options of every command are in the
 [reference](reference.qmd).
 
@@ -135,6 +136,7 @@ the known failures that match the text, or the next action of the study as the p
 
 ## Where to go on
 
+[The tutorial](tutorial.qmd) walks one small study from the clone to the report.
 [The interface](interface.qmd) explains every page, the study and the two human steps.
 [The coach and the drafts](coach.qmd) explains what the model is given and how a draft
 becomes a record.

@@ -44,6 +44,8 @@ website:
         file: index.qmd
       - text: "Getting started"
         file: docs/getting-started.qmd
+      - text: "Tutorial: a trial study"
+        file: docs/tutorial.qmd
       - text: "The interface"
         file: docs/interface.qmd
       - text: "The coach and the drafts"
