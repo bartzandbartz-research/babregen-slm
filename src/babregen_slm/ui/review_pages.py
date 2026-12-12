@@ -526,9 +526,10 @@ def _guarded(
 
 
 OPEN_AND_ANSWER = (
-    "Open the page and answer there. When every answer is saved, press the download "
-    "button of the page. Then come back to the page of the directory and give the "
-    "downloaded file, unchanged, to the interface."
+    "The page opens in a tab of its own, and this tab stays as it is. Answer there. "
+    "When every answer is saved, press the download button of the page. Then come "
+    "back to this tab, open the page of the directory and give the downloaded file, "
+    "unchanged, to the interface."
 )
 """What the result of a built page says above the link that opens the page."""
 
@@ -561,6 +562,7 @@ def post_page(request: Request) -> Response:
                     "text": f"Open the page {name}",
                     "href": f"/review/{info.id}/{name}",
                     "lead": OPEN_AND_ANSWER,
+                    "new_tab": True,
                 },
             )
             if re.fullmatch(rf"{_PAGE}\.html", name)

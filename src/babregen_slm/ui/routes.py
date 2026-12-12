@@ -1625,7 +1625,13 @@ def _result_lead(result: dict | None) -> str:
     as the built page of a gate: the link is the highlighted control of the page."""
     for item in (result or {}).get("next", []):
         if isinstance(item, dict) and item.get("lead"):
-            go = str(html.link(str(item.get("href", "")), item.get("text", "")))
+            go = str(
+                html.link(
+                    str(item.get("href", "")),
+                    item.get("text", ""),
+                    new_tab=bool(item.get("new_tab")),
+                )
+            )
             return (
                 f'<div class="lead"><h2>Next: {html.esc(_lower(item.get("text", "")))}'
                 f'</h2><p class="note">{html.esc(guide.WHO["browser"])}</p>'
@@ -1733,7 +1739,15 @@ def job_page(request: Request) -> Response:
         if not any(i.get("href") == "/overview" for i in after):
             after.append({"text": "Back to the overview", "href": "/overview"})
         links = "".join(
-            f"<li>{html.link(str(i.get('href', '')), i.get('text', ''))}</li>"
+            "<li>"
+            + str(
+                html.link(
+                    str(i.get("href", "")),
+                    i.get("text", ""),
+                    new_tab=bool(i.get("new_tab")),
+                )
+            )
+            + "</li>"
             for i in after
         )
         parts.append(f"<h2>Next</h2><ul>{links}</ul>")

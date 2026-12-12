@@ -1984,12 +1984,18 @@ def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
     built = wait_job(cweb, press(cweb, address, "page", cweb.get(address).body))
     assert built.exit_class == "ok", built.summary
     result = cweb.get(f"/jobs/{built.id}").body
+    # the page opens in a tab of its own: opened in the tab of the interface, it took
+    # the place of the interface, and the page has no link back (study of 2026-12-12)
     assert (
-        f'<a href="{address}coding-own.html">Open the page coding-own.html</a>'
-        in result
+        f'<a href="{address}coding-own.html" target="_blank" rel="noopener">'
+        "Open the page coding-own.html</a>" in result
     )
     assert result.index("Open the page") < result.index("Back to the directory")
     # the way on is a block of its own with one highlighted link, not only a list entry
     assert "<h2>Next: open the page coding-own.html</h2>" in result
-    assert f'<a class="go" href="{address}coding-own.html">' in result
+    assert (
+        f'<a class="go" href="{address}coding-own.html" target="_blank" rel="noopener">'
+        in result
+    )
+    assert "The page opens in a tab of its own, and this tab stays as it is." in result
     assert "give the downloaded file, unchanged, to the interface" in result
