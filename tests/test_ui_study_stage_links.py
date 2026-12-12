@@ -57,7 +57,7 @@ def machine_part(sub, rejected_run: bool = False, survivors: int = 2) -> None:
 
 
 def overview(web) -> str:
-    reply = web.get("/overview")
+    reply = web.get("/study")
     assert reply.status == 200, reply.body
     return reply.body
 
@@ -84,7 +84,7 @@ def test_the_next_stage_after_the_commit_is_not_a_link_that_ends_in_a_terminal(
     assert re.search("operator.*terminal", status.START_NOTE)
 
 
-def test_what_start_the_gate_does_and_what_the_overview_says_then(sub):
+def test_what_start_the_gate_does_and_what_the_page_study_says_then(sub):
     """R3-10, recorded (this test passes; it says what happens today). The link it writes ``<study>/gate`` (gate.toml, two briefs,
     .gitignore), offers a commit button for them, and from then on the overview reloads
     itself every ten seconds and the row of the gate links a page without a button."""
@@ -165,7 +165,7 @@ def test_only_controls_are_rejected_then_nothing_writes_the_coding_of_the_study(
     assert not (sub / STUDY / "coding" / "coding.toml").exists()
 
 
-def test_after_the_practice_the_overview_leads_into_it_as_a_stage_of_the_study(
+def test_after_the_practice_the_page_study_leads_into_it_as_a_stage_of_the_study(
     sub,
 ):
     """R3-12, what follows: with ``<study>/coding`` on disk the stage "coding" carries the
@@ -269,7 +269,4 @@ def test_nothing_rejected_and_no_survivor_ends_the_table_with_the_report(sub):
     table = study_table(page)
     assert table["gate"] == ("none needed: no mutant survived", "")
     assert table["coding"] == ("none needed: no run was rejected", "")
-    assert (
-        "Write the report on the page Study, or in a terminal: uv run babregen report"
-        in (text_of(page))
-    )
+    assert "Write the report. It reads the study directory" in text_of(page)

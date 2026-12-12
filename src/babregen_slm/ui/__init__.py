@@ -69,7 +69,7 @@ def check(root: Path, port: int | None = None) -> str:
         port: The port; ``None`` takes the one in ``machine.toml`` or the default.
 
     Returns:
-        str: The address of the start page.
+        str: The address of the setup page.
 
     Raises:
         ConfigurationError: If `root` is not in a git repository, or ``regen/ui.toml``

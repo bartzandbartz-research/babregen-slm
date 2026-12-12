@@ -291,12 +291,12 @@ def page(
 
 
 NAV = (
+    ("/", "Setup"),
     ("/study", "Study"),
-    ("/", "Start"),
-    ("/overview", "Overview"),
     ("/jobs", "History"),
 )
-"""The links of the bar. The study comes first: it says what to do next."""
+"""The links of the bar: the setup page that shows what the interface found, the study that
+says what to do next, and the history of the jobs."""
 
 
 def _nav(here: str) -> str:

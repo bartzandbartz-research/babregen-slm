@@ -166,8 +166,14 @@ def bar(app: App) -> list[tuple[str, object]]:
 
 
 TYPED = ("/step/", "/coach")
-"""The pages with fields that a person fills: they do not reload themselves, because a
-reload would empty the fields."""
+"""The beginnings of the paths of the pages with fields that a person fills: the forms of
+the steps and the coach. They do not reload themselves, because a reload would empty the
+fields. The setup page, the path ``/`` itself, is such a page too (`is_typed`)."""
+
+
+def is_typed(path: str) -> bool:
+    """Whether the page at `path` holds fields that a reload would empty."""
+    return path == "/" or path.startswith(TYPED)
 
 
 def render(
@@ -182,7 +188,7 @@ def render(
     app = request.app
     shown = bar(app) if counters is None else counters
     aside, awaited = app.panel(request, bool(refresh)) if app.panel else ("", False)
-    if awaited and not refresh and not request.path.startswith(TYPED):
+    if awaited and not refresh and not is_typed(request.path):
         refresh = 3  # the answer of the coach: the page reloads until it is there
     text = html.page(
         title=title,
@@ -198,14 +204,14 @@ def render(
 
 def way_back(app: App) -> html.Html:
     """Where a refusal leads: the page Study if the project names a study, which says
-    what is next, and the overview otherwise."""
+    what is next, and the setup page otherwise."""
     try:
         study = bool(studyplan.load_ui(app.project.root).study)
     except ConfigurationError:
         study = False
     if study:
         return html.Html(f"back to the {html.link('/study', 'study')}")
-    return html.Html(f"to the {html.link('/overview', 'overview')}")
+    return html.Html(f"to the {html.link('/', 'setup page')}")
 
 
 def problem(request: Request, status_code: int, title: str, message: str) -> Response:

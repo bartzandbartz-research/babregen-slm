@@ -41,7 +41,7 @@ cd my-project          # the directory that holds regen/, inside a git repositor
 babregen-slm web
 ```
 
-The server binds `127.0.0.1`, opens the start page in the browser and prints its address.
+The server binds `127.0.0.1`, opens the setup page in the browser and prints its address.
 Ctrl-C stops it. `babregen-slm web --mock-model` is a trial without a model: the coach
 answers with a fixed text.
 

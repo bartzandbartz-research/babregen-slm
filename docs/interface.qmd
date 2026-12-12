@@ -1,6 +1,6 @@
 ---
 title: "The interface"
-subtitle: "A guide of the pages, from the start page to the gate and the coding"
+subtitle: "A guide of the pages, from the setup page to the gate and the coding"
 ---
 
 `babregen-slm web` puts the commands of babregen behind pages in a browser. It starts a small
@@ -28,7 +28,7 @@ cd my-project          # the directory that holds regen/, inside a git repositor
 babregen-slm web
 ```
 
-The server binds `127.0.0.1` and opens the start page in the browser. It prints its address;
+The server binds `127.0.0.1` and opens the setup page in the browser. It prints its address;
 Ctrl-C stops it, together with a long step that still runs. The terminal names that step. A
 closed terminal stops both in the same way. The interface needs a git
 repository, because it keeps its jobs below the git directory and because the steps of the
@@ -51,33 +51,52 @@ The reason is the review pages: the browser keeps the answers of a page for one 
 the port is part of the address. `babregen-slm web --check` loads the configuration, prints the
 address and serves nothing.
 
-## The start page
+## The setup page {#sec-ui-setup}
 
-The start page names the project and the package of `regen/architecture.toml`. It has one
-form with two fields.
+The setup page is the first page and the only one that a person must read before a study. It
+is served at `/`, and it reads and writes nothing. It has four parts.
 
-The protocol is the decision record that `local` records in every run. The list holds the decision records of
-the project. The study directory is the name of one directory below `regen/runs/`
-(@sec-ui-study). An empty field means no study. The button "Save" writes both values to
-`regen/ui.toml`, a small file that belongs to the project and is committed. The result page
-offers the commit button for the file.
+The first part is the table "What the interface found". It has one row for each value that
+the interface detected, in the order of a study: the version of babregen, the project with
+its git branch, whether the working tree is clean and its upstream, the person (`git config
+user.name`), the package under study with its modules, the protocol record, the study
+directory, the plan, the model server with the model it has loaded, the model file with its
+hash, and the freeze tag. A row has four columns. They give the name of the value in plain
+words, the value, where it comes from (a file below the project, a command, or "the model
+server"), and the state. The state is ok, missing or differs. A state that is not ok comes
+with one plain sentence that says what to do.
 
-A repository without `regen/architecture.toml` still gets a start page. It then says how to
-print the example record, because the first architecture record is written in an editor.
+A value that cannot be read is a row with the state "missing" and the reason, never an error
+page. A model server that is down is such a row too, with the link "Check again", which loads
+the page once more. The row of the model file shows the hash only if the setup of the study
+has written it to `<study>/setup/model-sha256.txt`. The page never computes a hash by itself,
+because reading a model file of many gigabytes takes a while. If the hash is not there, the
+row says "not computed yet" and links the setup step of the study. A file whose name starts
+with `mmproj-` is the projector of a vision model and is never listed as a model file. No
+page of the interface asks for the model, its hash, the context length, the template or the
+reasoning mode. They are the table `[plan.generator]` of `regen/ui.toml` and nothing else.
 
-## The overview
+The second part is the one next action of the study, in the same block that the page "Study"
+shows first, with its one highlighted control. A person who opens the setup page always
+sees what to do next. Without a named study the block asks for the two values below.
 
-With a study, the overview opens with the block "Next in the study", which names the next
-action and has one button, "Go to the page Study". The overview shows the state, and the
-page "Study" takes the action.
+The third part is the form with the protocol record and the study directory. These two are
+the only values that a person chooses on this page. The list of the protocol holds the
+decision records of the project, and the study directory is the name of one directory below
+`regen/runs/` (@sec-ui-study). It is prefilled with `study` if `regen/ui.toml` names none. The
+button "Save" writes both values to `regen/ui.toml`, a small file that belongs to the project
+and is committed. The result page offers the commit button for the file.
 
-The overview has one table for the project, with one line for every module of the package of
-`regen/architecture.toml` and of its subpackages. The columns are the steps in the
-order that the interface proposes: the unit record, `check`, the deletion test, the mutation
-report, the gate, the run and the coding. The first step that is not done decides the line
-and says what comes next; the steps after it show "waits". A step is blocked only when a real
-precondition is missing. The cell then gives the reason in plain words, with a link that
-opens the file at the line in VS Code.
+The fourth part is the tables that are not a step of the study: the steps without a unit, the
+files below `regen/runs/` that cannot be read, and every gate and coding directory with its
+stage and its next step, also those that were started in a terminal. The last item is the
+closed section "The modules of the project", with one table that has a line for every module
+of the package of `regen/architecture.toml` and of its subpackages. The columns are the
+steps in the order that the interface proposes: the unit record, `check`, the deletion test,
+the mutation report, the gate, the run and the coding. The first step that is not done
+decides the line and says what comes next, and the steps after it show "waits". A step is
+blocked only when a real precondition is missing. The cell then gives the reason in plain
+words, with a link that opens the file at the line in VS Code.
 
 The line under a unit that starts with "next:" always offers a way to take the step: a link
 to the step page, a link to the page of the gate or of the coding, a link into VS Code, or,
@@ -85,11 +104,14 @@ for a step that is taken in a terminal, the command line. If the project names a
 table orders the mutation analysis, the runs, the gate and the coding (@sec-ui-study), and
 the line under a unit is left out for these steps.
 
+A repository without `regen/architecture.toml` still gets the setup page. The table says that
+the package is missing, and the page says how to print the example record, because the first
+architecture record is written in an editor.
+
 A mutation report or a run is marked stale when the module or the evaluations it was made
-from have changed, and the overview then proposes the rerun. The top bar links the pages
-"Study", "Start", "Overview" and "History", and marks the page that is
-open. The interface opens on "Study" if the project names a study, and on "Start"
-otherwise. On "Study" and on the page of a result of the study, a line of steps stands
+from have changed, and the setup page then proposes the rerun. The top bar links the pages
+"Setup", "Study" and "History", and marks the page that is open. The interface opens on
+"Setup". On "Study" and on the page of a result of the study, a line of steps stands
 above the block of the next action: the stages that are done, the stage that is open with
 its count, such as "controls 3 of 7", and the stages to come. The line begins with
 "setup", the files of the setup that the plan names, and ends with "report", which is
@@ -97,6 +119,7 @@ open once the study is complete and done once the report is written. The job of 
 with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the job that runs and the number of files that are not committed. The number is what
 `git status` lists below the project, whoever wrote the files, and it is the same on every
 page. A page that does not need `regen/ui.toml` is still served when the file cannot be read.
+Every page of a job that has ended links back to the page "Study".
 
 A run record that was edited by hand and no longer has the shape of a run is listed under
 "Files that cannot be read" and does not stop the page. In the row of a unit, a canary, a
@@ -104,12 +127,9 @@ rescored copy, a control and a practice coding do not count as a run of the unit
 aborted run asks for the same seed again. A rejected run asks for a coding until one
 exists, also when a later run was accepted.
 
-Below the units, the overview lists every gate and coding directory under `regen/runs/`
-with its stage and its next step, also those that were started in a terminal.
-
 ## A step
 
-Every cell of the overview opens its step in a new tab. The tab has an address, so it can be
+Every cell of the table of the modules opens its step in a new tab. The tab has an address, so it can be
 kept open, reloaded and bookmarked. Pressing the button of a step makes a job and sends the
 browser to the page of that job, which is why a reload never runs a step twice.
 
@@ -188,7 +208,7 @@ says that its end was not seen.
 The commands write where they always write, below `regen/runs/`, or into the study
 directory if the project names one (@sec-ui-study). A repeated run of the same
 day gets the suffix `-r2`, `-r3` and never overwrites. After a restart of the server the
-overview finds the reports and runs again, because it reads them from these files.
+setup page finds the reports and runs again, because it reads them from these files.
 
 `local` needs a model server on this machine. The interface has no page for its values. A run
 takes the model, its SHA-256, the context length, the template and the reasoning mode from the
@@ -233,7 +253,7 @@ with a message that names the file and the lines to delete. Nothing is read from
 If the file is damaged while the server runs, the step `local` says so and names the file, and
 the other steps do not read it and stay available.
 
-"Save and continue" and "Save" of the start page write `regen/ui.toml` only if a value
+"Save and continue" and "Save" of the setup page write `regen/ui.toml` only if a value
 changes. The file is tracked, may be written by hand and is frozen with a study, so a save
 that changes nothing leaves it as it is.
 
@@ -246,7 +266,7 @@ A study is a directory below `regen/runs/` in which the steps of a protocol leav
 files. [`babregen report`]({{< var babregen_docs_url >}}docs/commands.html#report) reads it. Without a setting, the steps of
 the interface write to places of their own, which the report does not read. The key `study`
 of `regen/ui.toml` names the study directory. The steps then write into its places.
-The key is set with the second form of the start page, like the key `protocol`, or in an
+The key is set with the form of the setup page, like the key `protocol`, or in an
 editor. The file is committed:
 
 ```toml
@@ -355,7 +375,7 @@ to the study" and the action that is next now, so a study is one loop in one tab
 : The states of a study and the action of the page "Study". {#tbl-ui-guide}
 
 The action is decided by `babregen_slm.ui.guide.next_action` from the same facts as the
-stages of the overview. Without the table `[plan]` the page still names the stage, and
+stages of the page "Study". Without the table `[plan]` the page still names the stage, and
 says that it cannot name the control, the unit or the seed.
 
 ### The plan of a study as data {#sec-ui-plan}
@@ -427,7 +447,7 @@ name, a candidate that is no control of the plan, a run before every planned con
 scored, a try beyond `tries`. Without the table the interface cannot count. A stage is
 then left with its first result, and the forms accept what the command accepts.
 
-The overview has a section for the study with one row for each stage
+The page "Study" has a table of the study with one row for each stage
 (@tbl-ui-stages). A row says what the study holds and links the step that takes the
 stage on. One row carries the mark "here".
 
@@ -442,7 +462,7 @@ stage on. One row carries the mark "here".
 | gate | the command of the operator, then the page of the gate | after the commit, if a mutant survived |
 | coding | `coding start`, then the page of the coding | after the commit, if a run was rejected |
 
-: The stages of a study on the overview. {#tbl-ui-stages}
+: The stages of a study on the page "Study". {#tbl-ui-stages}
 
 The reproduction closes the machine part. The page then lists every file of the machine
 part that is new or changed and commits them with one button and a fixed message. The
@@ -589,7 +609,7 @@ drafts](coach.qmd) describes the fixed list and the coach commands of a terminal
 
 ## The gate and the coding
 
-The overview links a page for every gate and coding directory. The page says who acts next: a
+The setup page links a page for every gate and coding directory. The page says who acts next: a
 person in the browser, an operator in a terminal, an agent, or git by a button. It offers
 only the buttons of the stage that is reached. What it shows comes from the files with fixed
 names and from git, and from nothing below `sealed/` or `proposals/`.
@@ -630,10 +650,10 @@ new state when it is loaded again:
 
 : Who does what in a gate that is run with the interface. {#tbl-ui-gate-roles}
 
-The interface starts no agent. Until the operator acts, the overview shows "waiting for",
+The interface starts no agent. Until the operator acts, the page "Study" shows "waiting for",
 says that the step is taken in a terminal, and links the page of the directory. For `gate
-assign` and `gate seal` the overview shows the command line with the directory. While a gate
-waits for the operator, the overview reloads itself every 10 seconds, so the new state shows
+assign` and `gate seal` the page shows the command line with the directory. While a gate
+waits for the operator, the page "Study" reloads itself every 10 seconds, so the new state shows
 without a click. For each agent the page of the directory shows the brief, the file to
 write, a prompt to copy and the command that follows. The session of the operator, in the
 project root, with `DIR` for the gate directory:
@@ -736,7 +756,7 @@ the two log files on this machine. Whoever runs the agents may read them in a te
 Whoever codes does not read them before the coding is complete.
 
 A coding without a proposal is finished after its first stage. The page says so and names
-nobody who acts, and the overview labels the directory "finished". If the study plans
+nobody who acts, and the setup page labels the directory "finished". If the study plans
 proposals, the agent buttons stay on the page.
 
 ### Directories of another version
@@ -752,9 +772,9 @@ Steps that are marked terminal are not buttons.
 
 | # | who | what | result |
 |:--|:--|:--|:--|
-| 1 | person, terminal | `babregen-slm web` in the project | the start page opens |
+| 1 | person, terminal | `babregen-slm web` in the project | the setup page opens |
 | 2 | person | fills the form of the protocol and the study directory, saves and commits | `regen/ui.toml` |
-| 3 | person | opens `check`, the deletion test and `measures` from the overview | findings as tables |
+| 3 | person | opens `check`, the deletion test and `measures` from the setup page | findings as tables |
 | 4 | person | opens `mutate` for a unit, starts it | a job; then the report with the survivors |
 | 5 | person | commits the report | the report is evidence for the gate |
 | 6 | person | opens `gate start` and ticks the report | the gate directory with two briefs |
@@ -768,7 +788,7 @@ Steps that are marked terminal are not buttons.
 | 14 | person | runs the proposing agent, then builds the final page, answers, takes the file in, commits | `answers-final.toml` |
 | 15 | person | `gate check` and `coding check` | no problem |
 
-: One unit from the start page to a finished gate and coding. {#tbl-ui-walk}
+: One unit from the setup page to a finished gate and coding. {#tbl-ui-walk}
 
 ## What protects the server and the evidence
 

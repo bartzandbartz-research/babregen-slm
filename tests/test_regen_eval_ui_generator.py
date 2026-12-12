@@ -143,7 +143,7 @@ def test_there_is_no_settings_page_and_no_page_links_to_one(sub):
         web = Client(server)
         web.login()
         for address in (
-            "/", "/study", "/overview", "/jobs", "/step/local", "/step/check",
+            "/", "/study", "/jobs", "/step/local", "/step/check",
             "/study/setup", "/coach",
         ):  # fmt: skip
             reply = web.get(address)
@@ -249,7 +249,7 @@ def test_the_page_of_a_damaged_file_says_what_to_do(client, git_repo):
     """The text of the 500: the path and the reason, and the sentence that says to
     correct the file in an editor and to reload."""
     (git_repo / "regen" / "ui.toml").write_text(DAMAGE["an unknown key"])
-    reply = client.get("/overview")
+    reply = client.get("/")
     text = main_text(reply.body)
     assert "ui.toml" in text and "unknown key 'zzz'" in reply.body.replace(
         "&#x27;", "'"

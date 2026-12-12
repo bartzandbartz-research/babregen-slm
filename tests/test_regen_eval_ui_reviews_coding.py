@@ -242,7 +242,7 @@ def test_a_coding_without_a_proposal_is_shown_as_finished_after_the_first_stage(
         assert cli(made.root, "coding", "check", rel) == (0, "ok\n")
         assert "own answers only" in cli(made.root, "coding", "report", rel)[1]
         reply = web.get(address).body
-        page, over = text(reply), text(web.get("/overview").body)
+        page, over = text(reply), text(web.get("/").body)
         assert (
             "finished after the first stage" in page
         )  # the words of the engine are there

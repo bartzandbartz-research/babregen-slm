@@ -98,9 +98,9 @@ def test_the_page_of_a_refusal_of_the_server_has_no_links_that_are_refused_too(l
     """Without a session every page is the bare refusal, with the top bar: "Start",
     "Overview", "History", "Settings". Each of the four answers the same refusal. Right is a
     refusal without links that cannot work."""
-    reply = Client(live).get("/overview")
+    reply = Client(live).get("/")
     assert reply.status == 403
-    assert 'href="/overview"' not in reply.body, "the refusal links what it refuses"
+    assert 'href="/"' not in reply.body, "the refusal links what it refuses"
 
 
 def test_plain_cuts_the_place_of_the_project_from_a_message(tmp_path):
@@ -116,7 +116,7 @@ def test_the_refusal_of_a_damaged_file_names_it_below_the_project(client, git_re
     every other message of the interface goes through `plain` (see above) and names the
     file below the project."""
     (git_repo / "regen" / "ui.toml").write_text("format = 1\nzzz = 1\n")
-    reply = client.get("/overview")
+    reply = client.get("/study")
     assert str(git_repo.resolve()) not in reply.body and str(git_repo) not in reply.body
 
 
@@ -139,12 +139,12 @@ def test_a_connection_that_the_browser_drops_prints_no_traceback(live, client, c
     request: the page that reloads itself every three seconds while a job runs, a tab
     that is closed, a click on the next link. Right is silence."""
     request = (
-        f"GET /overview HTTP/1.1\r\nHost: {live.host}\r\nCookie: {client.cookie}\r\n\r\n"
+        f"GET / HTTP/1.1\r\nHost: {live.host}\r\nCookie: {client.cookie}\r\n\r\n"
     ).encode()
     for _ in range(20):
         reset_after(request, live.port)
     time.sleep(1.0)
-    assert client.get("/overview").status == 200  # the server goes on
+    assert client.get("/").status == 200  # the server goes on
     printed = capsys.readouterr().err
     assert "Traceback" not in printed, printed[-900:]
 
@@ -153,7 +153,7 @@ def test_a_browser_that_closes_politely_prints_nothing(live, client, capsys):
     """Sound: a connection that is closed after the first byte of the answer prints
     nothing."""
     request = (
-        f"GET /overview HTTP/1.1\r\nHost: {live.host}\r\nCookie: {client.cookie}\r\n\r\n"
+        f"GET / HTTP/1.1\r\nHost: {live.host}\r\nCookie: {client.cookie}\r\n\r\n"
     ).encode()
     for _ in range(20):
         raw = socket.create_connection(("127.0.0.1", live.port), timeout=5)
@@ -161,7 +161,7 @@ def test_a_browser_that_closes_politely_prints_nothing(live, client, capsys):
         raw.recv(1)  # the answer has begun
         raw.close()
     time.sleep(1.0)
-    assert client.get("/overview").status == 200
+    assert client.get("/").status == 200
     assert "Traceback" not in capsys.readouterr().err
 
 

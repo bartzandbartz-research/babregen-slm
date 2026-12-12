@@ -365,7 +365,7 @@ def test_a_real_mutate_runs_to_the_end_shows_its_result_and_its_report_can_be_co
     with running(sub) as again:
         later = Client(again)
         later.login()
-        text = re.sub(r"<[^>]+>", " ", later.get("/overview").body)
+        text = re.sub(r"<[^>]+>", " ", later.get("/").body)
         assert f"{data['killed']} of {data['planted']}" in text and "stale" not in text
 
 
@@ -915,8 +915,8 @@ def test_the_page_of_a_canary_shows_what_the_driver_recorded(sub):
 def test_rescore_needs_a_study_and_never_overwrites(browser, sub):
     page = browser.get("/step/rescore").body
     assert "cannot start yet" in page and "<button" not in page.split("</main>")[0]
-    assert "the study directory, which is named on the start page" in page
-    assert '<a href="/">start page</a>' in page and "settings page" not in page
+    assert "the study directory, which is named on the setup page" in page
+    assert '<a href="/">setup page</a>' in page and "settings page" not in page
     refused = browser.post("/step/rescore", {"phase": "preview"})
     assert refused.status == 400 and "Missing" in refused.body
     step = steps.STEPS["rescore"]
@@ -1059,7 +1059,7 @@ def test_a_real_study_through_the_interface_is_what_the_report_reads(browser, su
         ("core.calc-seed3-try1", 3, "reproduced")
     ]
     assert not [d for d in study.deviations if "base commits" in d]
-    text = re.sub(r"<[^>]+>", " ", browser.get("/overview").body)
+    text = re.sub(r"<[^>]+>", " ", browser.get("/study").body)
     assert f"Study {STUDY}" in text and "seed 3: accepted" in text
     again = browser.post("/step/rescore", {"phase": "preview"})
     assert again.status == 400 and "never overwritten" in again.body

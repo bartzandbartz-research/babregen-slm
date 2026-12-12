@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The overview: what is done and what is next for every unit of the project.
+"""The tables of the setup page and the page Study: what is done and what is next for every unit of the project.
 
-A unit row has one cell per column of the overview (record, check, deletion test, mutation,
+A unit row has one cell per column of the table of the modules (record, check, deletion test, mutation,
 gate, run, coding). The first step that is not done decides the line of the unit and says
-what comes next; the steps after it show "waits". The overview proposes mutation and gate
+what comes next; the steps after it show "waits". The table proposes mutation and gate
 before regeneration and blocks only on a real precondition: a missing or faulty record
 blocks every step, and a deletion test that finds gaps blocks the regeneration run alone.
 
@@ -69,7 +69,7 @@ __all__ = [
 ]
 
 COLUMNS = ("record", "check", "deletion", "mutation", "gate", "run", "coding")
-"""The columns of the overview, in the order of the steps."""
+"""The columns of the table of the modules, in the order of the steps."""
 
 GATE_NEXT = {
     "write-first": "waiting for the operator: the first agent writes its proposal",
@@ -151,7 +151,7 @@ class UnitRow:
         where (tuple[str, int | None]): A file and line that the reason is about, for an
             editor link; ``("", None)`` if none.
         go (tuple[str, ...]): The step pages that the next step may be started from; the
-            overview shows each as a link.
+            table shows each as a link.
         review (str): The address of the gate directory that the next step is in; ``""`` if
             it is in none.
         label (str): What the reason is: ``blocked``, ``waiting for`` or ``to do``.
@@ -280,7 +280,7 @@ START_NOTE = (
     "button for these steps: whoever draws and seals the proposals does not rate. When "
     "the gate is started, load this page again: it then leads to the gate."
 )
-"""What the overview says below the command that starts a gate of a study without the
+"""What the page Study says below the command that starts a gate of a study without the
 script of the operator."""
 
 OPERATOR_NOTE = (
@@ -292,7 +292,7 @@ OPERATOR_NOTE = (
     "and still rate. Do not open anything below gate/sealed/ before the last rating is "
     "taken in. When the script has ended, load this page again: it then leads to the gate."
 )
-"""What the overview says below the command of `OPERATOR_SCRIPT`."""
+"""What the page Study says below the command of `OPERATOR_SCRIPT`."""
 
 
 AFTER_SCRIPT = (
@@ -326,7 +326,7 @@ def operator_lines(command: str, model: str = "") -> str:
 
 @dataclass(frozen=True)
 class Stage:
-    """One stage of a study, as the overview shows it.
+    """One stage of a study, as the page Study shows it.
 
     Attributes:
         name (str): The stage, such as ``controls``.
@@ -587,7 +587,7 @@ def study_gaps(
     that cannot be read, runs without a completed canary, a control against its
     expectation, and, with a plan, a control, a unit or a run that the plan names and the
     study does not hold. ``babregen report`` refuses the first and lists the others as
-    deviations, so the overview does not call such a study done.
+    deviations, so the page Study does not call such a study done.
     """
     gaps = [
         f"{name} cannot be read, and babregen report refuses the study until it is "

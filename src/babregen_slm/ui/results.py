@@ -6,7 +6,7 @@
 A long job runs ``mutate``, ``score``, ``local`` or ``rescore`` as a subprocess. When it has ended, the
 functions here read what the command wrote below ``regen/runs/``, the mutation report or
 ``run.toml``, and make the tables, the texts and the list of files of the result page from
-those files; nothing is taken from the terminal output. The overview finds the same files
+those files; nothing is taken from the terminal output. The page Study finds the same files
 again after a restart of the server, so the job record is not the only place of a result.
 """
 
@@ -247,7 +247,7 @@ ABORTED = (
 """What the result page says below an aborted run."""
 
 NO_RECORD = (
-    "The command ended before it recorded a run, so neither the overview nor babregen "
+    "The command ended before it recorded a run, so neither the page Study nor babregen "
     "report counts this directory."
 )
 """What the result page says of a run directory without ``run.toml``."""

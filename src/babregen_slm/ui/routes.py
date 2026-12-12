@@ -36,6 +36,7 @@ from babregen_slm.ui import (
     coach_pages,
     commit,
     config,
+    detected,
     guide,
     html,
     review_pages,
@@ -51,7 +52,6 @@ from babregen_slm.ui.web import (
     Request,
     Response,
     Route,
-    bar,
     busy,
     file_states,
     problem,
@@ -65,30 +65,45 @@ from babregen_slm.ui.web import (
 __all__ = ["NOT_ENDED", "NO_STUDY", "ROUTES", "resolve", "unit_rows"]
 
 
-# --- start page -------------------------------------------------------------------
+# --- setup page -------------------------------------------------------------------
+
+DEFAULT_STUDY = "study"
+"""The study directory that the form of the setup page offers if ``regen/ui.toml`` names
+none."""
+
+HASH_JOB = "model-sha256.txt"
+"""A running job of the setup whose title names this file computes the hash of a model."""
+
+CHOOSES = (
+    "These two are the only values a person chooses on this page. Every other value is "
+    "found by the interface and shown in the table above."
+)
 
 
-def start_page(request: Request) -> Response:
-    """``GET /``: the project and the form of its protocol and study directory."""
-    app = request.app
-    loaded = load(app.project.root)
-    root = app.project.root
-    if loaded.spec is None:
-        return render(request, "Start", unreadable(request, loaded))
-    spec = loaded.spec
-    body = (
-        f"<p>Project <strong>{html.esc(app.project.name)}</strong> "
-        f"(regen/architecture.toml found, package "
-        f'"{html.esc(spec.architecture.package)}"; '
-        f"{html.editor_link(root / 'regen' / 'architecture.toml', text='open')})</p>"
-        f"{_study_form(request, spec, studyplan.load_ui(root))}"
-    )
-    return render(request, "Start", body)
+def _found_table(rows: tuple[detected.Finding, ...]) -> html.Html:
+    """The table "What the interface found": four columns, one row for each value."""
+    cells: list[list[object]] = []
+    for row in rows:
+        value = "<br>".join(html.esc(line) for line in row.value.split("\n"))
+        if row.detail:
+            value += (
+                f"<details><summary>{html.esc(row.detail_title)}</summary>"
+                f'<pre class="log">{html.esc(row.detail)}</pre></details>'
+            )
+        kind = {"ok": "ok", "missing": "interrupted", "differs": "result"}[row.state]
+        state = str(html.badge(row.state, kind))
+        if row.why:
+            state += f" {html.esc(row.why)}"
+        if row.link:
+            state += f" {html.link(row.link[1], row.link[0])}"
+        cells.append([row.name, html.Html(value), row.source, html.Html(state)])
+    return html.table(["what", "value", "comes from", "state"], cells)
 
 
-def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> str:
+def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> html.Html:
     """The form of the two keys of ``regen/ui.toml`` that belong to a study: the protocol
-    record and the study directory."""
+    record and the study directory. The study directory is prefilled with
+    `DEFAULT_STUDY` if the file names none."""
     known = sorted(spec.decisions)
     options = [(name, name) for name in known]
     if ui.protocol not in known:
@@ -108,19 +123,124 @@ def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> str:
         "the seeds and the rule for aborted runs. The step local names it in every run. "
         f"Write one with {html.link('/step/new-decision', 'new-decision')}.</span></label>"
         '<label class="text">Study directory'
-        f'<input type="text" name="study" value="{html.esc(ui.study)}" placeholder="study">'
+        f'<input type="text" name="study" value="{html.esc(ui.study or DEFAULT_STUDY)}" '
+        f'placeholder="{DEFAULT_STUDY}">'
         '<span class="note">A name below regen/runs/, such as study. With it the steps '
         "score, mutate, local, rescore and the starts of the gate and of the coding write "
         "into this directory, in the places that babregen report reads. Empty: no study, "
         f"and each step chooses a dated name. {html.esc(state)}</span></label>"
     )
-    return (
-        "<h2>The protocol and the study directory</h2>"
-        '<p class="note">A study is the controls, the mutation analysis, the canary, the '
-        "runs and their reproduction under one protocol record. Both values are kept in "
-        "regen/ui.toml, which is committed.</p>"
-        + html.form("/project", request.token, fields, "Save")
+    return html.form("/project", request.token, fields, "Save")
+
+
+def _tools_html() -> str:
+    """The steps that belong to no unit, as links."""
+    tools = " &middot; ".join(
+        html.link(f"/step/{name}", steps.STEPS[name].title, new_tab=True)
+        for name in (
+            "check",
+            "compact",
+            "measures",
+            "new-decision",
+            "schema",
+            "explain",
+            "example",
+        )
     )
+    return f"<h2>Steps without a unit</h2><p>{tools}</p>"
+
+
+def _modules_html(app: App, spec, ui: studyplan.UiConfig) -> str:
+    """What lies below the form: the files that cannot be read, the review directories,
+    and the table of the modules in a closed ``details``."""
+    found = studyfacts.find_results(app.project.root, ui.study_dir)
+    reviews = status.review_dirs(spec, found)
+    heads = ["unit", *status.COLUMNS]
+    rows = [
+        r
+        for row in status.project_rows(spec, reviews, found)
+        for r in unit_rows(app.project.root, row, bool(ui.study))
+    ]
+    parts = [_tools_html()]
+    if found.unreadable:
+        parts.append(
+            "<h2>Files that cannot be read</h2>"
+            '<p class="note">These files below regen/runs/ are left out of the tables.</p>'
+            + html.table(["file", "reason"], [list(f) for f in found.unreadable])
+        )
+    parts.append("<h2>Review directories</h2>")
+    parts.append(
+        str(_review_rows(reviews))
+        if reviews
+        else "<p>There is none below regen/runs/.</p>"
+    )
+    parts.append(
+        "<details><summary>The modules of the project</summary>"
+        + html.table(heads, rows)
+        + "</details>"
+    )
+    return "".join(parts)
+
+
+def setup_page(request: Request) -> Response:
+    """``GET /``: what the interface found, the one next action of the study, the two
+    values that a person chooses, and the modules of the project.
+
+    The page reads and writes nothing. A value that cannot be read is a row with the state
+    ``missing``; the model server that is down is such a row too. The hash of a model file
+    is never computed here.
+    """
+    app = request.app
+    root = app.project.root
+    loaded = load(root)
+    ui, problem = detected.read_ui(root)
+    running = app.store.current()
+    computing = (
+        running
+        if running is not None and running.kind == "setup" and HASH_JOB in running.title
+        else None
+    )
+    rows = detected.findings(app, loaded, model_files(), computing)
+    note = (
+        '<p class="note">The interface read these values from the project, from git and '
+        "from the model server, and changed nothing. Confirm them. The last column says "
+        "where a value that is not ok is put right.</p>"
+    )
+    parts = [
+        note,
+        "<h2>What the interface found</h2>",
+        str(_found_table(rows)),
+    ]
+    spec = loaded.spec
+    if spec is None:
+        parts.append(unreadable(request, loaded))
+        return render(request, "Setup", "".join(parts))
+    if problem:
+        parts.append(
+            f'<p class="error">{html.esc(problem)}</p>'
+            "<p>Correct the file in VS Code and reload this page.</p>"
+        )
+        return render(request, "Setup", "".join(parts))
+    form = str(_study_form(request, spec, ui))
+    if ui.study:
+        action, _stages, _n = _guide(app, spec, ui)
+        parts.append(
+            _action_html(action, _start_form(request, action, spec, ui), str(root))
+        )
+        parts.append(
+            f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
+            + form
+        )
+    else:
+        parts.append(
+            '<div class="lead"><h2>Next: choose the protocol record and the study '
+            f'directory</h2><p class="note">{CHOOSES}</p>'
+            "<p>A study is the controls, the mutation analysis, the canary, the runs and "
+            "their reproduction under one protocol record. Both values are kept in "
+            "regen/ui.toml, which is committed.</p>" + form + "</div>"
+        )
+    parts.append(_modules_html(app, spec, ui))
+    return render(request, "Setup", "".join(parts))
 
 
 def post_project(request: Request) -> Response:
@@ -150,7 +270,7 @@ def post_project(request: Request) -> Response:
             f"protocol {protocol}, {said}",
             message=(UNCHANGED if same else WRITTEN).format(file=relative),
             files=(relative,),
-            next=({"text": "Open the overview", "href": "/overview"},),
+            next=({"text": "Back to the setup page", "href": "/"},),
         )
 
     inputs = {"protocol": protocol, **({"study": study} if study else {})}
@@ -166,15 +286,11 @@ def post_project(request: Request) -> Response:
 
 WRITTEN = "{file} was written."
 UNCHANGED = "{file} says this already. It was not written, so the file stays as it is."
-"""What a job of the start page says of ``regen/ui.toml``. A save that changes nothing
+"""What a job of the setup page says of ``regen/ui.toml``. A save that changes nothing
 does not write the file, which may be written by hand and is frozen with a study."""
 
 
-# --- overview --------------------------------------------------------------------
-
-
-OVERVIEW_REFRESH = 10
-"""Seconds after which the overview reloads itself while a gate waits for the operator."""
+# --- the modules of the project ---------------------------------------------------
 
 
 def _step_address(step: str, unit: str) -> str:
@@ -524,15 +640,6 @@ def _guide(app: App, spec, ui: studyplan.UiConfig) -> tuple[guide.Action, tuple,
     return action, stages, len(status.study_rows(found, study))
 
 
-def landing(app: App) -> str:
-    """Where the interface opens: the page Study if the project names a study, which
-    says what to do next, and the start page otherwise."""
-    try:
-        return "/study" if studyplan.load_ui(app.project.root).study else "/"
-    except ConfigurationError:
-        return "/"
-
-
 def steps_html(
     stages: tuple[status.Stage, ...],
     action: guide.Action | None = None,
@@ -577,10 +684,14 @@ def _reported(app: App, ui: studyplan.UiConfig) -> bool:
 
 
 NO_STUDY = (
-    "No study directory is named. Name one on the start page: the steps then write where "
+    "No study directory is named. Name one on the setup page: the steps then write where "
     "babregen report reads, and this page says what to do next."
 )
 """What the page "Study" says in a project that names no study directory."""
+
+
+STUDY_REFRESH = 10
+"""Seconds after which the page Study reloads itself while a gate waits for the operator."""
 
 
 def study_page(request: Request) -> Response:
@@ -592,11 +703,13 @@ def study_page(request: Request) -> Response:
     ui = studyplan.load_ui(app.project.root)
     if not ui.study:
         body = (
-            f"<p>{html.esc(NO_STUDY)}</p><p>{html.link('/', 'Open the start page')}</p>"
+            f"<p>{html.esc(NO_STUDY)}</p><p>{html.link('/', 'Open the setup page')}</p>"
         )
         return render(request, "Study", body)
     action, stages, results = _guide(app, loaded.spec, ui)
     here = next((s.name for s in stages if s.next), "")
+    made = ui.plan.generator if ui.plan is not None else None
+    model = made.model if made is not None else ""
     lines = [
         [
             html.Html(
@@ -604,6 +717,7 @@ def study_page(request: Request) -> Response:
                 + (" " + html.badge("here", "running") if s.name == here else "")
             ),
             s.holds,
+            _stage_way(s, model),
         ]
         for s in stages
     ]
@@ -631,14 +745,19 @@ def study_page(request: Request) -> Response:
         + _chain_html(request, action)
         + plan
         + "<h2>The stages of the study</h2>"
-        + html.table(["stage", "the study holds"], lines)
+        + html.table(["stage", "the study holds", "go on"], lines)
         + held
-        + f"<p>{html.link('/overview', 'The overview')} has every unit and the single "
-        "steps for work outside the study.</p>"
+        + f"<p>{html.link('/', 'The setup page')} has the modules of the project and the "
+        "single steps for work outside the study.</p>"
     )
-    # with the chain on, the page reloads between two runs as well
-    reloads = action.state == "running" or app.chain
-    return render(request, "Study", body, refresh=5 if reloads else 0)
+    # with the chain on, the page reloads between two runs as well; a step of the
+    # operator changes the state without a request, so the page looks again by itself
+    reviews = status.review_dirs(loaded.spec, found)
+    if action.state == "running" or app.chain:
+        refresh = 5
+    else:
+        refresh = STUDY_REFRESH if status.waits_for_operator(reviews) else 0
+    return render(request, "Study", body, refresh=refresh)
 
 
 def _next_of_study(request: Request) -> str:
@@ -697,23 +816,6 @@ ABOVE = "No button: typed in a terminal. The block above this table has the line
 """What the row of a stage says if a terminal takes it and the block above shows how."""
 
 
-def _typed_block(stage: status.Stage, model: str, root: str) -> str:
-    """The block above the stages for a next stage that only a terminal takes: the
-    numbered steps over the whole width, and what the command does."""
-    scripted = stage.command.startswith("bash ")
-    title = "start and seal the gate" if scripted else "start the gate"
-    note = status.OPERATOR_NOTE if scripted else status.START_NOTE
-    return (
-        f'<div class="lead"><h3>Next: {html.esc(title)}</h3>'
-        + _terminal_html(
-            status.operator_lines(stage.command, model),
-            root,
-            status.AFTER_SCRIPT if scripted else "",
-        )
-        + f'<p class="note">{html.esc(note)}</p></div>'
-    )
-
-
 def _stage_way(stage: status.Stage, model: str = "") -> object:
     """The way on of a stage: its link, or the command of the operator with what it does.
     The next stage with a command points to the block of `_typed_block` above the table.
@@ -733,162 +835,6 @@ def _stage_way(stage: status.Stage, model: str = "") -> object:
     if stage.next:  # the link of the stage that is next looks like a button
         return html.Html(str(way).replace("<a ", '<a class="go" ', 1))
     return way
-
-
-def _study_section(app: App, study: str, found: studyfacts.Results, reviews) -> str:
-    """The study directory: its stages with the next one marked, and what it holds."""
-    try:
-        changed = len(
-            studyfacts.study_changes(app.project.root, study, app.project.prefix)
-        )
-    except ConfigurationError:
-        changed = 0
-    plan = studyplan.load_ui(app.project.root).plan
-    stages = status.study_stages(found, study, reviews, changed, plan, app.project.root)
-    made = plan.generator if plan is not None else None
-    model = made.model if made is not None else ""
-    lines = [
-        [
-            html.Html(
-                html.esc(stage.name)
-                + (" " + html.badge("here", "running") if stage.next else "")
-            ),
-            stage.holds,
-            _stage_way(stage, model),
-        ]
-        for stage in stages
-    ]
-    rows = status.study_rows(found, study)
-    held = (
-        "<details><summary>Every result of the study</summary>"
-        + html.table(["part", "name", "unit", "result"], rows)
-        + "</details>"
-        if rows
-        else ""
-    )
-    facts = studyfacts.study_facts(found, study, app.project.root, plan)
-    gaps = status.study_gaps(found, study, facts, plan)
-    if any(stage.next for stage in stages) and not any(
-        "cannot be read" in gap for gap in gaps
-    ):
-        done = ""
-    elif gaps:
-        done = (
-            '<p class="error">The study is not whole, and no stage of this table brings '
-            "what is missing:</p><ul>"
-            + "".join(f"<li>{html.esc(gap)}</li>" for gap in gaps)
-            + "</ul><p>babregen report lists a missing or wrong result as a deviation "
-            "and refuses a record that cannot be read. Say in the protocol what "
-            "happened.</p>"
-        )
-    else:
-        done = (
-            "<p>Every stage is done. Write the report on the page Study, or in a "
-            f"terminal: <code>uv run babregen report {html.esc(study)}</code></p>"
-        )
-    return (
-        f"<h2>Study {html.esc(study)}</h2>"
-        '<p class="note">The stages of the study in their order. The steps write into the '
-        "study directory, in the places that babregen report reads. Commit the machine "
-        "part once, after the last run: a commit between two runs gives them different "
-        "base commits. The gate and the coding commit by themselves and come last.</p>"
-        + "".join(
-            _typed_block(stage, model, str(app.project.root))
-            for stage in stages
-            if stage.command and stage.next
-        )
-        + html.table(["stage", "the study holds", "go on"], lines)
-        + done
-        + held
-    )
-
-
-def _overview_lead(app: App, spec, ui: studyplan.UiConfig) -> str:
-    """The block at the head of the overview that names the next action of the study and
-    leads to the page Study, which takes it."""
-    action, _stages, _n = _guide(app, spec, ui)
-    direct = action.href.startswith("/review/")  # the page of a gate or a coding
-    go = str(
-        html.link(action.href, action.label)
-        if direct
-        else html.link("/study", "Go to the page Study")
-    ).replace("<a ", '<a class="go" ', 1)
-    said = (
-        "The page of the directory has the button of this step."
-        if direct
-        else "The page Study takes this action or says how it is taken."
-    )
-    return (
-        f'<div class="lead"><h2>Next in the study: {html.esc(action.title)}</h2>'
-        f'<p class="note">{html.esc(guide.WHO[action.who])}</p>'
-        f"<p>{said}</p><p>{go}</p></div>"
-    )
-
-
-def overview_page(request: Request) -> Response:
-    """``GET /overview``: the state of every unit of the project and the review directories."""
-    app = request.app
-    loaded = load(app.project.root)
-    chosen = studyplan.load_ui(app.project.root)
-    counters = bar(app)
-    if loaded.spec is None:
-        return render(
-            request, "Overview", unreadable(request, loaded), counters=counters
-        )
-    found = studyfacts.find_results(app.project.root, chosen.study_dir)
-    reviews = status.review_dirs(loaded.spec, found)
-    heads = ["unit", *status.COLUMNS]
-    rows = [
-        r
-        for row in status.project_rows(loaded.spec, reviews, found)
-        for r in unit_rows(app.project.root, row, bool(chosen.study))
-    ]
-    sections = [html.table(heads, rows)]
-    if chosen.study:
-        sections.insert(0, _overview_lead(app, loaded.spec, chosen))
-        sections.insert(
-            0,
-            f"<p>{html.link('/study', 'The page Study')} leads through the study "
-            f"{html.esc(chosen.study_dir)} one action at a time. The tables of the units "
-            "below show all results below regen/runs/.</p>",
-        )
-        sections.append(_study_section(app, chosen.study_dir, found, reviews))
-    else:
-        sections.append(
-            "<h2>Study</h2><p>No study directory is named. Name one on the "
-            f"{html.link('/', 'start page')} to run a study from here: the steps then "
-            "write where babregen report reads.</p>"
-        )
-    tools = " &middot; ".join(
-        html.link(f"/step/{name}", steps.STEPS[name].title, new_tab=True)
-        for name in (
-            "check",
-            "compact",
-            "measures",
-            "new-decision",
-            "schema",
-            "explain",
-            "example",
-        )
-    )
-    sections.append(f"<h2>Steps without a unit</h2><p>{tools}</p>")
-    if found.unreadable:
-        rows = [[name, reason] for name, reason in found.unreadable]
-        sections.append(
-            "<h2>Files that cannot be read</h2>"
-            '<p class="note">These files below regen/runs/ are left out of the table above.</p>'
-            + html.table(["file", "reason"], rows)
-        )
-    sections.append("<h2>Review directories</h2>")
-    if reviews:
-        sections.append(_review_rows(reviews))
-    else:
-        sections.append("<p>There is none below regen/runs/.</p>")
-    # a step of the operator changes the state without a request: look again by itself
-    refresh = OVERVIEW_REFRESH if status.waits_for_operator(reviews) else 0
-    return render(
-        request, "Overview", "".join(sections), counters=counters, refresh=refresh
-    )
 
 
 # --- the commit of the machine part of a study -------------------------------------
@@ -1219,12 +1165,12 @@ def study_commit_page(request: Request) -> Response:
             request,
             400,
             "Commit the machine part of the study",
-            "No study directory is named on the start page.",
+            "No study directory is named on the setup page.",
         )
     if not files:
         body = (
             f"<p>Every file of the machine part of {html.esc(study)} is committed as it "
-            f"is.</p><p>{html.link('/overview', 'Back to the overview')}</p>"
+            f"is.</p><p>{html.link('/study', 'Back to the study')}</p>"
         )
         return render(request, "Commit the machine part of the study", body)
     try:
@@ -1276,7 +1222,7 @@ def _made_candidates(app: App):
     study = ui.study_dir
     if not study or ui.plan is None:
         raise ConfigurationError(
-            "The start page names no study directory, or regen/ui.toml has no plan."
+            "The setup page names no study directory, or regen/ui.toml has no plan."
         )
     facts = studyfacts.study_facts(
         studyfacts.find_results(root, study), study, root, ui.plan
@@ -1649,8 +1595,8 @@ def job_page(request: Request) -> Response:
             # the link that names the next action takes the place of a bare one
             after = [i for i in after if i.get("href") != back["href"]]
             after.insert(0, back)
-        if not any(i.get("href") == "/overview" for i in after):
-            after.append({"text": "Back to the overview", "href": "/overview"})
+        if not any(i.get("href") == "/study" for i in after):
+            after.append({"text": "Back to the study", "href": "/study"})
         links = "".join(
             "<li>"
             + str(
@@ -1689,7 +1635,7 @@ def _step(request: Request) -> tuple[steps.Step, steps.Context] | Response:
     spec = load(root).spec
     if spec is None and step.needs_spec:
         return problem(
-            request, 400, step.title, "The records do not load; see the start page."
+            request, 400, step.title, "The records do not load; see the setup page."
         )
     ui = studyplan.load_ui(root)
     try:
@@ -1917,8 +1863,7 @@ def _route(method: str, pattern: str, handler: Handler) -> Route:
 
 
 ROUTES: tuple[Route, ...] = (
-    _route("GET", r"/", start_page),
-    _route("GET", r"/overview", overview_page),
+    _route("GET", r"/", setup_page),
     _route("GET", r"/jobs", jobs_page),
     _route("GET", rf"/jobs/({JOB_ID.pattern})", job_page),
     _route("POST", r"/project", post_project),

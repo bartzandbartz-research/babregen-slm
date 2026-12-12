@@ -134,3 +134,8 @@ The record of a study is written by babregen and decided by the person. The coac
 decides nothing."""
 evaluations = ["test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person"]
 decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_setup.py"
+kind = "test"
+note = "the situation of the coach is the action that the setup page shows"

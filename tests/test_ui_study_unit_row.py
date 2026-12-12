@@ -99,9 +99,9 @@ def test_the_reason_of_a_stale_report_is_shown_with_a_study_too(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        bare = text_of(web.get("/overview").body)
+        bare = text_of(web.get("/").body)
         name_the_study(sub)
-        named = text_of(web.get("/overview").body)
+        named = text_of(web.get("/").body)
     assert "stale: 2 of 4" in named
     assert "uncommitted changes" not in bare  # without a study the report is not found
     assert "uncommitted changes" in named

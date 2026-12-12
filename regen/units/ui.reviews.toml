@@ -94,7 +94,7 @@ scope = "check_refusal, the step propose, the dead ends of the page"
 invariant = """
 The check of a coding is offered once answers-own.toml is committed and unchanged, also for
 a coding of another version. A coding without a proposal is shown as finished after its first
-stage: no wait for an agent, no reload, no error, and not "blocked" on the overview. A page
+stage: no wait for an agent, no reload, no error, and not "blocked" on the setup page. A page
 file that is not the page that the records give is not served, and the refusal names the file
 and the command that removes it. The job of a commit of a directory links back to it."""
 reason = """

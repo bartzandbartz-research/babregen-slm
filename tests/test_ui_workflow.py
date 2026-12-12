@@ -100,7 +100,7 @@ def offers_a_way(cell: str) -> bool:
 
 
 def overview(browser: Browser) -> str:
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     need(reply.status == 200, f"the overview answers {reply.status}")
     return reply.body
 
@@ -235,7 +235,7 @@ def test_a_coding_in_progress_is_linked_from_the_row_of_its_unit(flow, web):
 # -- the gate on the overview, operator step by operator step
 
 
-def test_the_overview_follows_the_gate_after_each_operator_step(flow, web):
+def test_the_setup_page_follows_the_gate_after_each_operator_step(flow, web):
     """What the interface shows changes with each step that the operator takes in a terminal,
     on a plain reload, and every line links the page of the gate."""
     address = start_gate(web, flow)
@@ -295,12 +295,13 @@ def test_a_row_that_waits_for_a_command_shows_the_command_with_its_directory(
     assert command in text_of(line), text_of(line)
 
 
-def test_the_overview_reloads_itself_while_a_gate_waits_for_the_operator(flow, web):
-    """The operator changes the state without a request, so the overview, where the person
-    usually is, looks again by itself, as the page of the gate does."""
+def test_the_gate_page_reloads_itself_while_the_gate_waits_for_the_operator(flow, web):
+    """The operator changes the state without a request, so the page of the gate looks
+    again by itself. The setup page holds a form and never reloads, and the page Study
+    reloads for the operator (test_regen_eval_ui_study_pages)."""
     address = start_gate(web, flow)
     need('data-refresh="5"' in web.get(address).body, "the gate page does not reload")
-    assert re.search(r'<body data-refresh="[1-9]', overview(web))
+    need('<body data-refresh="0"' in overview(web), "the setup page reloads itself")
 
 
 def test_a_seal_that_cannot_be_pushed_does_not_end_the_gate(flow, web):
@@ -485,7 +486,7 @@ def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
     git(flow.root, "push", "-q")
     with site(flow.root) as web:
         # the project has no regen/ui.toml: the overview lists its modules all the same
-        assert "samplepkg.core" in web.get("/overview").body
+        assert "samplepkg.core" in web.get("/").body
         # the overview sends the unit to the mutation analysis
         line = next_line(overview(web))
         step = follow(line, "/step/mutate")

@@ -158,12 +158,12 @@ def test_only_the_two_agent_steps_of_a_gate_wait_and_a_refusal_is_blocked(tmp_pa
     with running(flow.root) as srv:
         browser = Client(srv)
         browser.login()
-        page = browser.get("/overview").body
+        page = browser.get("/").body
     assert "to do: " in page and "blocked: " not in page
     assert "This step is taken on the page of the gate." in page
 
 
-def test_the_text_of_the_overview_is_the_text_of_the_status(tmp_path):
+def test_the_text_of_the_setup_page_is_the_text_of_the_status(tmp_path):
     flow = Flow(tmp_path)
     flow.start()
     flow.write_first()
@@ -242,7 +242,7 @@ def test_a_run_and_a_coding_directory_are_found_by_their_manifests(repo):
     assert coding and _engine
 
 
-def test_the_overview_page_shows_the_table_the_reasons_and_the_review_directories(
+def test_the_setup_page_shows_the_table_the_reasons_and_the_review_directories(
     tmp_path,
 ):
     flow = Flow(tmp_path)
@@ -254,7 +254,7 @@ def test_the_overview_page_shows_the_table_the_reasons_and_the_review_directorie
     with running(flow.root) as srv:
         browser = Client(srv)
         browser.login()
-        page = browser.get("/overview").body
+        page = browser.get("/").body
     for column in status.COLUMNS:
         assert f"<th>{column}</th>" in page
     assert (
@@ -289,10 +289,10 @@ def test_the_status_rows_say_whether_a_record_exists(repo):
 
 
 def overview(browser) -> str:
-    return browser.get("/overview").body
+    return browser.get("/").body
 
 
-def test_the_overview_links_the_steps_it_proposes(browser):
+def test_the_setup_page_links_the_steps_it_proposes(browser):
     page = overview(browser)
     assert (
         "/step/mutate?unit=samplepkg.core.calc" in page
@@ -359,7 +359,8 @@ def test_a_run_is_stale_exactly_where_the_check_says_so_in_its_words(browser, su
             "0" * 64, hashlib.sha256((sub / MODULE).read_bytes()).hexdigest()
         )
     )
-    page = overview(browser)
+    # the table "What the interface found" names the root, which is the name of this test
+    page = overview(browser).split("<summary>The modules of the project</summary>")[1]
     assert "stale" not in re.sub(r"<[^>]+>", " ", page), re.findall(
         r".{60}stale.{60}", page
     )
@@ -383,7 +384,7 @@ def test_a_hostile_base_never_reaches_git_as_an_option(browser, sub):
     victim = sub / "victim.txt"
     victim.write_text("keep me\n")
     raw_report(sub, base=f'"--output={victim}"')
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     assert reply.status == 200
     assert victim.read_text() == "keep me\n"  # git did not truncate it
     assert "names a base that is not a commit id" in reply.body
@@ -405,7 +406,7 @@ def test_a_hostile_base_never_reaches_git_as_an_option(browser, sub):
 )
 def test_a_base_that_is_not_a_full_object_name_is_a_stale_report(browser, sub, base):
     raw_report(sub, base=f'"{base}"')
-    page = browser.get("/overview").body
+    page = browser.get("/").body
     if base:
         assert "names a base that is not a commit id" in page
     else:
@@ -414,7 +415,7 @@ def test_a_base_that_is_not_a_full_object_name_is_a_stale_report(browser, sub, b
 
 def test_a_base_that_the_repository_does_not_have_is_a_stale_report(browser, sub):
     raw_report(sub, base='"' + "ab" * 20 + '"')
-    assert "which this repository does not have" in browser.get("/overview").body
+    assert "which this repository does not have" in browser.get("/").body
 
 
 @pytest.mark.parametrize(
@@ -422,7 +423,7 @@ def test_a_base_that_the_repository_does_not_have_is_a_stale_report(browser, sub
 )
 def test_a_module_that_is_not_below_the_project_is_not_compared(browser, sub, module):
     raw_report(sub, module=f'"{module}"')
-    page = browser.get("/overview").body
+    page = browser.get("/").body
     assert "is not a path below the project" in page
 
 
@@ -430,7 +431,7 @@ def test_a_module_that_looks_like_an_option_is_only_a_path(browser, sub):
     victim = sub / "victim.txt"
     victim.write_text("keep me\n")
     raw_report(sub, module=f'"--output={victim}"')
-    assert browser.get("/overview").status == 200
+    assert browser.get("/").status == 200
     assert victim.read_text() == "keep me\n"
 
 
@@ -439,7 +440,7 @@ def test_an_evaluation_that_leaves_the_project_is_not_compared(browser, sub):
     path.write_text(
         path.read_text().replace("tests/test_regen_eval_calc.py", "../../x.py")
     )
-    assert "is not a path below the project" in browser.get("/overview").body
+    assert "is not a path below the project" in browser.get("/").body
 
 
 # -- one corrupt file does not stop the overview
@@ -451,7 +452,7 @@ def test_a_mutation_report_that_is_not_toml_is_listed_as_unreadable_and_the_rest
     bad = sub / "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
     bad.parent.mkdir(parents=True)
     bad.write_bytes(b"planted = [\n\xff\xfe")
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     assert reply.status == 200
     assert (
         "Files that cannot be read" in reply.body
@@ -468,15 +469,17 @@ def test_a_report_whose_numbers_are_wrong_shows_as_unreadable_in_its_row(
 ):
     key = change.split(" =")[0]
     raw_report(sub, **{key: change.split("= ", 1)[1]})
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     assert reply.status == 200 and "unreadable report" in reply.body
 
 
-def test_a_run_record_that_is_not_toml_is_listed_and_the_overview_goes_on(browser, sub):
+def test_a_run_record_that_is_not_toml_is_listed_and_the_setup_page_goes_on(
+    browser, sub
+):
     run = sub / "regen/runs/2026-01-01-calc-score-x"
     run.mkdir(parents=True)
     (run / "run.toml").write_text("unit = \n")
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     assert reply.status == 200 and "2026-01-01-calc-score-x/run.toml" in reply.body
     assert "Files that cannot be read" in reply.body
 
@@ -490,7 +493,7 @@ def test_a_review_manifest_of_the_wrong_shape_is_shown_unreadable_not_fatal(
     coding_dir = sub / "regen/runs/coding/odd"
     coding_dir.mkdir(parents=True)
     (coding_dir / "coding.toml").write_text("run = 'x'\n")
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     assert reply.status == 200 and reply.body.count(">unreadable<") == 2
 
 
@@ -501,14 +504,14 @@ def test_a_check_that_cannot_read_a_file_shows_in_the_row_and_the_page_goes_on(
         raise KeyError("inputs")
 
     monkeypatch.setattr(status, "check_unit", broken)
-    reply = browser.get("/overview")
+    reply = browser.get("/")
     assert (
         reply.status == 200
         and "check could not run for samplepkg.core.calc: KeyError" in reply.body
     )
 
 
-def test_the_overview_has_one_stem_and_one_reader_for_toml():
+def test_the_setup_page_has_one_stem_and_one_reader_for_toml():
     from babregen import studyfacts
 
     from babregen_slm.ui import project, results
@@ -636,7 +639,7 @@ def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
     )
 
 
-def test_the_overview_lists_what_the_study_holds_and_links_its_steps(sub):
+def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=2)
     run_toml(sub / STUDY / "controls" / "calc-negative")
     run_toml(sub / STUDY / "canary", protocol="canary", accepted=True)
@@ -656,35 +659,35 @@ def test_the_overview_lists_what_the_study_holds_and_links_its_steps(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        bare = web.get("/overview").body
+        bare = web.get("/").body
         assert "No study directory is named" in bare and "badge running" not in bare
         studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
-        page = web.get("/overview").body
+        page = web.get("/study").body
         git(sub.parent, "add", "-A")
         git(sub.parent, "commit", "-q", "-m", "the machine part")
-        committed = web.get("/overview").body
+        committed = web.get("/study").body
         (sub / STUDY / "operate_gate.sh").write_text("#!/bin/sh\n", encoding="utf-8")
         git(sub.parent, "add", "-A")
         git(sub.parent, "commit", "-q", "-m", "the script of the operator")
-        scripted = web.get("/overview").body
+        scripted = web.get("/study").body
     # with the script of the operator the row shows its command and no link (decision D2)
     assert 'href="/step/gate-start"' not in scripted
     assert f"bash {STUDY}/operate_gate.sh {STUDY}/gate $PROPOSER" in scripted
     assert html.esc(status.OPERATOR_NOTE) in scripted
     # the command stands above the table as numbered steps, not squeezed into the row
     assert "This step has no button. You type it in a terminal." in scripted
-    section = scripted[scripted.index(f"<h2>Study {STUDY}</h2>") :]
-    assert section.index("<li>Open a second terminal.") < section.index("<table")
+    stages = scripted.index("<h2>The stages of the study</h2>")
+    assert scripted.index("<li>Open a second terminal.") < stages
     assert "The block above this table has the lines." in scripted
     # and it says what the terminal shows at its end and what follows in the browser
     assert "<strong>After the terminal:</strong>" in scripted
     assert html.esc(status.AFTER_SCRIPT) in scripted
-    assert f"<h2>Study {STUDY}</h2>" in page and "after the last run" in page
+    assert "<h2>The stages of the study</h2>" in page
     assert 'href="/study/commit"' in page
     # the link of the stage that is next looks like a button, and the page opens with
     # the next action of the study
     assert '<a class="go" href="/study/commit"' in page
-    assert "<h2>Next in the study: " in page
+    assert "<h2>Next: commit the machine part" in page
     # the gate commits by itself: it is offered after the commit of the machine part
     assert 'href="/step/gate-start"' not in page
     assert "It starts after the commit of the machine part" in page
@@ -973,10 +976,8 @@ def test_the_machine_part_of_a_study_is_committed_with_one_button(sub):
         studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
         git(sub, "add", "regen/ui.toml")
         git(sub, "commit", "-q", "-m", "name the study")
-        overview = web.get("/overview").body
-        assert (
-            'href="/study/commit"' in overview and "not committed: 6 files" in overview
-        )
+        study = web.get("/study").body
+        assert 'href="/study/commit"' in study and "not committed: 6 files" in study
         page = web.get("/study/commit").body
         assert "6 files of regen/runs/study are new or changed" in page
         assert "after the last run and after rescore" in page
@@ -1004,13 +1005,14 @@ def test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        bare = web.get("/overview").body
+        bare = web.get("/").body
         studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
-        named = web.get("/overview").body
+        named = web.get("/").body
+        stages = web.get("/study").body
     assert "next: run the mutation analysis of core.calc" in bare
     assert "next: run the mutation analysis" not in named
     assert 'colspan="7"' in bare  # the line of a unit spans the row
-    assert '<span class="badge running">here</span>' in named
+    assert '<span class="badge running">here</span>' in stages
 
 
 def test_every_line_for_a_terminal_starts_with_uv_run():

@@ -37,6 +37,7 @@ __all__ = [
     "require_pinned_babregen",
     "run_preflight",
     "scan_home_leaks",
+    "setup_hash",
     "setup_hash_gap",
 ]
 
@@ -85,6 +86,25 @@ def generator_gap(plan: StudyPlan | None) -> str:
             "Write them with babregen plan FILE."
         )
     return ""
+
+
+def setup_hash(root: Path, study: str) -> str:
+    """The hash that the setup wrote to ``<study>/setup/model-sha256.txt``, in lower case.
+
+    The file is read and nothing is computed.
+
+    Returns:
+        str: The 64 digits; ``""`` if the study is not named, the file is not there or
+            cannot be read, or it does not start with a SHA-256.
+    """
+    if not study:
+        return ""
+    try:
+        text = (root / study / "setup" / "model-sha256.txt").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+    found = _HASH.match(text)
+    return found[0].lower() if found else ""
 
 
 def setup_hash_gap(root: Path, study: str, plan: StudyPlan | None) -> str:

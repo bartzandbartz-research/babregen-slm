@@ -57,7 +57,7 @@ pytestmark = pytest.mark.regen
 
 
 PROJECT = {"protocol": "why-add"}
-"""A post of the start page that writes regen/ui.toml."""
+"""A post of the setup page that writes regen/ui.toml."""
 
 
 def job(*files: str, kind: str = "project", **inputs) -> Job:
@@ -815,3 +815,18 @@ def test_the_job_page_of_a_commit_offers_the_first_push_with_the_address(
         sent = web.post(f"/push/{made.headers['location'].rsplit('/', 1)[1]}", fields)
         assert sent.status == 303
     assert git(clone, "rev-parse", "--abbrev-ref", "@{u}") == "origin/lonely"
+
+
+def test_the_repository_names_branch_upstream_and_person_and_never_raises(clone):
+    found = commit.repository(clone)
+    assert (found.branch, found.upstream, found.person) == (
+        "main",
+        "origin/main",
+        "Rater",
+    )
+    assert found.problem == ""
+    git(clone, "config", "--unset", "user.name")
+    git(clone, "checkout", "-q", "--detach")
+    odd = commit.repository(clone)
+    assert odd.branch == "" and odd.upstream is None
+    assert "detached" in odd.problem

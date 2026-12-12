@@ -138,7 +138,7 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
                     },
                 ),
                 texts=({"title": MARK, "text": MARK},),
-                next=({"text": MARK, "href": "/overview"}, {"text": "x", "href": MARK}),
+                next=({"text": MARK, "href": "/"}, {"text": "x", "href": MARK}),
                 form={
                     "action": "/step/check",
                     "button": MARK,
@@ -165,7 +165,7 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
             import time
 
             time.sleep(0.05)
-        pages = crawl(browser, ["/", "/overview", "/jobs", "/study/commit"])
+        pages = crawl(browser, ["/", "/jobs", "/study/commit"])
         pages["(the page of the running job)"] = running_page
         for at, reply in enumerate(refused):
             pages[f"(refusal {at}, {reply.status})"] = reply.body

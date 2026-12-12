@@ -62,7 +62,7 @@ def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
         if kind == "gate"
         else ("coding-own", "coding-final")
     )
-    for route in (address, "/overview", "/jobs", "/", f"/step/{kind}-check?dir={rel}"):
+    for route in (address, "/", "/jobs", f"/step/{kind}-check?dir={rel}"):
         web.get(route)
     for name in pages:
         web.get(f"{address}{name}.html")

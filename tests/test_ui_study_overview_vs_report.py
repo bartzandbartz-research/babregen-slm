@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Tests from the deep check of 2026-12-05: the overview and ``babregen report`` on the same study.
+"""Tests from the deep check of 2026-12-05: the page Study and ``babregen report`` on the same study.
 
 Each test builds a study with odd content and reads it twice: with `babregen_slm.ui.status`
-(the table "Study ..." of the overview) and with `babregen.study.read_study`. A test
+(the table "The stages of the study") and with `babregen.study.read_study`. A test
 asserts what would be right. A test that FAILS is a finding; the name of the finding is in
 its docstring. A test that passes records a part that is sound.
 """
@@ -66,7 +66,7 @@ def test_a_repeated_report_is_counted_once_in_the_stage_and_in_the_gate(sub):
 # --- R3-2: the controls ----------------------------------------------------------------
 
 
-def test_a_control_with_the_wrong_verdict_stops_the_study_on_the_overview(sub):
+def test_a_control_with_the_wrong_verdict_stops_the_study_on_the_page_study(sub):
     """R3-2. The positive control is rejected. The report lists it as a deviation; the
     tutorial says that no run starts then. The overview counts "1 accepted, 2 rejected"
     and marks the next stage."""
@@ -126,7 +126,7 @@ def test_a_run_directory_without_a_record_is_named_before_it_is_committed(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = text_of(web.get("/overview").body)
+        page = text_of(web.get("/study").body)
     # what would be right: the page names the directory that holds no record
     assert "core.calc-seed1-try1" in page
 
@@ -151,7 +151,7 @@ def test_runs_that_are_not_rescored_keep_the_reproduction_open(sub):
     assert upcoming(sub, changed=5) == ["reproduction"]
 
 
-def test_a_rescored_run_that_differs_is_said_on_the_overview(sub):
+def test_a_rescored_run_that_differs_is_said_on_the_page_study(sub):
     """R3-6. The rescored copy of a run has another verdict. The report lists the
     deviation and recommends not to use the verdicts. The stage "reproduction" says
     "1 of 1 run rescored" and the commit is next."""
@@ -193,7 +193,7 @@ def test_a_score_run_in_the_place_of_the_runs_is_not_a_rescored_run(sub):
 # --- R3-8: what the report calls a deviation ---------------------------------------------
 
 
-def test_the_overview_says_that_the_results_name_two_base_commits(sub):
+def test_the_page_study_says_that_the_results_name_two_base_commits(sub):
     """R3-8 (known finding 5, seen from the overview). The reader pressed the commit
     button of a result page between two runs. Each run names the commit it started from.
     The report lists "the files name 2 base commits". The overview has every record in
@@ -214,7 +214,7 @@ def test_the_overview_says_that_the_results_name_two_base_commits(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = web.get("/overview").body
+        page = web.get("/study").body
     assert study_table(page)[MACHINE][0] == "nothing to commit"
     # what would be right: the page says that the results name two base commits
     assert "2 base commits" in text_of(page)
@@ -244,9 +244,9 @@ def test_a_closed_study_without_canary_controls_and_reports_is_not_done(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = text_of(web.get("/overview").body)
-    assert "Every stage is done" not in page
-    assert "The study is not whole" in page and "no completed canary" in page
+        page = text_of(web.get("/study").body)
+    assert "every stage of the study is done" not in page
+    assert "the study is not whole" in page and "no completed canary" in page
 
 
 # --- what holds ---------------------------------------------------------------------------
@@ -306,7 +306,7 @@ def test_a_stale_report_of_the_study_is_shown_in_the_row_of_its_unit(sub):
     assert row.module == UNIT
 
 
-def test_the_overview_says_which_protocol_record_the_runs_name(sub):
+def test_the_page_study_says_which_protocol_record_the_runs_name(sub):
     """R3-8, second half. The protocol record of ``regen/ui.toml`` was changed between two
     runs (the form of the start page takes any decision record at any time). The report
     lists "the runs name 2 protocol records". The section of the study names no protocol
@@ -318,6 +318,6 @@ def test_the_overview_says_which_protocol_record_the_runs_name(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = web.get("/overview").body
-    study = text_of(page.split("<h2>Study ", 1)[1].split("<h2>", 1)[0])
+        page = web.get("/study").body
+    study = text_of(page)
     assert "why-add" in study and "other" in study, study[:400]

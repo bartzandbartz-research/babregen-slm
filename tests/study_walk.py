@@ -772,10 +772,10 @@ def text_of(page: str) -> str:
 
 
 def study_table(page: str) -> dict[str, dict[str, object]]:
-    """The table "Study regen/runs/study" of the overview: for each stage what the study
+    """The table "The stages of the study" of the page Study: for each stage what the study
     holds, the text and the address of its link, and whether it carries the mark "next".
     """
-    section = page.split("<h2>Study ", 1)[1].split("<h2>", 1)[0]
+    section = page.split("<h2>The stages of the study</h2>", 1)[1].split("<h2>", 1)[0]
     table = section.split("<table", 1)[1].split("</table>", 1)[0]
     stages: dict[str, dict[str, object]] = {}
     for row in table.split("<tr>")[2:]:
@@ -796,7 +796,7 @@ def study_table(page: str) -> dict[str, dict[str, object]]:
 
 def follow_stage(web: Browser, stage: str, action: str) -> str:
     """The person finds the row `stage` of the study and follows its link `action`."""
-    table = study_table(web.get("/overview").body)
+    table = study_table(web.get("/study").body)
     row = table[stage]
     assert row["action"] == action, (
         stage,
@@ -855,7 +855,7 @@ CONTROLS = (
 
 class Clicks:
     """The person at the browser: every method is one step of the browser page, found by
-    the link that the page names in the row of the study on the overview."""
+    the link that the page Study names in the row of the stage."""
 
     def __init__(self, web: Browser, root: Path, walk: Walk) -> None:
         self.web, self.root, self.walk = web, root, walk
@@ -1111,13 +1111,14 @@ def walk_browser(
     approve(root)  # babregen-slm web --approve, before the start
     assert all(agents.is_approved(root, a) for a in agents.load_agents(root))
     with interface(root) as web:
+        assert web.get("/").status == 200  # the person starts at the setup page
         browser_machine_part(web, root, endpoint, walk)
         if snapshot is not None:
             shutil.copytree(root.parent, snapshot, symlinks=True)
         browser_gate(web, root, downloads, walk)
         browser_coding(web, root, downloads, walk)
-        page = web.get("/overview").body
-        walk.say("overview at the end", text_of(page.split("<h2>Study ", 1)[1]))
+        page = web.get("/study").body
+        walk.say("study at the end", text_of(page.split("<main>", 1)[1]))
         walk.say("stages at the end", repr(study_table(page)))
         walk.say("seen", "\n".join(what for what, _ in web.seen))
     walk.said |= last_lines(root)

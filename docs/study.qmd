@@ -150,7 +150,7 @@ uv run babregen-slm web
 ```
 
 The preflight must report `BABREGEN_PIN_OK` and no failed check. The second command
-serves the interface on `127.0.0.1` and opens the start page. Leave this terminal open
+serves the interface on `127.0.0.1` and opens the setup page. Leave this terminal open
 and take a second one for the lines that the pages show: those of the operator of the
 gate, and the approval of the agents.
 
@@ -320,7 +320,7 @@ cd ~/regen-study/babregen-examples/mathregen
 uv run babregen coding start regen/runs/study/practice/coding regen/runs/study/controls/fibonacci_binet
 ```
 
-The page "Overview" lists the directory. Its page leads as the page of a coding does.
+The page "Setup" lists the directory. Its page leads as the page of a coding does.
 The answers of a practice are no result of the study, and `babregen report` does not read
 them.
 

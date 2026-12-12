@@ -160,3 +160,13 @@ note = "the address of the model server, which a page shows as text"
 ref = "tests/study_walk.py"
 kind = "test"
 note = "writes machine.toml with the endpoint of the fake model server"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/detected.py"
+kind = "code"
+note = "the row model server reads machine.toml through load_machine"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_setup.py"
+kind = "test"
+note = "the endpoint of the fake model server is written to machine.toml"

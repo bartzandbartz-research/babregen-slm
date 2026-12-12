@@ -302,3 +302,8 @@ report lists the missing ones (study of 2026-12-11). The owner decided that the 
 once a deviation names the run."""
 evaluations = ["test_a_deviation_that_names_the_stopped_run_lets_the_runs_end_there"]
 decisions = ["chain-of-runs"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/detected.py"
+kind = "code"
+note = "the rows plan and model file point to NO_PLAN and SETUP_HREF"

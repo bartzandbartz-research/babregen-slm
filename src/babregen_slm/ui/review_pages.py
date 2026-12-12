@@ -5,7 +5,7 @@
 itself, the intake of the answers, the commits of the evidence chain and the agent button.
 
 A directory is named by its address (`babregen_slm.ui.status.ReviewDir.id`), chosen from the
-directories that the overview lists; a request never carries a path. The page of a directory
+directories that the setup page lists; a request never carries a path. The page of a directory
 is built on `babregen.review.gate.status` and `babregen.review.coding.status` only (see
 `babregen_slm.ui.reviews`) and shows nothing below ``sealed/`` or ``proposals/``.
 
@@ -127,7 +127,7 @@ def _found(request: Request) -> tuple[RegenSpec, status.ReviewDir] | Response:
     spec = load(request.app.project.root).spec
     if spec is None:
         return problem(
-            request, 400, "Review", "The records do not load; see the start page."
+            request, 400, "Review", "The records do not load; see the setup page."
         )
     for info in status.review_dirs(spec):
         if info.id == request.groups[0]:

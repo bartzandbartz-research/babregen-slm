@@ -101,7 +101,7 @@ def situation_of(project: Project, busy: bool) -> Situation:
         return Situation(
             project=project.name,
             protocol=ui.protocol,
-            title="name the study directory on the start page",
+            title="name the study directory on the setup page",
             blinded=blinded(reviews),
             busy=busy,
         )
@@ -220,7 +220,7 @@ def coach_page(request: Request) -> Response:
     else:
         parts.append(
             '<p class="note">The file of the deviations belongs to a study. Name the '
-            "study directory on the start page first.</p>"
+            "study directory on the setup page first.</p>"
         )
     return render(request, "Coach", "".join(parts))
 

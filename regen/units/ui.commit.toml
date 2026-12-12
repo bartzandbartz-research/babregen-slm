@@ -15,6 +15,7 @@ public = [
     "PUSH_TIMEOUT",
     "Plan",
     "PushPlan",
+    "Repository",
     "chain_conflict",
     "message_for",
     "plan_commit",
@@ -22,6 +23,7 @@ public = [
     "plan_files",
     "plan_first_push",
     "plan_push",
+    "repository",
     "run_branch",
     "run_commit",
     "run_files",
@@ -231,3 +233,24 @@ evaluations = [
     "test_the_job_page_of_a_commit_offers_the_first_push_with_the_address",
 ]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICMT-9"
+scope = "repository"
+invariant = """
+repository gives the branch, its upstream and the name from git config user.name, as git has
+them, and reads only. It never raises: a detached head, a merge or rebase in progress or a missing
+name is an empty value with the reason in problem, so the setup page shows it as a row and not as
+an error page."""
+reason = """
+The setup page shows the git facts of the project, and a page that a person opens first must not
+fail because the clone is in an odd state."""
+evaluations = [
+    "test_the_repository_names_branch_upstream_and_person_and_never_raises",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/detected.py"
+kind = "code"
+note = "the rows project and person of the setup page read commit.repository"

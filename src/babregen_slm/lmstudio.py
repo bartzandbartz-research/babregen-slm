@@ -28,16 +28,21 @@ class NonLocalEndpointError(ValueError):
 MODEL_GLOB = ".lmstudio/models/*/*/*.gguf"
 """Where LM Studio keeps the files of its models, below the home directory."""
 
+PROJECTOR = "mmproj-"
+"""The start of the name of a projector file, which sits beside a vision model."""
+
 
 def model_files(home: Path | None = None) -> tuple[Path, ...]:
     """The model files that LM Studio holds on this machine, by name. The directory is
-    listed and no file is opened.
+    listed and no file is opened. A file whose name starts with ``mmproj-`` is the
+    projector of a vision model and no model, so it is never listed.
 
     Args:
         home: The home directory; that of the user if left out.
     """
     try:
-        return tuple(sorted((home or Path.home()).glob(MODEL_GLOB)))
+        found = (home or Path.home()).glob(MODEL_GLOB)
+        return tuple(sorted(p for p in found if not p.name.startswith(PROJECTOR)))
     except OSError:
         return ()
 

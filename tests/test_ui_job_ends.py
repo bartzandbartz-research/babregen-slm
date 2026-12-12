@@ -94,7 +94,7 @@ def asked(server, seconds: float = 120) -> None:
 def test_a_cancelled_run_leaves_the_record_that_ctrl_c_leaves(browser, sub):
     """Ctrl-C in a terminal ends ``babregen local`` with ``status = "aborted"`` and the
     class ``interrupted``. The cancel button sends the same signal, so the run has its
-    record: the overview and the report count a first try, and the job says so."""
+    record: the page Study and the report count a first try, and the job says so."""
     with FakeServer(slow_model(60)) as server:
         study(sub, server.url)
         job = job_id(start_job(browser, "local", {"unit": UNIT, "seed": "1"}))
@@ -102,7 +102,7 @@ def test_a_cancelled_run_leaves_the_record_that_ctrl_c_leaves(browser, sub):
         assert browser.post(f"/jobs/{job}/cancel", {}).status == 303
         done = finish(browser, job)
         page = browser.get(f"/jobs/{job}").body
-        overview = text(browser.get("/overview").body)
+        overview = text(browser.get("/study").body)
     record = tomllib.loads((sub / RUN / "run.toml").read_text())
     assert (record["status"], record["abort_class"]) == ("aborted", "interrupted")
     assert (done.exit_class, done.summary) == (

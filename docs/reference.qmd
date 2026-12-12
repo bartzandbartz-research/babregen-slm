@@ -247,7 +247,9 @@ error that names the file. The guide explains the plan in
 
 `machine.toml` holds what belongs to one clone on one machine: the port of the interface and
 the address of the model server. It lies in the state directory of the project below the git
-directory, `<git-dir>/babregen-ui/<key>/`, where git never tracks it. No page writes it. You
+directory, `<git-dir>/babregen-ui/<key>/`, where git never tracks it. No page writes it. The
+setup page shows the address that it names, or the default `http://127.0.0.1:1234`, and
+whether a model server answers there. You
 create it with an editor if you need it, and the interface reads it as strictly as
 `regen/ui.toml`. The generator of a run, which is the model, its hash, the context length, the
 template and the reasoning mode, is no setting of a machine. It is the table `[plan.generator]`

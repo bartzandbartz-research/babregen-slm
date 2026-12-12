@@ -145,7 +145,7 @@ def test_a_page_costs_one_status_call_however_many_files_the_jobs_wrote(
         )
         for path, body in (
             (f"/jobs/{job.id}", "30"),
-            ("/overview", "not committed: 31"),  # the 30 files and regen/ui.toml
+            ("/", "not committed: 31"),  # the 30 files and regen/ui.toml
         ):
             seen = calls(monkeypatch)
             page = browser.get(path).body
@@ -171,5 +171,5 @@ def test_a_job_record_that_names_an_odd_path_does_not_break_the_page(git_repo):
         )
         page = browser.get(f"/jobs/{job.id}")
         assert page.status == 200 and "unreadable" in page.body
-        assert browser.get("/overview").status == 200
+        assert browser.get("/").status == 200
         assert JobStore  # the store is the one of the server

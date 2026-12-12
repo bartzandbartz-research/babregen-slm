@@ -51,8 +51,8 @@ def test_every_step_has_a_form_with_a_token_and_a_button(client):
         assert "<button" in reply.body
 
 
-def test_the_overview_opens_a_step_in_a_new_tab(client):
-    page = client.get("/overview").body
+def test_the_setup_page_opens_a_step_in_a_new_tab(client):
+    page = client.get("/").body
     assert re.search(
         r'<a href="/step/check" class="badge ok" target="_blank" rel="noopener">', page
     )

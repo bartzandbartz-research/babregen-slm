@@ -31,11 +31,12 @@ The package `ui` has one module per concern.
 |:--|:--|
 | `server` | the HTTP server on `127.0.0.1` and the rules that every request passes |
 | `routes` | the fixed table of the pages |
+| `detected` | the rows of the setup page: each value that the interface found, with its source and its state |
 | `web` | the request, the response and the frame of a page |
 | `html`, `sections` | the markup of the pages, and the commit and push as they are shown |
 | `steps` | one entry per command of the interface: its form, and what it runs |
 | `jobs` | the job store, and the runner of the long steps |
-| `status`, `guide` | the overview, and the one next action of the page "Study" |
+| `status`, `guide` | the tables of the modules and of the study, and the one next action of the page "Study" |
 | `reviews`, `review_pages` | the pages of a gate or coding directory, the review page and the intake |
 | `commit` | the commit and the push of the files that a job wrote |
 | `agents` | the commands of the coding agents and their approval |

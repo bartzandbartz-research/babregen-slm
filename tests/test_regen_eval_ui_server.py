@@ -143,8 +143,8 @@ def test_a_session_can_be_had_again_without_stopping_the_server(live, client):
     reply = second.get(f"{fresh.path}?{fresh.query}", cookie=False)
     assert reply.status == 303
     second.cookie = reply.headers["set-cookie"].split(";")[0]
-    assert second.get("/overview").status == 200
-    assert client.get("/overview").status == 200
+    assert second.get("/").status == 200
+    assert client.get("/").status == 200
     assert Client(live).get(f"{fresh.path}?{fresh.query}", cookie=False).status == 403
 
 
@@ -161,7 +161,7 @@ def test_a_second_tab_and_the_back_button_use_the_same_form_token(client):
     """Sound: the form token belongs to the session, not to a page, so a form of an older
     page or of another tab is still accepted."""
     first = client.token()
-    client.get("/overview")
+    client.get("/")
     assert client.token() == first
     reply = client.post("/project", {"token": first, "protocol": "regen-protocol"})
     assert reply.status == 303
@@ -178,7 +178,7 @@ def test_an_old_cookie_after_a_restart_is_refused_in_words(git_repo):
     with running(git_repo) as second:
         stale = Client(second)
         stale.cookie = cookie.replace(f"-{port}=", f"-{second.port}=")
-        reply = stale.get("/overview")
+        reply = stale.get("/")
         assert reply.status == 403 and "has no session" in reply.body
         assert second.launch_url is not None
 

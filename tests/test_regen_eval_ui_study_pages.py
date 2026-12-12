@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Tests from the deep check of 2026-12-05: the commit of the machine part, the counters of the top
-bar, the reload of the overview and files that cannot be read.
+bar, the reload of the pages and files that cannot be read.
 
 A test asserts what would be right; a test that FAILS is a finding. The tests named
 ``test_sound_...`` record what holds.
@@ -103,7 +103,7 @@ def test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same(sub):
     """R3-22 (known finding 7). "not committed" of the top bar counts the files that a job
     of the interface wrote and that are not clean (`routes._not_committed`). The row of
     the study counts by git. Files that a terminal wrote show in the row and not in the
-    bar; the bar is shown on the overview only."""
+    bar; the bar is shown on every page."""
     name_the_study(sub)
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "name the study")
@@ -111,7 +111,7 @@ def test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = web.get("/overview").body
+        page = web.get("/study").body
         other = web.get("/jobs").body
     bar = int(re.search(r"not committed: (\d+)", text_of(page.split("<main>")[0]))[1])
     row = int(
@@ -143,7 +143,7 @@ def test_the_counter_returns_to_zero_when_everything_is_committed(sub):
         git(sub, "add", "-A")
         git(sub, "commit", "-q", "-m", "gate: last rating")
         assert git(sub, "status", "--porcelain") == ""  # everything is committed
-        page = web.get("/overview").body
+        page = web.get("/").body
     assert "not committed: 0" in text_of(page.split("<main>")[0])
 
 
@@ -199,10 +199,12 @@ def test_ignored_files_and_the_gate_stay_out_of_the_commit(sub):
 # --- the reload ----------------------------------------------------------------------------
 
 
-def test_the_overview_has_no_field_that_a_reload_could_empty(sub):
-    """Sound: the overview holds no form and no field, so its reload loses nothing typed.
-    R3-24 (reading only) is what it does hide: the list "Every result of the study" is a
-    ``<details>`` without ``open``, which every reload closes again."""
+def test_the_setup_page_never_reloads_and_the_page_study_reloads_for_the_operator(sub):
+    """Sound: the setup page holds the form of the study directory, so it never reloads
+    itself, and a reload would empty what is typed. The page Study holds no field to type
+    in, and it reloads while a gate waits for the operator. R3-24 (reading only) is what
+    it does hide: the list "The results of the study" is a ``<details>`` without
+    ``open``, which every reload closes again."""
     from babregen import load_spec
     from babregen.review import gate
 
@@ -216,13 +218,15 @@ def test_the_overview_has_no_field_that_a_reload_could_empty(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = web.get("/overview").body
+        setup = web.get("/").body
+        page = web.get("/study").body
+    assert 'data-refresh="0"' in setup
     main = page.split("<main>", 1)[1].split("</main>")[0]
     assert 'data-refresh="10"' in page
-    assert not re.search(r"<(form|input|textarea|select)\b", main)
+    assert not re.search(r"<(textarea|select)\b|<input type=\"text\"", main)
     # the panel of the coach beside it holds buttons and no field either
     assert not re.search(r"<(textarea|select)\b", page)
-    assert "<details><summary>Every result of the study</summary>" in main
+    assert "<details><summary>The results of the study (" in main
 
 
 # --- R3-25: files that cannot be read ---------------------------------------------------------
@@ -244,7 +248,7 @@ ODD_RUNS = {
 
 
 @pytest.mark.parametrize("case", sorted(ODD_RUNS))
-def test_one_odd_run_record_does_not_take_the_overview_down(sub, case):
+def test_one_odd_run_record_does_not_take_the_pages_down(sub, case):
     """R3-25. A ``run.toml`` in the place of the runs that is TOML but not of the shape of
     a run must show as a file that cannot be read and leave the rest of the page."""
     name_the_study(sub)
@@ -259,8 +263,10 @@ def test_one_odd_run_record_does_not_take_the_overview_down(sub, case):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        reply = web.get("/overview")
+        reply = web.get("/study")
+        setup = web.get("/")
     assert reply.status == 200, f"{case}: {reply.status} {text_of(reply.body)[-300:]}"
+    assert setup.status == 200, f"{case}: {setup.status} {text_of(setup.body)[-300:]}"
     assert "core.calc-seed1-try1" in reply.body  # the good run is still listed
 
 
@@ -276,7 +282,7 @@ ODD_REPORTS = {
 
 
 @pytest.mark.parametrize("case", sorted(ODD_REPORTS))
-def test_one_odd_mutation_report_does_not_take_the_overview_down(sub, case):
+def test_one_odd_mutation_report_does_not_take_the_pages_down(sub, case):
     """R3-25, the same for a mutation report of the study."""
     import tomllib
 
@@ -297,8 +303,10 @@ def test_one_odd_mutation_report_does_not_take_the_overview_down(sub, case):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        reply = web.get("/overview")
+        reply = web.get("/study")
+        setup = web.get("/")
     assert reply.status == 200, f"{case}: {reply.status} {text_of(reply.body)[-300:]}"
+    assert setup.status == 200, f"{case}: {setup.status} {text_of(setup.body)[-300:]}"
 
 
 def test_a_file_without_the_right_to_read_is_listed_and_the_page_goes_on(sub):
@@ -315,13 +323,14 @@ def test_a_file_without_the_right_to_read_is_listed_and_the_page_goes_on(sub):
         with running(sub) as server:
             web = Client(server)
             web.login()
-            reply = web.get("/overview")
+            reply = web.get("/")
+            study = web.get("/study")
     finally:
         locked.chmod(0o644)
-    assert reply.status == 200
+    assert reply.status == 200 and study.status == 200
     assert "Files that cannot be read" in reply.body
     assert "core.calc-seed2-try1/run.toml" in reply.body
-    assert "1 run: 1 accepted" in text_of(reply.body)
+    assert "1 run: 1 accepted" in text_of(study.body)
 
 
 def test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study(sub):
@@ -342,18 +351,18 @@ def test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study(sub):
     with running(sub) as server:
         web = Client(server)
         web.login()
-        page = web.get("/overview").body
-    study = text_of(page.split("<h2>Study ", 1)[1].split("<h2>", 1)[0])
+        page = web.get("/").body
+        study = text_of(web.get("/study").body)
     assert "Files that cannot be read" in page  # sound: it is listed
     assert "Every stage is done" not in study, study
 
 
-# --- the start page --------------------------------------------------------------------------
+# --- the setup page --------------------------------------------------------------------------
 
 
-def test_the_start_page_has_no_route_that_chooses_directories():
+def test_the_setup_page_has_no_route_that_chooses_directories():
     """A study is the only kind of work: there is nothing to choose below the project. The
-    path is the one that the start page posted to in the releases before 0.14."""
+    path is the one that the setup page posted to in the releases before 0.14."""
     assert routes.resolve("POST", "/pilots") is None
     assert routes.resolve("GET", "/pilots") is None
 
@@ -404,7 +413,7 @@ def test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it
     with running(sub) as server:
         web = Client(server)
         web.login()
-        for address in ("/", "/study", "/overview", "/jobs"):
+        for address in ("/", "/study", "/jobs"):
             page = web.get(address).body
             panel = page.split('<aside id="coach"', 1)[1].split("</aside>")[0]
             assert ">Explain this step</button>" in panel, address

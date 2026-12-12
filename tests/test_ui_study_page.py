@@ -54,29 +54,29 @@ def lead(body: str) -> str:
 
 
 def test_the_bar_links_the_page_of_the_study(sub):
-    reply = page(sub, "/overview")
+    reply = page(sub, "/")
     assert '<a href="/study">Study</a>' in reply.body
 
 
-def test_the_bar_starts_with_the_study_and_marks_the_page_that_is_open(sub):
-    """Six links looked alike, the first was "Start", and nothing said which page was
-    open (walk of the study of 2026-12-11)."""
+def test_the_bar_has_three_links_and_marks_the_page_that_is_open(sub):
+    """Six links looked alike, and nothing said which page was open (walk of the study
+    of 2026-12-11). The bar has Setup, Study and History."""
     named(sub)
     bar = page(sub, "/study").body.split('<nav class="nav">')[1].split("</nav>")[0]
-    assert bar.startswith('<a href="/study" aria-current="page">Study</a>')
-    assert bar.count("aria-current") == 1
-    other = page(sub, "/overview").body.split('<nav class="nav">')[1].split("</nav>")[0]
-    assert '<a href="/overview" aria-current="page">Overview</a>' in other
+    assert bar.startswith('<a href="/">Setup</a><a href="/study" aria-current="page">')
+    assert bar.count("aria-current") == 1 and bar.count("<a ") == 3
+    other = page(sub, "/").body.split('<nav class="nav">')[1].split("</nav>")[0]
+    assert '<a href="/" aria-current="page">Setup</a>' in other
     assert '<a href="/study">Study</a>' in other
-    assert "/settings" not in other
+    assert "/settings" not in other and "/overview" not in other
 
 
-def test_the_launch_lands_on_the_study_if_the_project_names_one(sub):
+def test_the_launch_lands_on_the_setup_page_whether_or_not_a_study_is_named(sub):
     with running(sub) as server:
         assert Client(server).login().headers["location"] == "/"
     named(sub)
     with running(sub) as server:
-        assert Client(server).login().headers["location"] == "/study"
+        assert Client(server).login().headers["location"] == "/"
 
 
 def test_the_stages_stand_above_the_action_as_a_line_of_steps(sub):
@@ -216,7 +216,8 @@ def test_the_stages_show_what_the_study_holds_against_the_plan(sub):
     body = page(sub).body
     table = body.split("<h2>The stages of the study</h2>", 1)[1].split("</table>")[0]
     assert "1 of 2" in text_of(table)
-    assert table.count(">here<") == 1 and "<a " not in table
+    assert table.count(">here<") == 1 and "<th>go on</th>" in table
+    assert '<a class="go" href="/step/score' in table  # the step that takes it on
     assert "The results of the study (2)" in body
 
 
@@ -227,10 +228,10 @@ def test_a_study_without_a_plan_says_that_the_page_cannot_count(sub):
     assert "Next: score a control" in body
 
 
-def test_the_overview_links_the_page_of_the_study(sub):
+def test_the_page_study_links_the_setup_page(sub):
     named(sub)
-    body = page(sub, "/overview").body
-    assert '<a href="/study">The page Study</a>' in body
+    body = page(sub, "/study").body
+    assert '<a href="/">The setup page</a>' in body
 
 
 def test_the_result_of_a_step_of_the_study_leads_back_at_its_top(sub):
@@ -251,7 +252,7 @@ def test_the_result_of_a_step_of_the_study_leads_back_at_its_top(sub):
     assert body.count('href="/study"') == 2  # the bar and the list "Next"
 
 
-def test_a_step_outside_a_study_has_no_way_back_to_one(sub):
+def test_a_result_page_outside_a_study_links_the_page_study_that_says_so(sub):
     from ui_longhelp import finish, job_id
 
     with running(sub) as server:
@@ -260,7 +261,11 @@ def test_a_step_outside_a_study_has_no_way_back_to_one(sub):
         job = job_id(web.post("/step/check", {}))
         finish(web, job)
         body = web.get(f"/jobs/{job}").body
-    assert "Back to the study" not in body
+    assert '<a href="/study">Back to the study</a>' in body
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        assert "No study directory is named" in web.get("/study").body
 
 
 def test_the_candidates_with_a_source_are_shown_and_then_written(sub):

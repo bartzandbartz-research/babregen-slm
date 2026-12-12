@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 summary = """
-The overview of the interface: one table of the project with one row per module, the
+The tables of the setup page and of the page Study: one table of the project with one row per module, the
 state of the record, the check, the deletion test, the mutation report, the gate, the run and
 the coding, what comes next and why it is blocked, and the gate and coding directories of the
 project through the two status functions of the review engine. Nothing below sealed/ or
@@ -70,7 +70,7 @@ evaluations = [
     "test_an_undeclared_dependent_is_a_gap_that_blocks_with_its_reason",
     "test_a_mutation_report_that_is_found_is_shown_with_its_survivors",
     "test_a_run_and_a_coding_directory_are_found_by_their_manifests",
-    "test_the_overview_page_shows_the_table_the_reasons_and_the_review_directories",
+    "test_the_setup_page_shows_the_table_the_reasons_and_the_review_directories",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -85,13 +85,13 @@ The reason is labelled by the next step: waiting for at the two agent steps of a
 a commit or a push that the reason itself asks for, blocked at every other step.
 A directory named sealed or proposals is never entered."""
 reason = """
-The overview shows what the page of the current stage shows and nothing more; a second source
+The setup page shows what the page of the current stage shows and nothing more; a second source
 for the reasons would drift from the commands that refuse. In 0.8.0 the owner read "blocked"
 beside "next: commit seal.toml" as an error, although the commit was the step to take."""
 evaluations = [
     "test_only_the_two_agent_steps_of_a_gate_wait_and_a_refusal_is_blocked",
     "test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status",
-    "test_the_text_of_the_overview_is_the_text_of_the_status",
+    "test_the_text_of_the_setup_page_is_the_text_of_the_status",
     "test_a_gate_of_another_version_says_why",
     "test_a_review_directory_that_cannot_be_read_is_shown_not_hidden",
     "test_the_words_cover_every_step_of_the_status_vocabularies",
@@ -105,14 +105,14 @@ scope = "the mutation and run columns"
 invariant = """
 A mutation report or a run that is found is shown, and it is marked stale, with the reason, when the
 module no longer has the recorded hash, the report says dirty, the module or its evaluations differ from
-the recorded commit, or the check says PROV08 or PROV09 for the run; for a run the overview uses the
+the recorded commit, or the check says PROV08 or PROV09 for the run; for a run the setup page uses the
 wording of the check. A stale result is not hidden and the next step proposes the rerun with a link to
-the step. The steps that the overview proposes are links."""
+the step. The steps that the setup page proposes are links."""
 reason = """
-A verdict that no longer describes the code must not be read as current, and the overview must agree with
+A verdict that no longer describes the code must not be read as current, and the setup page must agree with
 the check."""
 evaluations = [
-    "test_the_overview_links_the_steps_it_proposes",
+    "test_the_setup_page_links_the_steps_it_proposes",
     "test_a_report_of_the_unchanged_module_is_current",
     "test_a_changed_module_makes_the_report_stale_with_its_reason_and_proposes_the_rerun",
     "test_a_report_of_a_dirty_tree_is_stale",
@@ -131,7 +131,7 @@ decisions = ["interface-from-babregen"]
 id = "UISTA-5"
 scope = "find_results, project_rows, review_dirs"
 invariant = """
-One corrupt file does not stop the overview: a report or run record that is not valid TOML is listed
+One corrupt file does not stop the setup page: a report or run record that is not valid TOML is listed
 as unreadable below the table, a report whose numbers are wrong shows as unreadable in its row, a
 review directory whose status cannot be made shows as unreadable, and a check that cannot read a file
 says so in the row of the unit. The names of the results come from one function and the files from
@@ -142,17 +142,17 @@ unit from the person who must fix it."""
 evaluations = [
     "test_a_mutation_report_that_is_not_toml_is_listed_as_unreadable_and_the_rest_is_shown",
     "test_a_report_whose_numbers_are_wrong_shows_as_unreadable_in_its_row",
-    "test_a_run_record_that_is_not_toml_is_listed_and_the_overview_goes_on",
+    "test_a_run_record_that_is_not_toml_is_listed_and_the_setup_page_goes_on",
     "test_a_review_manifest_of_the_wrong_shape_is_shown_unreadable_not_fatal",
     "test_a_check_that_cannot_read_a_file_shows_in_the_row_and_the_page_goes_on",
-    "test_the_overview_has_one_stem_and_one_reader_for_toml",
+    "test_the_setup_page_has_one_stem_and_one_reader_for_toml",
 ]
 decisions = ["interface-from-babregen"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
-note = "the overview page renders the rows"
+note = "the setup page renders the rows"
 
 [[consumers]]
 ref = "tests/test_regen_eval_ui_status.py"
@@ -206,7 +206,7 @@ invariant = """
 With a study directory, the mutation reports of its directory mutation/ are found beside those
 of regen/runs/mutate/, and what lies in the study comes last among the reports, the gates and
 the codings. A repeated report (-r2, -r3) comes after the one that it repeats, so that a row of
-the overview shows the newest result of the study. study_rows lists what
+the page Study shows the newest result of the study. study_rows lists what
 the study holds by the places that babregen report reads: the controls, the mutation reports,
 the canaries, the runs and the rescored runs. A run record elsewhere and a score run in the
 place of the runs are left out."""
@@ -217,7 +217,7 @@ not write."""
 evaluations = [
     "test_the_reports_and_the_reviews_of_a_study_are_found_and_come_last",
     "test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats",
-    "test_the_overview_lists_what_the_study_holds_and_links_its_steps",
+    "test_the_page_study_lists_what_the_study_holds_and_links_its_steps",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -245,7 +245,7 @@ which is the script operate_gate.sh where the study directory holds it and babre
 start otherwise. A complete gate that holds fewer survivors than the study says so. A coding
 without a proposal has the label "finished", not "blocked". study_gaps names what a study
 lacks that no stage can still bring (a record that cannot be read, runs without a completed
-canary, a control against its expectation, results that the plan names), and the overview
+canary, a control against its expectation, results that the plan names), and the page Study
 does not call such a study done.
 study_changes lists the files of the machine part that are new, changed or removed against
 HEAD: everything below the study directory but its gate, its coding, a practice coding, the

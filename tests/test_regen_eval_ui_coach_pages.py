@@ -38,7 +38,7 @@ def mocked(sub):
 def test_a_question_is_a_job_that_shows_the_question_and_the_answer(mocked):
     page = mocked.get("/coach")
     assert page.status == 200 and "Ask about the next action" in page.body
-    assert "name the study directory on the start page" in page.body
+    assert "name the study directory on the setup page" in page.body
     sent = mocked.post("/coach/ask", {"question": "what is a unit?"})
     assert sent.status == 303 and sent.headers["location"].startswith("/jobs/")
     result = mocked.get(sent.headers["location"]).body
@@ -213,7 +213,7 @@ def answered(who, page: str, tries: int = 100) -> str:
     raise AssertionError("the coach did not answer")
 
 
-@pytest.mark.parametrize("page", ["/", "/study", "/overview", "/jobs"])
+@pytest.mark.parametrize("page", ["/", "/study", "/jobs"])
 def test_the_coach_is_a_panel_on_every_page_and_no_entry_of_the_bar(mocked, page):
     """The coach was a page of its own: to ask about a step, a person left the step
     (study of 2026-12-11)."""
@@ -227,9 +227,9 @@ def test_the_coach_is_a_panel_on_every_page_and_no_entry_of_the_bar(mocked, page
 
 
 def test_explain_this_step_answers_in_the_panel_of_the_same_page(mocked):
-    sent = mocked.post("/coach/explain", {"page": "/overview"})
-    assert sent.status == 303 and sent.headers["location"] == "/overview#coach"
-    panel = answered(mocked, "/overview")
+    sent = mocked.post("/coach/explain", {"page": "/"})
+    assert sent.status == 303 and sent.headers["location"] == "/#coach"
+    panel = answered(mocked, "/")
     assert "Mock Local SLM" in panel and "Answered by the model" in panel
     (job,) = [j for j in jobs_of(mocked.server) if j.kind == "coach"]
     assert job.exit_class == "ok"

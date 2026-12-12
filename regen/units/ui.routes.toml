@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 summary = """
-The route table and the pages of the interface: the start page with the protocol and the study,
-the overview with the units, the study and the review directories, the pages of a step and of
-a job, the files of the setup, and the commit of the machine part of a study. There is no page
-of settings: the generator of a run is the plan."""
+The route table and the pages of the interface: the setup page with what the interface found, the
+next action, the protocol and the study and the modules of the project, the page of the study with
+its stages, the pages of a step and of a job, the files of the setup, and the commit of the machine
+part of a study. There is no page of settings and no overview: the generator of a run is the plan,
+and the setup page is the first page."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "chain_after", "job_title", "steps_html", "landing", "model_files", "resolve", "server_ready", "start_next", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "chain_after", "job_title", "steps_html", "model_files", "resolve", "server_ready", "start_next", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",
@@ -18,6 +19,7 @@ depends_on = [
 ]
 evaluations = [
     "tests/test_regen_eval_ui_generator.py",
+    "tests/test_regen_eval_ui_setup.py",
     "tests/test_regen_eval_ui_study_pages.py",
 ]
 unit_tests = []
@@ -52,10 +54,10 @@ A regen/ui.toml that cannot be read leaves the pages that do not read it, and th
 needs it names the file below the project and says to correct it and to reload. A damaged
 machine.toml stops only the step that reads it and names the file. A machine.toml with the old
 keys of the generator is refused when the server starts, with the file and the lines to delete,
-and the command ends with the code 2. A save of the start page that changes nothing leaves a
+and the command ends with the code 2. A save of the setup page that changes nothing leaves a
 hand-written regen/ui.toml as it is. A reserved directory cannot be the study directory by another case."""
 reason = """
-One wrong character in a configuration file turned every page into "500". A save of the start page without
+One wrong character in a configuration file turned every page into "500". A save of the setup page without
 a change rewrote a tracked file that a study freezes (deep check of 2026-12-05, finding F16 and R1-11, R1-12)."""
 evaluations = [
     "test_a_damaged_ui_toml_leaves_the_pages_that_do_not_read_it",
@@ -69,7 +71,7 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIRTE-3"
-scope = "the overview and the commit of the machine part"
+scope = "the pages that show the study and the commit of the machine part"
 invariant = """
 The counter "not committed" of the bar counts what git status lists, so it agrees with the
 row of the study and returns to zero when everything is committed. A removed file of the
@@ -77,10 +79,11 @@ machine part is counted. A practice coding and the report are no machine part, a
 git ignores and the gate stay out of the commit, and a file that appears between the page and
 the button stops the commit. A run record or a mutation report of an odd shape, and a file
 without the right to read, are listed and leave the rest of the page. A record of the study
-that cannot be read is said in the section of the study, which then does not call the study
-done. The overview has no field that its reload could empty."""
+that cannot be read is said by the page Study, which then does not call the study done. The
+setup page holds a field and never reloads itself, and the page Study holds none and reloads while
+a gate waits for the operator."""
 reason = """
-The overview is the page that a person reads before every step, and it contradicted git and
+The overview was the page that a person read before every step, and it contradicted git and
 babregen report: the bar said 0 where the row said 2, a run.toml whose generator was a text
 answered 500, and "Every stage is done. Write the report" stood above a study that the
 report refuses (deep check of 2026-12-05, findings F16, R3-20 to R3-26)."""
@@ -91,11 +94,11 @@ evaluations = [
     "test_a_practice_coding_and_the_report_are_no_machine_part",
     "test_ignored_files_and_the_gate_stay_out_of_the_commit",
     "test_a_file_that_appears_between_the_page_and_the_button_stops_the_commit",
-    "test_one_odd_run_record_does_not_take_the_overview_down",
-    "test_one_odd_mutation_report_does_not_take_the_overview_down",
+    "test_one_odd_run_record_does_not_take_the_pages_down",
+    "test_one_odd_mutation_report_does_not_take_the_pages_down",
     "test_a_file_without_the_right_to_read_is_listed_and_the_page_goes_on",
     "test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study",
-    "test_the_overview_has_no_field_that_a_reload_could_empty",
+    "test_the_setup_page_never_reloads_and_the_page_study_reloads_for_the_operator",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -182,15 +185,56 @@ decisions = ["coach-panel"]
 
 [[intent]]
 id = "UIRTE-10"
-scope = "the start page"
+scope = "the setup page asks for two values"
 invariant = """
-The start page asks for the protocol record and the study directory and for nothing else.
-No route chooses package directories: every module below the package directory of the
-project is listed on the overview, whatever regen/ui.toml holds."""
+The setup page, at /, asks for the protocol record and the study directory and for nothing else:
+it has no field for the model, its hash, the context length, the template or the reasoning mode.
+No route chooses package directories: every module below the package directory of the project is
+listed on the setup page, whatever regen/ui.toml holds. There is no route /overview, no entry
+"Start" or "Overview" in the top bar and no link to either, and the result page of every job,
+a push included, links to the page Study."""
 reason = """
 A study is the only kind of work. The choice of package directories is gone from the core, and
-a page that asked for it would write a key that regen/ui.toml refuses."""
+a page that asked for it would write a key that regen/ui.toml refuses. A person got stuck on the
+result page of a push whose only link was "Back to the overview", and a person who ran one command
+met two pages before the study began."""
 evaluations = [
-    "test_the_start_page_has_no_route_that_chooses_directories",
+    "test_the_setup_page_has_no_route_that_chooses_directories",
+    "test_the_page_shows_the_loaded_model_and_asks_for_no_generator",
+    "test_there_is_no_overview_and_no_link_to_it",
+    "test_the_result_page_of_a_push_links_to_the_study",
+    "test_the_modules_are_in_a_closed_details_at_the_bottom",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-11"
+scope = "what the interface found"
+invariant = """
+The setup page shows one table, "What the interface found", with a row for each detected value in
+the order of a study: babregen, the project, the person, the package under study, the protocol
+record, the study directory, the plan, the model server, the model file with its hash and the
+freeze tag. A row has the name, the value, the source and a state, ok, missing or differs, with
+one sentence when it is not ok. A value that cannot be read is a row and never an error page. A
+model server that is down is a row with the link "Check again". A file named mmproj- is never
+listed as a model file. The page computes no hash and writes nothing, and it shows the one next
+action of the study with exactly one highlighted control, the same action as the page Study."""
+reason = """
+The first pages told a beginner little of what the interface had detected, and the study began
+only after two pages and a settings page. The hash of a model file of many gigabytes must never
+be computed by a page that a person only opens."""
+evaluations = [
+    "test_a_model_that_differs_from_the_plan_is_said_in_one_sentence",
+    "test_a_model_server_that_is_down_is_no_error_of_the_page",
+    "test_a_projector_is_never_listed_as_a_model_file",
+    "test_the_page_has_one_highlighted_control_and_it_is_the_next_action",
+    "test_without_a_study_the_one_highlighted_control_names_the_study",
+    "test_a_get_of_the_page_writes_nothing",
+    "test_the_page_computes_no_hash_by_itself",
+    "test_a_setup_hash_that_differs_is_shown_as_differing",
+    "test_a_value_that_cannot_be_read_is_a_row_and_no_error_page",
+    "test_the_rows_are_in_the_order_of_the_study",
+    "test_the_coach_is_told_the_action_that_the_setup_page_shows",
+    "test_a_page_with_a_field_is_not_reloaded_for_the_coach",
 ]
 decisions = ["interface-from-babregen"]

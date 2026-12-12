@@ -1144,7 +1144,7 @@ def test_nothing_of_a_proposal_is_shown_before_the_final_stage(
     write_proposal(project)  # a proposal that somebody put there
     for route in (
         address,
-        "/overview",
+        "/",
         "/jobs",
         "/step/coding-check?dir=" + project.where.relative_to(project.root).as_posix(),
     ):
@@ -1287,7 +1287,7 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
     # every page of the interface carries exactly one script, that file, and no inline code
     for route in (
         "/",
-        "/overview",
+        "/",
         "/jobs",
         address,
         "/step/gate-start",
@@ -1361,7 +1361,7 @@ def test_an_agent_that_fails_leaves_only_its_exit_code_and_no_word_of_its_output
     approve_all(project)
     job = wait_job(cweb, press(cweb, address, "agent"))
     assert job.exit_class == "failed" and job.summary == "exit code 3"
-    for route in (f"/jobs/{job.id}", "/jobs", address, "/overview"):
+    for route in (f"/jobs/{job.id}", "/jobs", address, "/"):
         body = cweb.get(route).body
         assert LOG_MARK not in body and "SECOND-WORD" not in body
     record = (
@@ -1550,7 +1550,7 @@ def test_the_check_of_a_coding_shows_no_proposal_before_the_own_answers_are_comm
     def everywhere_clean(stage):
         for route in (
             address,
-            "/overview",
+            "/",
             "/jobs",
             f"/step/coding-check?dir={rel}",
             "/step/coding-check",

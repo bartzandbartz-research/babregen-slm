@@ -38,7 +38,7 @@ shows the stage, the facts that the status allows, who acts next (person, operat
 words with the command an operator runs, the reason of the command that refuses a step, and the buttons
 that the stage allows. A gate has no button for its two agents, for assign or for seal; the page of the gate
 says that whoever drew and sealed the proposals does not rate. A directory is named by an address from the
-list, never by a path. The overview links these pages."""
+list, never by a path. The setup page links these pages."""
 reason = """
 Decision 3 of the owner: the rater must not press the buttons of the steps that draw and seal. The page waits for
 the operator and shows the new state when it is loaded again."""

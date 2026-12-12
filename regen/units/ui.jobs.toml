@@ -127,7 +127,7 @@ ended while no server ran", and without such a result it says that its end was n
 reason = """
 A pid is reused by the system. Killing a foreign process would be worse than leaving a stale record. A
 command runs in a session of its own and outlives a server that is killed. Its run is complete then, and
-a job page that calls it interrupted contradicts the overview, which counts the run."""
+a job page that calls it interrupted contradicts the setup page, which counts the run."""
 evaluations = [
     "test_a_restart_stops_the_group_of_a_job_whose_pid_is_still_that_job",
     "test_a_restart_leaves_a_foreign_process_that_reused_the_pid_alone",
@@ -297,3 +297,8 @@ kind = "code"
 ref = "tests/test_ui_study_page.py"
 kind = "test"
 note = "the call of the runner after a long job has ended"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/detected.py"
+kind = "code"
+note = "the row model file names the setup job that computes the hash"

@@ -253,8 +253,8 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     assert "a proposal is present, the proposals pass" in said["coding check of the proposals"]  # fmt: skip
     assert said["coding intake final"] == "ok: taken in: final"
     assert said["coding check"] == "ok: 0 problems"
-    assert "Every stage is done. Write the report on the page Study" in said["overview at the end"]  # fmt: skip
-    assert f"babregen report {A}" in said["overview at the end"]
+    assert "every stage of the study is done" in said["study at the end"]
+    assert "Write the report" in said["study at the end"]
     assert said["check --strict"].startswith("exit 0")
     assert said["git status --short"] == ""
     assert said["report"].endswith("report: 5 runs, 1 deviations, 4 recommendations\n")
@@ -389,7 +389,7 @@ def test_a_repeated_step_of_a_study_is_refused(study, tmp_path):
                 "/step/local", {"unit": UNIT, "canary": "on", "phase": "preview"}
             ),
         }
-        stages = study_table(web.get("/overview").body)
+        stages = study_table(web.get("/study").body)
     for what, reply in refused.items():
         assert reply.status == 400, what
         said = text_of(reply.body)
@@ -434,7 +434,7 @@ def test_the_report_names_a_repeated_result_of_an_older_study(study, tmp_path):
     )
 
 
-def test_the_coding_started_by_the_link_of_the_overview_codes_no_control(
+def test_the_coding_started_by_the_link_of_the_page_study_codes_no_control(
     machine_part, tmp_path
 ):
     """The form of the coding of a study listed the rejected run and the two rejected
@@ -444,7 +444,7 @@ def test_the_coding_started_by_the_link_of_the_overview_codes_no_control(
     and the row of the overview counts the runs only."""
     root = machine_part
     with interface(root) as web:
-        row = study_table(web.get("/overview").body)["coding"]
+        row = study_table(web.get("/study").body)["coding"]
         assert row["action"] == "start the coding"
         assert row["holds"] == "not started: 1 rejected run"
         form = web.get(str(row["href"])).body
@@ -493,7 +493,7 @@ def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_p
         person.canary()
         person.run(1)
         person.rescore()
-        closed = study_table(web.get("/overview").body)
+        closed = study_table(web.get("/study").body)
         assert closed["runs"]["action"] == "" and closed["reproduction"]["action"] == ""
         late = web.post(
             "/step/local",
@@ -502,7 +502,7 @@ def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_p
         refused = late.status != 303
         if not refused:
             person.run(2, link=False)
-        stages = study_table(web.get("/overview").body)
+        stages = study_table(web.get("/study").body)
         again = web.post("/step/rescore", {"phase": "preview"})
     _, report = report_of(study, tmp_path)
     problems = []
@@ -533,15 +533,15 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
         files_that_no_command_writes(study)
         person.control(*CONTROLS[0])
         person.mutate()
-        row = study_table(web.get("/overview").body)["gate"]
+        row = study_table(web.get("/study").body)["gate"]
         early = web.post("/step/gate-start", {"reports": [f"{A}/mutation/{STEM}.toml"]})
         form = web.get("/step/gate-start")
         person.canary()
         person.run(1)
         person.rescore()
-        before = study_table(web.get("/overview").body)["gate"]
+        before = study_table(web.get("/study").body)["gate"]
         person.commit_machine_part()
-        shown = web.get("/overview").body
+        shown = web.get("/study").body
         after = study_table(shown)["gate"]
     assert row["action"] == "" and not row["next"]
     assert row["holds"] == (
@@ -557,9 +557,8 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     assert "The block above this table has the lines." in str(after["way"])
     assert f"{A}/gate {A}/mutation/{STEM}.toml" in shown.replace("$PROPOSER ", "")
     assert "\nbash " in shown or "\nuv run babregen gate start " in shown
-    # and the overview opens with the next action of the study and the way to its page
-    assert "<h2>Next in the study: start " in shown
-    assert 'class="go" href="/study">Go to the page Study</a>' in shown
+    # and the page opens with the next action of the study, which names the lines
+    assert "<h2>Next: start " in shown
     _, report = report_of(study, tmp_path)
     assert "the files name 2 base commits" not in section(report, "Deviations")
 
@@ -635,7 +634,7 @@ def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
     assert "the files name 2 base commits" not in section(report, "Deviations")
 
 
-def test_the_gate_started_by_the_link_of_the_overview_ends_as_the_gate_of_the_script(
+def test_the_gate_started_by_the_link_of_the_page_study_ends_as_the_gate_of_the_script(
     machine_part, walks, tmp_path
 ):
     """The gate is started by the step "Start a gate", which the row of the study no longer
@@ -646,7 +645,7 @@ def test_the_gate_started_by_the_link_of_the_overview_ends_as_the_gate_of_the_sc
     root = machine_part
     with interface(root) as web:
         walk = Walk(root)
-        row = study_table(web.get("/overview").body)["gate"]
+        row = study_table(web.get("/study").body)["gate"]
         assert row["action"] == "" and row["next"]
         form = web.get("/step/gate-start").body
         offered = re.findall(r'name="reports" value="([^"]+)"', form)

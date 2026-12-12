@@ -102,7 +102,7 @@ def test_a_wrong_launch_token_does_not_spend_the_right_one(live, query):
 
 def test_no_page_is_served_without_a_session(live):
     anonymous = Client(live)
-    for path in ("/", "/overview", "/jobs", "/study", "/static/ui.js"):
+    for path in ("/", "/jobs", "/study", "/static/ui.js"):
         reply = anonymous.get(path)
         assert reply.status == 403, path
         assert_hardened(reply)
@@ -214,7 +214,7 @@ def test_an_unknown_path_is_404_and_a_wrong_method_is_405(client):
     assert client.get("/nope").status == 404
     reply = client.get("/project")
     assert reply.status == 405 and reply.headers["allow"] == "POST"
-    assert client.post("/overview", {}).status == 405
+    assert client.post("/", {}).status == 405
     assert client.post("/nope", {}).status == 404
 
 
@@ -275,7 +275,7 @@ def test_every_response_carries_the_policy(client, live):
     start = client.get("/")
     replies = [
         start,
-        client.get("/overview"),
+        client.get("/"),
         client.get("/jobs"),
         client.get("/study"),
         client.get("/static/style.css"),
@@ -304,7 +304,7 @@ def test_the_content_types_are_fixed(client):
 
 
 def test_the_pages_carry_no_inline_script_style_or_foreign_resource(client):
-    for path in ("/", "/overview", "/jobs", "/study"):
+    for path in ("/", "/jobs", "/study"):
         body = client.get(path).body
         assert "<style" not in body and ' style="' not in body
         assert "onclick" not in body and "javascript:" not in body
@@ -409,15 +409,15 @@ def test_a_crash_of_a_page_is_a_500_and_the_server_goes_on(
 
     from babregen_slm.ui import routes, web
 
-    route = routes.ROUTES[2]
-    assert route.pattern.pattern == "/jobs"
+    at = next(i for i, r in enumerate(routes.ROUTES) if r.pattern.pattern == "/jobs")
+    route = routes.ROUTES[at]
     monkeypatch.setattr(
         routes,
         "ROUTES",
         (
-            *routes.ROUTES[:2],
+            *routes.ROUTES[:at],
             web.Route("GET", route.pattern, boom),
-            *routes.ROUTES[3:],
+            *routes.ROUTES[at + 1 :],
         ),
     )
     reply = client.get("/jobs")

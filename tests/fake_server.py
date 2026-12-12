@@ -24,10 +24,16 @@ class FakeServer:
     as it is, and may carry ``usage``, ``model``, ``status``, ``delay`` (seconds before
     the answer), ``trickle`` (seconds between the bytes of a raw body), ``redirect`` or
     ``echo`` (the reply is the module of the repair prompt, byte for byte).
+
+    With `loaded`, the models that are loaded with their context length, the server also
+    answers ``/api/v0/models`` as LM Studio does. Without it that address is unknown.
     """
 
     def __init__(
-        self, replies: dict[str, list[str | dict[str, str]]], models=("fake-model",)
+        self,
+        replies: dict[str, list[str | dict[str, str]]],
+        models=("fake-model",),
+        loaded: tuple[tuple[str, int], ...] | None = None,
     ):
         self.replies = replies  # kind -> successive texts
         self.requests: list[dict] = []
@@ -50,6 +56,21 @@ class FakeServer:
                 outer.paths.append(self.path)
                 if self.path == "/v1/models":
                     self._send(200, {"data": [{"id": m} for m in models]})
+                elif self.path == "/api/v0/models" and loaded is not None:
+                    self._send(
+                        200,
+                        {
+                            "data": [
+                                {
+                                    "id": name,
+                                    "type": "llm",
+                                    "state": "loaded",
+                                    "loaded_context_length": length,
+                                }
+                                for name, length in loaded
+                            ]
+                        },
+                    )
                 else:
                     self._send(404, {})
 

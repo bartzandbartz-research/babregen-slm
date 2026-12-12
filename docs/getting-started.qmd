@@ -69,32 +69,32 @@ cd my-project
 babregen-slm web
 ```
 
-The server binds `127.0.0.1` and opens the start page in the browser. The browser gets in
+The server binds `127.0.0.1` and opens the setup page in the browser. The browser gets in
 by a launch token that is valid once. Ctrl-C stops the server, together with a long step
 that still runs. With `--no-browser` the server prints the address with the token and
 opens nothing. `babregen-slm web --check` loads the configuration, prints the address and
 serves nothing.
 
-A repository without `regen/architecture.toml` still gets a start page. It says how to
+A repository without `regen/architecture.toml` still gets the setup page. It says how to
 print the example record, because the first architecture record is written in an editor.
 
 ## The pages
 
-The bar at the top of every page links four pages. The coach is no entry of the bar: its
+The bar at the top of every page links three pages. The coach is no entry of the bar: its
 panel stands beside every page, and the page `/coach` is reached from the panel.
 
 | page | address | what it holds |
 |:--|:--|:--|
+| Setup | `/` | every value that the interface found, with its source and its state, the one next action, the protocol record and the study directory, and the modules of the project |
 | Study | `/study` | the one next action of the study, the stages against the plan, every result |
-| Start | `/` | the protocol record and the study directory |
-| Overview | `/overview` | one line per module of the project, and every gate and coding directory |
 | History | `/jobs` | the actions that the interface took, each with its result |
 | Coach | `/coach`, from the panel | the form of a deviation, and a failed command to explain |
 
-: The four pages of the bar, and the page of the coach. {#tbl-gs-pages}
+: The three pages of the bar, and the page of the coach. {#tbl-gs-pages}
 
-The start page writes the protocol record and the study directory to `regen/ui.toml`, a
-tracked file of the project, and the result page offers the commit button for it.
+The setup page shows what the interface found, to confirm or to change at its source. It
+writes only the protocol record and the study directory, to `regen/ui.toml`, a tracked file
+of the project, and the result page offers the commit button for it.
 
 ## The model of a run
 

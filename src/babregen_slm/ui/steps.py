@@ -389,7 +389,7 @@ def form_html(
     step: Step, context: Context, token: str, chosen: Mapping[str, str]
 ) -> html.Html:
     """The form of a step, below what the step does and where it writes; `chosen` fills a
-    field that a link of the overview names: a listed option, a number or a check box.
+    field that a link of the setup page or the page Study names: a listed option, a number or a check box.
     """
     e = html.esc
     rows = []
@@ -452,8 +452,8 @@ def form_html(
     if missing:
         items = "".join(f"<li>{e(m)}</li>" for m in missing)
         where = (
-            f"<p>Choose it on the {html.link('/', 'start page')}.</p>"
-            if any("start page" in m for m in missing)
+            f"<p>Choose it on the {html.link('/', 'setup page')}.</p>"
+            if any("setup page" in m for m in missing)
             else ""
         )
         return html.Html(
@@ -781,7 +781,7 @@ def _local_missing(c: Context) -> list[str]:
     if c.spec is not None and c.protocol not in c.spec.decisions:
         missing.append(
             f"the decision record {c.protocol!r} that fixes the protocol: write it with "
-            "the step new-decision, or choose another record on the start page"
+            "the step new-decision, or choose another record on the setup page"
         )
     return missing
 
@@ -913,7 +913,7 @@ def _study_missing(c: Context) -> list[str]:
     """What a step of a study still needs: the study directory."""
     if c.study:
         return []
-    return ["the study directory, which is named on the start page"]
+    return ["the study directory, which is named on the setup page"]
 
 
 def _plan_rescore(c: Context, v: Values) -> Plan:
@@ -1000,7 +1000,7 @@ def _after_machine_part(c: Context, v: Values) -> str:
     if waits == "commit":
         return (
             "The machine part of the study is not committed yet. Commit it first "
-            '(the row "commit of the machine part" of the overview): the gate and the '
+            '(the row "commit of the machine part" of the page Study): the gate and the '
             "coding commit by themselves, after it."
         )
     return ""

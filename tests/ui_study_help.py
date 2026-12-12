@@ -97,8 +97,8 @@ def text_of(page: str) -> str:
 
 
 def study_table(page: str) -> dict[str, tuple[str, str]]:
-    """The table of the stages on the overview: stage -> (what it holds, the href)."""
-    part = page.split("<h2>Study ", 1)[1].split("</table>", 1)[0]
+    """The table of the stages on the page Study: stage -> (what it holds, the href)."""
+    part = page.split("<h2>The stages of the study</h2>", 1)[1].split("</table>", 1)[0]
     out = {}
     for line in re.findall(r"<tr>(.*?)</tr>", part, re.DOTALL):
         tds = re.findall(r"<td[^>]*>(.*?)</td>", line, re.DOTALL)

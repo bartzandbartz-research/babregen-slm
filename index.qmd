@@ -35,13 +35,13 @@ cd my-project          # the directory that holds regen/, inside a git repositor
 babregen-slm web
 ```
 
-The server opens the start page in the browser and prints its address. Ctrl-C stops it.
+The server opens the setup page in the browser and prints its address. Ctrl-C stops it.
 
 ## Pages
 
 - [Getting started](docs/getting-started.qmd): install, the first start, the pages, the
   model of a run, and a trial without a model.
-- [The interface](docs/interface.qmd): the guide of the pages, from the start page to the
+- [The interface](docs/interface.qmd): the guide of the pages, from the setup page to the
   gate and the coding.
 - [The coach and the drafts](docs/coach.qmd): what the model is given, when it is not
   asked, and the drafts of records.

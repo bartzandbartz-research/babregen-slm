@@ -217,9 +217,7 @@ def wait_job(browser: Browser, reply: Reply, seconds: float = 60):
 def address_of(browser: Browser, kind: str) -> str:
     """The address of the one directory of `kind` that the overview lists."""
     found = set(
-        re.findall(
-            rf'href="(/review/{kind}-[0-9a-f]{{10}}/)"', browser.get("/overview").body
-        )
+        re.findall(rf'href="(/review/{kind}-[0-9a-f]{{10}}/)"', browser.get("/").body)
     )
     assert len(found) == 1, found
     return found.pop()

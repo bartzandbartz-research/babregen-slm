@@ -243,8 +243,8 @@ def _generator(root: Path, ui: UiConfig, spec: RegenSpec) -> Action | None:
             "choose the protocol record of the study",
             "browser",
             f"regen/ui.toml names the protocol record {ui.protocol}, and regen/decisions/ "
-            "holds no such record. Choose the record of the study on the start page.",
-            "open the start page",
+            "holds no such record. Choose the record of the study on the setup page.",
+            "open the setup page",
             "/",
         )
     return None

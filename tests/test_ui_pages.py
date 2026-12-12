@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The pages of stage 1a: start, overview and jobs."""
+"""The pages of stage 1a: the setup page and the jobs."""
 
 from __future__ import annotations
 
@@ -35,24 +35,27 @@ def job_of(reply) -> str:
     return match.group(1)
 
 
-def test_the_start_page_names_the_project_and_asks_for_no_choice_of_directories(
+def test_the_setup_page_names_the_project_and_asks_for_no_choice_of_directories(
     client, git_repo
 ):
     studyplan.write_ui(git_repo, studyplan.UiConfig())
     page = client.get("/").body
     assert "<main>" in page and 'class="bar"' in page
     assert "pilot" not in page.lower() and 'type="checkbox"' not in page
-    assert "package &quot;samplepkg&quot;" in page or 'package "samplepkg"' in page
+    assert "samplepkg, 2 modules" in page and "regen/architecture.toml" in page
 
 
-def test_the_start_page_sets_the_protocol_and_the_study_directory(client, git_repo):
+def test_the_setup_page_sets_the_protocol_and_the_study_directory(client, git_repo):
     studyplan.write_ui(git_repo, studyplan.UiConfig())
     page = client.get("/").body
-    assert "<h2>The protocol and the study directory</h2>" in page
+    assert "<h2>Next: choose the protocol record and the study directory</h2>" in page
     assert '<option value="why-add">why-add</option>' in page  # a decision record
     # the default protocol is no record of this project: it is shown as what it is
     assert "regen-protocol (no such decision record yet)" in page
-    assert 'name="study" value=""' in page and "No study directory is named" in page
+    # without a study the field offers the default name
+    assert (
+        'name="study" value="study"' in page and "No study directory is named" in page
+    )
     reply = client.post("/project", {"protocol": "why-add", "study": "study"})
     job = client.get(f"/jobs/{job_of(reply)}").body
     assert studyplan.load_ui(git_repo) == studyplan.UiConfig(
@@ -85,7 +88,7 @@ def test_the_form_of_the_study_refuses_what_is_no_record_and_no_name(
 ):
     reply = client.post("/project", fields)
     assert reply.status == 400
-    assert "Nothing was changed" in reply.body and 'href="/overview"' in reply.body
+    assert "Nothing was changed" in reply.body and 'href="/"' in reply.body
     assert not (git_repo / "regen" / "ui.toml").exists()
 
 
@@ -95,7 +98,8 @@ def test_a_job_page_has_the_title_of_its_action_and_a_way_back(client):
     page = client.get(f"/jobs/{job}").body
     assert "<h1>Set the protocol and the study directory</h1>" in page
     assert f"<dt>job</dt><dd>{job}</dd>" in page
-    assert '<a href="/overview">Open the overview</a>' in page
+    assert '<a href="/">Back to the setup page</a>' in page
+    assert '<a href="/study">Back to the study</a>' in page
 
 
 def test_a_list_and_a_wide_cell_are_built_from_escaped_values():
@@ -112,21 +116,24 @@ def test_a_list_and_a_wide_cell_are_built_from_escaped_values():
     assert '<td>1</td><td colspan="2">the <b>rest</b></td>' in table
 
 
-def test_the_overview_lists_the_modules_of_the_project_in_one_table(client, git_repo):
+def test_the_setup_page_lists_the_modules_of_the_project_in_one_table(client, git_repo):
     studyplan.write_ui(git_repo, studyplan.UiConfig())
     git(git_repo, "add", "regen/ui.toml")
     git(git_repo, "commit", "-q", "-m", "ui")
-    page = client.get("/overview").body
+    page = client.get("/").body
     assert "pilot" not in page.lower()
+    modules = page.split("<summary>The modules of the project</summary>")[1]
+    assert modules.count("<table") == 1  # one table for the project, a row per module
+    assert page.count("<table") == 2  # and the table of what the interface found
+    page = modules
     assert "samplepkg.core.calc" in page and "regen/units/core.calc.toml" in page
     assert "samplepkg.app.main" in page and ">none<" in page
     assert "/step/new-unit?module=samplepkg.app.main" in page
     assert 'target="_blank" rel="noopener"' in page
     assert "vscode://file" in page and "units/core.calc.toml" in page
-    assert page.count("<table") == 1  # one table for the project, a row per module
-    assert "not committed: 0" in page
+    assert "not committed: 0" in client.get("/").body
     (git_repo / "regen" / "ui.toml").write_text("format = 1\nprotocol = 'ok'\n")
-    assert "not committed: 1" in client.get("/overview").body
+    assert "not committed: 1" in client.get("/").body
 
 
 def test_the_jobs_page_lists_every_job_newest_first(client):
@@ -145,7 +152,7 @@ def test_the_page_of_an_unknown_job_is_404(client):
 
 def test_a_broken_configuration_file_is_shown_with_its_name(client, git_repo):
     (git_repo / "regen" / "ui.toml").write_text("format = 1\nsurprise = 1\n")
-    reply = client.get("/overview")
+    reply = client.get("/study")
     assert reply.status == 500
     assert "ui.toml" in reply.body and "unknown key" in reply.body
 

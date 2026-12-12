@@ -38,7 +38,7 @@ invariant = """
 Every step has a form. A value is accepted only if it is one of the listed options (units,
 modules of the project, decisions, kinds, check IDs), a required text is not empty, and a text
 is short and free of control characters; anything else is refused before a job is made. A
-unit that the overview links is preselected only if it is listed."""
+unit that the setup page links is preselected only if it is listed."""
 reason = """
 No request carries a free path or a free argument. The lists are made by the server."""
 evaluations = [
@@ -46,7 +46,7 @@ evaluations = [
     "test_deletion_test_runs_for_a_listed_unit_only",
     "test_a_preselected_unit_must_be_listed",
     "test_an_unknown_step_and_a_step_without_records",
-    "test_the_overview_opens_a_step_in_a_new_tab",
+    "test_the_setup_page_opens_a_step_in_a_new_tab",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -236,7 +236,7 @@ scope = "ABOUT, about, form_html, the step local in a study"
 invariant = """
 Every step has an entry in ABOUT, and its form starts with what the step does and, for a step
 that writes, where it writes for this project, with a study directory and without. A link of the
-overview fills a listed option, a number within the bounds of its field and a check box, and
+setup page or the page Study fills a listed option, a number within the bounds of its field and a check box, and
 nothing else. In a study the step local refuses a run whose unit and seed have a completed run,
 unless the form asks for the repetition, whose directory ends in -again-try<k>. An aborted run
 is followed by the next try. The result of a run shows the options of the generator as the run

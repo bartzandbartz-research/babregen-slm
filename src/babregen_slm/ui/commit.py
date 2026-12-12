@@ -41,12 +41,14 @@ __all__ = [
     "BranchPlan",
     "Plan",
     "PushPlan",
+    "Repository",
     "chain_conflict",
     "message_for",
     "plan_branch",
     "plan_commit",
     "plan_files",
     "plan_push",
+    "repository",
     "run_branch",
     "run_commit",
     "run_files",
@@ -305,6 +307,40 @@ def _identity(root: Path) -> None:
         )
 
 
+@dataclass(frozen=True)
+class Repository:
+    """What the setup page shows of the clone: where it stands and who works in it.
+
+    Attributes:
+        branch (str): The checked-out branch; ``""`` if there is none.
+        problem (str): Why there is no branch (a detached head, a merge or rebase in
+            progress, or git that cannot be run); ``""`` with a branch.
+        upstream (str | None): The upstream of the branch, if it has one.
+        person (str): ``git config user.name``; ``""`` if none is set.
+    """
+
+    branch: str
+    problem: str
+    upstream: str | None
+    person: str
+
+
+def repository(root: Path) -> Repository:
+    """The branch, its upstream and the name of the person, as git has them. Nothing is
+    written. This function does not raise: a value that git cannot give is left empty and
+    the reason is in `Repository.problem`."""
+    try:
+        branch, problem = _branch(root), ""
+    except ConfigurationError as exc:
+        branch, problem = "", str(exc)
+    try:
+        upstream = _upstream(root) if branch else None
+        person = _text(root, "config", "--get", "user.name") or ""
+    except ConfigurationError as exc:
+        return Repository(branch, problem or str(exc), None, "")
+    return Repository(branch, problem, upstream, person)
+
+
 def _mask(rel: str) -> str:
     """A path for a message; a file below ``sealed/`` is never named."""
     return "(a sealed file)" if "sealed" in PurePosixPath(rel).parts else rel
@@ -429,7 +465,7 @@ def run_plan(root: Path, plan: Plan, offered: str) -> Outcome:
         f"committed {head[:12]}",
         message=f"{plan.message} ({head[:12]}) on {plan.branch}.",
         files=tuple(p for p in paths if "sealed" not in PurePosixPath(p).parts),
-        next=({"text": "Back to the overview", "href": "/overview"},),
+        next=({"text": "Back to the study", "href": "/study"},),
     )
 
 
@@ -634,7 +670,7 @@ def run_push(root: Path, offered_head: str) -> Outcome:
         "ok",
         f"pushed {plan.count} commits to {plan.upstream}",
         message="Pushed: " + "; ".join(plan.commits),
-        next=({"text": "Back to the overview", "href": "/overview"},),
+        next=({"text": "Back to the study", "href": "/study"},),
     )
 
 
@@ -701,5 +737,5 @@ def run_branch(root: Path, offered_head: str, offered_name: str) -> Outcome:
             f"pushed, and {plan.branch} with its upstream {plan.upstream} is unchanged. "
             f"To go back: git switch {plan.branch}."
         ),
-        next=({"text": "Back to the overview", "href": "/overview"},),
+        next=({"text": "Back to the study", "href": "/study"},),
     )
