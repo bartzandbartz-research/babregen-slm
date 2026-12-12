@@ -21,7 +21,7 @@ from fake_server import FakeServer
 from ui_client import Client, running
 
 from babregen_slm import lmstudio
-from babregen_slm.ui import coach_pages, config, html, routes
+from babregen_slm.ui import coach_pages, config, html, parts, routes, state
 
 pytestmark = pytest.mark.regen
 
@@ -91,7 +91,12 @@ def test_the_page_shows_the_loaded_model_and_asks_for_no_generator(browser):
     names = re.findall(
         r'<(?:input|select|textarea)[^>]*name="([^"]+)"', main_of(reply.body)
     )
-    assert sorted(set(names)) == ["protocol", "study", "token"], names
+    # the press of the next part has its own hidden fields; the fields of the person are two
+    assert sorted(set(names) - {"part", "seen"}) == [
+        "protocol",
+        "study",
+        "token",
+    ], names
 
 
 def test_a_model_that_differs_from_the_plan_is_said_in_one_sentence(browser):
@@ -281,8 +286,11 @@ def test_the_coach_is_told_the_action_that_the_setup_page_shows(browser):
     """The panel of the coach stands beside the page, and its situation is the next action
     of the study, the block that the page shows first."""
     page = browser.get("/").body
-    told = coach_pages.situation_of(browser.server.app.project, busy=False)
-    assert f"{told.lead}: {told.title}" in page
+    project = browser.server.app.project
+    told = coach_pages.situation_of(project, busy=False)
+    action = state.study_state(project).action
+    assert (told.lead, told.title) == (action.lead, action.title)
+    assert f"{action.lead}: {parts.PARTS[state.study_state(project).part].name}" in page
     assert 'name="page" value="/"' in page.split("<aside", 1)[1]
 
 

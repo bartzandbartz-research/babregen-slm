@@ -266,3 +266,8 @@ note = "the git calls of the freeze"
 ref = "src/babregen_slm/ui/freeze_pages.py"
 kind = "code"
 note = "the plan of the push"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/state.py"
+kind = "code"
+note = "the unpushed commits"

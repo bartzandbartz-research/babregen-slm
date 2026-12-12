@@ -310,3 +310,8 @@ note = "the stages that the line of steps of the page Study shows"
 ref = "tests/test_ui_gate_prepare.py"
 kind = "test"
 note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/state.py"
+kind = "code"
+note = "the stages of the study"

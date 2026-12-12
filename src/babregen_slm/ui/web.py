@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen import studyplan
@@ -19,6 +20,9 @@ from babregen._tools import ConfigurationError
 from babregen_slm.ui import html
 from babregen_slm.ui.jobs import Busy, JobStore, Outcome
 from babregen_slm.ui.project import Loaded, Project, below_project, plain
+
+if TYPE_CHECKING:
+    from babregen_slm.ui.chain import Chain, Ended
 
 __all__ = [
     "HTML",
@@ -55,14 +59,9 @@ class App:
             the panel as HTML and whether an answer is still awaited.
         coach_job (str): The id of the last job of the panel of the coach, kept while
             the server runs.
-        chain (bool): Whether the next run of the study starts by itself when a run has
-            completed. Off at every start of the server.
-        chain_note (str): Why the chain ended by itself, for the page Study.
-        chain_failed (bool): Whether that end is a failure: a run that did not complete,
-            or a run that could not start.
-        chain_at (str): The state of the study when the chain ended because no run
-            followed; the note is shown while the study is still in this state.
-
+        chain (Chain | None): The chain of a part that runs now; ``None`` if none does.
+            Off at every start of the server.
+        ended (Ended | None): How the last chain ended, for the page Study.
     """
 
     project: Project
@@ -70,10 +69,8 @@ class App:
     mock_model: bool = False
     panel: Callable[[Request, bool], tuple[str, bool]] | None = None
     coach_job: str = ""
-    chain: bool = False
-    chain_note: str = ""
-    chain_failed: bool = False
-    chain_at: str = ""
+    chain: Chain | None = None
+    ended: Ended | None = None
 
 
 @dataclass
@@ -90,6 +87,8 @@ class Request:
         groups (tuple[str, ...]): The parts of the path that the pattern captured.
         files (dict[str, bytes]): The files of a multipart POST by field name; empty for
             any other request.
+        memo (dict[str, object]): What the pages made for this request and may reuse, such
+            as the state of the study (`babregen_slm.ui.state.of_request`).
 
     """
 
@@ -101,6 +100,7 @@ class Request:
     app: App
     groups: tuple[str, ...] = ()
     files: dict[str, bytes] = field(default_factory=dict)
+    memo: dict[str, object] = field(default_factory=dict)
 
     def one(self, name: str) -> str:
         """The first value of a form field; ``""`` if it is absent."""

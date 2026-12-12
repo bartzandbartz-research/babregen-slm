@@ -99,6 +99,15 @@ templates of a study in `templates/study/`, it also offers the freeze of the stu
 shows the whole protocol record first, and one press writes the record and the plan, checks the
 records, and makes the commit and the tag. Nothing is written before that press.
 
+## The parts of a study
+
+After the freeze, the page "Study" shows a study as seven parts: Prepare, Calibrate, Run,
+Reproduce, Gate, Coding and Report. It offers one highlighted control, the press of the part
+that is next, and the text of the press names what it does, including the commit and the push
+that the part ends with. The server takes the steps of the part one after the other. A part
+stops where something fails or deviates, and where the next action is yours, such as a
+rating. Everything else stands in the closed block "Details".
+
 ## The model of a run
 
 The interface has no page for the model. A run takes the model, its SHA-256, the context

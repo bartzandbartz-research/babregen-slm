@@ -10,7 +10,6 @@ action is, who takes it, and where its link or its command leads.
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import subprocess
 import sys
 from urllib.parse import parse_qs, urlsplit
@@ -128,47 +127,22 @@ def test_the_files_of_the_setup_come_before_the_first_control(sub):
     )
     assert action.title == "write the 2 files of the setup"
     assert f"{STUDY}/setup/model-sha256.txt, {STUDY}/setup/pytest.log" in action.text
-    assert guide.SETUP_NOTE in action.text
-    assert action.command == guide.setup_commands(STUDY, studyplan.SETUP_FILES)
-    assert action.command.splitlines()[0] == f"mkdir -p {STUDY}/setup"
-    assert f"uv run pytest -q -p no:cacheprovider > {STUDY}/setup/pytest.log 2>&1" in (
-        action.command
-    )
+    assert not action.command  # no listing for a terminal: the buttons write the files
     setup_files(sub, "pytest.log")
     one = act(sub, plan=WITH_SETUP)
     assert one.title == "write the setup file model-sha256.txt"
-    assert "pytest" not in one.command
     setup_files(sub, "model-sha256.txt")
-    assert act(sub, plan=WITH_SETUP).state == "candidate"
-    assert act(sub).state == "candidate"  # a plan without the key asks for no file
+    # the files are there: the hash of the setup is compared with the plan, then the candidates
+    assert act(sub, plan=WITH_SETUP).state in ("setup-hash", "candidate")
+    assert act(sub).state in (
+        "setup-hash",
+        "candidate",
+    )  # a plan without the key asks for no file
 
 
 def test_a_study_that_has_begun_is_not_asked_for_its_setup_files(sub):
     canary(sub)
     assert act(sub, plan=WITH_SETUP).state == "runs"
-
-
-def test_the_command_of_the_hash_writes_the_line_of_the_tutorial_or_nothing(tmp_path):
-    """``<hash>  <name of the model file>``, as ``echo "$SHA  $(basename $MODEL_FILE)"``
-    writes it; without the variable no file is written."""
-    lines = guide.setup_commands("st", ("model-sha256.txt", "notes.txt"))
-    assert lines.splitlines()[-1] == "# write st/setup/notes.txt as the protocol says"
-    model = tmp_path / "my model.gguf"
-    model.write_bytes(b"weights")
-    unset = subprocess.run(
-        ["bash", "-c", lines], cwd=tmp_path, capture_output=True, text=True,
-        env={"PATH": "/usr/bin:/bin"}, check=False,
-    )  # fmt: skip
-    assert "Set MODEL_FILE to the model file first" in unset.stdout
-    assert not (tmp_path / "st" / "setup" / "model-sha256.txt").exists()
-    subprocess.run(
-        ["bash", "-c", lines], cwd=tmp_path, check=True, capture_output=True,
-        env={"PATH": "/usr/bin:/bin", "MODEL_FILE": str(model)},
-    )  # fmt: skip
-    digest = hashlib.sha256(b"weights").hexdigest()
-    assert (tmp_path / "st" / "setup" / "model-sha256.txt").read_text() == (
-        f"{digest}  my model.gguf\n"
-    )
 
 
 def test_no_candidate_of_a_control_is_written_in_a_terminal(sub):

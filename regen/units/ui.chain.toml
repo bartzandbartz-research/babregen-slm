@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The one chain of a part: a thread on the server that takes the next step of the part, one
+after the other, and ends at a failure, a deviation, a step of the person or the end of the
+part. It never crosses into the next part, and a restart of the server leaves no chain."""
+pace = "medium"
+public = ["Chain", "Ended", "Halt", "Step", "press", "stop_after"]
+depends_on = [
+    "babregen_slm.ui.jobs.Job",
+    "babregen_slm.ui.parts",
+    "babregen_slm.ui.state",
+    "babregen_slm.ui.web",
+]
+evaluations = ["tests/test_regen_eval_ui_chain.py"]
+unit_tests = []
+
+[[intent]]
+id = "UICHN-1"
+scope = "press, stop_after"
+invariant = """
+A chain runs the steps of one part and no other. It ends at the first step that fails or
+whose verdict is not the expected one, at a step that is the person's, and after the step that
+runs when the person presses "Stop after this step". A server that has started anew has no
+chain, and the page offers the part again as "Continue"."""
+reason = """
+A person who pressed once must be able to stop, and a restart must never go on by itself with
+a study that nobody watches."""
+evaluations = [
+    "test_stop_after_this_step_ends_a_chain_and_a_restart_offers_the_part_again",
+    "test_a_control_with_the_wrong_verdict_stops_calibrate_and_nothing_later_runs",
+    "test_a_hash_that_differs_from_the_plan_stops_prepare_after_the_log",
+    "test_prepare_writes_both_setup_files_with_one_press_and_ends_at_calibrate",
+    "test_calibrate_scores_the_controls_runs_the_mutation_and_the_canary_in_order",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UICHN-2"
+scope = "the steps of Reproduce"
+invariant = """
+Reproduce makes one commit of the machine part and pushes it, and only after the strict check
+of the records found nothing. A file that no step of the machine part writes stops the chain
+before the commit and is named on the page, which links the page of the commit."""
+reason = """
+The commit of the machine part is the base of the evidence. A file that nobody announced must be
+seen by the person before it becomes part of it."""
+evaluations = [
+    "test_reproduce_scores_again_commits_once_and_pushes_from_one_press",
+    "test_a_strict_check_with_a_finding_stops_reproduce_before_the_commit",
+    "test_an_unexpected_file_stops_reproduce_before_the_commit_and_names_it",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/web.py"
+kind = "code"
+
+[[consumers]]
+ref = "CHANGELOG.md"
+kind = "doc"

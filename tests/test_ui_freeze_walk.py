@@ -61,8 +61,6 @@ def test_from_the_setup_page_through_the_freeze_to_the_first_step_of_the_study(
         after = web.get("/study").body
         lead = re.search(r'<div class="lead[^"]*"><h2>(.*?)</h2>', after).group(1)
         assert "Freeze" not in lead, lead
-        assert (
-            lead == "Next: write the setup file pytest.log"
-        )  # the hash is there already
+        assert lead == "Next: Prepare"  # one press writes the files that are missing
         again = web.get("/").body
         assert "Freeze the study as" not in again and TAG in text(main_of(again))

@@ -120,9 +120,9 @@ from have changed, and the setup page then proposes the rerun. The top bar links
 "Setup", "Study" and "History", and marks the page that is open. The interface opens on
 "Setup". On "Study" and on the page of a result of the study, a line of steps stands
 above the block of the next action: the stages that are done, the stage that is open with
-its count, such as "controls 3 of 7", and the stages to come. The line begins with
-"setup", the files of the setup that the plan names, and ends with "report", which is
-open once the study is complete and done once the report is written. The job of a run is named
+its count, such as "controls 3 of 7", and the stages to come. The line stands in the
+details. It begins with "setup", the files of the setup that the plan names, and ends with
+"report", which is open once the study is complete and done once the report is written. The job of a run is named
 with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the job that runs and the number of files that are not committed. The number is what
 `git status` lists below the project, whoever wrote the files, and it is the same on every
 page. A page that does not need `regen/ui.toml` is still served when the file cannot be read.
@@ -404,26 +404,33 @@ reproduction, and the gate and the coding, which commit by themselves, come afte
 
 ### The page "Study": one next action {#sec-ui-guide}
 
-The page "Study" of the bar (`/study`) leads through a study. Its first block names the
-one action that the study needs now, and nothing else is offered beside it:
+The page "Study" of the bar (`/study`) leads through a study. Above the folded details it
+holds the list of the parts (@sec-ui-chain) and one highlighted block. The block is the press of
+the current part, the chain that runs with its stop control, or, where the next action is
+yours, that action. An action of the guide is always one of these, and nothing else is
+offered beside it:
 
 - a heading that starts with "Next:", "Running:", "Stop:" or "Done:" and names the
   action, for example "Next: score the control fibonacci-negative (2 of 7)";
 - one line on who acts and where: you in the browser, you in a terminal, or nobody because
   a step runs;
-- one or two sentences on what is expected and what a result means;
-- one button that opens the form of the step with the values of the action, or one
-  command line for a terminal.
+- at most two sentences on what is expected and what a result means; the whole text stands
+  in "Details";
+- one button, or, for a step that only a terminal takes, one command line. These are the
+  approval of an agent and the stops that name a command, `babregen plan FILE` for the table
+  `[plan.generator]`.
 
-Below the block, a table shows the stages with what the study holds against the plan,
-and a second table lists every result. The result page of a step links back with "Back
-to the study" and the action that is next now, so a study is one loop in one tab.
+In "Details", a table shows the stages with what the study holds against the plan, and a
+second table lists every result. The result page of a step links back with "Back to the
+study" and the action that is next now, so a study is one loop in one tab. The state of the
+study is made once for every request, so the page, the lead of a job page and the coach
+tell the same.
 
 | state of the study | the action |
 |:--|:--|
 | the plan has no table `[plan.generator]`, or leaves a value of it open, before the canary | "Stop": the block names the table and the command `babregen plan FILE` |
 | the hash of the setup differs from the hash of the plan, before the canary | "Stop": the block names both values and both sources |
-| a file of the setup that the plan names is not there, before the canary | write the files, in a terminal, with the commands of the block |
+| a file of the setup that the plan names is not there, before the canary | write the files with the press of Prepare, or with the buttons of the page of the setup files |
 | the candidate of a control is not there, and the plan names its source | make the files, with a button |
 | the candidate of a control is not there, and the plan names no source | write the files that the block names, in a terminal |
 | a control of the plan is not scored | score it; the form opens with unit, candidate and HEAD |
@@ -595,38 +602,72 @@ interface: it runs `babregen report` with `--html` and with `--figures` for the 
 `figures` of the study. Its job lists `REPORT.md`, `REPORT.html` and the figure files
 below `figures/`, and has the commit button.
 
-## The chain of runs {#sec-ui-chain}
+## The parts of a study {#sec-ui-chain}
 
-The runs of a study can follow one another without a press for each. The chain is off at
-every start of the server. Before a run of the plan, the page "Study" holds the
-heading "All remaining runs with one press" below the block, with the button "Run the remaining
-runs one after the other". The press starts the run that the block names. When a run has
-completed, accepted or rejected, the server starts the next run as the button of the
-block would: with the same plan, the same refusals and the same question to the model
-server. The page script takes no part, so the chain does not need an open tab.
+A study is done in seven parts, and one press does a part. After the freeze, the page
+"Study" shows the parts as a short list, with a count where there is one, such as "Run: 17
+of 41", and one highlighted control: the press of the part that is next. Everything else
+that the page showed before, the stages, the results, the single steps and the long text
+of the action, stands in one closed block "Details".
 
-The chain ends
+| part | what the press does |
+|:--|:--|
+| Prepare | runs the test suite and writes `pytest.log`, hashes the model file and writes `model-sha256.txt`, compares the hash with the hash of the plan |
+| Calibrate | writes and scores the controls, runs the mutation analysis of every unit, runs the canary |
+| Run | starts every run of the plan one after the other and counts them |
+| Reproduce | scores every final candidate again, replaces the home directory in the logs, checks the records strictly, commits the machine part and pushes it |
+| Gate | prepares the gate, commits and pushes the seal, builds the blind page, and stops where the rating is yours |
+| Coding | only if a run was rejected: the page of the coding and its answers, which are yours |
+| Report | writes the report with its figures, commits the report files and pushes |
 
-- at the first run that does not complete: an aborted, failed or cancelled run,
-- when the next action is no run of the plan, for example a stop or the reproduction,
-- when the model server is not ready or a refusal of the step applies,
-- with the button "Stop the chain after the run that runs now",
-- when the server stops.
+The text of the press names what it does, with the commit and the push it ends with, the
+real number of files, the branch and the upstream: "Reproduce: scores every final candidate
+again, replaces the home directory in the logs, checks the records strictly, commits the 123
+files of the machine part on study and pushes to origin/study." The commit and the push
+inside a part need no further press, because the text of the press named them. They commit
+exactly the files and use exactly the message of the commit step that the page of a job
+offers.
 
-It never starts a second try. The page "Study" says why the chain ended by itself. A
-chain that ended because no run is left is shown as a plain note, and only while the
-study is still at the step that the note names. A chain that stopped on a run that did
-not complete, or that could not start, is shown as an error.
+The steps of a part follow one another on the server. When a step has ended well, the server
+starts the next open step of the same part. The page "Study" reloads itself while a chain
+runs, and shows the part, the step and its place, such as "Part 2 of 7, step 3 of 4", the last
+step that ended and the one control "Stop after this step". A closed tab changes nothing.
 
-The press leads to the page "Study", which reloads itself while the chain is on and
-counts the runs in the line of steps. The page of a single run shows that run only. While
-the chain is on it holds the link "Watch the runs on the page Study" and reloads itself,
-so that its block names the run that runs now.
+A chain ends
+
+- when the part is complete, and the page then offers the next part as its control,
+- at the first step that fails or whose result deviates: a control with the wrong verdict, a
+  hash that differs from the plan, a strict check with findings, a refused push, or a run
+  that did not complete. The page says in one sentence what stopped, and nothing later has
+  run. Its one control repeats the step, or is the "Stop" block of the guide,
+- at a step that is yours: a rating, the approval of an agent in a terminal, a "Stop" of the
+  guide, or a choice between several model files,
+- before a commit that would take a file that no step of the machine part writes. The page
+  lists the files and links the page of the commit, where the files are shown as before,
+- when you press "Stop after this step", and when the server stops.
+
+A part never crosses into the next part by itself. A restarted server has no chain: the page
+then offers the press of the part again, as "Continue: Calibrate", and the press takes up at
+the first step that is still open, because every step finds by itself what exists. A run that
+is aborted ends the chain of the runs, and the press that follows starts the same unit and
+seed again, as the plan allows.
+
+A job that runs in a chain shows "Part 2 of 7: Calibrate, step 3 of 4" and links back to the
+page "Study", where the part goes on. The result page of a step inside a chain is not a stop on
+the way: the server goes on, and the page "Study" shows the outcome of the last step in one
+line. The one highlighted control of a job page is never a step that the chain takes. It is
+the control of the page "Study".
+
+The single steps stay reachable. In "Details", the block "Run only this step" holds the form
+and the button of the step that is next, which is never highlighted, so that one step can be
+taken at a time. The gate and the coding keep the rule of blindness: the chain of the gate
+stops before the rating and shows and serves nothing below `sealed/`. The decision record
+`chain-of-runs` holds the rules of the runs.
 
 After a stop class or the last try of the plan, the block reads "Stop". Once a block of
 `deviations.toml` of the study names the run directory that stopped it, the block offers
 "End the runs here: score the completed runs again". This is the reproduction of the
-completed runs and starts no run. The decision record `chain-of-runs` holds both rules.
+completed runs and starts no run.
 
 ## The coach beside every page {#sec-ui-coach}
 

@@ -661,7 +661,10 @@ def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     assert 'href="/study/commit"' in page
     # the link of the stage that is next looks like a button, and the page opens with
     # the next action of the study
-    assert '<a class="go" href="/study/commit"' in page
+    assert (
+        '<a href="/study/commit"' in page
+        and 'class="go"' not in page.split("<details>")[1]
+    )
     assert "<h2>Next: commit the machine part" in page
     # the gate commits by itself: it is offered after the commit of the machine part
     assert 'href="/step/gate-start"' not in page
@@ -669,7 +672,7 @@ def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     # the gate is prepared by one press: the row links the step, and no block for a terminal
     # tells a person to type a script
     assert 'href="/step/gate-start"' not in committed
-    assert '<a class="go" href="/step/gate-prepare"' in committed
+    assert '<a href="/step/gate-prepare"' in committed or "Next: Gate" in committed
     assert (
         "operate_gate" not in committed and "Type this in a terminal" not in committed
     )

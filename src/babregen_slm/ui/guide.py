@@ -43,7 +43,7 @@ __all__ = [
     "NO_PLAN",
     "WHO",
     "Action",
-    "decide",
+    "changed_files",
     "freeze_action",
     "next_action",
 ]
@@ -222,8 +222,8 @@ def _names(spec: RegenSpec, module: str) -> tuple[str, str]:
 
 def _generator(root: Path, ui: UiConfig, spec: RegenSpec) -> Action | None:
     """The action that stops a run the plan cannot start: no table ``[plan.generator]``, a
-    table that leaves a value open, a hash of the setup that is not the hash of the plan,
-    or a protocol record that does not exist. ``None`` if a run may go on."""
+    table that leaves a value open, or a protocol record that does not exist. ``None`` if a
+    run may go on."""
     made = ui.plan.generator if ui.plan is not None else None
     gap = generator_gap(ui.plan)
     if gap:
@@ -240,15 +240,6 @@ def _generator(root: Path, ui: UiConfig, spec: RegenSpec) -> Action | None:
             "that the protocol names.",
             command="babregen plan FILE",
             after="Then load this page again.",
-            lead="Stop",
-        )
-    differs = setup_hash_gap(root, ui.study_dir, ui.plan)
-    if differs:
-        return Action(
-            "setup-hash",
-            "the hash of the setup differs from the plan",
-            "terminal",
-            differs,
             lead="Stop",
         )
     if ui.protocol not in spec.decisions:
@@ -280,20 +271,6 @@ KEPT_NOTE = "A file that is there is never replaced. The files need no commit."
 MADE_NOTE = f"The next page shows each file before it is written. {KEPT_NOTE}"
 """What the page "Study" says about candidates that the interface makes."""
 
-SETUP_NOTE = (
-    "The plan names these files of the setup: the hash is computed and the test suite "
-    "runs on this machine, before the first control. The page of the setup files "
-    "writes each with one button. The lines below do the same in a terminal, where "
-    "MODEL_FILE is the model file, as the setup of the study sets it. "
-    "Without it the line of the hash writes nothing and says so. The interface "
-    "compares the hash of the file with the hash of the plan and stops the study if "
-    "they differ. The log must end with a line that counts only passed tests. The "
-    "files need no commit now: they go into the commit of the machine part. Then load "
-    "this page again."
-)
-"""What the page "Study" says below the commands of the setup files."""
-
-
 SETUP_HREF = "/study/setup"
 """The page that writes the files of the setup with one button each."""
 
@@ -303,34 +280,6 @@ def missing_setup(root: Path, study: str, plan: StudyPlan | None) -> tuple[str, 
     if plan is None or not study:
         return ()
     return tuple(n for n in plan.setup if not (root / study / "setup" / n).is_file())
-
-
-def setup_commands(study: str, names: Collection[str]) -> str:
-    """The lines for a terminal that write the files `names` below ``<study>/setup/``.
-
-    A name of `SETUP_FILES` has its command. Any other name has a comment line, because
-    only the protocol says what that file holds.
-    """
-    place = f"{study}/setup"
-    lines = [f"mkdir -p {place}"]
-    for name in names:
-        if name == "model-sha256.txt":
-            target = f"{place}/{name}"
-            hashed = (
-                '[ -f "$MODEL_FILE" ] && echo "$(shasum -a 256 "$MODEL_FILE"'
-                ' | cut -d\' \' -f1)  $(basename "$MODEL_FILE")"'
-                f" > {target}"
-                ' || echo "Set MODEL_FILE to the model file first"'
-            )
-            lines += [hashed, f"cat {target}"]
-        elif name == "pytest.log":
-            lines += [
-                f"uv run pytest -q -p no:cacheprovider > {place}/{name} 2>&1",
-                f"tail -n 1 {place}/{name}",
-            ]
-        else:
-            lines.append(f"# write {place}/{name} as the protocol says")
-    return "\n".join(lines)
 
 
 def _setup(root: Path, study: str, plan: StudyPlan | None, facts) -> Action | None:
@@ -350,10 +299,13 @@ def _setup(root: Path, study: str, plan: StudyPlan | None, facts) -> Action | No
             else f"write the {len(missing)} files of the setup"
         ),
         "browser",
-        f"Not there: {files}. {SETUP_NOTE}",
+        f"Not there: {files}. The hash of the model file is computed and the test suite "
+        "runs on this machine before the first control. The interface compares the hash "
+        "with the hash of the plan and stops the study if they differ. The log must end "
+        "with a line that counts only passed tests. The files go into the commit of the "
+        "machine part.",
         "write the files of the setup",
         SETUP_HREF,
-        command=setup_commands(study, missing),
     )
 
 
@@ -1009,29 +961,13 @@ def freeze_action(root: Path) -> Action | None:
     )
 
 
-def decide(
-    root: Path,
-    spec: RegenSpec,
-    ui: UiConfig,
-    machine: MachineConfig,
-    found: studyfacts.Results,
-    reviews: tuple[status.ReviewDir, ...],
-    inside: str | None = None,
-    running: Job | None = None,
-) -> tuple[Action, int, tuple[status.ReviewDir, ...]]:
-    """The next action of the study, the number of files of its machine part that are
-    not committed, and the review directories. The page "Study" and the coach both ask
-    this function, so that the coach is told what the page says.
-
-    Args:
-        inside: The path of the project inside its repository, if the caller knows it.
-    """
+def changed_files(root: Path, study: str, inside: str | None = None) -> int:
+    """How many files of the machine part of the study are not committed; ``0`` if git
+    cannot say. `inside` is the path of the project inside its repository, if known."""
     try:
-        changed = len(studyfacts.study_changes(root, ui.study_dir, inside))
+        return len(studyfacts.study_changes(root, study, inside))
     except ConfigurationError:
-        changed = 0
-    action = next_action(root, spec, ui, machine, found, reviews, changed, running)
-    return action, changed, reviews
+        return 0
 
 
 def next_action(
@@ -1043,6 +979,7 @@ def next_action(
     reviews: tuple[status.ReviewDir, ...] = (),
     changed: int = 0,
     running: Job | None = None,
+    stages: tuple[status.Stage, ...] | None = None,
 ) -> Action:
     """The next action of the study that ``regen/ui.toml`` names.
 
@@ -1056,6 +993,8 @@ def next_action(
         reviews: The gate and coding directories with their status.
         changed: How many files of the machine part are not committed.
         running: The job that runs, if one does.
+        stages: The stages of the study if the caller has them (`status.study_stages`);
+            made here otherwise.
 
     Returns:
         Action: What to do now. There is always exactly one.
@@ -1100,11 +1039,17 @@ def next_action(
     wanted = _setup(root, study, plan, facts)
     if wanted is not None:
         return wanted
-    stages = {
-        s.name: s
-        for s in status.study_stages(found, study, reviews, changed, plan, root)
-    }
-    upcoming = next((s for s in stages.values() if s.next), None)
+    if differs := setup_hash_gap(root, study, plan):
+        return Action(
+            "setup-hash",
+            "the hash of the setup differs from the plan",
+            "terminal",
+            differs,
+            lead="Stop",
+        )
+    if stages is None:
+        stages = status.study_stages(found, study, reviews, changed, plan, root)
+    upcoming = next((s for s in stages if s.next), None)
     machine_part = ("controls", "mutation analysis", "canary", "runs", "reproduction")
     if upcoming is not None and upcoming.name in machine_part:
         waits = (

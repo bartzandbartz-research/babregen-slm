@@ -26,7 +26,7 @@ from babregen.spec import SpecError
 
 from babregen_slm.coach import Situation, SlmCoach
 from babregen_slm.lmstudio import LmStudioClient
-from babregen_slm.ui import config, guide, html, status
+from babregen_slm.ui import config, guide, html, state, status
 from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Outcome
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import (
@@ -73,13 +73,17 @@ def blinded(reviews: tuple[status.ReviewDir, ...]) -> bool:
     )
 
 
-def situation_of(project: Project, busy: bool) -> Situation:
+def situation_of(
+    project: Project, busy: bool, study: state.StudyState | None = None
+) -> Situation:
     """What the coach is told about the project: the next action of the study, as the
     page "Study" says it.
 
     Args:
         project: The project.
         busy: Whether a step runs, which may hold the model server.
+        study: The state of the study if the request has made it already
+            (`babregen_slm.ui.state.of_request`); made here otherwise.
     """
     root = project.root
     loaded = load(root)
@@ -95,19 +99,26 @@ def situation_of(project: Project, busy: bool) -> Situation:
             text="babregen check names every problem.",
             busy=busy,
         )
-    found = studyfacts.find_results(root, ui.study_dir)
-    reviews = status.review_dirs(loaded.spec, found)
     if not ui.study_dir:
         return Situation(
             project=project.name,
             protocol=ui.protocol,
             title="name the study directory on the setup page",
-            blinded=blinded(reviews),
+            blinded=blinded(
+                status.review_dirs(loaded.spec, studyfacts.find_results(root, ""))
+            ),
             busy=busy,
         )
-    action, _, _ = guide.decide(
-        root, loaded.spec, ui, _machine(project), found, reviews, project.prefix
-    )
+    study = study or state.study_state(project)
+    if study is None:
+        return Situation(
+            project=project.name,
+            lead="Stop",
+            title="the records of the study do not load",
+            text="babregen check names every problem.",
+            busy=busy,
+        )
+    action = study.action
     return Situation(
         project=project.name,
         study=ui.study_dir,
@@ -117,14 +128,16 @@ def situation_of(project: Project, busy: bool) -> Situation:
         who=guide.WHO[action.who],
         text=action.text,
         command=action.command,
-        blinded=blinded(reviews),
+        blinded=blinded(study.reviews),
         busy=busy,
     )
 
 
-def situation(app: App) -> Situation:
-    """`situation_of` for the project of the server; a long step that runs makes it busy."""
-    return situation_of(app.project, app.store.runner.running() is not None)
+def situation(app: App, request: Request | None = None) -> Situation:
+    """`situation_of` for the project of the server; a long step that runs makes it busy.
+    With the `request` that holds the state of the study, that state is used."""
+    study = state.of_request(request) if request is not None else None
+    return situation_of(app.project, app.store.runner.running() is not None, study)
 
 
 def _machine(project: Project) -> config.MachineConfig:
@@ -423,7 +436,7 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
     if page.startswith("/coach"):
         return "", False
     try:
-        now = situation(app)
+        now = situation(app, request)
     except (ConfigurationError, OSError):
         return "", False  # a project that does not load still gets its pages
     hidden = f'<input type="hidden" name="page" value="{html.esc(page)}">'

@@ -312,7 +312,9 @@ def test_while_a_gate_is_blinded_the_panel_takes_no_question(mocked, monkeypatch
     from babregen_slm.coach import Situation
 
     monkeypatch.setattr(
-        coach_pages, "situation", lambda app: Situation(title="rate", blinded=True)
+        coach_pages,
+        "situation",
+        lambda app, request=None: Situation(title="rate", blinded=True),
     )
     panel = panel_of(mocked.get("/jobs").body)
     assert "A gate is blinded: the model is not asked" in panel

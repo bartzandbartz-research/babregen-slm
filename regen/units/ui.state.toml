@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The state of a study for one request: the next action of the guide, the stages, the review
+directories, the changed files and the part that is current, made once and never changed, so
+that the page, the lead of a job page and the coach tell the same."""
+pace = "medium"
+public = ["StudyState", "of_request", "report_files", "study_state"]
+depends_on = [
+    "babregen_slm.ui.commit",
+    "babregen_slm.ui.config",
+    "babregen_slm.ui.guide",
+    "babregen_slm.ui.jobs.Job",
+    "babregen_slm.ui.project",
+    "babregen_slm.ui.parts",
+    "babregen_slm.ui.status",
+    "babregen_slm.ui.web",
+]
+evaluations = ["tests/test_regen_eval_ui_state.py"]
+unit_tests = []
+
+[[intent]]
+id = "UISTA-1"
+scope = "study_state, of_request"
+invariant = """
+The next action is decided once for a request. A page of the study and a page of a job make
+one call of next_action between them, and the coach panel of the same request reads the same
+state."""
+reason = """
+Every call walks the study directory and asks git. Two calls in one request could also tell two
+different next actions, when a job ends between them."""
+evaluations = [
+    "test_a_request_decides_the_next_action_once",
+    "test_a_job_page_inside_a_chain_never_offers_a_step_of_the_chain",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/chain.py"
+kind = "code"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_setup.py"
+kind = "test"
+
+[[consumers]]
+ref = "CHANGELOG.md"
+kind = "doc"

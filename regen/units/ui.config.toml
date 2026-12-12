@@ -180,3 +180,8 @@ note = "the endpoint of the model server"
 ref = "tests/freeze_project.py"
 kind = "test"
 note = "writes machine.toml for the fake server"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/state.py"
+kind = "code"
+note = "the study directory"

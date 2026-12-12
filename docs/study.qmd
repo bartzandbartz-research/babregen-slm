@@ -27,11 +27,11 @@ typed in an editor.
 | clone, environment, interface | terminal | @sec-run-clone |
 | helper scripts, protocol record, plan, freeze | interface, or terminal without templates | @sec-run-freeze |
 | push of the branch and the tag of the freeze | interface, or terminal | @sec-run-freeze |
-| two files of the setup | interface, or the lines that the page shows | @sec-run-machine |
-| candidates, seven controls, mutation analysis | interface | @sec-run-machine |
-| canary, 41 runs | interface | @sec-run-runs |
+| two files of the setup | interface, the part Prepare | @sec-run-machine |
+| candidates, seven controls, mutation analysis | interface, the part Calibrate | @sec-run-machine |
+| canary, 41 runs | interface, the parts Calibrate and Run | @sec-run-runs |
 | a deviation | interface | @sec-run-deviation |
-| reproduction | interface | @sec-run-commit |
+| reproduction, commit of the machine part, push | interface, the part Reproduce | @sec-run-commit |
 | home directory in the logs | interface | @sec-run-commit |
 | commit of the machine part, and each push | interface | @sec-run-commit |
 | gate and coding: approval of the agent commands | terminal | @sec-run-gate |
@@ -69,7 +69,7 @@ with a mock model, and no person has led a study of 41 runs with them.
   The walk stopped before the canary, because the next step asks the model server.
 - From the canary to the report, the pages were tested in [the trial](tutorial.qmd),
   with the model Qwen4-35B-A3B and a plan of two seeds. A study of 41 runs presses the
-  same button 41 times, or takes the chain of runs (@sec-run-runs), which no test ran
+  same button 41 times, or takes the part Run (@sec-run-runs), which no test ran
   with a model.
 - The step of the home directory (@sec-run-commit) was tested on a copy of the trial. The
   page named 9 files, the two lines replaced the path, the commit held 123 files, none of
@@ -168,18 +168,23 @@ nothing. While a step runs and while a gate is blinded, the model is not asked.
 
 ## The machine part without the model {#sec-run-machine}
 
-Open "Study" and follow its first block, as in the trial:
+Open "Study". After the freeze it shows the seven parts of a study and one highlighted
+control, the press of the part that is next. Press it and wait: the page reloads itself, and
+the server takes the steps of the part one after the other. The part ends where the text of
+the press says, and the page then offers the next part.
 
-1. "write the 2 files of the setup": the link of the block opens a page with one button
-   for each file. "Run the tests and write pytest.log" runs the test suite. "Hash the
-   model file and write model-sha256.txt" reads the model file that you choose from the
-   list of LM Studio, which takes a while, and writes nothing if its hash is not the one
-   that the plan names. The block also shows the lines that do the same in a terminal,
-   with `MODEL_FILE` set as Part 2 of the setup page says.
-2. "make the 4 candidates of controls that are missing": one button.
-3. Seven controls, each with one button. Four must be accepted and three
-   rejected, as the block says before each one.
-4. Two mutation analyses. In the test for this page the one of `primes` took 73 seconds.
+1. Prepare: "Prepare: runs the test suite and writes pytest.log, hashes the model file and
+   writes model-sha256.txt, and compares the hash with the hash of the plan." It reads the
+   model file that LM Studio lists, which takes a while, and writes nothing if the hash is not
+   the one that the plan names. If LM Studio lists several model files, the page of the setup
+   files, which stands in "Details", takes your choice.
+2. The candidates of the controls. If the plan names a source for them, the press of Calibrate
+   makes them. Otherwise the block of the guide names the files, and you write them as the
+   protocol record says.
+3. Calibrate: the controls, each with its verdict, the two mutation analyses and the canary.
+   Four controls must be accepted and three rejected, as the plan says. A control with
+   another verdict ends the part at once, and nothing after it runs.
+   In the test for this page the mutation analysis of `primes` took 73 seconds.
 
 A control that does not give the expected verdict stops the study. Do not go on: enter a
 deviation (@sec-run-deviation) and find the reason first.
@@ -210,20 +215,15 @@ them. A value that the plan leaves open is the default of `babregen local`. Clau
 the record must name the same values, or the study needs a deviation. If you change the plan
 after the canary, the block asks for the canary again and names what differs.
 
-After the canary, take one run at a time. The block names the
-unit, the seed and the count, for example "start run 1 of 41". The last run is the
-repetition of `fibonacci` with seed 1, which clause (8) plans. Each run is one press of the
-button of the block, and the page of its result holds the button of the next run. In the
-trial a run took between 19 and 33 seconds.
-
-The runs can also follow one another. Below the block of a run, the heading "All
-remaining runs with one press" holds the button "Run the remaining runs one
-after the other". It starts the run that the block names, and the server starts each
-next run when the one before has completed. The press leads to the page "Study", which
-reloads itself and counts the runs. Press nothing while they run. The chain ends at the first run that does
-not complete, at anything the page would stop for, and when the server stops. It never
-starts a second try, so an aborted run waits for you. "Stop the chain after the run that
-runs now" turns it off. The chain is off at every start of the server.
+After the canary, press Run. The text of the press names the number of runs of the plan, for
+example 41, and the server starts them one after the other. The page counts them, as in
+"Run: 17 of 41", and reloads itself. The last run is the repetition of `fibonacci` with seed 1,
+which clause (8) plans. In the trial a run took between 19 and 33 seconds. The part ends at
+the first run that does not complete, at anything the page would stop for, and when the
+server stops. An aborted run ends it, and the next press starts the same unit and seed again,
+as the plan allows. "Stop after this step" ends the part after the run that runs now. After a
+restart of the server the page offers "Continue: Run", which takes up at the first run that
+is missing.
 
 Before each start the interface asks the model server which model is loaded. If the
 server is down, or another model or another context length is loaded, the page says "The
@@ -283,20 +283,20 @@ them and in no other file. Nothing is committed by it. If the
 block reads "a file that a hash binds holds the home directory", stop: such a file must
 not change, and the block says what can be done.
 
-The block then reads "commit the machine part" with the number of files. Run the check of
-the records with the link beside it, then open the page of the commit. It lists every
-file and commits them with one button. In a published study, the page of the job then
-reads "Next: push this commit". Press "Push" in that block. The result of the push shows
-the next action of the study.
+Then press Reproduce. Its text names what it does: "scores every final candidate again,
+replaces the home directory in the logs, checks the records strictly, commits the 123 files of
+the machine part on study and pushes to origin/study". The part stops before the commit if the
+check finds anything, or if a file is in the way that no step of the machine part writes. The
+page then lists it and links the page of the commit.
 
 ## The gate {#sec-run-gate}
 
-If a mutant survived, the block reads "prepare the gate" and shows the command line that its
-button runs. The button prepares the whole gate in one press. It starts the gate, runs the
+If a mutant survived, press Gate. It prepares the whole gate: it starts the gate, runs the
 proposer of the role `gate-propose` for the first proposals, draws the assignment, runs the
-proposer for the second proposals, and seals the gate. The proposer is a command of
-`regen/agents.toml`, and `{model}` in it is the model of the plan. The command line of the
-button is fixed and holds no text of a person or a model.
+proposer for the second proposals, seals the gate, commits the seal, pushes it, and builds the
+blind page. The proposer is a command of `regen/agents.toml`, and `{model}` in it is the model of
+the plan. The command line of the step is fixed and holds no text of a person or a model. The
+part stops before the rating, which is yours. After each rating the press builds the next page.
 
 If the block reads "Stop: prepare the gate", it names the file and the role that is missing,
 or says that the entry is not approved. Approve it once in a terminal. Stop the server,

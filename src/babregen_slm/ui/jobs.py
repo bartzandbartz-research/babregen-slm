@@ -584,9 +584,6 @@ class Runner:
         self.store = store
         self._running: _Running | None = None
         self._guard = threading.Lock()
-        self.after: Callable[[Job], None] | None = None
-        """Called with the finished record when a long job has ended and the project
-        is free again; ``None`` for no call."""
 
     def running(self) -> _Running | None:
         """The long job that runs now, if any."""
@@ -688,13 +685,6 @@ class Runner:
         finally:  # whatever happens to the record, the project is free again
             self._running = None
             run.done.set()
-        if self.after is not None:
-            ended = self.store.get(run.job.id)
-            try:
-                if ended is not None:
-                    self.after(ended)
-            except Exception:  # noqa: BLE001 - the thread ends quietly
-                traceback.print_exc()
 
     def _end(self, run: _Running) -> None:
         code = run.process.wait()

@@ -10,6 +10,7 @@ import re
 
 from babregen import studyplan
 from conftest import git
+from study_walk import action_block
 from ui_client import Client, running
 from ui_longhelp import fixture_report
 from ui_study_help import STUDY, UNIT, run_toml, text_of
@@ -40,6 +41,13 @@ def candidates(sub) -> None:
         (place / f"{name}.py").write_text("def add(a, b):\n    return a + b\n")
 
 
+def web_get(sub, address: str) -> str:
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        return web.get(address).body
+
+
 def page(sub, address: str = "/study"):
     with running(sub) as server:
         web = Client(server)
@@ -48,8 +56,9 @@ def page(sub, address: str = "/study"):
 
 
 def lead(body: str) -> str:
-    """The block of the next action as text."""
-    block = body.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    """The block of the next action as text: the single step in the details of the page
+    Study, or the highlighted block of a page that has no such step."""
+    block = action_block(body)
     return text_of("<" + block).strip()
 
 
@@ -93,11 +102,13 @@ def test_the_stages_stand_above_the_action_as_a_line_of_steps(sub):
         done = wait_job(web, press_the_block(web, first))
         result = web.get(f"/jobs/{done.id}").body
     for body in (first, result):
-        steps_ = body.split('<ol class="steps">')[1].split("</ol>")[0]
-        assert body.index('<ol class="steps">') < body.index('<div class="lead')
+        steps_ = body.split('<ol class="steps">')[-1].split("</ol>")[0]
         assert '<li class="here" aria-current="step">controls' in steps_
         assert steps_.count("<li") >= 6 and "runs" in steps_
-    assert "1 of 2" in result.split('<ol class="steps">')[1].split("</ol>")[0]
+    # on the page Study the line stands in the details, behind the parts
+    assert first.index('<ol class="steps parts">') < first.index("<details>")
+    assert first.index("<details>") < first.index('<ol class="steps">')
+    assert "1 of 2" in result.split('<ol class="steps">')[-1].split("</ol>")[0]
 
 
 def test_the_results_of_the_study_fold_away_below_the_action(sub):
@@ -121,12 +132,12 @@ def test_the_page_has_one_next_action_with_one_control(sub):
     candidates(sub)
     reply = page(sub)
     assert reply.status == 200
-    assert reply.body.count("Next:") == 1
+    assert reply.body.count('<div class="lead') == 1
     said = lead(reply.body)
     assert said.startswith("Next: score the control calc-positive (1 of 2)")
     assert guide.WHO["browser"] in said and "Expected: accepted" in said
     # a long step starts from the block with one press: the command line and one button
-    block = reply.body.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    block = action_block(reply.body)
     assert block.count("<form") == 1 and block.count("<button") == 1
     assert '<form method="post" action="/step/score">' in block
     assert 'name="phase" value="start"' in block
@@ -134,7 +145,7 @@ def test_the_page_has_one_next_action_with_one_control(sub):
     assert ">Score the control calc-positive (1 of 2)</button>" in block
     shown = block.split('<pre class="log">')[1].split("</pre>")[0]
     assert " score " in shown and "calc-positive.py" in shown
-    assert 'class="go"' not in block
+    assert 'class="go"' not in block and 'class="lead' not in block
     go = re.search(r'<a href="(/step/score\?[^"]+)"([^>]*)>', block)
     assert go and "target=" not in go.group(2)  # the form opens in the same tab
 
@@ -153,11 +164,13 @@ def test_one_press_of_the_block_starts_the_step_and_its_result_leads_on(sub):
         done = wait_job(web, press_the_block(web, web.get("/study").body))
         result = web.get(f"/jobs/{done.id}").body
     assert done.kind == "score" and done.exit_class in ("ok", "result"), done.summary
+    # the job page leads back to the part, never to a step of it
     said = lead(result)
-    assert said.startswith("Next: score the control calc-negative (2 of 2)")
-    block = result.split('<div class="lead', 1)[1].split("</div>", 1)[0]
-    assert ">Score the control calc-negative (2 of 2)</button>" in block
+    assert said.startswith("Continue: Calibrate")
+    assert "Score the control" not in said
     assert result.index('<div class="lead') < result.index("<h2>Inputs</h2>")
+    again = lead(web_get(sub, "/study"))
+    assert again.startswith("Next: score the control calc-negative (2 of 2)")
 
 
 def test_a_preview_has_one_control_and_no_way_back_above_it(sub):
@@ -217,7 +230,10 @@ def test_the_stages_show_what_the_study_holds_against_the_plan(sub):
     table = body.split("<h2>The stages of the study</h2>", 1)[1].split("</table>")[0]
     assert "1 of 2" in text_of(table)
     assert table.count(">here<") == 1 and "<th>go on</th>" in table
-    assert '<a class="go" href="/step/score' in table  # the step that takes it on
+    assert (
+        '<a href="/step/score' in table
+    )  # the step that takes it on, never highlighted
+    assert 'class="go"' not in table
     assert "The results of the study (2)" in body
 
 
@@ -247,8 +263,9 @@ def test_the_result_of_a_step_of_the_study_leads_back_at_its_top(sub):
         finish(web, job)
         body = web.get(f"/jobs/{job}").body
     top = body.split("<h2>Inputs</h2>", 1)[0]
-    assert "Next: score the control calc-positive (1 of 2)" in lead(top)
-    assert ">Score the control calc-positive (1 of 2)</button>" in top
+    assert lead(top).startswith("Next: Calibrate")
+    assert ">Calibrate</button>" in top
+    assert "Score the control" not in top
     assert body.count('href="/study"') == 2  # the bar and the list "Next"
 
 
@@ -320,11 +337,9 @@ def test_the_setup_files_of_the_plan_are_asked_for_with_their_commands(sub):
     block = lead(body)
     assert "Next: write the 2 files of the setup" in block
     assert "You act, in the browser." in block
-    assert f"mkdir -p {STUDY}/setup" in block and "uv run pytest -q" in block
-    block_html = body.split('<div class="lead', 1)[1].split("</div>")[0]
-    assert (
-        '<a class="go" href="/study/setup">write the files of the setup</a>'
-        in block_html
+    assert "mkdir" not in body and "uv run pytest" not in body
+    assert '<a href="/study/setup">write the files of the setup</a>' in action_block(
+        body
     )
 
 
@@ -385,103 +400,6 @@ def test_a_button_replaces_the_home_directory_in_the_logs_that_the_page_names(
 # -- the chain of runs (owner decision of 2026-12-11: allowed, off by default)
 
 
-def a_job(kind="local", exit_class="ok"):
-    from babregen_slm.ui.jobs import Job
-
-    return Job("x", kind, "t", {}, "now", ended="then", exit_class=exit_class)
-
-
-def test_the_chain_is_off_by_default_and_starts_the_next_run_only_after_a_completed_one(
-    sub, monkeypatch
-):
-    """41 runs were 41 presses with a wait of minutes between them."""
-    named(sub)
-    started = []
-    monkeypatch.setattr(routes, "start_next", lambda app: started.append(1) or a_job())
-    with running(sub) as server:
-        app = server.app
-        assert app.chain is False
-        routes.chain_after(app, a_job())
-        assert started == []  # off: nothing follows a run by itself
-        app.chain = True
-        routes.chain_after(app, a_job("mutate"))  # no run of the study: the chain waits
-        assert started == [] and app.chain
-        routes.chain_after(app, a_job(exit_class="result"))  # completed, rejected
-        assert started == [1] and app.chain
-        # a run that did not complete ends the chain, and nothing is tried again
-        routes.chain_after(app, a_job(exit_class="failed"))
-        assert started == [1] and not app.chain
-        assert "did not complete" in app.chain_note
-        # what cannot start ends the chain with its reason
-        app.chain = True
-        monkeypatch.setattr(
-            routes, "start_next", lambda app: "The next action is no run."
-        )
-        routes.chain_after(app, a_job())
-        assert not app.chain and "The next action is no run." in app.chain_note
-
-
-def test_the_runner_tells_when_a_long_job_has_ended(sub):
-    import sys
-    import time
-
-    from babregen_slm.ui.jobs import Outcome
-
-    with running(sub) as server:
-        seen = []
-        server.app.store.runner.after = seen.append
-        job = server.app.store.runner.start(
-            "local",
-            "t",
-            {},
-            [sys.executable, "-c", "pass"],
-            sub,
-            lambda code: Outcome(),
-        )
-        for _ in range(200):
-            if seen:
-                break
-            time.sleep(0.02)
-        assert [j.id for j in seen] == [job.id] and seen[0].ended
-
-
-def test_the_page_offers_the_chain_only_before_a_run_and_one_press_turns_it_off(
-    sub, monkeypatch
-):
-    named(sub)
-    with running(sub) as server:
-        web = Client(server)
-        web.login()
-        assert "/study/chain" not in web.get("/study").body  # a candidate is next
-        run_action = guide.Action(
-            "runs",
-            "start run 3 of 41: u, seed 3",
-            "browser",
-            "",
-            "start",
-            "/step/local?unit=u&seed=3",
-        )
-        monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (run_action, (), 0))
-        page = web.get("/study").body
-        assert ">Run the remaining runs one after the other</button>" in page
-        # the button is in sight: a folded line below the block was not found by the
-        # person who pressed four runs one by one (study of 2026-12-12)
-        chain = page.split("<h2>All remaining runs with one press</h2>")[1]
-        assert "<details" not in chain.split("</form>")[0]
-        assert "never starts a second try" in page
-        monkeypatch.setattr(
-            routes, "start_next", lambda app: "The model server is not ready."
-        )
-        refused = web.post("/study/chain", {"chain": "on"})
-        assert refused.status == 409 and not server.app.chain
-        assert "The model server is not ready." in refused.body
-        server.app.chain = True
-        page = web.get("/study").body
-        assert ">Stop the chain after the run that runs now</button>" in page
-        assert web.post("/study/chain", {"chain": "off"}).status == 303
-        assert not server.app.chain
-
-
 # -- the files of the setup are written by buttons
 
 
@@ -512,7 +430,7 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
         shown = web.get("/study/setup").body
         assert ">Run the tests and write pytest.log</button>" in shown
         assert ">Hash the model file and write model-sha256.txt</button>" in shown
-        assert "mkdir -p" in shown  # the lines for a terminal stay as the other way
+        assert "mkdir" not in shown  # no lines for a terminal: the buttons are the way
         # a path that the page did not list is not read
         assert (
             web.post(
@@ -608,38 +526,7 @@ def test_the_result_of_a_setup_file_holds_the_next_action_of_the_study(
     assert "Back to the study. Next: score the control" in text_of(main)
 
 
-def test_a_started_chain_leads_to_the_page_study_and_the_pages_reload_while_it_is_on(
-    sub, monkeypatch
-):
-    """The press led to the page of the first run of the chain. That page stood still
-    when its run had ended, while the next runs ran, and nothing said to open the page
-    Study (study of 2026-12-12)."""
-    from babregen_slm.ui.jobs import Outcome
-
-    named(sub)
-    monkeypatch.setattr(routes, "start_next", lambda app: a_job())
-    with running(sub) as server:
-        web = Client(server)
-        web.login()
-        started = web.post("/study/chain", {"chain": "on"})
-        assert started.status == 303 and started.headers["location"] == "/study"
-        study = web.get("/study")
-        assert '<body data-refresh="5">' in study.body  # also between two runs
-        assert "This page reloads itself and counts the runs" in study.body
-        done = server.app.store.finish(
-            server.app.store.create("local", "Run 6 of 41", {}),
-            Outcome("ok", "a"),
-        )
-        ended = web.get(f"/jobs/{done.id}").body
-        assert '<body data-refresh="5">' in ended
-        assert (
-            '<a class="go" href="/study">Watch the runs on the page Study</a>' in ended
-        )
-        server.app.chain = False
-        assert '<body data-refresh="0">' in web.get(f"/jobs/{done.id}").body
-
-
-# -- the report button and the note of the chain (study of 2026-12-12)
+# -- the report button (study of 2026-12-12)
 
 
 def _done_action():
@@ -658,54 +545,8 @@ def test_the_button_of_the_last_action_says_what_it_does(sub, monkeypatch):
     """The button read "Every stage of the study is done", the title of the block."""
     named(sub)
     (sub / STUDY).mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (_done_action(), (), 0))
+    monkeypatch.setattr(guide, "next_action", lambda *a, **k: _done_action())
     body = page(sub).body
     assert ">Write the report</button>" in body
     assert ">Every stage of the study is done</button>" not in body
     assert "Done: every stage of the study is done" in body  # the sentence stays
-
-
-def _ended(server, text, at, failed=False):
-    server.app.chain = False
-    server.app.chain_note = text
-    server.app.chain_at = at
-    server.app.chain_failed = failed
-
-
-def test_the_note_of_a_finished_chain_is_no_error_and_goes_when_the_study_moves_on(
-    sub, monkeypatch
-):
-    """A red note stayed on every page until the server restarted."""
-    named(sub)
-    monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (_done_action(), (), 0))
-    with running(sub) as server:
-        web = Client(server)
-        web.login()
-        now = "done"
-        note = "The chain of runs ended after Run 2 of 2. Next: score again."
-        _ended(server, note, now)
-        shown = web.get("/study").body
-        assert note in shown and f'<p class="error">{note}' not in shown
-        _ended(server, note, "rescore")  # the study is past the note
-        assert note not in web.get("/study").body
-        _ended(server, "The chain of runs ended: Run 2 did not complete.", "x", True)
-        assert (
-            '<p class="error">The chain of runs ended: Run 2' in web.get("/study").body
-        )
-
-
-def test_a_chain_that_ends_on_no_run_records_the_state_it_stopped_at(sub, monkeypatch):
-    named(sub)
-    with running(sub) as server:
-        app = server.app
-        app.chain = True
-        monkeypatch.setattr(
-            routes, "_guide", lambda app, spec, ui: (_done_action(), (), 0)
-        )
-        routes.chain_after(app, a_job())
-        assert not app.chain and not app.chain_failed and app.chain_at == "done"
-        assert "chain of runs ended" in app.chain_note
-        app.chain = True
-        monkeypatch.setattr(routes, "start_next", lambda app: "Missing: x")
-        routes.chain_after(app, a_job())
-        assert app.chain_failed

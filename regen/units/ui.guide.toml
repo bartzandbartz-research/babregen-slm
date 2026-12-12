@@ -7,7 +7,7 @@ regen/ui.toml (with its generator), the endpoint of this machine and the job tha
 it, where, the words for the page, and a link or a command line."""
 pace = "medium"
 public = [
-    "decide",
+    "changed_files",
     "FREEZE_HREF",
     "freeze_action",
     "SETUP_HREF",
@@ -21,7 +21,6 @@ public = [
     "KEPT_NOTE",
     "LEADS",
     "MADE_NOTE",
-    "SETUP_NOTE",
     "NO_PLAN",
     "WHO",
     "Action",
@@ -29,7 +28,6 @@ public = [
     "candidate_text",
     "missing_candidates",
     "next_action",
-    "setup_commands",
     "source_words",
     "write_candidates",
 ]
@@ -185,7 +183,7 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIGDE-5"
-scope = "setup_commands and the state setup: the files of the setup"
+scope = "next_action and the state setup: the files of the setup"
 invariant = """
 If the plan names files of the setup and one is missing while the study has no canary and no
 run, the action is to write them, before the first control. It is an action for a terminal with
@@ -202,7 +200,6 @@ the runs, so the state ends with the canary."""
 evaluations = [
     "test_the_files_of_the_setup_come_before_the_first_control",
     "test_a_study_that_has_begun_is_not_asked_for_its_setup_files",
-    "test_the_command_of_the_hash_writes_the_line_of_the_tutorial_or_nothing",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -326,3 +323,12 @@ note = "the page of a directory and the result of a built page use the action of
 ref = "src/babregen_slm/ui/freeze_pages.py"
 kind = "code"
 note = "the words and the lead of the block"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/state.py"
+kind = "code"
+note = "one call of next_action for a request"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_state.py"
+kind = "test"

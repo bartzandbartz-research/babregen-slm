@@ -24,7 +24,7 @@ import pytest
 from babregen import studyplan
 from babregen.review.vocab import VERDICTS, names
 from conftest import git
-from study_walk import form_values, press_the_block
+from study_walk import action_block, form_values, press_the_block
 from test_ui_study_stage_links import machine_part
 from ui_client import running
 from ui_review_helpers import Browser, wait_job
@@ -130,8 +130,8 @@ def web(study):
 
 
 def lead(page: str) -> str:
-    """The block of the next action of the page Study."""
-    return page.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    """The block of the next action of the page Study: the single step in its details."""
+    return action_block(page)
 
 
 def expected_command(root: Path) -> str:
@@ -224,8 +224,8 @@ def test_the_press_seals_the_gate_and_no_page_shows_a_verdict_a_reason_or_the_lo
     # the job page shows the counts that babregen printed, and the next action
     assert "started: 2 survivors from 1 mutation files" in job
     assert "proposer first: log in" in job and "sealed: 2 survivors" in job
-    assert "<h2>Next: the gate: commit seal.toml</h2>" in job
-    assert job.count('class="go"') == 1
+    assert re.search(r"<h2>(Next|Continue): Gate</h2>", job)  # the part leads on
+    assert "<h2>Next: the gate: commit seal.toml</h2>" not in job
     seen = [body for _, body in web.seen] + list(after.values())
     for body in seen:
         assert "REASONMARK" not in body and "ERRMARK" not in body
@@ -372,7 +372,9 @@ def test_a_failed_preparation_is_offered_again_with_the_message_of_babregen(
     study_page = web.get("/study").body
     assert "<h2>Next: prepare the gate again</h2>" in lead(study_page)
     assert "a step whose file exists is not repeated" in text_of(lead(study_page))
-    assert "<h2>Next: prepare the gate again</h2>" in job
+    assert re.search(
+        r"<h2>(Next|Continue): Gate</h2>", job
+    )  # the job page leads to the part, not to a step
     # a proposer that works takes the gate on at the first proposal, without a second start
     (study / SCRIPT).write_text(PROPOSER, encoding="utf-8")
     git(study, "add", "-A")

@@ -60,7 +60,7 @@ from babregen_slm.ui.web import (
     start,
 )
 
-__all__ = ["ROUTES", "page_policy"]
+__all__ = ["ROUTES", "commit_work", "page_policy", "page_work"]
 
 _ID = r"((?:gate|coding)-[0-9a-f]{10})"
 _PAGE = r"((?:gate-(?:blind|second|third))|(?:coding-(?:own|final)))"
@@ -768,15 +768,9 @@ OPEN_AND_ANSWER = (
 """What the result of a built page says above the link that opens the page."""
 
 
-def post_page(request: Request) -> Response:
-    """``POST /review/<id>/page``: build the next page as a job."""
-    got = _guarded(request, "page")
-    if isinstance(got, Response):
-        return got
-    spec, info = got
-    if info.raw and info.raw.blocked:
-        return problem(request, 409, "Not now", info.raw.blocked)
-    root = request.app.project.root
+def page_work(app: App, spec: RegenSpec, info: status.ReviewDir):
+    """The work of the job that builds the next page of `info` from the records."""
+    root = app.project.root
 
     def work() -> Outcome:
         if info.kind == "gate":
@@ -798,7 +792,7 @@ def post_page(request: Request) -> Response:
                 {
                     "text": reviews.rate_label(now, stage),
                     "href": f"/review/{info.id}/{name}",
-                    "lead": f"{OPEN_AND_ANSWER} {submit_sentence(request.app, now, stage)}",
+                    "lead": f"{OPEN_AND_ANSWER} {submit_sentence(app, now, stage)}",
                     "new_tab": True,
                 },
             )
@@ -808,12 +802,23 @@ def post_page(request: Request) -> Response:
             files=(rel,), next=(*opens, *_back(info)),
         )  # fmt: skip
 
+    return work
+
+
+def post_page(request: Request) -> Response:
+    """``POST /review/<id>/page``: build the next page as a job."""
+    got = _guarded(request, "page")
+    if isinstance(got, Response):
+        return got
+    spec, info = got
+    if info.raw and info.raw.blocked:
+        return problem(request, 409, "Not now", info.raw.blocked)
     return start(
         request,
         "review-page",
         f"Build a page of {info.path}",
         {"dir": info.path},
-        work,
+        page_work(request.app, spec, info),
         True,
     )
 
@@ -943,6 +948,21 @@ def _back(info: status.ReviewDir) -> tuple[dict[str, str], ...]:
     return ({"text": "Back to the directory", "href": f"/review/{info.id}/"},)
 
 
+def commit_work(app: App, info: status.ReviewDir):
+    """The inputs, the files and the message of the commit of the next step of `info`, or
+    the reason, as text, that there is nothing to commit now."""
+    root = app.project.root
+    states, names = _states(app, info)
+    changed = reviews.changed_text(reviews.changed_after_commit(info, states, names))
+    if changed:
+        return changed
+    picked = reviews.commit_files(root, info, states, names)
+    if picked is None or not picked[0]:
+        return "There is nothing to commit for this step."
+    inputs = {"dir": info.path, "step": info.raw.next_step if info.raw else ""}
+    return inputs, picked[0], picked[1]
+
+
 def post_commit(request: Request) -> Response:
     """``POST /review/<id>/commit``: commit the fixed files of the next step; a job of its own."""
     got = _guarded(request, *reviews.COMMIT_STEPS)
@@ -950,17 +970,10 @@ def post_commit(request: Request) -> Response:
         return got
     _spec, info = got
     app, root = request.app, request.app.project.root
-    states, names = _states(app, info)
-    changed = reviews.changed_text(reviews.changed_after_commit(info, states, names))
-    if changed:
-        return problem(request, 409, "Not now", changed)
-    picked = reviews.commit_files(root, info, states, names)
-    if picked is None or not picked[0]:
-        return problem(
-            request, 409, "Not now", "There is nothing to commit for this step."
-        )
-    files, message = picked
-    inputs = {"dir": info.path, "step": info.raw.next_step if info.raw else ""}
+    made = commit_work(app, info)
+    if isinstance(made, str):
+        return problem(request, 409, "Not now", made)
+    inputs, files, message = made
     return sections.commit_job(
         request, f"Commit the files of {info.path}", inputs,
         lambda digest: commit.run_files(root, files, message, digest), "review-commit",

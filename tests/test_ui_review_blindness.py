@@ -9,6 +9,7 @@ below ``sealed/`` and ``proposals/`` that carry markers, and search every answer
 file that the interface wrote for the markers. Everything is a FIXTURE.
 """
 
+# ruff: noqa: PLC0414 - the fixtures of the whole study are imported to be found
 from __future__ import annotations
 
 import re
@@ -18,6 +19,11 @@ import pytest
 from babregen.review import dump
 from coding_project import RUN_NAME, valid_proposal, write_proposal
 from conftest import git
+from test_ui_whole_study import frozen as frozen
+from test_ui_whole_study import home as home
+from test_ui_whole_study import machine_part as machine_part
+from test_ui_whole_study import walks as walks
+from test_ui_whole_study import with_upstream
 from ui_client import running
 from ui_review_helpers import sub_coding
 from ui_review_walk import (
@@ -312,3 +318,38 @@ def test_no_answer_of_the_interface_holds_a_word_of_a_proposal_before_the_own_an
         ok(wait_job(web, give(web, address, own)))
         clean("own-taken")
         assert "The check is not offered yet." in web.get(address).body
+
+
+def test_the_chain_of_the_gate_shows_no_proposal_no_verdict_no_reason_and_no_log_before_the_page(
+    machine_part, tmp_path
+):
+    """The press of the part Gate prepares the gate, commits and pushes the seal and builds the
+    blind page, and stops BEFORE the rating. No answer of the interface, to the press or to
+    any page and job that the person opens after it, holds the mark of the log of the
+    proposer or a reason of a proposal, and no file that the interface wrote below its state
+    directory does either. The blind page itself is not served by the chain."""
+    import tempfile
+
+    from study_walk import Walk, fixed_draws_in_children, interface, press_part
+
+    root = machine_part
+    with_upstream(root, tmp_path)
+    marks = ("PROPOSERLOGMARK", "R5FIRST", "R5SECOND")
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
+        fixed_draws_in_children(Path(tmp), patch)
+        with interface(root) as web:
+            press_part(web, Walk(root), "Gate")
+            assert "Rate the survivors (stage 1" in web.get("/study").body
+            assert not [w for w, _ in web.seen if "gate-blind.html" in w]
+            for job in web.server.app.store.all():
+                web.get(f"/jobs/{job.id}")
+            web.get("/jobs")
+            web.get("/")
+            for mark in marks:
+                assert web.everywhere(mark) == [], mark
+            logs = "".join(
+                path.read_bytes().decode("utf-8", "replace")
+                for path in Path(web.server.app.project.state_dir).rglob("*")
+                if path.is_file()
+            )
+    assert not [m for m in marks if m in logs]

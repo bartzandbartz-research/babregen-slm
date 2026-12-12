@@ -229,53 +229,39 @@ The trial needs one of them most of the time.
 
 ## The page "Study": one next action {#sec-tut-study}
 
-Open "Study". Its first block names the one action that the study needs now, who acts,
-and where. It has one button or one block of command lines, and nothing else is offered
-beside it. After each step, the result page links back with "Back to the study", and the
-block names the next action. The rest of this page follows that block.
+Open "Study". After the freeze it shows the seven parts of a study as a short list, and one
+highlighted control: the press of the part that is next. Press it and wait. The page reloads
+itself, and the server takes the steps of the part one after the other. A part ends where the
+text of the press says, and the page then offers the next part. Where the next action is yours,
+the page names it instead: an approval in a terminal, a rating, a stop of the guide.
+Everything else, the stages, the results and the single steps, stands in the closed block
+"Details".
 
-A long step of the study starts with one press. The block shows the command line that the
-button starts, and the button is named after the action, for example "Score the control
-fibonacci-positive (1 of 7)". The page of the job shows the state, the output and the
-result, and below its facts the block of the action that follows, so the study goes on
-from there. The trial for this page was run before this: it opened the form of each step,
-pressed "Preview" and then "Start". That way still exists, by the link "Open the form of
-the step".
+The text of the press names what it does, including the commit and the push that it ends
+with. "Stop after this step" ends the part after the step that runs now. If the server stops,
+the page offers "Continue: the part", which takes up at the first step that is still open.
 
-### The files of the setup
+### Prepare
 
-The first block reads "Next: write the 2 files of the setup". The plan names two files:
-the hash of the model file and the log of the test suite. The link "write the files of
-the setup" opens a page with one button for each. "Run the tests and write pytest.log"
-runs the test suite. "Hash the model file and write model-sha256.txt" reads a model
-file that LM Studio holds, and writes nothing if its hash differs from the hash that
-the plan of the study names. A file that is there is never written again. The block also shows the
-lines that do the same in a second terminal, with `MODEL_FILE` set to the model file:
-
-```bash
-# ~/regen-trial/babregen-examples/mathregen
-mkdir -p regen/runs/study/setup
-[ -f "$MODEL_FILE" ] && echo "$(shasum -a 256 "$MODEL_FILE" | cut -d' ' -f1)  $(basename "$MODEL_FILE")" > regen/runs/study/setup/model-sha256.txt || echo "Set MODEL_FILE to the model file first"
-cat regen/runs/study/setup/model-sha256.txt
-uv run pytest -q -p no:cacheprovider > regen/runs/study/setup/pytest.log 2>&1
-tail -n 1 regen/runs/study/setup/pytest.log
-```
-
-The last line prints `26 passed`. Load the page "Study" again.
+The first press reads "Prepare". The plan names two files of the setup: the log of the test
+suite and the hash of the model file. The press runs the test suite and writes `pytest.log`,
+reads the model file that LM Studio holds and writes `model-sha256.txt`, and compares the hash
+with the hash of the plan. It writes nothing if the hash differs, and the part then stops with
+that sentence. A file that is there is never written again. The log must end with a line that
+counts only passed tests, here `26 passed`.
 
 ### The candidates of the controls
 
-The block reads "Next: make the 4 candidates of controls that are missing". The plan says
-what these four files are made from: the module of each unit as `HEAD` holds it, and its
-docstring alone. The button opens a page that shows each file before it is written. Press
-its button. The files go to `regen/runs/study/controls/candidates/` and need no commit.
+If the plan names what the four candidate files are made from, the module of each unit as
+`HEAD` holds it and its docstring alone, the press of Calibrate writes them. The page of the
+candidates in "Details" shows each file before it is written. The files go to
+`regen/runs/study/controls/candidates/` and need no commit.
 
-### The seven controls
+### Calibrate
 
-The block now reads "Next: score the control fibonacci-positive (1 of 7)" and names the
-verdict that the plan expects. Press the button of the block. The job ends with the
-verdict, and its page holds the block of the next control. Repeat this for each control. In the run for
-this page the seven verdicts were:
+The press of Calibrate scores the seven controls, runs the mutation analyses and runs the
+canary. Each control has the verdict that the plan expects. In the run for this page the seven
+verdicts were:
 
 | control | expected | verdict |
 |:--|:--|:--|
@@ -290,17 +276,18 @@ this page the seven verdicts were:
 : The controls of the trial. {#tbl-tut-controls}
 
 A rejected control is shown as a result, not as an error: the docstring alone must fail.
-A control against its expectation stops the study. The block then starts with "Stop:" and
-has no button.
+A control against its expectation stops the part at once. Nothing after it runs, and the block
+then starts with "Stop:" and has no button.
 
 ### The mutation analysis {#sec-tut-mutation}
 
-The block reads "Next: run the mutation analysis of mathregen.fibonacci (1 of 2)". The
-form opens with the time limit of the plan. In the run for this page, 11 of 11 mutants of
-`fibonacci` were killed, and 28 of 31 of `primes`. The analysis of `primes` took 73 seconds. The three surviving mutants of `primes`
-go to the gate later.
+The mutation analysis is the second step of Calibrate and uses the time limit of the plan. In
+the run for this page, 11 of 11 mutants of `fibonacci` were killed, and 28 of 31 of `primes`.
+The analysis of `primes` took 73 seconds. The three surviving mutants of `primes` go to the
+gate later. The canary is the third step. It shows that the model server answers as the plan
+says and that the model has no tool and no file. It judges no module.
 
-This is the end of the part that needs no model server.
+This is the end of the part that needs no model server, except for the canary.
 
 ## Ask the coach on the way {#sec-tut-coach}
 
@@ -341,18 +328,16 @@ settings.
 
 ## The canary and the runs {#sec-tut-runs}
 
-The block reads "Next: run the canary". The canary shows that the model server answers as
-the plan says and that the model has no tool and no file. It judges no module. Its
-page shows the tools that were offered, the files after the session and the remote
-addresses. No run starts before a canary is completed.
+The canary is a step of Calibrate. Its page shows the tools that were offered, the files
+after the session and the remote addresses. No run starts before a canary is completed.
 
-The block then leads to each run of the plan, with unit, seed and attempts: seeds 1 and 2
-of `fibonacci`, seeds 1 and 2 of `primes`, and the repetition of seed 1 of `fibonacci`,
-whose form opens with the tick "Repeat a completed run of this seed". While a run runs,
-the block reads "Running:" and links the page of the step, and the coach is not asked.
+Press Run. The server starts each run of the plan with unit, seed and attempts: seeds 1 and 2
+of `fibonacci`, seeds 1 and 2 of `primes`, and the repetition of seed 1 of `fibonacci`. The page
+counts them, as in "Run: 3 of 5", and reloads itself. While a run runs, the block reads
+"Running:" and links the page of the step, and the coach is not asked.
 
-A run ends accepted or rejected. Both are results. If a run is aborted, the block offers
-the same unit and seed again, at most three tries.
+A run ends accepted or rejected. Both are results. If a run is aborted, the part stops, and the
+next press starts the same unit and seed again, at most three tries.
 
 In the run for this page the canary took 3 seconds and each run between 19 and 33
 seconds, and all five runs were accepted. Another model or machine gives other times and
@@ -360,19 +345,17 @@ may give other verdicts.
 
 ## The reproduction and the commit of the machine part {#sec-tut-machine}
 
-When every planned run is completed, the block reads "Next: score every final candidate
-again". This step has no field and calls no model. It writes a rescored copy of every run.
-In the run for this page it reported "runs rescored: 5, every run is reproduced".
+When every planned run is completed, the page offers Reproduce. The press scores every final
+candidate again. This step has no field and calls no model. It writes a rescored copy of every
+run. In the run for this page it reported "runs rescored: 5, every run is reproduced".
 
-If a log of the study holds the path of your home directory, the block first reads
-"replace the home directory". Its link opens a page that lists the files, and one button
-replaces the path in them. The run for this page was made before the interface had this step, and its
-commit held the path in nine logs.
-
-The block then leads to the page "Commit the machine part of the study". The page lists
-every file that is new or changed, with the check of the records beside it, and commits
-them with one button and a fixed message. This is the first commit after the freeze. In
-the run for this page it held 123 files.
+If a log of the study holds the path of your home directory, the part replaces it in the logs
+that no hash binds. A file that a hash binds and that holds the path stops the part with a
+"Stop" block that says what can be done. The part then checks the records strictly, commits
+the machine part in one commit with a fixed message, and pushes it if the branch has an
+upstream. It stops before the commit if the check finds anything, or if a file is in the way
+that no step of the machine part writes, and the page then lists it. This is the first commit
+after the freeze. In the run for this page it held 123 files.
 
 ## The gate {#sec-tut-gate}
 
@@ -390,42 +373,35 @@ not approved yet and asks about it, and start the interface again.
 uv run babregen-slm web --approve
 ```
 
-The block reads "Next: prepare the gate" and shows the command line that its button runs.
-The line has this shape. The page names the Python of the environment and the project
-directory in full:
+Press Gate. The text of the press says what it does: it prepares the gate, commits the seal
+on the branch, pushes it to the upstream if there is one, and builds the blind page. The
+preparation starts the gate, has the model write the first proposals, draws the assignment,
+has the model write the second proposals, and seals the gate. The command line of the step
+holds the words `{stage}` and `{dir}` as they are, because babregen fills them in. The job
+page shows what babregen printed, which is counts and the paths of two logs. In the run for
+this page the preparation took 99 seconds and ended with "sealed: 3 survivors, 1 drawn". Do not
+open `regen/runs/study/gate/sealed/`, where the two logs are, before the last rating is taken
+in. If a step stops, the page names it, and the press that follows goes on where it stopped.
 
-```bash
-# ~/regen-trial/babregen-examples/mathregen
-uv run babregen --root . gate prepare regen/runs/study/gate regen/runs/study/mutation/primes.toml -- uv run python regen/runs/study/propose_gate.py {stage} {dir} --model qwen4-35b-a3b
-```
+The part stops before the rating, which is yours. The block reads "Rate the survivors
+(stage 1)" and says what the submission of the page does, with the real file names, the
+branch and the upstream.
 
-Press the button. The job starts the gate, has the model write the first proposals,
-draws the assignment, has the model write the second proposals, and seals the gate. The
-words `{stage}` and `{dir}` stay as they are in the command line, because babregen fills
-them in. The job page shows what babregen printed, which is counts and the paths of two
-logs. In the run for this page it took 99 seconds and ended with
-"sealed: 3 survivors, 1 drawn". Do not open `regen/runs/study/gate/sealed/`, where the
-two logs are, before the last rating is taken in. If the job stops, the block reads
-"Next: prepare the gate again", and the press goes on where the job stopped.
+Then rate, one page after the other:
 
-The job page ends with the block of the next action, the commit of `seal.toml`.
+1. Open the blind page with the link in the block. It opens in its own tab. Rate each mutant
+   on it, without a proposal, and save each section.
+2. Press "Submit the answers" at the end of the review page. That one press takes the
+   answers in, commits, and pushes if the branch has an upstream. If babregen refuses the
+   answers, nothing is committed, and the result links back to the page, where your answers
+   are still kept.
+3. Press "Continue: Gate". It builds the second page, which shows the proposals. Rate and
+   submit as before, then press "Continue: Gate" again for the third page if the gate drew a
+   mutant for it.
+4. Run the check of the gate from "Details" if you want to see it end.
 
-Follow the block to the page of the gate directory. That page says who acts next and offers
-only the buttons of the stage that is reached:
-
-1. Commit the seal, with its button. The branch `study` of the trial has no upstream, so
-   there is no push step, and the blind page records that the seal was not pushed.
-2. Press "Rate the survivors". The job builds the first page, and its result links the page.
-   The block says what the submission does: it takes the answers in, commits the rating and
-   its page, and pushes if the branch has an upstream. Open the page. It opens in its own tab.
-   Rate each mutant on it, without a proposal, and save each section.
-3. Press "Submit the answers" at the end of the review page. That one press takes the
-   answers in, commits, and pushes. The result page shows the next action. If babregen
-   refuses the answers, nothing is committed, and the result links back to the page, where
-   your answers are still kept.
-4. Do the same for the second page, which shows the proposals, and for the third page if
-   the gate drew a mutant for it.
-5. Run the check of the gate from the page.
+The branch `study` of the trial has no upstream, so there is no push step, and the blind page
+records that the seal was not pushed.
 
 In the run for this page one mutant was drawn, so the gate had three pages, and the check
 ended with "reached complete: 0 problems". The gate left four commits: the seal, two

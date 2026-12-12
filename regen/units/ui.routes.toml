@@ -8,7 +8,7 @@ its stages, the pages of a step and of a job, the files of the setup, and the co
 part of a study. There is no page of settings and no overview: the generator of a run is the plan,
 and the setup page is the first page."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "chain_after", "job_title", "steps_html", "model_files", "resolve", "server_ready", "start_next", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STUDY_MESSAGE", "advance", "job_title", "steps_html", "model_files", "resolve", "server_ready", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",
@@ -248,3 +248,12 @@ note = "the press of the step Prepare the gate: the page Study, the job and what
 ref = "tests/test_regen_eval_ui_freeze.py"
 kind = "test"
 note = "the model files that the page lists"
+
+[[consumers]]
+ref = "tests/study_walk.py"
+kind = "test"
+note = "the walk by the parts"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_chain.py"
+kind = "test"

@@ -20,6 +20,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +34,7 @@ from babregen_slm.lmstudio import file_sha256
 from babregen_slm.lmstudio import model_files as _model_files
 from babregen_slm.preflight import generator_gap, ready
 from babregen_slm.ui import (
+    chain,
     coach_pages,
     commit,
     config,
@@ -41,8 +43,11 @@ from babregen_slm.ui import (
     freeze_pages,
     guide,
     html,
+    parts,
     review_pages,
+    reviews,
     sections,
+    state,
     status,
     steps,
 )
@@ -163,25 +168,25 @@ def _modules_html(app: App, spec, ui: studyplan.UiConfig) -> str:
         for row in status.project_rows(spec, reviews, found)
         for r in unit_rows(app.project.root, row, bool(ui.study))
     ]
-    parts = [_tools_html()]
+    blocks = [_tools_html()]
     if found.unreadable:
-        parts.append(
+        blocks.append(
             "<h2>Files that cannot be read</h2>"
             '<p class="note">These files below regen/runs/ are left out of the tables.</p>'
             + html.table(["file", "reason"], [list(f) for f in found.unreadable])
         )
-    parts.append("<h2>Review directories</h2>")
-    parts.append(
+    blocks.append("<h2>Review directories</h2>")
+    blocks.append(
         str(_review_rows(reviews))
         if reviews
         else "<p>There is none below regen/runs/.</p>"
     )
-    parts.append(
+    blocks.append(
         "<details><summary>The modules of the project</summary>"
         + html.table(heads, rows)
         + "</details>"
     )
-    return "".join(parts)
+    return "".join(blocks)
 
 
 def setup_page(request: Request) -> Response:
@@ -208,52 +213,51 @@ def setup_page(request: Request) -> Response:
         "from the model server, and changed nothing. Confirm them. The last column says "
         "where a value that is not ok is put right.</p>"
     )
-    parts = [
+    blocks = [
         note,
         "<h2>What the interface found</h2>",
         str(_found_table(rows)),
     ]
     spec = loaded.spec
     if spec is None:
-        parts.append(unreadable(request, loaded))
-        return render(request, "Setup", "".join(parts))
+        blocks.append(unreadable(request, loaded))
+        return render(request, "Setup", "".join(blocks))
     if problem:
-        parts.append(
+        blocks.append(
             f'<p class="error">{html.esc(problem)}</p>'
             "<p>Correct the file in VS Code and reload this page.</p>"
         )
-        return render(request, "Setup", "".join(parts))
+        return render(request, "Setup", "".join(blocks))
     form = str(_study_form(request, spec, ui))
     freezing, is_lead = freeze_pages.block(
         request, freeze_pages.offer(app), model_files()
     )
     if is_lead:
-        parts.append(freezing)
-        parts.append(
+        blocks.append(freezing)
+        blocks.append(
             f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
             + form
         )
     elif ui.study:
-        action, _stages, _n = _guide(app, spec, ui)
-        parts.append(
-            _action_html(action, _start_form(request, action, spec, ui), str(root))
-        )
-        parts.append(freezing)
-        parts.append(
+        st = state.of_request(request)
+        if st is not None:
+            blocks.append(lead_html(request, st))
+        blocks.append(freezing)
+        blocks.append(
             f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
             + form
         )
     else:
-        parts.append(
+        blocks.append(
             '<div class="lead"><h2>Next: choose the protocol record and the study '
             f'directory</h2><p class="note">{CHOOSES}</p>'
             "<p>A study is the controls, the mutation analysis, the canary, the runs and "
             "their reproduction under one protocol record. Both values are kept in "
             "regen/ui.toml, which is committed.</p>" + form + "</div>"
         )
-        parts.append(freezing)
-    parts.append(_modules_html(app, spec, ui))
-    return render(request, "Setup", "".join(parts))
+        blocks.append(freezing)
+    blocks.append(_modules_html(app, spec, ui))
+    return render(request, "Setup", "".join(blocks))
 
 
 def post_freeze_hash(request: Request) -> Response:
@@ -375,6 +379,30 @@ def _review_rows(reviews: tuple[status.ReviewDir, ...]) -> html.Html:
     return html.table(["directory", "kind", "stage", "next", "facts"], rows)
 
 
+def _long_plan(app: App, spec, ui: studyplan.UiConfig, href: str):
+    """What the long step that `href` (``/step/<name>?<values>``) names would run now: the
+    step, its context, its values and its plan, with the same refusals as its form; or the
+    reason, as text, that it cannot run."""
+    name, _, query = href.removeprefix("/step/").partition("?")
+    step = steps.STEPS.get(name)
+    if step is None or step.plan is None:
+        return "This is no long step."
+    try:
+        machine = config.load_machine(app.project.state_dir)
+        context = steps.Context(
+            app.project.root, spec, machine, ui.protocol, ui.study_dir, ui.plan,
+        )  # fmt: skip
+        chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
+        values = steps.read_values(step, context, {k: [v] for k, v in chosen.items()})
+        if step.blockers and (missing := step.blockers(context)):
+            return "Missing: " + "; ".join(missing)
+        if step.refuses and (reason := step.refuses(context, values)):
+            return reason
+        return step, context, values, step.plan(context, values)
+    except (ConfigurationError, SpecError, ValueError) as exc:
+        return str(exc)
+
+
 def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
     """The form that starts the long step of `action` with one press: the command line as
     the step plans it now, and a button that sends its digest; or the one button of an action
@@ -384,25 +412,10 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
         return str(html.form(action.post, request.token, "", action.label))
     if not action.href.startswith("/step/"):
         return ""
-    name, _, query = action.href.removeprefix("/step/").partition("?")
-    step = steps.STEPS.get(name)
-    if step is None or step.plan is None:
+    got = _long_plan(request.app, spec, ui, action.href)
+    if isinstance(got, str):
         return ""
-    app = request.app
-    try:
-        machine = config.load_machine(app.project.state_dir)
-        context = steps.Context(
-            app.project.root, spec, machine, ui.protocol, ui.study_dir, ui.plan,
-        )  # fmt: skip
-        chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
-        values = steps.read_values(step, context, {k: [v] for k, v in chosen.items()})
-        if step.blockers and step.blockers(context):
-            return ""
-        if step.refuses and step.refuses(context, values):
-            return ""
-        plan = step.plan(context, values)
-    except (ConfigurationError, SpecError, ValueError):
-        return ""
+    step, _context, values, plan = got
     hidden = "".join(
         f'<input type="hidden" name="{html.esc(k)}" value="{html.esc(x)}">'
         for k, x in steps.hidden_fields(
@@ -414,176 +427,320 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
     return (
         "<details open><summary>The command line that the button starts</summary>"
         f'<pre class="log">{html.esc(shlex.join(plan.argv))}</pre></details>'
-        + str(html.form(f"/step/{name}", request.token, hidden, label))
+        + str(html.form(f"/step/{step.name}", request.token, hidden, label))
         + f'<p class="note">{html.link(action.href, "Open the form of the step")} '
         "shows the same values.</p>"
     )
 
 
-# --- the chain of runs -----------------------------------------------------------------
+# --- the parts of a study --------------------------------------------------------------
 
-CHAIN_STATES = ("runs", "repetition")
-"""The states of the guide whose action is the first try of a run of the plan."""
+LONG_STEPS = ("score", "mutate", "local", "rescore", "report", "gate-prepare")
+"""The steps of the guide that run as one long job."""
 
-CHAIN_RULE = (
-    "Each run starts when the run before it has completed. The chain ends at the first "
-    "run that does not complete, at anything the page would stop for, and when the "
-    "server stops. It never starts a second try."
+MACHINE_FILE = re.compile(r"-try[0-9]+$|^canary(-r[0-9]+)?$")
+"""The run directories and canaries below the study directory."""
+
+MACHINE_PLACES = ("setup", "controls", "mutation", "rescore")
+"""The directories below the study directory that the steps of the machine part fill."""
+
+NOT_ANNOUNCED = (
+    "{name} stopped before the commit: {n} of the files are not results of the "
+    "machine part ({listed}), and the page of the commit lists every file."
 )
 
 
-def _is_run(action: guide.Action) -> bool:
-    return action.state in CHAIN_STATES and action.href.startswith("/step/local")
+GATE = 4
+"""The index of the part Gate."""
+
+GATE_KINDS = {"commit-seal": "gate-commit", "push-seal": "push", "page": "gate-page"}
+"""The next steps of a gate that the chain takes after its preparation: the commit of the
+seal, its push and the build of the blind page. The rating that follows is the person's."""
 
 
-class NoRun(str):
-    """The reason that nothing was started when the study has moved past its runs.
+def _gate_dir(st: state.StudyState) -> tuple[status.ReviewDir | None, str]:
+    """The directory of the gate of the study and its next step; ``""`` if it has none."""
+    mine = next((r for r in st.reviews if r.path == f"{st.ui.study_dir}/gate"), None)
+    raw = mine.raw if mine is not None else None
+    if raw is None:
+        return mine, ""
+    # the commit of the seal and its push are blocked by the very file that they take in
+    open_ = raw.next_step in ("commit-seal", "push-seal") or not raw.blocked
+    return mine, raw.next_step if open_ else ""
 
-    Attributes:
-        state (str): The state of the study that is next.
-    """
 
-    state: str = ""
+def _kind(st: state.StudyState) -> str:
+    """What the chain does at the state `st`: the key of the executor, ``""`` if the next
+    action is the person's."""
+    if st.part < 0:
+        return ""
+    last = len(parts.PARTS) - 1
+    if st.part == GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
+        return found
+    if st.pushing or (st.part == last and st.step == "push"):
+        return "push"
+    if st.part == last and st.step == "commit":
+        return "report-commit"
+    action = st.action
+    if action.lead == "Stop" or action.who != "browser":
+        return ""
+    if action.href in (guide.SETUP_HREF, guide.CANDIDATES_HREF, "/study/home"):
+        return action.href.rsplit("/", 1)[1]
+    if action.href == "/study/commit":
+        return "commit"
+    if action.href.partition("?")[0].removeprefix("/step/") in LONG_STEPS:
+        return "long"
+    return ""
 
 
-def start_next(app: App) -> Job | str:
-    """Start the run that the page Study names as the next action, as its button does:
-    the same plan, the same refusals and the same question to the model server.
+def _in_chain(st: state.StudyState, key: str) -> dict[str, object]:
+    """The inputs that tell a job that it is a step of a part."""
+    return {"part": st.part + 1, "step": key}
 
-    Returns:
-        Job | str: The job of the run, or the reason that nothing was started.
-    """
-    try:
-        loaded = load(app.project.root)
-        ui = studyplan.load_ui(app.project.root)
-        if loaded.spec is None or not ui.study:
-            return "The records do not load, or the project names no study."
-        action, _stages, _n = _guide(app, loaded.spec, ui)
-        if not _is_run(action):
-            reason = NoRun(
-                f"The next action is no run of the plan: {action.lead}: {action.title}."
-            )
-            reason.state = action.state
-            return reason
-        step = steps.STEPS["local"]
-        machine = config.load_machine(app.project.state_dir)
-        context = steps.Context(
-            app.project.root, loaded.spec, machine, ui.protocol, ui.study_dir,
-            ui.plan,
+
+def _wait_for(app: App, job: Job) -> Job:
+    """The job when it has ended and the project is free."""
+    while app.store.runner.running() is not None:
+        time.sleep(0.05)
+    return app.store.get(job.id) or job
+
+
+def _long_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    name = parts.PARTS[st.part].name
+    got = _long_plan(app, st.spec, st.ui, st.action.href)
+    if isinstance(got, str):
+        return chain.Halt(f"{name} could not start {st.action.title}: {got}", True)
+    step, context, values, plan = got
+    if step.name == "local" and (against := server_ready(context)):
+        return chain.Halt(f"{NOT_STARTED} {' '.join(against)}", True)
+    title = job_title(step, context, values)
+    inputs = {k: v for k, v in values.items() if v not in ("", False)}
+    if plan.out:
+        inputs["out"] = plan.out
+
+    def run() -> Job:
+        job = app.store.runner.start(
+            step.name, title, {**inputs, "phase": "start", **_in_chain(st, st.step)},
+            list(plan.argv), context.root, plan.collect(),
+            timeout=plan.timeout, results=plan.results,
         )  # fmt: skip
-        query = action.href.partition("?")[2]
-        chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
-        values = steps.read_values(step, context, {k: [v] for k, v in chosen.items()})
-        missing = step.blockers(context) if step.blockers else []
-        if missing:
-            return "Missing: " + "; ".join(missing)
-        if step.refuses and (reason := step.refuses(context, values)):
-            return reason
-        assert step.plan is not None
-        plan = step.plan(context, values)
-        against = server_ready(context)
-        if against:
-            return f"{NOT_STARTED} {' '.join(against)}"
-        inputs = {k: v for k, v in values.items() if v not in ("", False)}
-        return app.store.runner.start(
-            step.name,
-            job_title(step, context, values),
-            {**inputs, "phase": "start", "out": plan.out, "chain": True},
-            list(plan.argv),
-            context.root,
-            plan.collect(),
-        )
-    except (ConfigurationError, SpecError, ValueError, Busy) as exc:
-        return str(exc)
+        return _wait_for(app, job)
+
+    return chain.Step(st.step, title, run, ("ok", "result"))
 
 
-def chain_after(app: App, job: Job) -> None:
-    """What follows a long job while the chain is on: after a run of the study that has
-    completed, the next run; after a run that has not, nothing, and the chain is off.
-    A job of another kind leaves the chain as it is."""
-    if not app.chain or job.kind != "local":
-        return
-    if job.exit_class not in ("ok", "result"):
-        app.chain = False
-        app.chain_failed = True
-        app.chain_note = (
-            f"The chain of runs ended: {job.title} did not complete "
-            f"({job.exit_class}). No run was started after it."
+def _inprocess(
+    app: App, st: state.StudyState, key: str, kind: str, title: str, inputs, work
+) -> chain.Step:
+    """A step that runs in the thread of the chain, as a job of its own."""
+
+    def run() -> Job:
+        return app.store.run(
+            kind, title, {**inputs, **_in_chain(st, key)}, work, writes=True
         )
-        return
-    started = start_next(app)
-    if isinstance(started, str):
-        app.chain = False
-        app.chain_failed = not isinstance(started, NoRun)
-        app.chain_at = started.state if isinstance(started, NoRun) else ""
-        app.chain_note = f"The chain of runs ended after {job.title}. {started}"
+
+    return chain.Step(key, title, run)
 
 
-def _chain_html(request: Request, action: guide.Action) -> str:
-    """The control of the chain on the page Study: the button that turns it on before a
-    run, the button that turns it off while it is on, and why it ended by itself."""
-    app = request.app
-    note = ""
-    if app.chain_note and app.chain_failed:
-        note = f'<p class="error">{html.esc(app.chain_note)}</p>'
-    elif app.chain_note and app.chain_at == action.state:
-        note = (
-            f'<p class="note">{html.esc(app.chain_note)}</p>'  # true while it is next
+def _setup_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    root, ui = app.project.root, st.ui
+    missing = guide.missing_setup(root, ui.study_dir, ui.plan)
+    name = "pytest.log" if "pytest.log" in missing else missing[0]
+    if name not in studyplan.SETUP_FILES:
+        return chain.Halt(
+            f"Prepare stopped: no button writes {name}, because only the protocol says "
+            "what such a file holds."
         )
-    if app.chain:
-        watch = (
-            "<p>This page reloads itself and counts the runs. Press nothing while "
-            "they run.</p>"
-            if request.path == "/study"
-            else '<p><a class="go" href="/study">Watch the runs on the page Study</a>'
-            "</p><p>That page counts the runs. This page shows one step, and the "
-            "block above names the run that runs now.</p>"
-        )
-        return (
-            f"<p>The runs follow one another. {html.esc(CHAIN_RULE)}</p>{watch}"
-            + str(
-                html.form(
-                    "/study/chain",
-                    request.token,
-                    '<input type="hidden" name="chain" value="off">',
-                    "Stop the chain after the run that runs now",
-                )
+    chosen = None
+    if name == "model-sha256.txt":
+        files = model_files()
+        if len(files) != 1:
+            return chain.Halt(
+                "Prepare stopped: the model file to hash is yours to choose, because "
+                f"{len(files)} model files are listed on this machine, and the page of "
+                "the setup files takes the choice.",
+                False,
+                "setup",
             )
-        )
-    if not _is_run(action):
-        return note
-    return (
-        note
-        + "<h2>All remaining runs with one press</h2>"
-        + str(
-            html.form(
-                "/study/chain",
-                request.token,
-                '<input type="hidden" name="chain" value="on">',
-                "Run the remaining runs one after the other",
-            )
-        )
-        + f'<p class="note">{html.esc(CHAIN_RULE)} The button starts the run that the '
-        "block above names, and every run after it.</p>"
+        chosen = files[0]
+    inputs, work = _setup_work(root, ui, name, chosen)
+    return _inprocess(
+        app, st, "model" if chosen else "pytest", "setup", f"write {name}", inputs, work
     )
 
 
+def _candidates_step(app: App, st: state.StudyState) -> chain.Step:
+    def work() -> Outcome:
+        spec, study, made = _made_candidates(app)
+        written = guide.write_candidates(app.project.root, spec, study, made)
+        return Outcome("ok", f"{len(written)} candidates written", files=tuple(written))
+
+    return _inprocess(
+        app, st, "candidates", "candidates", "Write the candidates", {}, work
+    )
+
+
+def _home_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    study = st.ui.study_dir
+    free, bound = guide.home_leaks(app.project.root, study)
+    if bound or not free:
+        return chain.Halt(
+            "Reproduce stopped: a file that a hash binds holds your home directory."
+        )
+    inputs, work = _home_work(app, study, free)
+    return _inprocess(
+        app, st, "home", "home", "replace the home directory in the logs", inputs, work
+    )
+
+
+def _unexpected(study: str, files: list[str]) -> list[str]:
+    """The files of the machine part that no step of a part writes: a file beside the
+    setup, the controls, the mutation reports, the rescored copies and the run
+    directories."""
+    odd = []
+    for name in files:
+        top = Path(name).relative_to(study).parts[0]
+        if top not in MACHINE_PLACES and not MACHINE_FILE.search(top):
+            odd.append(name)
+    return odd
+
+
+def _commit_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    study, files = _study_plan(app)
+    odd = _unexpected(study, files)
+    if odd:
+        said = NOT_ANNOUNCED.format(
+            name="Reproduce", n=len(odd), listed=", ".join(odd[:5])
+        )
+        return chain.Halt(said, True, "commit")
+    root = app.project.root
+    digest = commit.plan_files(root, files, STUDY_MESSAGE).digest
+    inputs = {"study": study, "files": str(len(files))}
+
+    def run() -> Job:
+        checked = app.store.run(
+            "check", "Check the records strictly", _in_chain(st, "check"),
+            lambda: steps.STEPS["check"].run(
+                steps.Context(root, st.spec, config.MachineConfig(), st.ui.protocol),
+                {"strict": True}, "run",
+            ),
+        )  # fmt: skip
+        if checked.exit_class != "ok":
+            return checked
+        return app.store.run(
+            "commit", "Commit the machine part of the study",
+            {**inputs, **_in_chain(st, "commit")},
+            lambda: commit.run_files(root, files, STUDY_MESSAGE, digest), writes=True,
+        )  # fmt: skip
+
+    return chain.Step("commit", "commit the machine part", run)
+
+
+def _report_commit_step(app: App, st: state.StudyState) -> chain.Step:
+    root, study = app.project.root, st.ui.study_dir
+    files = state.report_files(root, study)
+    made = Job("-", "report", "", {}, "", files=files, exit_class="ok")
+    digest = commit.plan_commit(root, made).digest
+    return _inprocess(
+        app, st, "commit", "commit", "Commit the report", {"study": study},
+        lambda: commit.run_commit(root, made, digest),
+    )  # fmt: skip
+
+
+def _gate_commit_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    info, _next = _gate_dir(st)
+    assert info is not None
+    made = review_pages.commit_work(app, info)
+    if isinstance(made, str):
+        return chain.Halt(f"Gate stopped before the commit: {made}", True, "gate")
+    inputs, files, message = made
+    root = app.project.root
+    plan = commit.plan_files(root, files, message)
+    return _inprocess(
+        app, st, "seal", "review-commit", f"Commit the files of {info.path}", inputs,
+        lambda: commit.run_plan(root, plan, plan.digest),
+    )  # fmt: skip
+
+
+def _gate_page_step(app: App, st: state.StudyState) -> chain.Step:
+    info, _next = _gate_dir(st)
+    assert info is not None
+    return _inprocess(
+        app, st, "page", "review-page", f"Build a page of {info.path}",
+        {"dir": info.path}, review_pages.page_work(app, st.spec, info),
+    )  # fmt: skip
+
+
+def _push_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    root = app.project.root
+    try:
+        plan = commit.plan_push(root)
+    except ConfigurationError as exc:
+        return chain.Halt(f"The push cannot start: {exc}", True)
+    return _inprocess(
+        app, st, "push", "push", f"Push to {plan.upstream}", {},
+        lambda: commit.run_push(root, plan.head),
+    )  # fmt: skip
+
+
+def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    """The next step of the chain of the part of `st`, or why the chain ends here: the
+    next action is the person's, or the step cannot start. This is the one table of how a
+    state of the guide is taken by the server."""
+    kind = _kind(st)
+    if not kind:
+        name = parts.PARTS[st.part].name
+        return chain.Halt(
+            f"{name} stopped at: {st.action.title}.", False, st.action.state
+        )
+    try:
+        return {
+            "push": _push_step,
+            "report-commit": _report_commit_step,
+            "gate-commit": _gate_commit_step,
+            "gate-page": _gate_page_step,
+            "setup": _setup_step,
+            "candidates": _candidates_step,
+            "home": _home_step,
+            "commit": _commit_step,
+            "long": _long_step,
+        }[kind](app, st)
+    except ConfigurationError as exc:
+        return chain.Halt(str(exc), True, st.action.state)
+
+
+def _seen(st: state.StudyState) -> str:
+    """What the page showed of the next step, so that a press names the step it saw."""
+    said = f"{st.part}|{st.action.state}|{st.step}|{st.pushing}"
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
+
+
+def post_part(request: Request) -> Response:
+    """``POST /study/part``: start the chain of the part that the page showed, if the study
+    is still where the page saw it."""
+    st = state.of_request(request)
+    if st is None or not _kind(st):
+        return problem(
+            request,
+            409,
+            "The part",
+            "The next step of the study is not one that a press takes.",
+        )
+    if request.one("part") != str(st.part) or request.one("seen") != _seen(st):
+        return problem(
+            request, 409, "The part",
+            "The study moved on since the page was shown. Open the page Study again.",
+        )  # fmt: skip
+    why = chain.press(request.app, st.part, advance)
+    if why:
+        return problem(request, 409, parts.PARTS[st.part].name, why)
+    return redirect("/study")
+
+
 def post_chain(request: Request) -> Response:
-    """``POST /study/chain``: turn the chain of runs on, which starts the next run now,
-    or off, which lets the run that runs end and starts none after it."""
-    app = request.app
-    if request.one("chain") != "on":
-        app.chain = False
-        app.chain_note = ""
-        return redirect("/study")
-    app.chain_note = ""
-    app.chain_failed = False
-    started = start_next(app)
-    if isinstance(started, str):
-        app.chain = False
-        return problem(request, 409, "The chain of runs", started)
-    app.chain = True
-    return redirect("/study")  # the page that counts the runs and reloads itself
+    """``POST /study/chain``: end the chain that runs after the step that runs now."""
+    chain.stop_after(request.app)
+    return redirect("/study")
 
 
 NO_BUTTON = "This step has no button. You type it in a terminal."
@@ -611,50 +768,172 @@ def _terminal_html(command: str, root: str, after: str = "") -> str:
     )
 
 
-def _action_html(action: guide.Action, start: str = "", root: str = "") -> str:
-    """The block of the one next action: its heading, who acts, the words, and one
-    control. `start` is the form of `_start_form`, in the place of the link. An action
-    with a command and no control is taken in a terminal, and the block then says so
-    in numbered steps that begin in `root`."""
-    look = {"Stop": " stop", "Done": " done"}.get(action.lead, "")
-    parts = [
+def brief(text: str, sentences: int = 2) -> str:
+    """The first `sentences` sentences of `text`."""
+    found = re.split(r"(?<=[.!?])\s+(?=[A-Z])", text.strip())
+    return " ".join(found[:sentences])
+
+
+def _action_html(
+    action: guide.Action,
+    start: str = "",
+    root: str = "",
+    *,
+    lead: bool = True,
+) -> str:
+    """The block of one action: its heading, who acts, the words, and one control.
+    `start` is the form of `_start_form`, in the place of the link. An action with a
+    command and no control is taken in a terminal, and the block then says so in numbered
+    steps that begin in `root`. As the lead of a page the text is two sentences and the
+    block is highlighted; with `lead` false it is the block of "Run only this step" in the
+    details, with the whole text and no highlight."""
+    look = {"Stop": " stop", "Done": " done"}.get(action.lead, "") if lead else ""
+    blocks = [
         (
-            f'<div class="lead{look}"><h2>{html.esc(action.lead)}: '
+            f'<div class="{"lead" if lead else "step"}{look}"><h2>{html.esc(action.lead)}: '
             f"{html.esc(action.title)}</h2>"
         ),
         f'<p class="note">{html.esc(guide.WHO[action.who])}</p>',
     ]
     typed = bool(action.command) and not start and not action.href
     if typed:
-        parts.append(_terminal_html(action.command, root, action.after))
+        blocks.append(_terminal_html(action.command, root, action.after))
     if action.text:
-        parts.append(f"<p>{html.esc(action.text)}</p>")
+        blocks.append(f"<p>{html.esc(brief(action.text) if lead else action.text)}</p>")
     if action.command and not typed:
-        parts.append(f'<pre class="log">{html.esc(action.command)}</pre>')
+        blocks.append(f'<pre class="log">{html.esc(action.command)}</pre>')
     if start:
-        parts.append(start)
+        blocks.append(start)
     elif action.href:
         go = html.link(action.href, action.label)
-        parts.append(f"<p>{str(go).replace('<a ', '<a class="go" ', 1)}</p>")
+        if lead:
+            go = str(go).replace("<a ", '<a class="go" ', 1)
+        blocks.append(f"<p>{go}</p>")
     for text, href in action.also:
-        parts.append(f"<p>{html.link(href, text)}</p>")
-    return "".join(parts) + "</div>"
+        blocks.append(f"<p>{html.link(href, text)}</p>")
+    return "".join(blocks) + "</div>"
 
 
-def _guide(app: App, spec, ui: studyplan.UiConfig) -> tuple[guide.Action, tuple, int]:
-    """The next action of the study with the stages that it was decided from."""
-    root, study = app.project.root, ui.study_dir
-    found = studyfacts.find_results(root, study)
-    reviews = status.review_dirs(spec, found)
-    try:
-        machine = config.load_machine(app.project.state_dir)
-    except ConfigurationError:
-        machine = config.MachineConfig()
-    action, changed, _ = guide.decide(
-        root, spec, ui, machine, found, reviews, app.project.prefix, app.store.current()
+def _parts_html(st: state.StudyState) -> str:
+    """The seven parts as a short list: done, here (with its count) and to come."""
+    items = []
+    for i, part in enumerate(parts.PARTS):
+        stage = next((s for s in st.stages if s.name == part.name.lower()), None)
+        if i < st.part or st.finished:
+            skipped = stage is not None and stage.holds.startswith("none needed")
+            text = f"{part.name}: not needed" if skipped else f"{part.name} &#10003;"
+            items.append(f'<li class="done">{text}</li>')
+        elif i == st.part:
+            count = f": {st.count}" if st.count else ""
+            items.append(
+                f'<li class="here" aria-current="step">{html.esc(part.name)}{count}</li>'
+            )
+        else:
+            extra = ", only if a run was rejected" if part.name == "Coding" else ""
+            items.append(f"<li>{html.esc(part.name)}{extra}</li>")
+    return f'<ol class="steps parts">{"".join(items)}</ol>'
+
+
+def _running_lead(request: Request, st: state.StudyState) -> str:
+    """The lead while a chain runs: the step and its place, and the one control that ends
+    the chain after it."""
+    running = request.app.chain
+    assert running is not None
+    part = parts.PARTS[running.part]
+    keys = [k for k, _ in part.steps]
+    place = (
+        f", step {keys.index(running.key) + 1} of {len(keys)}: {running.title}"
+        if running.key in keys
+        else f": {running.title}" if running.title else ""
     )
-    stages = status.study_stages(found, study, reviews, changed, ui.plan, root)
-    return action, stages, len(status.study_rows(found, study))
+    count = f" {st.count}." if st.count and st.part == running.part else ""
+    now = request.app.store.current()
+    opened = (
+        f"<p>{html.link(f'/jobs/{now.id}', 'Open the page of the running step')}</p>"
+        if now is not None
+        else ""
+    )
+    last = f"<p>Last step: {html.esc(running.last)}</p>" if running.last else ""
+    return (
+        f'<div class="lead"><h2>Running: {html.esc(part.name)}</h2>'
+        f"<p>Part {running.part + 1} of {len(parts.PARTS)}{html.esc(place)}.{count}</p>"
+        f"{last}<p>This page reloads itself. Press nothing while it runs.</p>{opened}"
+        + str(html.form("/study/chain", request.token, "", "Stop after this step"))
+        + "</div>"
+    )
+
+
+def _ended_html(app: App, st: state.StudyState) -> str:
+    """One line on how the last chain of the current part ended, and what it did last."""
+    ended = app.ended
+    if ended is None:
+        return ""
+    said = ""
+    if ended.sentence and ended.part == st.part:
+        style = "error" if ended.failed else "note"
+        said = f'<p class="{style}">{html.esc(ended.sentence)}</p>'
+        if ended.at == "commit":
+            said += (
+                f"<p>{html.link('/study/commit', 'Open the page of the commit')}</p>"
+            )
+    if ended.last:
+        said += f'<p class="note">Last step: {html.esc(ended.last)}</p>'
+    return said
+
+
+def _press_lead(request: Request, st: state.StudyState) -> str:
+    """The lead that offers the press of the current part."""
+    part = parts.PARTS[st.part]
+    index = (
+        [k for k, _ in part.steps].index(st.step) if st.step in dict(part.steps) else 0
+    )
+    m = re.match(r"[0-9]+", st.count)
+    began = index >= part.fresh or bool(m and int(m.group(0)) > 0)
+    label = f"Continue: {part.name}" if began else part.name
+    title = label if began else f"Next: {label}"
+    note = _ended_html(request.app, st)
+    fields = (
+        f'<input type="hidden" name="part" value="{st.part}">'
+        f'<input type="hidden" name="seen" value="{_seen(st)}">'
+    )
+    return (
+        f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
+        f"<p>{html.esc(st.sentence)}</p>"
+        + str(html.form("/study/part", request.token, fields, label))
+        + "</div>"
+    )
+
+
+def _rating_action(app: App, st: state.StudyState) -> guide.Action:
+    """The action of the study; at the rating of a gate its text says what the submission of
+    the page does, with the real file names, branch and upstream."""
+    mine, step = _gate_dir(st)
+    if st.part == GATE and step == "intake" and mine is not None:
+        said = review_pages.submit_sentence(
+            app, mine, reviews.next_stage(st.spec, mine)
+        )
+        if said:
+            return replace(
+                st.action,
+                text=f"The page of this stage is built and waits for the answers. {said}",
+            )
+    return st.action
+
+
+def lead_html(request: Request, st: state.StudyState) -> str:
+    """The one highlighted block of a page: the running chain with its stop control, the
+    press of the current part, or, where the next action is the person's, that action.
+    """
+    app = request.app
+    if app.chain is not None:
+        return _running_lead(request, st)
+    if _kind(st):
+        return _press_lead(request, st)
+    return _ended_html(app, st) + _action_html(
+        _rating_action(app, st),
+        _start_form(request, st.action, st.spec, st.ui),
+        str(app.project.root),
+    )
 
 
 def steps_html(
@@ -708,7 +987,8 @@ NO_STUDY = (
 
 
 def study_page(request: Request) -> Response:
-    """``GET /study``: the one next action of the study, then its stages and results."""
+    """``GET /study``: the parts of the study and the one control of the part that is
+    current, and below them, folded, the stages, the results and the single steps."""
     app = request.app
     loaded = load(app.project.root)
     if loaded.spec is None:
@@ -722,8 +1002,11 @@ def study_page(request: Request) -> Response:
             else f"<p>{html.esc(NO_STUDY)}</p><p>{html.link('/', 'Open the setup page')}</p>"
         )
         return render(request, "Study", body)
-    action, stages, results = _guide(app, loaded.spec, ui)
-    here = next((s.name for s in stages if s.next), "")
+    st = state.of_request(request)
+    if st is None:
+        return problem(request, 409, "Study", "The records of the project do not load.")
+    action = st.action
+    here = next((s.name for s in st.stages if s.next), "")
     lines = [
         [
             html.Html(
@@ -731,63 +1014,64 @@ def study_page(request: Request) -> Response:
                 + (" " + html.badge("here", "running") if s.name == here else "")
             ),
             s.holds,
-            _stage_way(s, action.state != "freeze"),
+            _stage_way(s),
         ]
-        for s in stages
+        for s in st.stages
     ]
     plan = (
         "" if ui.plan is not None else f'<p class="note">{html.esc(guide.NO_PLAN)}</p>'
     )
-    found = studyfacts.find_results(app.project.root, ui.study_dir)
-    rows = status.study_rows(found, ui.study_dir)
     held = (
-        f"<details><summary>The results of the study ({results})</summary>"
-        + html.table(["part", "name", "unit", "result"], rows)
+        f"<details><summary>The results of the study ({len(st.rows)})</summary>"
+        + html.table(["part", "name", "unit", "result"], [list(r) for r in st.rows])
         + "</details>"
-        if rows
+        if st.rows
         else ""
+    )
+    lead = lead_html(request, st)
+    single = (
+        ""
+        if not _kind(st)
+        else "<h2>Run only this step</h2>"
+        + _action_html(
+            action,
+            _start_form(request, action, st.spec, ui),
+            str(app.project.root),
+            lead=False,
+        )
     )
     body = (
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '
         f"{html.esc(ui.protocol)}.</p>"
-        + steps_html(stages, action, _reported(app, ui))
-        + _action_html(
-            action,
-            _start_form(request, action, loaded.spec, ui),
-            str(app.project.root),
-        )
-        + _chain_html(request, action)
+        + _parts_html(st)
+        + lead
+        + "<details><summary>Details</summary>"
+        + steps_html(st.stages, action, _reported(app, ui))
+        + single
         + plan
         + "<h2>The stages of the study</h2>"
         + html.table(["stage", "the study holds", "go on"], lines)
         + held
         + f"<p>{html.link('/', 'The setup page')} has the modules of the project and the "
-        "single steps for work outside the study.</p>"
+        "single steps for work outside the study.</p>" + "</details>"
     )
-    # with the chain on, the page reloads between two runs as well
-    refresh = 5 if action.state == "running" or app.chain else 0
+    # while a chain runs, the page reloads between two steps as well
+    refresh = 5 if action.state == "running" or app.chain is not None else 0
     return render(request, "Study", body, refresh=refresh)
 
 
 def _next_of_study(request: Request) -> str:
-    """The block of the next action of the study, for the page of a result: the study
-    goes on from there with one press."""
-    app = request.app
-    loaded = load(app.project.root)
-    ui = studyplan.load_ui(app.project.root)
-    action, stages, _n = _guide(app, loaded.spec, ui)
-    return (
-        steps_html(stages, action, _reported(app, ui))
-        + _action_html(
-            action,
-            _start_form(request, action, loaded.spec, ui),
-            str(app.project.root),
-        )
-        + _chain_html(request, action)
+    """The block of the next action of the study, for the page of a result: the one control
+    of the study, which is never a step that a running chain takes."""
+    st = state.of_request(request)
+    if st is None:
+        return ""
+    return steps_html(st.stages, st.action, _reported(request.app, st.ui)) + lead_html(
+        request, st
     )
 
 
-def _back_to_study(app: App, job: Job) -> dict | None:
+def _back_to_study(request: Request, job: Job) -> dict | None:
     """The link of a result page back to the study, with the action that is next now."""
     if job.kind not in (
         *STUDY_STEPS,
@@ -802,16 +1086,11 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         *REVIEW_JOBS,
     ):
         return None
-    loaded = load(app.project.root)
-    try:
-        ui = studyplan.load_ui(app.project.root)
-    except ConfigurationError:
+    st = state.of_request(request)
+    if st is None:
         return None
-    if loaded.spec is None or not ui.study:
-        return None
-    action, _stages, _n = _guide(app, loaded.spec, ui)
     return {
-        "text": f"Back to the study. {action.lead}: {action.title}",
+        "text": f"Back to the study. {st.action.lead}: {st.action.title}",
         "href": "/study",
     }
 
@@ -831,16 +1110,12 @@ STUDY_STEPS = (
 """The steps that write into the study directory, in the order of a study."""
 
 
-def _stage_way(stage: status.Stage, leads: bool = True) -> object:
-    """The way on of a stage: its link. The link of the stage that is next looks like a
-    button, unless `leads` is false: the freeze of the study comes first and has the one
-    highlighted control of the page."""
+def _stage_way(stage: status.Stage) -> object:
+    """The way on of a stage: its link. No link of the table is highlighted: the one control
+    of the page is the press of the part."""
     if not stage.action:
         return ""
-    way = html.link(stage.href, stage.action, new_tab=True)
-    if stage.next and leads:
-        return html.Html(str(way).replace("<a ", '<a class="go" ', 1))
-    return way
+    return html.link(stage.href, stage.action, new_tab=True)
 
 
 # --- the commit of the machine part of a study -------------------------------------
@@ -944,6 +1219,20 @@ def post_study_home(request: Request) -> Response:
             "binds holds the path, so nothing was changed. Open the page Study again.",
         )
 
+    inputs, work = _home_work(app, study, free)
+    return start(
+        request,
+        "home",
+        "replace the home directory in the logs",
+        inputs,
+        work,
+        writes=True,
+    )
+
+
+def _home_work(app: App, study: str, free: tuple[str, ...]):
+    """The inputs and the work of the job that replaces the home directory in `free`."""
+
     def work() -> Outcome:
         changed = guide.replace_home(app.project.root, study, free)
         return Outcome(
@@ -961,14 +1250,7 @@ def post_study_home(request: Request) -> Response:
             next=({"text": "Back to the study", "href": "/study"},),
         )
 
-    return start(
-        request,
-        "home",
-        "replace the home directory in the logs",
-        {"files": len(free)},
-        work,
-        writes=True,
-    )
+    return {"files": len(free)}, work
 
 
 # --- the files of the setup ------------------------------------------------------------
@@ -986,9 +1268,9 @@ def setup_test_command() -> list[str]:
 
 
 def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> str:
-    parts = []
+    blocks = []
     if "pytest.log" in missing:
-        parts.append(
+        blocks.append(
             "<h2>pytest.log</h2><p>The button runs the test suite of the project and "
             f"writes what it prints to {html.esc(study)}/setup/pytest.log. The log must "
             "end with a line that counts only passed tests.</p>"
@@ -1023,21 +1305,21 @@ def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> st
         else:
             chooser = (
                 "<p>LM Studio holds no model file on this machine, so the page has "
-                "nothing to hash. Use the lines for a terminal below.</p>"
+                "nothing to hash.</p>"
             )
-        parts.append(
+        blocks.append(
             "<h2>model-sha256.txt</h2><p>The button reads the chosen model file, which "
             "takes a while for a file of many gigabytes, and writes its SHA-256 and "
             f"its name to {html.esc(study)}/setup/model-sha256.txt. It writes nothing "
             "if the hash differs from the hash that the plan of the study names.</p>"
             + chooser
         )
-    return "".join(parts)
+    return "".join(blocks)
 
 
 def study_setup_page(request: Request) -> Response:
     """``GET /study/setup``: the files of the setup that are missing, each with the
-    button that writes it, and the lines that do the same in a terminal."""
+    button that writes it."""
     app = request.app
     ui = studyplan.load_ui(app.project.root)
     if not ui.study:
@@ -1061,9 +1343,7 @@ def study_setup_page(request: Request) -> Response:
             if other
             else ""
         )
-        + "<details><summary>The same in a terminal</summary>"
-        f'<pre class="log">{html.esc(guide.setup_commands(ui.study_dir, missing))}</pre>'
-        "</details>" + back
+        + back
     )
     return render(request, SETUP_TITLE, body)
 
@@ -1084,30 +1364,36 @@ def post_study_setup(request: Request) -> Response:
             "The file is there, or the plan does not name it, or no button writes it. "
             "Nothing was written.",
         )
-    target = root / ui.study_dir / "setup" / name
-    rel = f"{ui.study_dir}/setup/{name}"
-    back = ({"text": "Back to the study", "href": "/study"},)
+    chosen = None
     if name == "model-sha256.txt":
-        chosen = request.one("file")
-        path = next((p for p in model_files() if str(p) == chosen), None)
-        if path is None:
+        chosen = next((p for p in model_files() if str(p) == request.one("file")), None)
+        if chosen is None:
             return problem(
                 request, 400, SETUP_TITLE,
                 "Choose one of the model files that the page lists.",
             )  # fmt: skip
+    inputs, work = _setup_work(root, ui, name, chosen)
+    return start(request, "setup", f"write {name}", inputs, work, True)
 
-        def work() -> Outcome:
+
+def _setup_work(root: Path, ui, name: str, model: Path | None):
+    """The inputs and the work of the job that writes the file `name` of the setup: the
+    hash of the model file `model`, or the log of the test suite."""
+    target = root / ui.study_dir / "setup" / name
+    rel = f"{ui.study_dir}/setup/{name}"
+    back = ({"text": "Back to the study", "href": "/study"},)
+    retry = ({"text": "Back to the files of the setup", "href": guide.SETUP_HREF},)
+    if model is not None:
+
+        def hash_it() -> Outcome:
             planned = (
                 ui.plan.generator.model_sha256 if ui.plan and ui.plan.generator else ""
             )
-            retry = (
-                {"text": "Back to the files of the setup", "href": guide.SETUP_HREF},
-            )
             return freeze.write_model_hash(
-                file_sha256(path), path, target, rel, planned, back, retry
+                file_sha256(model), model, target, rel, planned, back, retry
             )
 
-        return start(request, "setup", f"write {name}", {"file": path.name}, work, True)
+        return {"file": model.name}, hash_it
 
     def run() -> Outcome:
         try:
@@ -1119,8 +1405,7 @@ def post_study_setup(request: Request) -> Response:
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Outcome(
                 "failed", "the test suite did not end",
-                message=f"{exc}. Nothing was written.",
-                next=({"text": "Back to the files of the setup", "href": guide.SETUP_HREF},),
+                message=f"{exc}. Nothing was written.", next=retry,
             )  # fmt: skip
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("x", encoding="utf-8") as stream:
@@ -1135,7 +1420,7 @@ def post_study_setup(request: Request) -> Response:
             next=back,
         )
 
-    return start(request, "setup", f"write {name}", {}, run, True)
+    return {}, run
 
 
 def study_commit_page(request: Request) -> Response:
@@ -1239,10 +1524,10 @@ def study_candidates_page(request: Request) -> Response:
         "This page shows each file before it is written. Nothing is written before "
         f"the button is pressed. {guide.KEPT_NOTE}"
     )
-    parts = [f'<p class="note">{html.esc(note)}</p>']
+    blocks = [f'<p class="note">{html.esc(note)}</p>']
     for control, text in texts:
         count = len(text.splitlines())
-        parts.append(
+        blocks.append(
             f"<h2>{html.esc(guide.candidate_file(study, control))}</h2>"
             f"<p>{html.esc(guide.source_words(control))}, {count} "
             f"{'line' if count == 1 else 'lines'}. "
@@ -1250,8 +1535,8 @@ def study_candidates_page(request: Request) -> Response:
             f'<pre class="log">{html.esc(text)}</pre>'
         )
     label = "Write the file" if len(texts) == 1 else f"Write the {len(texts)} files"
-    parts.append(str(html.form(guide.CANDIDATES_HREF, request.token, "", label)))
-    return render(request, CANDIDATES, "".join(parts) + back)
+    blocks.append(str(html.form(guide.CANDIDATES_HREF, request.token, "", label)))
+    return render(request, CANDIDATES, "".join(blocks) + back)
 
 
 def post_study_candidates(request: Request) -> Response:
@@ -1459,40 +1744,42 @@ def _process_section(request: Request, job: Job) -> str:
     if not job.argv:
         return ""
     runner = request.app.store.runner
-    parts = [f'<h2>Command</h2><pre class="log">{html.esc(shlex.join(job.argv))}</pre>']
+    blocks = [
+        f'<h2>Command</h2><pre class="log">{html.esc(shlex.join(job.argv))}</pre>'
+    ]
     hidden = job.kind in HIDDEN_LOG_KINDS and not _log_may_show(request, job)
     if hidden:
         # the output of an agent can hold its proposal: the state and the exit are all there is
-        parts.append(
+        blocks.append(
             "<p>The output of this command is not shown here. It can hold the proposal of an "
             "agent; it is shown after the coding is complete.</p>"
         )
         if job.running:
-            parts.append(
+            blocks.append(
                 html.form(f"/jobs/{job.id}/cancel", request.token, "", "Cancel")
             )
         elif job.exit_class != "ok":
             logs = request.app.store.directory / job.id
-            parts.append(
+            blocks.append(
                 "<p>The command did not end well, and the reason is in its output. It is "
                 f"kept on this machine in <code>{html.esc(logs / 'stderr.log')}</code> and "
                 "<code>stdout.log</code> beside it. Whoever runs the agents may read the "
                 "two files in a terminal. Whoever codes does not read them before the "
                 "coding is complete, because they can hold a proposal.</p>"
             )
-        return "".join(parts)
+        return "".join(blocks)
     if job.kind == "mutate":
         done = sum(
             1
             for x in runner.tail(job.id, 100000, 1 << 20).splitlines()
             if re.match(r"M[0-9]+ ", x)
         )
-        parts.append(f"<p>{done} mutants done.</p>")
+        blocks.append(f"<p>{done} mutants done.</p>")
     shown = runner.tail(job.id, reveal=job.kind in HIDDEN_LOG_KINDS)
-    parts.append(f'<h2>Log</h2><pre class="log">{html.esc(shown)}</pre>')
+    blocks.append(f'<h2>Log</h2><pre class="log">{html.esc(shown)}</pre>')
     if job.running:
-        parts.append(html.form(f"/jobs/{job.id}/cancel", request.token, "", "Cancel"))
-    return "".join(parts)
+        blocks.append(html.form(f"/jobs/{job.id}/cancel", request.token, "", "Cancel"))
+    return "".join(blocks)
 
 
 NOT_ENDED = (
@@ -1548,6 +1835,27 @@ def _lower(text: object) -> str:
     return said[:1].lower() + said[1:]
 
 
+def _in_part_html(job: Job) -> str:
+    """The line of a job that a part took: which part and step it is, and the way back to
+    the page Study, where the part goes on by itself."""
+    n = job.inputs.get("part")
+    if not isinstance(n, int) or not 1 <= n <= len(parts.PARTS):
+        return ""
+    part = parts.PARTS[n - 1]
+    keys = [k for k, _ in part.steps]
+    step = job.inputs.get("step")
+    place = (
+        f", step {keys.index(step) + 1} of {len(keys)}: {dict(part.steps)[step]}"
+        if step in keys
+        else ""
+    )
+    return (
+        f'<p class="note">Part {n} of {len(parts.PARTS)}: {html.esc(part.name)}'
+        f"{html.esc(place)}. {html.link('/study', 'Back to the study')}: the part goes "
+        "on there by itself.</p>"
+    )
+
+
 def job_page(request: Request) -> Response:
     """``GET /jobs/<id>``: the progress or the result of one job, and its commit button."""
     app = request.app
@@ -1564,47 +1872,50 @@ def job_page(request: Request) -> Response:
         ("state", html.badge(job.exit_class, job.exit_class)),
         ("summary", job.summary),
     ]
-    parts = [
+    blocks = [
         '<dl class="facts">'
         + "".join(f"<dt>{html.esc(k)}</dt><dd>{html.cell(v)}</dd>" for k, v in facts)
         + "</dl>"
     ]
-    back = None if job.running else _back_to_study(app, job)
+    inside = _in_part_html(job)
+    if inside:
+        blocks.append(inside)
+    back = None if job.running else _back_to_study(request, job)
     push = "" if job.running or not back else _push_lead(request, job)
     lead = "" if job.running else _result_lead(app.store.result(job.id))
     if push:
         # the push comes before the next action of the study, and its button is the one
         # highlighted control of the page
-        parts.append(push)
+        blocks.append(push)
     elif back and not lead and job.inputs.get("phase") != "preview":
         # a preview has one control, its Start button: a link back above it led in a loop;
         # a result with a way of its own (the link back to a review page whose answers were
         # refused) is the one highlighted control instead
-        parts.append(_next_of_study(request))
-    parts.append(lead)
+        blocks.append(_next_of_study(request))
+    blocks.append(lead)
     shown = [
         (k, ", ".join(v) if isinstance(v, list) else str(v))
         for k, v in job.inputs.items()
     ]
     if shown:
-        parts.append(
+        blocks.append(
             "<h2>Inputs</h2>"
             + html.table(["name", "value"], [[k, v[:200]] for k, v in shown])
         )
-    parts.append(_process_section(request, job))
+    blocks.append(_process_section(request, job))
     result = app.store.result(job.id) if not job.running else None
     if result:
         if result.get("message"):
-            parts.append(f"<p>{html.esc(result['message'])}</p>")
+            blocks.append(f"<p>{html.esc(result['message'])}</p>")
         for table in result.get("tables", []):
             rows = [
                 [_result_cell(c, root) for c in row] for row in table.get("rows", [])
             ]
-            parts.append(f"<h2>{html.esc(table.get('title', ''))}</h2>")
-            parts.append(html.table(table.get("headers", []), rows))
+            blocks.append(f"<h2>{html.esc(table.get('title', ''))}</h2>")
+            blocks.append(html.table(table.get("headers", []), rows))
         for block in result.get("texts", []):
-            parts.append(f"<h2>{html.esc(block.get('title', ''))}</h2>")
-            parts.append(f'<pre class="log">{html.esc(block.get("text", ""))}</pre>')
+            blocks.append(f"<h2>{html.esc(block.get('title', ''))}</h2>")
+            blocks.append(f'<pre class="log">{html.esc(block.get("text", ""))}</pre>')
         follow = result.get("form") or {}
         name = str(follow.get("action", "")).removeprefix("/step/")
         if name in steps.STEPS and follow.get("action", "").startswith("/step/"):
@@ -1612,7 +1923,7 @@ def job_page(request: Request) -> Response:
                 f'<input type="hidden" name="{html.esc(k)}" value="{html.esc(x)}">'
                 for k, x in steps.hidden_fields(follow.get("fields", {}))
             )
-            parts.append(
+            blocks.append(
                 html.form(
                     follow["action"],
                     request.token,
@@ -1626,14 +1937,14 @@ def job_page(request: Request) -> Response:
             [html.editor_link(root / n, text=n), state_badge(states[n])]
             for n in job.files
         ]
-        parts.append("<h2>Files written</h2>" + html.table(["file", "git"], rows))
+        blocks.append("<h2>Files written</h2>" + html.table(["file", "git"], rows))
     if not job.running and not push:
-        parts.append(_commit_section(request, job, states))
+        blocks.append(_commit_section(request, job, states))
     if not job.running:
         after = [i for i in (result or {}).get("next", []) if isinstance(i, dict)]
         again = _again(job)
         if again:
-            parts.append(f"<p>{html.esc(NOT_ENDED)}</p>")
+            blocks.append(f"<p>{html.esc(NOT_ENDED)}</p>")
             after.insert(0, again)
         if back:
             # the link that names the next action takes the place of a bare one
@@ -1653,11 +1964,11 @@ def job_page(request: Request) -> Response:
             + "</li>"
             for i in after
         )
-        parts.append(f"<h2>Next</h2><ul>{links}</ul>")
+        blocks.append(f"<h2>Next</h2><ul>{links}</ul>")
     # the page of an ended run reloads while the chain is on: its block names the run
     # that runs now
-    reloads = 3 if job.running else 5 if app.chain and back else 0
-    return render(request, job.title, "".join(parts), refresh=reloads)
+    reloads = 3 if job.running else 5 if app.chain is not None and back else 0
+    return render(request, job.title, "".join(blocks), refresh=reloads)
 
 
 # --- the model files of the setup ------------------------------------------------
@@ -1913,6 +2224,7 @@ ROUTES: tuple[Route, ...] = (
     _route("POST", r"/project", post_project),
     _route("POST", r"/freeze/hash", post_freeze_hash),
     _route("GET", r"/study", study_page),
+    _route("POST", r"/study/part", post_part),
     _route("POST", r"/study/chain", post_chain),
     _route("GET", r"/study/setup", study_setup_page),
     _route("POST", r"/study/setup", post_study_setup),

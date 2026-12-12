@@ -9,7 +9,7 @@ commits of the evidence chain; the agent button of the coding with its approval;
 parser; the commands of the agents. Everything shown comes from the two status functions and
 the vocabularies, and nothing below sealed/ or proposals/ is ever shown."""
 pace = "medium"
-public = ["ROUTES", "page_policy"]
+public = ["ROUTES", "commit_work", "page_policy", "page_work", "submit_sentence"]
 depends_on = [
     "babregen_slm.ui",
     "babregen_slm.ui.jobs.Busy",

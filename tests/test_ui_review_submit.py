@@ -178,10 +178,11 @@ def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path
     assert files == ["gate-blind.html", "rating-blind.toml"]
     head = git(flow.root, "rev-parse", "HEAD")
     assert git(bare, "rev-parse", "main") == head  # pushed
-    # the one highlighted block is the next action: the page of the second stage
+    # the one highlighted block leads to the part Gate, which builds the page of the second
+    # stage; the job page offers no step of it
     one_lead(page)
-    assert f'action="{address}page"' in page and "Rate the survivors (stage 2" in page
-    assert 'class="go"' not in page
+    assert re.search(r"<h2>(Next|Continue): Gate</h2>", page), text(page)[:600]
+    assert "builds the blind page" in text(page) and 'class="go"' not in page
 
 
 def test_line_ends_of_a_textarea_are_taken_as_the_file_that_babregen_wrote(tmp_path):

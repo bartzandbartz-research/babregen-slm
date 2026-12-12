@@ -1,0 +1,165 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The chain: the steps of one part of a study follow one another on the server.
+
+One press starts the chain of a part. A thread of the server asks the state of the study what
+is next, lets the caller run that step to its end, and asks again, until the part is complete,
+a step ends otherwise than the part expects, the next action is the person's, or the person
+presses "Stop after this step". The chain never crosses into the next part. It lives in the
+server: a closed tab changes nothing, and a restarted server has none, so the page offers the
+press of the part again, which takes up at the first step that is still open.
+
+The module knows no step. The caller passes `advance`, which turns the state into the next
+`Step` or into a `Halt`, and the same loop serves every part and the chain of the runs.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from babregen_slm.ui import parts, state
+from babregen_slm.ui.jobs import Job
+from babregen_slm.ui.web import App
+
+__all__ = [
+    "Chain",
+    "Ended",
+    "Halt",
+    "Step",
+    "press",
+    "stop_after",
+]
+
+
+@dataclass
+class Chain:
+    """A chain that runs.
+
+    Attributes:
+        part (int): The index of the part, in `babregen_slm.ui.parts.PARTS`.
+        key (str): The key of the step that runs now, in the steps of the part.
+        title (str): What that step does, in words; ``""`` between two steps.
+        stopping (bool): Whether the person asked to end the chain after the running step.
+        last (str): The end of the step before, in one line; ``""`` before the first.
+    """
+
+    part: int
+    key: str = ""
+    title: str = ""
+    stopping: bool = False
+    last: str = ""
+
+
+@dataclass(frozen=True)
+class Ended:
+    """How the last chain ended, for the page Study.
+
+    Attributes:
+        part (int): The part that the chain took.
+        sentence (str): What stopped it, in one sentence; ``""`` if the part is complete.
+        failed (bool): Whether a step failed or deviated, as against a stop by request or a
+            step that is the person's.
+        at (str): The state of the guide at which it stopped.
+        last (str): The end of the last step that ran, in one line.
+    """
+
+    part: int
+    sentence: str
+    failed: bool = False
+    at: str = ""
+    last: str = ""
+
+
+@dataclass(frozen=True)
+class Step:
+    """The next step of a chain: what it is and how it runs.
+
+    Attributes:
+        key (str): The key of the step in its part.
+        title (str): What it does, in words, for the line of the page.
+        run (Callable[[], Job]): Runs it to its end and returns the ended job.
+        accept (tuple[str, ...]): The exit classes with which the chain goes on. A rejected
+            candidate is a ``result`` and is no failure of a run or a score. Any other end stops.
+    """
+
+    key: str
+    title: str
+    run: Callable[[], Job]
+    accept: tuple[str, ...] = ("ok",)
+
+
+@dataclass(frozen=True)
+class Halt:
+    """The chain ends here: a step that is the person's, or what cannot start."""
+
+    sentence: str
+    failed: bool = False
+    at: str = ""
+
+
+Advance = Callable[[App, "state.StudyState"], "Step | Halt"]
+
+WAIT = 0.2
+"""Seconds between two looks at the project while another action runs."""
+
+
+def press(app: App, part: int, advance: Advance) -> str:
+    """Start the chain of `part`; returns the reason if none was started."""
+    if app.chain is not None:
+        return f"The chain of {parts.PARTS[app.chain.part].name} runs already."
+    chain = Chain(part)
+    app.chain, app.ended = chain, None
+    threading.Thread(target=_loop, args=(app, chain, advance), daemon=True).start()
+    return ""
+
+
+def stop_after(app: App) -> None:
+    """End the chain after the step that runs now."""
+    if app.chain is not None:
+        app.chain.stopping = True
+
+
+def _loop(app: App, chain: Chain, advance: Advance) -> None:
+    name = parts.PARTS[chain.part].name
+    ended = Ended(chain.part, "")
+
+    def end(sentence: str, failed: bool = False, at: str = "") -> Ended:
+        return Ended(chain.part, sentence, failed, at, chain.last)
+
+    try:
+        while True:
+            now = state.study_state(app.project, app.store.current())
+            if now is None:
+                ended = end("The records of the project do not load.", True)
+            elif now.part != chain.part or now.finished:
+                ended = end("")
+            elif now.action.state == "running":
+                chain.title = "waiting for the step that runs"
+                threading.Event().wait(WAIT)
+                continue
+            elif isinstance(got := advance(app, now), Halt):
+                ended = end(got.sentence, got.failed, got.at)
+            else:
+                chain.key, chain.title = got.key, got.title
+                job = got.run()
+                chain.title = ""
+                chain.last = f"{job.title}, {job.summary or job.exit_class}."
+                if job.exit_class not in got.accept:
+                    ended = end(
+                        f"{job.title} ended {job.exit_class} ({job.summary}), so "
+                        "nothing after it has run.",
+                        True,
+                        now.action.state,
+                    )
+                elif chain.stopping:
+                    ended = end(f"{name} stopped after {job.title}, as you asked.")
+                else:
+                    continue
+            break
+    except Exception as exc:  # noqa: BLE001 - a crash ends the chain and is shown
+        ended = end(f"{name} stopped: {type(exc).__name__}: {exc}", True)
+    finally:
+        app.chain, app.ended = None, ended

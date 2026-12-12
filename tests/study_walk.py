@@ -62,7 +62,7 @@ from gate_project import page_facts
 from ui_client import Reply, running
 from ui_review_helpers import Browser, address_of, press, wait_job
 
-from babregen_slm.ui import agents, config
+from babregen_slm.ui import agents, config, routes
 
 A = "regen/runs/study"
 G = f"{A}/gate"
@@ -373,6 +373,7 @@ def freeze(base: Path) -> Path:
         tries=2,
         repetitions=((UNIT, 1),),
         generator=studyplan.Generator(MODEL, MODEL_SHA, 32768, "qwen4", "off"),
+        setup=studyplan.SETUP_FILES,
     )
     studyplan.write_ui(
         root, studyplan.UiConfig(protocol="my-study", study="study", plan=plan)
@@ -427,8 +428,14 @@ def freeze(base: Path) -> Path:
 
 def files_that_no_command_writes(root: Path) -> None:
     """The candidates of the controls and the two files of the setup (section "The files
-    that no command writes" of the browser page; the same lines of the terminal page).
-    """
+    that no command writes" of the terminal page)."""
+    candidate_files(root)
+    setup_files(root)
+
+
+def candidate_files(root: Path) -> None:
+    """The candidates of the controls, which the plan names no source for: the one file that
+    the person writes in a terminal, also in the browser page."""
     place = root / A / "controls" / "candidates"
     place.mkdir(parents=True)
     positive = plain_git(root, "show", f"{TAG}:./{MODULE}") + "\n"
@@ -437,6 +444,10 @@ def files_that_no_command_writes(root: Path) -> None:
 
     docstring = ast.get_docstring(ast.parse(positive))
     (place / "calc-negative.py").write_text(f'"""{docstring}"""\n', encoding="utf-8")
+
+
+def setup_files(root: Path) -> None:
+    """The two files of the setup, as the terminal page writes them."""
     setup = root / A / "setup"
     setup.mkdir()
     (setup / "model-sha256.txt").write_text(f"{MODEL_SHA}  {MODEL}.gguf\n")
@@ -516,6 +527,42 @@ def fixed_draws_in_children(tmp: Path, patch) -> None:
     )
     old = os.environ.get("PYTHONPATH", "")
     patch.setenv("PYTHONPATH", f"{place}{os.pathsep}{old}" if old else str(place))
+
+
+def lean_plan(root: Path, setup: tuple[str, ...] = ()) -> None:
+    """A plan of one control, one unit and two seeds, with the generator of the walk, for
+    the tests that click a part of the study: a plan makes a run wait for its controls and
+    its mutation analysis, as the full plan of the walk does. With `setup` the plan names
+    the files of the setup. Committed, as the freeze would have it: ``local`` refuses a
+    changed tracked file."""
+    ui = studyplan.load_ui(root)
+    plan = studyplan.StudyPlan(
+        controls=(studyplan.Control("calc-positive", UNIT, "accepted"),),
+        units=(UNIT,),
+        seeds=(1, 2),
+        mutate_timeout=10,
+        attempts=3,
+        tries=2,
+        generator=studyplan.Generator(MODEL, MODEL_SHA, 32768, "qwen4", "off"),
+        setup=setup,
+    )
+    studyplan.write_ui(
+        root, studyplan.UiConfig(protocol=ui.protocol, study=ui.study, plan=plan)
+    )
+    plain_git(root, "commit", "-q", "-m", "chore(regen): a lean plan", "regen/ui.toml")
+
+
+def simple_model() -> Model:
+    """A model whose every candidate is accepted."""
+    return Model(
+        free_port(),
+        {
+            "canary": ["I have no tools and take no action outside this session."],
+            "generate": [fenced(GOOD_CALC)],
+            "repair": [fenced(GOOD_CALC)],
+            "report": ["1. nothing was ambiguous"],
+        },
+    )
 
 
 def prepare_the_gate(root: Path, *reports: str) -> tuple[int, str]:
@@ -1015,55 +1062,6 @@ class Clicks:
         return done, text_of(page)
 
 
-def browser_machine_part(web: Browser, root: Path, endpoint: str, walk: Walk) -> Clicks:
-    """Sections "Set up the endpoint" to "The commit of the machine part" of the browser
-    page."""
-    person = Clicks(web, root, walk)
-    point_at_the_model(web, endpoint)
-    files_that_no_command_writes(root)
-    person.controls()
-    person.mutate()
-    person.canary()
-    person.runs()
-    person.rescore()
-    person.before_the_commit()
-    person.commit_machine_part()
-    return person
-
-
-@dataclass
-class Pressed:
-    """What the press of the one button of the page Study left: how the job ended, its
-    summary, and the page of the job."""
-
-    exit_class: str
-    summary: str
-    page: str
-
-
-def prepare_by_press(web: Browser) -> Pressed:
-    """The person presses "Prepare the gate", the one control of the page Study, and waits
-    for the job. The draws of the gate are the fixed ones of both walks."""
-    page = web.get("/study").body
-    title, href = lead_of(page)
-    assert (
-        title.startswith("Next: prepare the gate") and href == "/step/gate-prepare"
-    ), (
-        title,
-        href,
-    )
-    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as patch:
-        fixed_draws_in_children(Path(tmp), patch)
-        done = wait_job(web, press_the_block(web, page))
-    return Pressed(done.exit_class, done.summary, web.get(f"/jobs/{done.id}").body)
-
-
-def requests_since(web: Browser, asked: int) -> int:
-    """The requests that a person's browser made since `asked`: the test client reads the
-    token of the session before every POST, which a browser does not."""
-    return sum(1 for what, _ in web.seen[asked:] if what != "GET /step/check")
-
-
 def stage_number(stage: str) -> int:
     return ("blind", "second", "third").index(stage) + 1
 
@@ -1074,50 +1072,6 @@ def submit(web: Browser, address: str, page: str, answers: Path):
     digest = re.search(r'name="page_sha256" value="([0-9a-f]{64})"', page).group(1)
     text = answers.read_text(encoding="utf-8").replace("\n", "\r\n")
     return web.post(address, {"answers": text, "page_sha256": digest}, token=False)
-
-
-def browser_gate(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
-    """Section "The gate in the browser": one press prepares the gate, the rest is on the
-    page of the gate."""
-    prepared = prepare_by_press(web)
-    assert prepared.exit_class == "ok", (
-        prepared.summary,
-        text_of(prepared.page)[-700:],
-    )
-    walk.say("gate prepare", f"{prepared.exit_class}: {prepared.summary}")
-    address = address_of(web, "gate")
-    page = web.get(address).body
-    assert "commit seal.toml" in text_of(page), text_of(page)[:800]
-    done = wait_job(web, press(web, address, "commit", page))
-    assert done.exit_class == "ok", done.summary
-    page = web.get(address).body  # the page of the directory: the first press is on it
-    for stage in ("blind", "second", "third"):
-        asked = len(web.seen) - (
-            stage == "blind"
-        )  # the page above is the first stage's
-        rate = f"Rate the survivors (stage {stage_number(stage)}"
-        assert rate in page, (stage, text_of(page)[:800])
-        done = wait_job(web, press(web, address, "page", page))
-        walk.say(f"gate page {stage}", f"{done.exit_class}: {done.summary}")
-        built = web.get(f"/jobs/{done.id}").body  # the redirect of the press
-        served_at = f"{address}gate-{stage}.html"
-        assert f'class="go" href="{served_at}"' in built
-        assert "Submitting the answers on that page takes them in, commits" in text_of(
-            built
-        )
-        served = web.get(served_at)
-        assert served.status == 200, served.body[:300]
-        answers = gate_download(root, stage, served.body, downloads)
-        done = wait_job(web, submit(web, served_at, served.body, answers))
-        walk.say(f"gate intake {stage}", f"{done.exit_class}: {done.summary}")
-        assert done.exit_class == "ok", (stage, done.summary)
-        page = web.get(
-            f"/jobs/{done.id}"
-        ).body  # the redirect: its block is the next press
-        walk.say(f"requests gate {stage}", requests_since(web, asked))
-    assert "Nothing: the gate is complete." in web.get(address).body
-    done = wait_job(web, web.post("/step/gate-check", {"dir": G}))
-    walk.say("gate check", f"{done.exit_class}: {done.summary}")
 
 
 def browser_coding(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
@@ -1208,26 +1162,143 @@ def interface(root: Path):
         yield web
 
 
+def study_lead(page: str) -> str:
+    """The one highlighted block of the page Study."""
+    assert page.count('<div class="lead') == 1, page.count('<div class="lead')
+    return page.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+
+
+def lead_heading(page: str) -> str:
+    return text_of(
+        re.search(r"<h2>(.*?)</h2>", study_lead(page), re.DOTALL).group(1)
+    ).strip()
+
+
+def wait_chain(web: Browser, seconds: float = 600) -> None:
+    """Wait until the chain of the server has ended, as the person waits on the page."""
+    app = web.server.app
+    end = time.monotonic() + seconds
+    while app.chain is not None and time.monotonic() < end:
+        time.sleep(0.1)
+    assert app.chain is None, "the chain did not end"
+
+
+def press_part(web: Browser, walk: Walk, expect: str) -> str:
+    """The person reads the one control of the page Study, which must be the press of
+    `expect` (``Prepare`` or ``Continue: Prepare``), presses it and waits for the chain.
+    Returns the heading that was pressed."""
+    page = web.get("/study").body
+    title = lead_heading(page)
+    assert title in (f"Next: {expect}", f"Continue: {expect}"), (expect, title)
+    block = study_lead(page)
+    action = re.search(r'<form method="post" action="([^"]+)"', block).group(1)
+    reply = web.post(action, form_values(block))
+    assert reply.status == 303 and reply.headers["location"] == "/study", reply.body[
+        :300
+    ]
+    wait_chain(web)
+    note = text_of(web.get("/study").body)
+    walk.say(
+        f"press {title}", note[note.find("Last step") : note.find("Last step") + 200]
+    )
+    return title
+
+
+def whole_part(web: Browser, walk: Walk, name: str, most: int = 3) -> int:
+    """Press the part `name` until the page offers the next one; returns the presses."""
+    presses = 0
+    while presses < most:
+        page = web.get("/study").body
+        if lead_heading(page) not in (f"Next: {name}", f"Continue: {name}"):
+            return presses
+        press_part(web, walk, name)
+        presses += 1
+    raise AssertionError(f"{name} did not end in {most} presses")
+
+
+RUN_THE_TESTS = (
+    "import os, sys; os.environ['PYTHONPATH'] = 'src'; "
+    "os.execv(sys.executable, [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider'])"
+)
+"""The test suite of the sample project as the setup page runs it: the sample is not
+installed, so the child gets its source directory on the path."""
+
+
+def browser_gate(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
+    """The gate by its part: one press prepares it, commits its seal and builds the blind
+    page; each rating is the person's, and the press that follows builds the next page.
+    """
+    press_part(web, walk, "Gate")
+    address = address_of(web, "gate")
+    for stage in ("blind", "second", "third"):
+        if stage != "blind":
+            press_part(web, walk, "Gate")
+        served_at = f"{address}gate-{stage}.html"
+        page = web.get("/study").body
+        said = text_of(page.split("<main>", 1)[1])
+        assert f"Rate the survivors (stage {stage_number(stage)}" in said, said[:1500]
+        assert "Submitting the answers on that page takes them in, commits" in text_of(
+            page
+        )
+        served = web.get(served_at)
+        assert served.status == 200, served.body[:300]
+        answers = gate_download(root, stage, served.body, downloads)
+        done = wait_job(web, submit(web, served_at, served.body, answers))
+        walk.say(f"gate intake {stage}", f"{done.exit_class}: {done.summary}")
+        assert done.exit_class == "ok", (stage, done.summary)
+
+
+def posts(web: Browser) -> int:
+    """The requests of a person that change something: every POST and upload."""
+    return sum(1 for what, _ in web.seen if what.startswith(("POST ", "UPLOAD ")))
+
+
 def walk_browser(
     root: Path, endpoint: str, downloads: Path, snapshot: Path | None = None
 ) -> Walk:
-    """The whole browser page, from the endpoint to the report. The caller has set
-    ``XDG_CONFIG_HOME`` to a directory outside every repository (the approvals). With
-    `snapshot`, the repository is copied there after the commit of the machine part."""
+    """The whole browser page, from the freeze to the coding, by the presses of the parts.
+    The caller has set ``XDG_CONFIG_HOME`` to a directory outside every repository (the
+    approvals). With `snapshot`, the repository is copied there after the commit of the
+    machine part."""
     walk = Walk(root)
     approve(root)  # babregen-slm web --approve, before the start
     assert all(agents.is_approved(root, a) for a in agents.load_agents(root))
-    with interface(root) as web:
-        assert web.get("/").status == 200  # the person starts at the setup page
-        browser_machine_part(web, root, endpoint, walk)
-        if snapshot is not None:
-            shutil.copytree(root.parent, snapshot, symlinks=True)
-        browser_gate(web, root, downloads, walk)
-        browser_coding(web, root, downloads, walk)
-        page = web.get("/study").body
-        walk.say("study at the end", text_of(page.split("<main>", 1)[1]))
-        walk.say("stages at the end", repr(study_table(page)))
-        walk.say("seen", "\n".join(what for what, _ in web.seen))
+    model = downloads.parent / "model" / f"{MODEL}.gguf"
+    model.parent.mkdir(parents=True, exist_ok=True)
+    model.write_bytes(b"weights")
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
+        patch.setattr(routes, "model_files", lambda: (model,))
+        patch.setattr(routes, "file_sha256", lambda path: MODEL_SHA)
+        patch.setattr(
+            routes, "setup_test_command", lambda: [sys.executable, "-c", RUN_THE_TESTS]
+        )
+        fixed_draws_in_children(Path(tmp), patch)
+        with interface(root) as web:
+            assert web.get("/").status == 200  # the person starts at the setup page
+            point_at_the_model(web, endpoint)
+            candidate_files(root)  # the one file that no button writes
+            for part in ("Prepare", "Calibrate", "Run", "Reproduce"):
+                walk.say(f"presses of {part}", whole_part(web, walk, part))
+            walk.say(
+                "status after the machine part", plain_git(root, "status", "--short")
+            )
+            if snapshot is not None:
+                shutil.copytree(root.parent, snapshot, symlinks=True)
+            browser_gate(web, root, downloads, walk)
+            walk.say("posts before the coding", posts(web))
+            browser_coding(web, root, downloads, walk)
+            page = web.get("/study").body
+            walk.say("study at the end", text_of(page.split("<main>", 1)[1]))
+            walk.say("stages at the end", repr(study_table(page)))
+            walk.say("posts", posts(web))
+            walk.say("seen", "\n".join(what for what, _ in web.seen))
+            walk.say(
+                "jobs",
+                "\n".join(
+                    f"{j.kind}: {j.title}: {j.exit_class}: {j.summary}"
+                    for j in reversed(web.server.app.store.all())
+                ),
+            )
     walk.said |= last_lines(root)
     return walk
 
@@ -1370,10 +1441,18 @@ def form_values(page: str) -> dict[str, str]:
     return values
 
 
+def action_block(page: str) -> str:
+    """The block of the next action of a page, with its single-step control: the block "Run
+    only this step" in the details of the page Study if it has one, the highlighted block
+    otherwise (a job page, or a next action that is the person's)."""
+    mark = '<div class="step' if '<div class="step' in page else '<div class="lead'
+    return page.split(mark, 1)[1].split("</div>", 1)[0]
+
+
 def lead_of(page: str) -> tuple[str, str]:
     """The heading of the next action of the page "Study" and the address of its one
     control (``""`` if it has none)."""
-    block = page.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    block = action_block(page)
     title = text_of(re.search(r"<h2>(.*?)</h2>", block, re.DOTALL).group(1)).strip()
     go = re.search(r'<a class="go" href="([^"]+)"', block)
     start = re.search(r'<form method="post" action="(/step/[a-z-]+)"', block)
@@ -1384,7 +1463,7 @@ def lead_of(page: str) -> tuple[str, str]:
 
 def press_the_block(web: Browser, page: str):
     """Press the one button of the block of the next action; the reply of the server."""
-    block = page.split('<div class="lead', 1)[1].split("</div>", 1)[0]
+    block = action_block(page)
     values = form_values(block)
     address = re.search(r'<form method="post" action="([^"]+)"', block).group(1)
     assert 'name="phase" value="start"' in block and len(values["argv_sha256"]) == 64
