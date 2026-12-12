@@ -179,7 +179,7 @@ def test_a_post_needs_a_session_before_anything_else(live):
 
 
 def test_a_get_never_changes_anything(client, git_repo):
-    client.get("/pilots")  # a route for POST only
+    client.get("/project")  # a route for POST only
     assert not (git_repo / "regen" / "ui.toml").exists()
 
 
@@ -188,7 +188,7 @@ def test_a_get_never_changes_anything(client, git_repo):
 
 def test_an_unknown_path_is_404_and_a_wrong_method_is_405(client):
     assert client.get("/nope").status == 404
-    reply = client.get("/pilots")
+    reply = client.get("/project")
     assert reply.status == 405 and reply.headers["allow"] == "POST"
     assert client.post("/overview", {}).status == 405
     assert client.post("/nope", {}).status == 404
@@ -385,15 +385,15 @@ def test_a_crash_of_a_page_is_a_500_and_the_server_goes_on(
 
     from babregen_slm.ui import routes, web
 
-    route = routes.ROUTES[3]
+    route = routes.ROUTES[2]
     assert route.pattern.pattern == "/jobs"
     monkeypatch.setattr(
         routes,
         "ROUTES",
         (
-            *routes.ROUTES[:3],
+            *routes.ROUTES[:2],
             web.Route("GET", route.pattern, boom),
-            *routes.ROUTES[4:],
+            *routes.ROUTES[3:],
         ),
     )
     reply = client.get("/jobs")

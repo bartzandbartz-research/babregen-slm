@@ -53,7 +53,7 @@ from babregen.write import (
 from babregen_slm.ui import html, results, reviews, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
-from babregen_slm.ui.project import pilot_modules, plain, read_toml, unit_stem
+from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
 
 __all__ = [
     "ABOUT",
@@ -83,7 +83,6 @@ class Context:
     Attributes:
         root (Path): The project root.
         spec (RegenSpec | None): The loaded records; ``None`` if they do not load.
-        pilots (tuple[str, ...]): The chosen pilots, as dotted package names.
         machine (MachineConfig): The settings of this machine (the options of ``local``).
         protocol (str): The default protocol of ``local``, from ``regen/ui.toml``.
         study (str): The study directory below the project root, from ``regen/ui.toml``;
@@ -95,7 +94,6 @@ class Context:
 
     root: Path
     spec: RegenSpec | None
-    pilots: tuple[str, ...] = ()
     machine: MachineConfig = field(default_factory=MachineConfig)
     protocol: str = DEFAULT_PROTOCOL
     study: str = ""
@@ -198,7 +196,7 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "units": lambda c: _pairs(sorted(c.records.units)),
     "decisions": lambda c: _pairs(sorted(c.records.decisions)),
     "unrecorded": lambda c: _pairs(
-        m for m in pilot_modules(c.records, c.pilots) if m not in c.records.units
+        m for m in project_modules(c.records) if m not in c.records.units
     ),
     "schemas": lambda c: _pairs(sorted(FIELDS)),
     "examples": lambda c: _pairs(sorted(EXAMPLES)),

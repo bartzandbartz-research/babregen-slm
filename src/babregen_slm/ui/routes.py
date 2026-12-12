@@ -20,7 +20,6 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,7 +44,7 @@ from babregen_slm.ui import (
     steps,
 )
 from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Busy, Job, Outcome
-from babregen_slm.ui.project import below_project, load, packages, plain
+from babregen_slm.ui.project import below_project, load, plain
 from babregen_slm.ui.web import (
     App,
     Handler,
@@ -66,53 +65,22 @@ from babregen_slm.ui.web import (
 __all__ = ["NOT_ENDED", "NO_STUDY", "ROUTES", "resolve", "unit_rows"]
 
 
-# --- start page and pilots -------------------------------------------------------
+# --- start page -------------------------------------------------------------------
 
 
 def start_page(request: Request) -> Response:
-    """``GET /``: the project and its package directories as check boxes."""
+    """``GET /``: the project and the form of its protocol and study directory."""
     app = request.app
     loaded = load(app.project.root)
-    chosen = studyplan.load_ui(app.project.root).pilots
     root = app.project.root
     if loaded.spec is None:
         return render(request, "Start", unreadable(request, loaded))
     spec = loaded.spec
-    found = packages(spec)
-    rows = []
-    for package in found:
-        box = html.Html(
-            f'<input type="checkbox" name="pilot" value="{html.esc(package.name)}"'
-            f"{' checked' if package.name in chosen else ''}>"
-        )
-        modules = ", ".join(m.rsplit(".", 1)[-1] for m in package.modules) or "none"
-        rows.append(
-            [
-                box,
-                package.name,
-                package.path,
-                f"{len(package.modules)} modules: {modules}",
-                f"{len(package.recorded)} unit records",
-            ]
-        )
-    if found:
-        fields = html.table(["", "package", "directory", "modules", "records"], rows)
-        choice = html.form("/pilots", request.token, fields, "Save and continue")
-    else:
-        choice = html.Html(
-            "<p>The directory of the package "
-            f"<code>{html.esc(spec.architecture.package)}</code> was not found below "
-            f"<code>{html.esc(spec.architecture.source_dir)}</code>.</p>"
-        )
     body = (
         f"<p>Project <strong>{html.esc(app.project.name)}</strong> "
         f"(regen/architecture.toml found, package "
         f'"{html.esc(spec.architecture.package)}"; '
         f"{html.editor_link(root / 'regen' / 'architecture.toml', text='open')})</p>"
-        "<h2>Where is babregen applied?</h2>"
-        '<p class="note">A pilot is a package directory whose modules become units. '
-        "Tick the directories; nothing is chosen for you.</p>"
-        f"{choice}"
         f"{_study_form(request, spec, studyplan.load_ui(root))}"
     )
     return render(request, "Start", body)
@@ -157,7 +125,7 @@ def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> str:
 
 def post_project(request: Request) -> Response:
     """``POST /project``: a job that writes the protocol and the study directory to
-    ``regen/ui.toml``; the pilots are kept."""
+    ``regen/ui.toml``."""
     app = request.app
     root = app.project.root
     loaded = load(root)
@@ -200,56 +168,6 @@ WRITTEN = "{file} was written."
 UNCHANGED = "{file} says this already. It was not written, so the file stays as it is."
 """What a job of the start page says of ``regen/ui.toml``. A save that changes nothing
 does not write the file, which may be written by hand and is frozen with a study."""
-
-
-def _pilots_job(app: App, pilots: tuple[str, ...]) -> Callable[[], Outcome]:
-    def work() -> Outcome:
-        current = studyplan.load_ui(app.project.root)
-        wanted = replace(current, pilots=pilots)
-        same = studyplan.ui_unchanged(app.project.root, wanted)
-        path = studyplan.write_ui(app.project.root, wanted)
-        relative = path.relative_to(app.project.root).as_posix()
-        study = (
-            ""
-            if wanted.study
-            else ' No study directory is named yet: the form "Study" of the start '
-            "page has a button of its own."
-        )
-        return Outcome(
-            "ok",
-            f"{len(pilots)} pilots chosen",
-            message=(UNCHANGED if same else WRITTEN).format(file=relative) + study,
-            files=(relative,),
-            next=({"text": "Open the overview", "href": "/overview"},),
-        )
-
-    return work
-
-
-def post_pilots(request: Request) -> Response:
-    """``POST /pilots``: a job that writes ``regen/ui.toml``."""
-    app = request.app
-    loaded = load(app.project.root)
-    if loaded.spec is None:
-        return problem(request, 400, "Pilots", loaded.problem)
-    listed = {package.name for package in packages(loaded.spec)}
-    posted = tuple(dict.fromkeys(request.form.get("pilot", [])))
-    if not posted:
-        return problem(request, 400, "Pilots", "Choose at least one package directory.")
-    unknown = [name for name in posted if name not in listed]
-    if unknown:
-        return problem(
-            request, 400, "Pilots", "These are not package directories of the list."
-        )
-    ordered = tuple(name for name in sorted(listed) if name in posted)
-    return start(
-        request,
-        "pilots",
-        "Choose the pilots",
-        {"pilots": list(ordered)},
-        _pilots_job(app, ordered),
-        True,
-    )
 
 
 # --- overview --------------------------------------------------------------------
@@ -341,8 +259,7 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
     try:
         machine = config.load_machine(app.project.state_dir)
         context = steps.Context(
-            app.project.root, spec, ui.pilots, machine, ui.protocol, ui.study_dir,
-            ui.plan,
+            app.project.root, spec, machine, ui.protocol, ui.study_dir, ui.plan,
         )  # fmt: skip
         chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
         values = steps.read_values(step, context, {k: [v] for k, v in chosen.items()})
@@ -418,8 +335,8 @@ def start_next(app: App) -> Job | str:
         step = steps.STEPS["local"]
         machine = config.load_machine(app.project.state_dir)
         context = steps.Context(
-            app.project.root, loaded.spec, ui.pilots, machine, ui.protocol,
-            ui.study_dir, ui.plan,
+            app.project.root, loaded.spec, machine, ui.protocol, ui.study_dir,
+            ui.plan,
         )  # fmt: skip
         query = action.href.partition("?")[2]
         chosen = {**steps.plan_defaults(step, context), **dict(parse_qsl(query))}
@@ -912,7 +829,7 @@ def _overview_lead(app: App, spec, ui: studyplan.UiConfig) -> str:
 
 
 def overview_page(request: Request) -> Response:
-    """``GET /overview``: the state of every unit of the pilots and the review directories."""
+    """``GET /overview``: the state of every unit of the project and the review directories."""
     app = request.app
     loaded = load(app.project.root)
     chosen = studyplan.load_ui(app.project.root)
@@ -921,30 +838,15 @@ def overview_page(request: Request) -> Response:
         return render(
             request, "Overview", unreadable(request, loaded), counters=counters
         )
-    if not chosen.pilots:
-        body = html.Html(
-            "<p>No pilot is chosen yet. "
-            f"{html.link('/', 'Choose the package directories')} first.</p>"
-        )
-        return render(request, "Overview", body, counters=counters)
     found = studyfacts.find_results(app.project.root, chosen.study_dir)
     reviews = status.review_dirs(loaded.spec, found)
-    sections = []
     heads = ["unit", *status.COLUMNS]
-    for pilot in status.pilot_status(loaded.spec, chosen.pilots, reviews, found):
-        title = f"<h2>Pilot {html.esc(pilot.package)}</h2>"
-        if pilot.problem:
-            sections.append(f'{title}<p class="error">{html.esc(pilot.problem)}</p>')
-            continue
-        rows = [
-            r
-            for row in pilot.rows
-            for r in unit_rows(app.project.root, row, bool(chosen.study))
-        ]
-        sections.append(
-            f'{title}<p class="note">{html.esc(pilot.path)}</p>'
-            + html.table(heads, rows)
-        )
+    rows = [
+        r
+        for row in status.project_rows(loaded.spec, reviews, found)
+        for r in unit_rows(app.project.root, row, bool(chosen.study))
+    ]
+    sections = [html.table(heads, rows)]
     if chosen.study:
         sections.insert(0, _overview_lead(app, loaded.spec, chosen))
         sections.insert(
@@ -2243,9 +2145,7 @@ def _step(request: Request) -> tuple[steps.Step, steps.Context] | Response:
                 "and save the values again: the file is then written anew.",
             )  # fmt: skip
         machine = config.MachineConfig()
-    return step, steps.Context(
-        root, spec, ui.pilots, machine, ui.protocol, ui.study_dir, ui.plan
-    )
+    return step, steps.Context(root, spec, machine, ui.protocol, ui.study_dir, ui.plan)
 
 
 def step_page(request: Request) -> Response:
@@ -2455,7 +2355,6 @@ def _route(method: str, pattern: str, handler: Handler) -> Route:
 
 ROUTES: tuple[Route, ...] = (
     _route("GET", r"/", start_page),
-    _route("POST", r"/pilots", post_pilots),
     _route("GET", r"/overview", overview_page),
     _route("GET", r"/jobs", jobs_page),
     _route("GET", rf"/jobs/({JOB_ID.pattern})", job_page),

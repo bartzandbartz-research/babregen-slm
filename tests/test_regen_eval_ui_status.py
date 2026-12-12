@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The overview: the state of every unit of the pilots and of the review directories."""
+"""The overview: the state of every unit of the project and of the review directories."""
 
 from __future__ import annotations
 
@@ -27,11 +27,10 @@ from babregen_slm.ui import html, status
 pytestmark = pytest.mark.regen
 
 
-def rows(spec, pilots=("samplepkg.core", "samplepkg.app"), reviews=()):
+def rows(spec, reviews=()):
     found = studyfacts.find_results(spec.root)
     reviews = reviews or status.review_dirs(spec, found)
-    out = status.pilot_status(spec, pilots, reviews, found)
-    return {r.module: r for p in out for r in p.rows}
+    return {r.module: r for r in status.project_rows(spec, reviews, found)}
 
 
 def cells(row):
@@ -155,9 +154,7 @@ def test_only_the_two_agent_steps_of_a_gate_wait_and_a_refusal_is_blocked(tmp_pa
     assert waiting == {"write-first", "write-second"}
     # the commit that the reason asks for is the next step itself: it is to do, not blocked
     assert labels["commit-seal"] == "to do"
-    studyplan.write_ui(
-        flow.root, studyplan.UiConfig(("samplepkg.core", "samplepkg.app"))
-    )
+    studyplan.write_ui(flow.root, studyplan.UiConfig())
     with running(flow.root) as srv:
         browser = Client(srv)
         browser.login()
@@ -249,9 +246,7 @@ def test_the_overview_page_shows_the_table_the_reasons_and_the_review_directorie
     tmp_path,
 ):
     flow = Flow(tmp_path)
-    studyplan.write_ui(
-        flow.root, studyplan.UiConfig(("samplepkg.core", "samplepkg.app"))
-    )
+    studyplan.write_ui(flow.root, studyplan.UiConfig())
     write_report(
         flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
     )
@@ -281,15 +276,13 @@ def test_the_overview_page_shows_the_table_the_reasons_and_the_review_directorie
 
 def test_the_status_rows_say_whether_a_record_exists(repo):
     spec = load_spec(repo)
-    core, app, gone = status.pilot_status(
-        spec, ("samplepkg.core", "samplepkg.app", "samplepkg.gone")
+    app, core = status.project_rows(spec)
+    assert (core.module, core.record) == (
+        "samplepkg.core.calc",
+        "regen/units/core.calc.toml",
     )
-    assert [(r.module, r.record) for r in core.rows] == [
-        ("samplepkg.core.calc", "regen/units/core.calc.toml")
-    ]
-    assert core.rows[0].has_record
-    assert [r.has_record for r in app.rows] == [False]
-    assert gone.problem and not gone.rows
+    assert core.has_record
+    assert (app.module, app.has_record) == ("samplepkg.app.main", False)
 
 
 # -- staleness and the buttons on the overview
@@ -616,11 +609,7 @@ def test_the_reports_and_the_reviews_of_a_study_are_found_and_come_last(sub):
     assert found.codings == ["regen/runs/zz/coding", f"{STUDY}/coding"]
     spec = load_spec(sub)
     reviews = status.review_dirs(spec, found)
-    row = {
-        r.module: r
-        for p in status.pilot_status(spec, ("samplepkg.core",), reviews, found)
-        for r in p.rows
-    }[UNIT]
+    row = {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
     # the row shows the report of the study, in which 2 mutants survive
     assert cells(row)["mutation"].text.endswith("of 4")
     assert "start the gate for the 2 survivors" in row.next
@@ -637,11 +626,7 @@ def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
     assert [row[1] for row in status.study_rows(found, STUDY)] == names
     spec = load_spec(sub)
     reviews = status.review_dirs(spec, found)
-    row = {
-        r.module: r
-        for p in status.pilot_status(spec, ("samplepkg.core",), reviews, found)
-        for r in p.rows
-    }[UNIT]
+    row = {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
     # the row shows the newest report, and the stage says that the unit has three; a unit
     # is counted once, with the survivors of its newest report
     assert "start the gate for the 1 survivors" in row.next
@@ -673,7 +658,7 @@ def test_the_overview_lists_what_the_study_holds_and_links_its_steps(sub):
         web.login()
         bare = web.get("/overview").body
         assert "No study directory is named" in bare and "badge running" not in bare
-        studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), study="study"))
+        studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
         page = web.get("/overview").body
         git(sub.parent, "add", "-A")
         git(sub.parent, "commit", "-q", "-m", "the machine part")
@@ -985,7 +970,7 @@ def test_the_machine_part_of_a_study_is_committed_with_one_button(sub):
         web = Client(server)
         web.login()
         assert web.get("/study/commit").status == 400  # no study is named
-        studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), study="study"))
+        studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
         git(sub, "add", "regen/ui.toml")
         git(sub, "commit", "-q", "-m", "name the study")
         overview = web.get("/overview").body
@@ -1020,7 +1005,7 @@ def test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps(sub):
         web = Client(server)
         web.login()
         bare = web.get("/overview").body
-        studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), study="study"))
+        studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
         named = web.get("/overview").body
     assert "next: run the mutation analysis of core.calc" in bare
     assert "next: run the mutation analysis" not in named

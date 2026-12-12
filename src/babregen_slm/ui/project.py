@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The project of the interface: its git directory, its state directory and its pilots.
+"""The project of the interface: its git directory, its state directory and its modules.
 
 A project is a directory with a ``regen/`` tree inside a git repository. The server keeps
 everything it writes for this clone below the git directory, in
-``<git-dir>/babregen-ui/<key>/``, where git never tracks it. The package directories that
-the person may choose as pilots are listed by the server itself; a request never names a
-path, it names one of these.
+``<git-dir>/babregen-ui/<key>/``, where git never tracks it. The modules of the project
+are listed by the server itself; a request never names a path, it names one of these.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen i
 from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec, SpecError, load_spec
 
-__all__ = ["Loaded", "Package", "Project", "load", "packages", "pilot_modules"]
+__all__ = ["Loaded", "Project", "load", "project_modules"]
 
 
 @dataclass(frozen=True)
@@ -117,25 +116,6 @@ def unit_stem(spec: RegenSpec, module: str) -> str:
 
 
 @dataclass(frozen=True)
-class Package:
-    """A package directory that can be a pilot.
-
-    Attributes:
-        name (str): The dotted name, for example ``mathregen`` or ``mathregen.core``.
-        path (str): The POSIX path below the project root.
-        modules (tuple[str, ...]): The dotted names of the modules directly in it; each
-            is a unit that can be recorded.
-        recorded (tuple[str, ...]): The modules of `modules` that have a unit record.
-
-    """
-
-    name: str
-    path: str
-    modules: tuple[str, ...]
-    recorded: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class Loaded:
     """The records of a project, or the reason they could not be read.
 
@@ -177,8 +157,9 @@ def load(root: Path) -> Loaded:
         return Loaded(None, str(exc))
 
 
-def packages(spec: RegenSpec) -> tuple[Package, ...]:
-    """The package of the architecture record and its subpackages, in path order.
+def project_modules(spec: RegenSpec) -> tuple[str, ...]:
+    """The modules of the project: those directly in the package of the architecture
+    record and in each of its subpackages, in path order.
 
     A subpackage is a directory with an ``__init__.py`` whose name is an identifier.
     Links to directories are not followed.
@@ -187,8 +168,8 @@ def packages(spec: RegenSpec) -> tuple[Package, ...]:
         spec: The loaded records.
 
     Returns:
-        tuple[Package, ...]: One entry per package directory; none if the directory of
-        the package does not exist.
+        tuple[str, ...]: The dotted module names, each a unit that can be recorded; none
+        if the directory of the package does not exist.
 
     """
     architecture = spec.architecture
@@ -203,34 +184,9 @@ def packages(spec: RegenSpec) -> tuple[Package, ...]:
         if found.parent != base
         and all(part.isidentifier() for part in found.parent.relative_to(base).parts)
     )
-    found_packages = []
-    for directory in directories:
-        parts = (architecture.package, *directory.relative_to(base).parts)
-        modules = tuple(
-            ".".join((*parts, path.stem))
-            for path in sorted(directory.glob("*.py"))
-            if path.is_file() and path.stem.isidentifier() and path.stem != "__init__"
-        )
-        found_packages.append(
-            Package(
-                ".".join(parts),
-                directory.relative_to(top).as_posix(),
-                modules,
-                tuple(name for name in modules if name in spec.units),
-            )
-        )
-    return tuple(found_packages)
-
-
-def pilot_modules(spec: RegenSpec, pilots: tuple[str, ...]) -> tuple[str, ...]:
-    """The modules of the chosen pilots, each package listed once, in the order chosen.
-
-    A pilot that is no longer a package directory contributes nothing.
-    """
-    by_name = {package.name: package for package in packages(spec)}
     return tuple(
-        module
-        for pilot in dict.fromkeys(pilots)
-        if pilot in by_name
-        for module in by_name[pilot].modules
+        ".".join((architecture.package, *directory.relative_to(base).parts, path.stem))
+        for directory in directories
+        for path in sorted(directory.glob("*.py"))
+        if path.is_file() and path.stem.isidentifier() and path.stem != "__init__"
     )

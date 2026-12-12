@@ -438,7 +438,7 @@ def test_a_real_local_run_against_a_fake_model_server(browser, sub):
                 None, config.LocalOptions("fake-model", "ab" * 32, 32768, server.url)
             ),
         )
-        studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), "why-add"))
+        studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add"))
         git(sub, "add", "-A")
         git(sub, "commit", "-q", "-m", "protocol")
         assert "<button" in browser.get("/step/local").body
@@ -514,7 +514,7 @@ def test_a_check_box_survives_the_preview_and_the_start_of_local_through_the_soc
         None, config.LocalOptions("fake-model", "ab" * 32, 32768, "http://127.0.0.1:9")
     )
     config.write_machine(Project.open(sub).state_dir, machine)
-    studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), "why-add"))
+    studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add"))
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "protocol")
     fields = {"unit": UNIT, "attempts": "1", "seed": "5", "canary": "on"}
@@ -999,9 +999,7 @@ def test_a_real_study_through_the_interface_is_what_the_report_reads(browser, su
         config.write_machine(
             Project.open(sub).state_dir, config.MachineConfig(None, local)
         )
-        studyplan.write_ui(
-            sub, studyplan.UiConfig(("samplepkg.core",), "why-add", "study")
-        )
+        studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add", study="study"))
         git(sub, "add", "-A")
         git(sub, "commit", "-q", "-m", "protocol")
         fields = {"unit": UNIT, "candidate": MODULE, "base": "HEAD"}

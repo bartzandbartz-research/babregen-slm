@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 summary = """
-The route table and the pages of the interface: the start page with the pilots and the study,
+The route table and the pages of the interface: the start page with the protocol and the study,
 the overview with the units, the study and the review directories, the pages of a step and of
 a job, the settings of this machine, and the commit of the machine part of a study."""
 pace = "slow"
@@ -53,11 +53,10 @@ A regen/ui.toml that cannot be read leaves the pages that do not read it, and th
 needs it names the file below the project and says to correct it and to reload. A damaged
 machine.toml is shown on the settings page above a form whose save writes the file anew, and
 it stops only the step that reads it. A save of the start page that changes nothing leaves a
-hand-written regen/ui.toml as it is, and the job of the pilots says if no study directory is
-named. A reserved directory cannot be the study directory by another case."""
+hand-written regen/ui.toml as it is. A reserved directory cannot be the study directory by another case."""
 reason = """
 One wrong character in a configuration file turned every page into "500", also the settings
-page, which is the one editor of a file below the git directory. "Save and continue" without
+page, which is the one editor of a file below the git directory. A save of the start page without
 a change rewrote a tracked file that a study freezes (deep check of 2026-12-05, finding F16 and R1-11, R1-12)."""
 evaluations = [
     "test_a_damaged_ui_toml_leaves_the_pages_that_do_not_read_it",
@@ -66,7 +65,6 @@ evaluations = [
     "test_a_damaged_machine_toml_stops_only_the_step_that_reads_it",
     "test_a_save_repairs_a_damaged_machine_toml",
     "test_a_save_without_a_change_leaves_a_hand_written_ui_toml_as_it_is",
-    "test_the_job_of_the_pilots_says_that_no_study_directory_is_named",
     "test_a_study_cannot_take_a_reserved_directory_by_its_case",
 ]
 decisions = ["interface-from-babregen"]
@@ -235,5 +233,20 @@ Template and reasoning mode were chosen from two lists by reading clause (6) of 
 nothing said that a saved value was not the one of the study (study of 2026-12-11)."""
 evaluations = [
     "test_the_plan_of_the_study_proposes_the_generator_and_a_saved_value_is_compared",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-10"
+scope = "the start page"
+invariant = """
+The start page asks for the protocol record and the study directory and for nothing else.
+No route chooses package directories: every module below the package directory of the
+project is listed on the overview, whatever regen/ui.toml holds."""
+reason = """
+A study is the only kind of work. The choice of package directories is gone from the core, and
+a page that asked for it would write a key that regen/ui.toml refuses."""
+evaluations = [
+    "test_the_start_page_has_no_route_that_chooses_directories",
 ]
 decisions = ["interface-from-babregen"]

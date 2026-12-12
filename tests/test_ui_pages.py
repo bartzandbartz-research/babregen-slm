@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The pages of stage 1a: start, pilots, overview, jobs and settings."""
+"""The pages of stage 1a: start, overview, jobs and settings."""
 
 from __future__ import annotations
 
 import re
 import stat
-import tomllib
 
 import pytest
 from babregen import studyplan
@@ -31,16 +30,6 @@ def client(live):
     return browser
 
 
-def boxes(page: str) -> list[tuple[str, bool]]:
-    """The check boxes of a page: value and whether it is ticked."""
-    return [
-        (m.group(1), "checked" in m.group(0))
-        for m in re.finditer(
-            r'<input type="checkbox" name="pilot" value="([^"]*)"[^>]*>', page
-        )
-    ]
-
-
 def job_of(reply) -> str:
     assert reply.status == 303, reply.body
     match = re.fullmatch(r"/jobs/(\d{8}T\d{6}Z-[0-9a-f]{6})", reply.headers["location"])
@@ -48,62 +37,18 @@ def job_of(reply) -> str:
     return match.group(1)
 
 
-def test_the_start_page_lists_the_package_directories_and_ticks_nothing(client):
+def test_the_start_page_names_the_project_and_asks_for_no_choice_of_directories(
+    client, git_repo
+):
+    studyplan.write_ui(git_repo, studyplan.UiConfig())
     page = client.get("/").body
-    assert boxes(page) == [
-        ("samplepkg", False),
-        ("samplepkg.app", False),
-        ("samplepkg.core", False),
-    ]
     assert "<main>" in page and 'class="bar"' in page
-    assert "pilots: 0 chosen" in page
-    assert "samplepkg.core" in page and "src/samplepkg/core" in page
-    assert "1 unit records" in page
-    assert "Save and continue" in page
-
-
-def test_a_post_of_pilots_makes_a_job_that_writes_ui_toml(client, git_repo):
-    reply = client.post("/pilots", {"pilot": ["samplepkg.core", "samplepkg"]})
-    job_id = job_of(reply)
-    saved = tomllib.loads((git_repo / "regen" / "ui.toml").read_text())
-    assert saved == {
-        "format": 1,
-        "pilots": ["samplepkg", "samplepkg.core"],
-        "protocol": "regen-protocol",
-    }
-    page = client.get(f"/jobs/{job_id}").body
-    assert "regen/ui.toml" in page and "untracked" in page
-    assert 'href="/overview"' in page and "pilots" in page
-    record = Project.open(git_repo).state_dir / "jobs" / job_id / "job.toml"
-    assert tomllib.loads(record.read_text())["files"] == ["regen/ui.toml"]
-    # the file is outside the tree that git reports as the state of the project's jobs
-    assert "pilots: 2 chosen" in client.get("/").body
-    assert [v for v, ticked in boxes(client.get("/").body) if ticked] == [
-        "samplepkg",
-        "samplepkg.core",
-    ]
-
-
-def test_the_chosen_protocol_is_kept_when_the_pilots_change(client, git_repo):
-    studyplan.write_ui(git_repo, studyplan.UiConfig(("samplepkg",), "my-protocol"))
-    job_of(client.post("/pilots", {"pilot": "samplepkg.core"}))
-    assert studyplan.load_ui(git_repo) == studyplan.UiConfig(
-        ("samplepkg.core",), "my-protocol"
-    )
-
-
-def test_the_study_directory_is_kept_when_the_pilots_change(client, git_repo):
-    studyplan.write_ui(
-        git_repo, studyplan.UiConfig(("samplepkg",), "my-protocol", "study")
-    )
-    job_of(client.post("/pilots", {"pilot": "samplepkg.core"}))
-    assert studyplan.load_ui(git_repo) == studyplan.UiConfig(
-        ("samplepkg.core",), "my-protocol", "study"
-    )
+    assert "pilot" not in page.lower() and 'type="checkbox"' not in page
+    assert "package &quot;samplepkg&quot;" in page or 'package "samplepkg"' in page
 
 
 def test_the_start_page_sets_the_protocol_and_the_study_directory(client, git_repo):
-    studyplan.write_ui(git_repo, studyplan.UiConfig(("samplepkg.core",)))
+    studyplan.write_ui(git_repo, studyplan.UiConfig())
     page = client.get("/").body
     assert "<h2>The protocol and the study directory</h2>" in page
     assert '<option value="why-add">why-add</option>' in page  # a decision record
@@ -113,7 +58,7 @@ def test_the_start_page_sets_the_protocol_and_the_study_directory(client, git_re
     reply = client.post("/project", {"protocol": "why-add", "study": "study"})
     job = client.get(f"/jobs/{job_of(reply)}").body
     assert studyplan.load_ui(git_repo) == studyplan.UiConfig(
-        ("samplepkg.core",), "why-add", "study"
+        protocol="why-add", study="study"
     )
     assert "<h1>Set the protocol and the study directory</h1>" in job
     assert "set the protocol and the study directory of the interface" in job
@@ -180,45 +125,26 @@ def test_a_list_and_a_wide_cell_are_built_from_escaped_values():
     assert '<td>1</td><td colspan="2">the <b>rest</b></td>' in table
 
 
-def test_a_pilot_must_be_one_that_the_server_listed(client, git_repo):
-    for posted in (
-        {"pilot": "samplepkg.nope"},
-        {"pilot": "../../etc"},
-        {"pilot": ["samplepkg", "src/samplepkg/core"]},
-        {"pilot": "samplepkg.core.calc"},
-    ):
-        reply = client.post("/pilots", posted)
-        assert reply.status == 400, posted
-    assert client.post("/pilots", {}).status == 400
-    assert not (git_repo / "regen" / "ui.toml").exists()
-    assert "No action has run yet" in client.get("/jobs").body
-
-
-def test_the_overview_lists_the_pilots_with_their_modules(client, git_repo):
-    assert "No pilot is chosen yet" in client.get("/overview").body
-    job_of(client.post("/pilots", {"pilot": ["samplepkg.core", "samplepkg.app"]}))
+def test_the_overview_lists_the_modules_of_the_project_in_one_table(client, git_repo):
+    studyplan.write_ui(git_repo, studyplan.UiConfig())
+    git(git_repo, "add", "regen/ui.toml")
+    git(git_repo, "commit", "-q", "-m", "ui")
     page = client.get("/overview").body
-    assert "Pilot samplepkg.core" in page and "Pilot samplepkg.app" in page
+    assert "pilot" not in page.lower()
     assert "samplepkg.core.calc" in page and "regen/units/core.calc.toml" in page
     assert "samplepkg.app.main" in page and ">none<" in page
     assert "/step/new-unit?module=samplepkg.app.main" in page
     assert 'target="_blank" rel="noopener"' in page
     assert "vscode://file" in page and "units/core.calc.toml" in page
-    assert "not committed: 1" in page  # regen/ui.toml was written and is not committed
-    git(git_repo, "add", "regen/ui.toml")
-    git(git_repo, "commit", "-q", "-m", "pilots")
-    assert "not committed: 0" in client.get("/overview").body
-
-
-def test_the_overview_says_so_for_a_pilot_that_is_gone(client, git_repo):
-    studyplan.write_ui(git_repo, studyplan.UiConfig(("samplepkg.gone",)))
-    page = client.get("/overview").body
-    assert "Pilot samplepkg.gone" in page and "was not found" in page
+    assert page.count("<table") == 1  # one table for the project, a row per module
+    assert "not committed: 0" in page
+    (git_repo / "regen" / "ui.toml").write_text("format = 1\nprotocol = 'ok'\n")
+    assert "not committed: 1" in client.get("/overview").body
 
 
 def test_the_jobs_page_lists_every_job_newest_first(client):
-    first = job_of(client.post("/pilots", {"pilot": "samplepkg"}))
-    second = job_of(client.post("/pilots", {"pilot": "samplepkg.core"}))
+    first = job_of(client.post("/project", {"protocol": "why-add", "study": "one"}))
+    second = job_of(client.post("/project", {"protocol": "why-add", "study": "two"}))
     page = client.get("/jobs").body
     assert page.index(second) < page.index(first)
     assert page.count('class="badge ok"') == 2
@@ -291,9 +217,7 @@ def test_every_dynamic_value_is_escaped(git_repo, tmp_path):
     config.write_machine(
         state, config.MachineConfig(None, config.LocalOptions(model=hostile))
     )
-    (git_repo / "regen" / "ui.toml").write_text(
-        "format = 1\npilots = []\nprotocol = 'ok'\n"
-    )
+    (git_repo / "regen" / "ui.toml").write_text("format = 1\nprotocol = 'ok'\n")
     with running(git_repo) as srv:
         browser = Client(srv)
         browser.login()

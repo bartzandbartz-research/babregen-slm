@@ -45,9 +45,7 @@ def hostile(git_repo):
         key = old.split(" = ")[0]
         new = f"{key} = ['''{MARK}''']" if "[" in old else f"{key} = '''{MARK}'''"
         edit(git_repo, DECISION_FILE, old, new)
-    (git_repo / "regen" / "ui.toml").write_text(
-        'format = 1\npilots = ["samplepkg.core"]\n'
-    )
+    (git_repo / "regen" / "ui.toml").write_text("format = 1\n")
     git(git_repo, "add", ".")
     git(git_repo, "commit", "-q", "-m", f"records {MARK}")
     return git_repo
@@ -124,7 +122,6 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
                 "/settings", {"model": MARK, "endpoint": MARK, "token": token}
             ),
             browser.post("/project", {"protocol": MARK, "study": MARK, "token": token}),
-            browser.post("/pilots", {"pilot": MARK, "token": token}),
             browser.get(f"/step/context?unit={quote(MARK)}"),
             browser.get(f"/step/deletion-test?unit={quote(MARK)}&x={quote(MARK)}"),
         ]

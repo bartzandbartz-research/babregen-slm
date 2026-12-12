@@ -20,7 +20,7 @@ from babregen import load_spec, studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from conftest import git
 from ui_longhelp import fixture_report
-from ui_study_help import PILOTS, STUDY, UNIT, run, run_toml
+from ui_study_help import STUDY, UNIT, run, run_toml
 
 from babregen_slm.ui import config, guide, status
 from babregen_slm.ui.jobs import Job
@@ -50,7 +50,7 @@ SET = config.MachineConfig(
 
 
 def act(sub, plan=PLAN, machine=SET, running=None, changed=None) -> guide.Action:
-    ui = studyplan.UiConfig(PILOTS, protocol="why-add", study="study", plan=plan)
+    ui = studyplan.UiConfig(protocol="why-add", study="study", plan=plan)
     spec = load_spec(sub)
     found = studyfacts.find_results(sub, STUDY)
     reviews = status.review_dirs(spec, found)
@@ -106,7 +106,7 @@ def rescored(sub, second: bool = True) -> None:
 
 def committed(sub, second: bool = True) -> None:
     rescored(sub, second)
-    studyplan.write_ui(sub, studyplan.UiConfig(PILOTS, study="study"))
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "chore(regen): the machine part")
 

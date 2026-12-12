@@ -550,7 +550,7 @@ def test_a_second_long_start_over_the_socket_answers_409_with_a_link(
             f'href="/jobs/{first.id}"' in reply.body
             and "Mutation analysis" in reply.body
         )
-        writer = browser.post("/pilots", {"pilot": "samplepkg.core"})
+        writer = browser.post("/project", {"protocol": "why-add"})
         assert writer.status == 409 and "waits until it ends" in writer.body
         assert (
             browser.post("/step/check", {}).status == 303

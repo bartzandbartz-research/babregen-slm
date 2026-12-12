@@ -25,7 +25,7 @@ depends_on = [
     "babregen_slm.ui",
     "babregen_slm.ui.config.MachineConfig",
     "babregen_slm.ui.jobs.Outcome",
-    "babregen_slm.ui.project.pilot_modules",
+    "babregen_slm.ui.project.project_modules",
 ]
 evaluations = ["tests/test_regen_eval_ui_steps.py", "tests/test_regen_eval_ui_longsteps.py"]
 unit_tests = []
@@ -35,7 +35,7 @@ id = "UISTP-1"
 scope = "read_values, form_html, STEPS"
 invariant = """
 Every step has a form. A value is accepted only if it is one of the listed options (units,
-modules of the pilots, decisions, kinds, check IDs), a required text is not empty, and a text
+modules of the project, decisions, kinds, check IDs), a required text is not empty, and a text
 is short and free of control characters; anything else is refused before a job is made. A
 unit that the overview links is preselected only if it is listed."""
 reason = """

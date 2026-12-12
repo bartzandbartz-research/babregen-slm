@@ -52,9 +52,7 @@ def project(tmp: Path, *, study: bool = False, second: bool = True):
     if second:
         made.copy_run(SECOND)
     if study:
-        studyplan.write_ui(
-            made.root, studyplan.UiConfig(("samplepkg.core",), study="study")
-        )
+        studyplan.write_ui(made.root, studyplan.UiConfig(study="study"))
     git(made.root, "add", "-A", ".")
     git(made.root, "commit", "-q", "-m", "the runs")
     made.since = git(made.root, "rev-parse", "HEAD")

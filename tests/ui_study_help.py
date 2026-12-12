@@ -21,7 +21,6 @@ from babregen_slm.ui import status
 
 STUDY = "regen/runs/study"
 UNIT = "samplepkg.core.calc"
-PILOTS = ("samplepkg.core",)
 
 
 def run_toml(directory: Path, **top) -> None:
@@ -56,7 +55,7 @@ def run(sub: Path, name: str, seed: int = 1, **top) -> Path:
 
 
 def name_the_study(sub: Path) -> None:
-    studyplan.write_ui(sub, studyplan.UiConfig(PILOTS, study="study"))
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
 
 
 def stages(sub: Path, changed: int | None = None) -> dict[str, status.Stage]:
@@ -81,11 +80,7 @@ def unit_row(sub: Path, study: str = STUDY, reviews=None) -> status.UnitRow:
     found = studyfacts.find_results(sub, study)
     if reviews is None:
         reviews = status.review_dirs(spec, found)
-    return {
-        r.module: r
-        for p in status.pilot_status(spec, PILOTS, reviews, found)
-        for r in p.rows
-    }[UNIT]
+    return {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
 
 
 def cells(row: status.UnitRow) -> dict[str, status.Cell]:

@@ -37,7 +37,7 @@ def finish(browser, job: str, seconds: float = 120):
 
 
 def context(sub, **more) -> steps.Context:
-    return steps.Context(sub, load_spec(sub), ("samplepkg.core",), **more)
+    return steps.Context(sub, load_spec(sub), **more)
 
 
 def values(step, **given):

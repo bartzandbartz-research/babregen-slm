@@ -157,16 +157,9 @@ def not_committed(app: App) -> str:
 
 
 def bar(app: App) -> list[tuple[str, object]]:
-    """The counters of the top bar. A ``regen/ui.toml`` that cannot be read is said in the
-    place of the count of the pilots: a page that does not need the file is still served.
-    """
-    try:
-        pilots = f"{len(studyplan.load_ui(app.project.root).pilots)} chosen"
-    except ConfigurationError:
-        pilots = "regen/ui.toml cannot be read"
+    """The counters of the top bar."""
     running = app.store.current()
     return [
-        ("pilots", pilots),
         ("running", running.title if running else "nothing"),
         ("not committed", not_committed(app)),
     ]
@@ -240,7 +233,7 @@ def unreadable(request: Request, loaded: Loaded) -> str:
             "<p>This project has no architecture record yet. Print the example with "
             "<code>babregen example architecture</code>, save it as "
             f"{html.editor_link(root / 'regen' / 'architecture.toml', text='regen/architecture.toml')}"
-            ", and reload this page. Pilots can be chosen once the record loads.</p>"
+            ", and reload this page.</p>"
         )
         return hint
     return (

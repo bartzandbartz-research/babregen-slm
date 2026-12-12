@@ -351,27 +351,11 @@ def test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study(sub):
 # --- the start page --------------------------------------------------------------------------
 
 
-def test_the_job_of_the_pilots_says_that_no_study_directory_is_named(sub):
-    """R3-27. The start page has two forms: the pilots ("Save and continue") and the
-    protocol with the study directory ("Save"). A reader who ticks a pilot, types the
-    study directory and presses "Save and continue" loses the study directory without a
-    word: a browser sends the fields of one form."""
-
-    with running(sub) as server:
-        web = Client(server)
-        web.login()
-        page = web.get("/").body
-        forms = re.findall(
-            r'<form method="post" action="([^"]+)"', page.split("</main>")[0]
-        )
-        assert forms == ["/pilots", "/project"]  # recorded: two forms, two buttons
-        # what the browser sends for "Save and continue": the fields of the first form
-        reply = web.post("/pilots", {"pilot": "samplepkg.core"})
-        assert reply.status == 303
-        said = web.get(reply.headers["location"]).body
-    assert studyplan.load_ui(sub).study == ""  # recorded: the typed name is not saved
-    # what would be right: the result says that the study directory is still not named
-    assert "study" in text_of(said.split("<main>", 1)[1]).lower()
+def test_the_start_page_has_no_route_that_chooses_directories():
+    """A study is the only kind of work: there is nothing to choose below the project. The
+    path is the one that the start page posted to in the releases before 0.14."""
+    assert routes.resolve("POST", "/pilots") is None
+    assert routes.resolve("GET", "/pilots") is None
 
 
 def test_a_run_does_not_start_against_a_server_that_is_not_ready(
@@ -384,7 +368,7 @@ def test_a_run_does_not_start_against_a_server_that_is_not_ready(
         None, config.LocalOptions("fake-model", "ab" * 32, 32768, "http://127.0.0.1:9")
     )
     config.write_machine(Project.open(sub).state_dir, machine)
-    studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), "why-add"))
+    studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add"))
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "protocol")
     fields = {"unit": "samplepkg.core.calc", "attempts": "1", "seed": "5"}

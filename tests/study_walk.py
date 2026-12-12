@@ -304,9 +304,7 @@ def freeze(base: Path) -> Path:
     text = arch.read_text(encoding="utf-8")
     assert "decisions = []" in text
     arch.write_text(text.replace("decisions = []", 'decisions = ["my-study"]'))
-    studyplan.write_ui(
-        root, studyplan.UiConfig(("samplepkg.core",), "my-study", "study")
-    )
+    studyplan.write_ui(root, studyplan.UiConfig(protocol="my-study", study="study"))
     script = root / A / "propose_coding.py"
     script.parent.mkdir(parents=True)
     script.write_text(PROPOSE_CODING, encoding="utf-8")

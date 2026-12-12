@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 summary = """
-The overview of the interface: one entry per pilot with one row per module, the
+The overview of the interface: one table of the project with one row per module, the
 state of the record, the check, the deletion test, the mutation report, the gate, the run and
 the coding, what comes next and why it is blocked, and the gate and coding directories of the
 project through the two status functions of the review engine. Nothing below sealed/ or
@@ -23,40 +23,39 @@ public = [
     "OPERATOR_SCRIPT",
     "OPERATOR_STEPS",
     "Cell",
-    "PilotStatus",
     "ReviewDir",
     "Stage",
     "UnitRow",
     "review_id",
-    "pilot_status",
+    "project_rows",
     "review_dirs",
     "study_rows",
     "study_stages",
     "waits_for_operator",
 ]
 depends_on = [
-    "babregen_slm.ui.project.packages",
+    "babregen_slm.ui.project.project_modules",
 ]
 evaluations = ["tests/test_regen_eval_ui_status.py"]
 unit_tests = []
 
 [[intent]]
 id = "UISTA-1"
-scope = "pilot_status, UnitRow"
+scope = "project_rows, UnitRow"
 invariant = """
-Every pilot gives one entry in the order chosen, and every module directly in its package
-directory gives one row that names the record of the unit if there is one. A pilot that is
-not a package directory any more gives an entry with a reason and no rows."""
+Every module directly in the package directory of the project or in one of its subpackages
+gives one row that names the record of the unit if there is one. A project whose package
+directory is not found has no rows."""
 reason = """
-The person decides from this table what to do next. A pilot that disappeared must be said,
-not dropped, and a module without a record is the first thing to do."""
+The person decides from this table what to do next. A module without a record is the first
+thing to do, so it is listed as well."""
 evaluations = ["test_the_status_rows_say_whether_a_record_exists"]
 decisions = ["interface-from-babregen"]
 
 
 [[intent]]
 id = "UISTA-2"
-scope = "pilot_status, UnitRow"
+scope = "project_rows, UnitRow"
 invariant = """
 The first step that is not done decides the line of a unit and says what comes next; the
 steps after it show waits. A missing record or an error of the record blocks every step and
@@ -130,7 +129,7 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UISTA-5"
-scope = "find_results, pilot_status, review_dirs"
+scope = "find_results, project_rows, review_dirs"
 invariant = """
 One corrupt file does not stop the overview: a report or run record that is not valid TOML is listed
 as unreadable below the table, a report whose numbers are wrong shows as unreadable in its row, a

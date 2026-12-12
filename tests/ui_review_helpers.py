@@ -48,7 +48,7 @@ class SubFlow(Flow):
         git(outer, "init", "-q", "-b", "main")
         git(outer, "config", "user.name", "Rater")
         git(outer, "config", "user.email", "rater@example.org")
-        studyplan.write_ui(root, studyplan.UiConfig(("samplepkg.core",)))
+        studyplan.write_ui(root, studyplan.UiConfig())
         git(outer, "add", ".")
         git(outer, "commit", "-q", "-m", "init")
         self.root = root
@@ -89,7 +89,7 @@ def sub_coding(tmp_path: Path) -> Project:
     git(outer, "init", "-q", "-b", "main")
     git(outer, "config", "user.name", "Rater")
     git(outer, "config", "user.email", "rater@example.org")
-    studyplan.write_ui(root, studyplan.UiConfig(("samplepkg.core",)))
+    studyplan.write_ui(root, studyplan.UiConfig())
     git(outer, "add", ".")
     git(outer, "commit", "-q", "-m", "base")
     base = git(outer, "rev-parse", "HEAD")

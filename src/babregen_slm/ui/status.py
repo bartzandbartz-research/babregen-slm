@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The overview: what is done and what is next for every unit of the pilots.
+"""The overview: what is done and what is next for every unit of the project.
 
 A unit row has one cell per column of the overview (record, check, deletion test, mutation,
 gate, run, coding). The first step that is not done decides the line of the unit and says
@@ -41,7 +41,7 @@ from babregen.studyfacts import (
 )
 from babregen.studyplan import StudyPlan
 
-from babregen_slm.ui.project import below_project, packages, plain, unit_stem
+from babregen_slm.ui.project import below_project, plain, project_modules, unit_stem
 
 __all__ = [
     "AFTER_SCRIPT",
@@ -56,12 +56,10 @@ __all__ = [
     "START_NOTE",
     "STOP_CLASSES",
     "Cell",
-    "PilotStatus",
     "ReviewDir",
     "Stage",
     "UnitRow",
     "operator_lines",
-    "pilot_status",
     "review_dirs",
     "review_id",
     "study_gaps",
@@ -142,7 +140,7 @@ class Cell:
 
 @dataclass(frozen=True)
 class UnitRow:
-    """One module of a pilot.
+    """One module of the project.
 
     Attributes:
         module (str): The dotted module name, which is also the name of its unit.
@@ -228,23 +226,6 @@ class ReviewDir:
         if self.kind == "coding" and step == "propose":
             return "finished"
         return "to do" if step.startswith(_GIT_STEPS) else "blocked"
-
-
-@dataclass(frozen=True)
-class PilotStatus:
-    """One pilot with its modules.
-
-    Attributes:
-        package (str): The dotted name of the package directory.
-        path (str): Its path below the project root; ``""`` if the directory is gone.
-        rows (tuple[UnitRow, ...]): One row per module.
-        problem (str): A reason shown instead of rows, for a pilot that is not found.
-    """
-
-    package: str
-    path: str
-    rows: tuple[UnitRow, ...] = ()
-    problem: str = ""
 
 
 def study_rows(found: Results, study: str) -> list[list[str]]:
@@ -972,21 +953,9 @@ def _stale_report(spec: RegenSpec, path: str, data: dict) -> str:
     return ""
 
 
-def pilot_status(
-    spec: RegenSpec, pilots: tuple[str, ...], reviews: tuple[ReviewDir, ...] = (),
-    found: Results | None = None,
-) -> tuple[PilotStatus, ...]:  # fmt: skip
-    """The status of every chosen pilot, in the order chosen."""
+def project_rows(
+    spec: RegenSpec, reviews: tuple[ReviewDir, ...] = (), found: Results | None = None,
+) -> tuple[UnitRow, ...]:  # fmt: skip
+    """The status of every module of the project, one row each, in path order."""
     found = found or find_results(spec.root)
-    by_name = {package.name: package for package in packages(spec)}
-    result = []
-    for pilot in pilots:
-        package = by_name.get(pilot)
-        if package is None:
-            result.append(
-                PilotStatus(pilot, "", problem="this package directory was not found")
-            )
-            continue
-        rows = tuple(_row(spec, module, found, reviews) for module in package.modules)
-        result.append(PilotStatus(pilot, package.path, rows))
-    return tuple(result)
+    return tuple(_row(spec, module, found, reviews) for module in project_modules(spec))

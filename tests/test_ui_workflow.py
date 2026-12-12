@@ -187,12 +187,10 @@ def test_a_rejected_run_is_sent_to_coding_start_by_a_link(flow, web):
 
 
 def test_a_unit_without_a_record_is_sent_to_new_unit_in_its_next_line(flow):
-    studyplan.write_ui(
-        flow.root, studyplan.UiConfig(("samplepkg.core", "samplepkg.app"))
-    )
+    studyplan.write_ui(flow.root, studyplan.UiConfig())
     with site(flow.root) as web:
         page = overview(web)
-    row = status.pilot_status(flow.spec, ("samplepkg.app",))[0].rows[0]
+    row = {r.module: r for r in status.project_rows(flow.spec)}["samplepkg.app.main"]
     need(not row.has_record, "the sample package app has a record now")
     line = next_line(page, row.module)
     need("write the unit record" in text_of(line), text_of(line))
@@ -223,8 +221,7 @@ def test_a_coding_in_progress_is_linked_from_the_row_of_its_unit(flow, web):
         "coding", "regen/runs/coding/2026-01-03", (STEM,), "started",
         status.CODING_NEXT["page"],
     )  # fmt: skip
-    (pilot,) = status.pilot_status(flow.spec, ("samplepkg.core",), (review,), found)
-    row = pilot.rows[0]
+    row = {r.module: r for r in status.project_rows(flow.spec, (review,), found)}[UNIT]
     need(row.next == "coding: build the next page", f"the row says: {row.next!r}")
     need(next_line(page), "the overview shows no next line for the unit")
     # the row as the overview renders it
@@ -484,16 +481,11 @@ def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
     """
     flow.upstream()
     git(flow.root, "rm", "-q", "regen/ui.toml")
-    git(flow.root, "commit", "-q", "-m", "no pilots chosen yet")
+    git(flow.root, "commit", "-q", "-m", "no regen/ui.toml yet")
     git(flow.root, "push", "-q")
     with site(flow.root) as web:
-        # the start page: choose the pilot, commit the choice
-        assert "samplepkg.core" in web.get("/").body
-        assert "No pilot is chosen yet" in web.get("/overview").body
-        chosen = web.post("/pilots", {"pilot": "samplepkg.core"})
-        done = wait_job(web, chosen)
-        assert done.exit_class == "ok", done.summary
-        commit_from_job(web, done.id)
+        # the project has no regen/ui.toml: the overview lists its modules all the same
+        assert "samplepkg.core" in web.get("/overview").body
         # the overview sends the unit to the mutation analysis
         line = next_line(overview(web))
         step = follow(line, "/step/mutate")

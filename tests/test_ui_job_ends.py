@@ -66,7 +66,7 @@ def study(sub, endpoint: str) -> None:
         "fake-model", "ab" * 32, 32768, endpoint, "qwen4", "off"
     )
     config.write_machine(Project.open(sub).state_dir, config.MachineConfig(None, local))
-    studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), "why-add", "study"))
+    studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add", study="study"))
     run_toml(sub / STUDY / "canary", protocol="canary")  # a run needs a canary
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "protocol")
@@ -268,7 +268,7 @@ SLEEP = "import time; time.sleep(600)"
 def test_the_page_of_a_stopped_job_names_the_next_action(git_repo):
     """The page of a job that was stopped with its server says that nothing is taken back
     and links the form of the same step, filled with the values of the job."""
-    studyplan.write_ui(git_repo, studyplan.UiConfig(("samplepkg.core",)))
+    studyplan.write_ui(git_repo, studyplan.UiConfig())
     store = JobStore(Project.open(git_repo).state_dir)
     store.runner.grace = 0.5
     job = store.runner.start(

@@ -84,7 +84,7 @@ note = "loads both files before it serves"
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
-note = "the pilots and the settings pages read and write the files"
+note = "the start page and the settings pages read and write the files"
 
 [[consumers]]
 ref = "tests/test_regen_eval_ui_config.py"

@@ -143,9 +143,9 @@ def sub(tmp_path):
     git(outer, "config", "user.email", "rater@example.org")
     git(outer, "add", ".")
     git(outer, "commit", "-q", "-m", "init")
-    studyplan.write_ui(root, studyplan.UiConfig(("samplepkg.core",)))
+    studyplan.write_ui(root, studyplan.UiConfig())
     git(outer, "add", ".")
-    git(outer, "commit", "-q", "-m", "pilots")
+    git(outer, "commit", "-q", "-m", "ui")
     return root
 
 

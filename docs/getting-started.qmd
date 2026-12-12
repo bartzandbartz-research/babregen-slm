@@ -86,17 +86,16 @@ panel stands beside every page, and the page `/coach` is reached from the panel.
 | page | address | what it holds |
 |:--|:--|:--|
 | Study | `/study` | the one next action of the study, the stages against the plan, every result |
-| Start | `/` | the choice of the pilots, the protocol record and the study directory |
-| Overview | `/overview` | one line per module of the pilots, and every gate and coding directory |
+| Start | `/` | the protocol record and the study directory |
+| Overview | `/overview` | one line per module of the project, and every gate and coding directory |
 | History | `/jobs` | the actions that the interface took, each with its result |
 | Settings | `/settings` | the port and the model of this machine |
 | Coach | `/coach`, from the panel | the form of a deviation, and a failed command to explain |
 
 : The five pages of the bar, and the page of the coach. {#tbl-gs-pages}
 
-A pilot is a package directory whose modules become units. Tick the pilots on the start
-page and save. The interface writes the choice to `regen/ui.toml`, a tracked file of the
-project, and the result page offers the commit button for it.
+The start page writes the protocol record and the study directory to `regen/ui.toml`, a
+tracked file of the project, and the result page offers the commit button for it.
 
 ## The settings
 

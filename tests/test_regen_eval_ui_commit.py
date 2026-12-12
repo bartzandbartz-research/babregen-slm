@@ -56,7 +56,11 @@ def clone(git_repo, tmp_path):
 pytestmark = pytest.mark.regen
 
 
-def job(*files: str, kind: str = "pilots", **inputs) -> Job:
+PROJECT = {"protocol": "why-add"}
+"""A post of the start page that writes regen/ui.toml."""
+
+
+def job(*files: str, kind: str = "project", **inputs) -> Job:
     return Job(
         "20260101T000000Z-000001", kind, "t", inputs, "x", "y", "ok", tuple(files)
     )
@@ -76,7 +80,10 @@ def test_a_commit_holds_exactly_the_named_files_with_the_shown_message(clone):
     write(clone, "regen/ui.toml", "format = 1\n")
     j = job("regen/ui.toml")
     plan = commit.plan_commit(clone, j)
-    assert plan.message == "chore(regen): choose the pilots of the interface"
+    assert (
+        plan.message
+        == "chore(regen): set the protocol and the study directory of the interface"
+    )
     assert plan.branch == "main" and plan.upstream == "origin/main"
     before = commits(clone)
     done = commit.run_commit(clone, j, plan.digest)
@@ -257,7 +264,14 @@ def test_a_job_of_a_kind_without_a_message_has_no_commit(clone):
     assert (
         commit.message_for(
             Job(
-                "20260101T000000Z-000001", "pilots", "t", {}, "x", "", "running", ("a",)
+                "20260101T000000Z-000001",
+                "project",
+                "t",
+                {},
+                "x",
+                "",
+                "running",
+                ("a",),
             )
         )
         is None
@@ -413,15 +427,16 @@ def job_id(reply) -> str:
 
 
 def test_the_commit_and_push_buttons_on_the_job_pages(clone):
-    studyplan.write_ui(clone, studyplan.UiConfig(("samplepkg.core",)))
+    studyplan.write_ui(clone, studyplan.UiConfig())
     with running(clone) as srv:
         browser = Client(srv)
         browser.login()
-        page = browser.get(
-            browser.post("/pilots", {"pilot": "samplepkg.core"}).headers["location"]
-        ).body
+        page = browser.get(browser.post("/project", PROJECT).headers["location"]).body
         assert "<h2>Commit</h2>" in page and "regen/ui.toml" in page
-        assert "chore(regen): choose the pilots of the interface" in page
+        assert (
+            "chore(regen): set the protocol and the study directory of the interface"
+            in page
+        )
         assert (
             "main -&gt; origin/main" in page
             and "Other staged changes stay staged" in page
@@ -442,7 +457,7 @@ def test_the_commit_and_push_buttons_on_the_job_pages(clone):
         assert 'class="badge ok"' in done and "committed" in done
         assert (
             git(clone, "log", "-1", "--format=%s")
-            == "chore(regen): choose the pilots of the interface"
+            == "chore(regen): set the protocol and the study directory of the interface"
         )
         assert (
             "<h2>Push</h2>" in done
@@ -486,9 +501,7 @@ def test_no_upstream_shows_the_reason_on_the_commit_job(clone, tmp_path):
     with running(clone) as srv:
         browser = Client(srv)
         browser.login()
-        page = browser.get(
-            browser.post("/pilots", {"pilot": "samplepkg.core"}).headers["location"]
-        ).body
+        page = browser.get(browser.post("/project", PROJECT).headers["location"]).body
         assert "no upstream: nothing is pushed" in page
         action = re.search(r'action="(/commit/[^"]+)"', page).group(1)
         digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page).group(1)
@@ -785,9 +798,7 @@ def test_the_job_page_of_a_commit_offers_the_first_push_with_the_address(
     with running(clone) as server:
         web = Client(server)
         web.login()
-        page = web.get(
-            web.post("/pilots", {"pilot": "samplepkg.core"}).headers["location"]
-        ).body
+        page = web.get(web.post("/project", PROJECT).headers["location"]).body
         action = re.search(r'action="(/commit/[^"]+)"', page).group(1)
         digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page).group(1)
         made = web.post(action, {"digest": digest})

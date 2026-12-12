@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The project of the interface: its state directory, its package directories, its pilots."""
+"""The project of the interface: its state directory, its modules."""
 
 from __future__ import annotations
 
@@ -38,23 +38,22 @@ def test_the_key_comes_from_the_position_inside_the_repository(git_repo):
     assert found.git_dir == inner.resolve() / ".git"
 
 
-def test_the_package_and_its_subpackages_are_listed(repo):
+def test_the_modules_of_the_package_and_its_subpackages_are_listed(repo):
     spec = load_spec(repo)
-    listed = {p.name: p for p in project.packages(spec)}
-    assert sorted(listed) == ["samplepkg", "samplepkg.app", "samplepkg.core"]
-    core = listed["samplepkg.core"]
-    assert core.path == "src/samplepkg/core"
-    assert core.modules == ("samplepkg.core.calc",)
-    assert core.recorded == ("samplepkg.core.calc",)
-    assert listed["samplepkg.app"].recorded == ()
-    assert listed["samplepkg"].modules == ()
+    assert project.project_modules(spec) == (
+        "samplepkg.app.main",
+        "samplepkg.core.calc",
+    )
 
 
-def test_a_directory_that_is_no_package_is_not_listed(repo):
+def test_a_directory_that_is_no_package_has_no_modules_listed(repo):
     write(repo, "src/samplepkg/core/data/x.py", "")
     write(repo, "src/samplepkg/core/not-a-name/__init__.py", "")
-    names = [p.name for p in project.packages(load_spec(repo))]
-    assert names == ["samplepkg", "samplepkg.app", "samplepkg.core"]
+    write(repo, "src/samplepkg/core/not-a-name/y.py", "")
+    assert project.project_modules(load_spec(repo)) == (
+        "samplepkg.app.main",
+        "samplepkg.core.calc",
+    )
 
 
 def test_a_missing_package_directory_lists_nothing(repo):
@@ -62,7 +61,7 @@ def test_a_missing_package_directory_lists_nothing(repo):
     (repo / "src" / "samplepkg" / "core" / "calc.py").unlink()
     for path in sorted((repo / "src").rglob("*"), reverse=True):
         path.unlink() if path.is_file() else path.rmdir()
-    assert project.packages(spec) == ()
+    assert project.project_modules(spec) == ()
 
 
 def test_loading_reports_instead_of_raising(repo, tmp_path):
@@ -73,14 +72,6 @@ def test_loading_reports_instead_of_raising(repo, tmp_path):
     assert broken.spec is None
     assert "architecture.toml" in broken.problem
     assert not broken.missing
-
-
-def test_the_modules_of_the_pilots_are_listed_once_in_the_order_chosen(repo):
-    spec = load_spec(repo)
-    modules = project.pilot_modules(
-        spec, ("samplepkg.core", "samplepkg.app", "samplepkg.core", "gone")
-    )
-    assert modules == ("samplepkg.core.calc", "samplepkg.app.main")
 
 
 def test_two_positions_never_share_a_state_directory(git_repo):

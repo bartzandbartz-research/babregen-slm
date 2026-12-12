@@ -712,7 +712,7 @@ def test_the_page_of_the_study_leads_through_the_machine_part(study):
         mutate_timeout=10,
     )
     studyplan.write_ui(
-        study, studyplan.UiConfig(ui.pilots, ui.protocol, ui.study, plan)
+        study, studyplan.UiConfig(protocol=ui.protocol, study=ui.study, plan=plan)
     )
     plain_git(study, "commit", "-q", "-m", "chore(regen): the plan", "regen/ui.toml")
     with simple_model() as model, interface(study) as web:

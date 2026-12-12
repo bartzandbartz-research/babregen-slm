@@ -4,6 +4,13 @@ All notable changes to `babregen-slm` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking
+- The interface works with babregen 0.14, whose `regen/ui.toml` has no key `pilots`. A study is the only kind of work, so the choice of pilots is removed. The start page has the form of the protocol record and the study directory and nothing else. The route `POST /pilots`, the counter "pilots" of the top bar and the kind of job `pilots` are gone. The overview shows one table for the project, with a row for every module below the package directory of `regen/architecture.toml`, and the list "unrecorded" of the steps takes the same modules.
+- Removed from `babregen_slm.ui`: `status.PilotStatus`, `status.pilot_status`, `project.Package`, `project.packages`, `project.pilot_modules` and the field `pilots` of `steps.Context`. Added: `status.project_rows` and `project.project_modules`.
+- The dependency floor `babregen>=0.14.0` is set when babregen 0.14.0 is released.
+
 ## [0.2.0] - 2026-12-11
 
 Version 0.2.0 follows a review of 0.1.0 on 2026-12-11. The package is now the graphical interface of babregen in the browser plus a small local language model as coach. babregen decides and checks, in a terminal. This package drives babregen and never replaces its checks.

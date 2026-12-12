@@ -91,7 +91,7 @@ class Job:
 
     Attributes:
         id (str): The id, see `JOB_ID`.
-        kind (str): What was asked, for example ``pilots`` or ``settings``.
+        kind (str): What was asked, for example ``project`` or ``settings``.
         title (str): One line for the lists.
         inputs (Mapping[str, str | int | bool | list[str]]): The values that were asked.
         started (str): The start time.

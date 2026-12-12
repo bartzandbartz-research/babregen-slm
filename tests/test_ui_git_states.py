@@ -127,7 +127,7 @@ def test_a_read_does_not_fail_or_disturb_a_lock_that_a_commit_holds(git_repo):
 def test_a_page_costs_one_status_call_however_many_files_the_jobs_wrote(
     git_repo, monkeypatch
 ):
-    studyplan.write_ui(git_repo, studyplan.UiConfig(("samplepkg.core",)))
+    studyplan.write_ui(git_repo, studyplan.UiConfig())
     with running(git_repo) as srv:
         browser = Client(srv)
         browser.login()

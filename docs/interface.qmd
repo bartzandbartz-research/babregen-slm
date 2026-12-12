@@ -17,9 +17,9 @@ steps]({{< var babregen_docs_url >}}docs/review.html). The reasons for the desig
 interface was the command `babregen ui` up to babregen 0.11.1 and is part of this package
 since 0.2.0.
 
-Three words are used with a fixed meaning. A pilot is a package directory whose modules
-become units. A step is one command with its form and its result page. A job is one run of a
-step, with an address that still works after the server was restarted.
+Two words are used with a fixed meaning. A step is one command with its form and its
+result page. A job is one run of a step, with an address that still works after the server
+was restarted.
 
 ## Start and stop
 
@@ -51,21 +51,19 @@ The reason is the review pages: the browser keeps the answers of a page for one 
 the port is part of the address. `babregen-slm web --check` loads the configuration, prints the
 address and serves nothing.
 
-## The start page: choose the pilots
+## The start page
 
-The start page lists the package of `regen/architecture.toml` and its subpackages, with the
-number of modules and of unit records in each. Tick the directories where babregen is
-applied and save. The interface writes the choice to `regen/ui.toml`, a small file that
-belongs to the project and is committed; the result page offers the commit button for it.
+The start page names the project and the package of `regen/architecture.toml`. It has one
+form with two fields.
+
+The protocol is the decision record that `local` records in every run. The list holds the decision records of
+the project. The study directory is the name of one directory below `regen/runs/`
+(@sec-ui-study). An empty field means no study. The button "Save" writes both values to
+`regen/ui.toml`, a small file that belongs to the project and is committed. The result page
+offers the commit button for the file.
 
 A repository without `regen/architecture.toml` still gets a start page. It then says how to
 print the example record, because the first architecture record is written in an editor.
-
-Below the pilots, the start page has a second form with two fields. The protocol is the
-decision record that `local` records in every run. The list holds the decision records of
-the project. The study directory is the name of one directory below `regen/runs/`
-(@sec-ui-study). An empty field means no study. The button "Save" writes both values to
-`regen/ui.toml` and keeps the pilots. The result page offers the commit button for the file.
 
 ## The overview
 
@@ -73,7 +71,8 @@ With a study, the overview opens with the block "Next in the study", which names
 action and has one button, "Go to the page Study". The overview shows the state, and the
 page "Study" takes the action.
 
-The overview has one line for every module of the pilots. The columns are the steps in the
+The overview has one table for the project, with one line for every module of the package of
+`regen/architecture.toml` and of its subpackages. The columns are the steps in the
 order that the interface proposes: the unit record, `check`, the deletion test, the mutation
 report, the gate, the run and the coding. The first step that is not done decides the line
 and says what comes next; the steps after it show "waits". A step is blocked only when a real
@@ -95,11 +94,9 @@ above the block of the next action: the stages that are done, the stage that is 
 its count, such as "controls 3 of 7", and the stages to come. The line begins with
 "setup", the files of the setup that the plan names, and ends with "report", which is
 open once the study is complete and done once the report is written. The job of a run is named
-with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the pilots,
-the job that runs and the number of files that are not committed. The number is what
+with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the job that runs and the number of files that are not committed. The number is what
 `git status` lists below the project, whoever wrote the files, and it is the same on every
-page. If `regen/ui.toml` cannot be read, the bar says so in the place of the pilots, and the
-pages that do not need the file are still served.
+page. A page that does not need `regen/ui.toml` is still served when the file cannot be read.
 
 A run record that was edited by hand and no longer has the shape of a run is listed under
 "Files that cannot be read" and does not stop the page. In the row of a unit, a canary, a
@@ -271,7 +268,6 @@ editor. The file is committed:
 
 ```toml
 format = 1
-pilots = ["mathregen"]
 protocol = "my-study"     # the decision record that fixes the protocol
 study = "study"           # the directory regen/runs/study
 ```
@@ -773,7 +769,7 @@ Steps that are marked terminal are not buttons.
 | # | who | what | result |
 |:--|:--|:--|:--|
 | 1 | person, terminal | `babregen-slm web` in the project | the start page opens |
-| 2 | person | ticks the pilots, saves and commits, and for a study fills the second form | `regen/ui.toml` |
+| 2 | person | fills the form of the protocol and the study directory, saves and commits | `regen/ui.toml` |
 | 3 | person | opens `check`, the deletion test and `measures` from the overview | findings as tables |
 | 4 | person | opens `mutate` for a unit, starts it | a job; then the report with the survivors |
 | 5 | person | commits the report | the report is evidence for the gate |

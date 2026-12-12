@@ -210,7 +210,6 @@ def message_for(job: Job) -> str | None:
     """The fixed message of the commit for a kind of job; ``None`` if it has none."""
     i = job.inputs
     kinds = {
-        "pilots": lambda: "chore(regen): choose the pilots of the interface",
         "project": lambda: "chore(regen): set the protocol and the study directory of the interface",
         "new-unit": lambda: f"feat(regen): add the unit record of {_one_line(i['module'])}",
         "add-intent": lambda: f"feat(regen): add an intent item to {_one_line(i['unit'])}",

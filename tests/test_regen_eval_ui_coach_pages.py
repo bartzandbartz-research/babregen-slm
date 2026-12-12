@@ -39,12 +39,12 @@ def test_a_question_is_a_job_that_shows_the_question_and_the_answer(mocked):
     page = mocked.get("/coach")
     assert page.status == 200 and "Ask about the next action" in page.body
     assert "name the study directory on the start page" in page.body
-    sent = mocked.post("/coach/ask", {"question": "what is a pilot?"})
+    sent = mocked.post("/coach/ask", {"question": "what is a unit?"})
     assert sent.status == 303 and sent.headers["location"].startswith("/jobs/")
     result = mocked.get(sent.headers["location"]).body
-    assert "what is a pilot?" in result and "Mock Local SLM" in result
+    assert "what is a unit?" in result and "Mock Local SLM" in result
     (job,) = [j for j in jobs_of(mocked.server) if j.kind == "coach"]
-    assert job.exit_class == "ok" and job.inputs["begins"] == "what is a pilot?"
+    assert job.exit_class == "ok" and job.inputs["begins"] == "what is a unit?"
 
 
 @pytest.mark.parametrize(
@@ -160,7 +160,7 @@ def test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person(mocked
     fields = {"clause": "8", "text": 'Seed 3 was "stopped"\nby a power cut.'}
     none = mocked.post("/coach/deviation", fields)
     assert "no study directory" in mocked.get(none.headers["location"]).body
-    studyplan.write_ui(sub, studyplan.UiConfig(("samplepkg.core",), study="study"))
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
     (sub / "regen/runs/study").mkdir(parents=True)
     form = mocked.get("/coach").body
     assert ">Append the deviation to regen/runs/study/deviations.toml</button>" in form

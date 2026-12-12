@@ -12,7 +12,7 @@ from babregen import studyplan
 from conftest import git
 from ui_client import Client, running
 from ui_longhelp import fixture_report
-from ui_study_help import PILOTS, STUDY, UNIT, run_toml, text_of
+from ui_study_help import STUDY, UNIT, run_toml, text_of
 
 from babregen_slm.ui import guide, routes
 
@@ -29,7 +29,7 @@ PLAN = studyplan.StudyPlan(
 
 def named(sub, plan=PLAN) -> None:
     studyplan.write_ui(
-        sub, studyplan.UiConfig(PILOTS, protocol="why-add", study="study", plan=plan)
+        sub, studyplan.UiConfig(protocol="why-add", study="study", plan=plan)
     )
 
 

@@ -22,9 +22,7 @@ from babregen_slm.ui.project import Project
 
 @pytest.fixture
 def client(git_repo):
-    studyplan.write_ui(
-        git_repo, studyplan.UiConfig(("samplepkg.app", "samplepkg.core"))
-    )
+    studyplan.write_ui(git_repo, studyplan.UiConfig())
     with running(git_repo) as srv:
         browser = Client(srv)
         browser.login()

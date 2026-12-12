@@ -195,14 +195,13 @@ nothing.
 
 ## The file regen/ui.toml {#sec-ref-ui}
 
-`regen/ui.toml` belongs to the project and is committed. It holds the pilots, the protocol
+`regen/ui.toml` belongs to the project and is committed. It holds the protocol
 record, the study directory and the plan of a study. The command `babregen plan` writes it,
 and so does the interface, through the same function of babregen
 (`babregen.studyplan.write_ui`). It may also be written in an editor.
 
 ```toml
 format = 1
-pilots = ["mathregen"]
 protocol = "my-study"
 study = "study"
 
@@ -228,7 +227,6 @@ seed = 1
 | key | meaning |
 |:--|:--|
 | `format` | the number 1 |
-| `pilots` | the package directories where babregen is applied, as dotted names |
 | `protocol` | the id of the decision record that the step `local` records in every run. The default is `regen-protocol`. |
 | `study` | the name of the study directory below `regen/runs/`. A path is refused, and so are the names `mutate`, `gate`, `coding`, `context` and `schemas`. |
 | `[plan]` | the plan of the study as data. It needs the key `study`. |

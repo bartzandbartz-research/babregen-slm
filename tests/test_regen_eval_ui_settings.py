@@ -391,7 +391,7 @@ def test_the_settings_of_a_study_miss_the_template_and_the_reasoning_mode(
 
 DAMAGE = {
     "an unknown key": "format = 1\nzzz = 1\n",
-    "half a line": "format = 1\npilots = [\n",
+    "half a line": "format = 1\nlines = [\n",
     "an empty file": "",
 }
 
@@ -401,10 +401,9 @@ DAMAGE = {
 def test_a_damaged_ui_toml_leaves_the_pages_that_do_not_read_it(
     client, git_repo, what, page
 ):
-    """``regen/ui.toml`` is read for the counter "pilots" of the top bar, so one wrong
-    character in it turns every page into "500": the list of the jobs, the settings, the
-    page of a job that runs (with its cancel button). Right is the page, with the
-    problem of the file in place of the counter."""
+    """One wrong character in ``regen/ui.toml`` must not turn every page into "500": the
+    list of the jobs, the settings, the page of a job that runs (with its cancel button)
+    do not read the file."""
     (git_repo / "regen" / "ui.toml").write_text(DAMAGE[what])
     reply = client.get(page)
     assert reply.status == 200, main_text(reply.body)
@@ -462,9 +461,9 @@ def test_a_save_repairs_a_damaged_machine_toml(client, git_repo):
 def test_a_save_without_a_change_leaves_a_hand_written_ui_toml_as_it_is(
     client, git_repo
 ):
-    """``regen/ui.toml`` is tracked, and the setup of a study writes two of its keys in an
-    editor. The first button of the start page is "Save and continue". Pressed with the
-    ticks as they are, it writes the file anew in the form of the interface: a comment or
+    """``regen/ui.toml`` is tracked, and the setup of a study writes its keys in an editor.
+    The button of the form of the study on the start page, pressed with the values as
+    they are, would write the file anew in the form of the interface: a comment or
     another layout is gone, the tree is dirty, and ``local`` refuses a changed tracked
     file. Right is no write if nothing changes."""
     from conftest import git as run_git
@@ -472,13 +471,15 @@ def test_a_save_without_a_change_leaves_a_hand_written_ui_toml_as_it_is(
     path = git_repo / "regen" / "ui.toml"
     path.write_text(
         "# the study of 2026-12\n"
-        'format = 1\npilots = ["samplepkg.core"]\n\n'
+        'format = 1\nstudy = "study"\n\n'
         'protocol = "why-add"  # frozen\n'
     )
     run_git(git_repo, "add", "regen/ui.toml")
     run_git(git_repo, "commit", "-q", "-m", "ui")
-    assert studyplan.load_ui(git_repo).pilots == ("samplepkg.core",)
-    assert client.post("/pilots", {"pilot": "samplepkg.core"}).status == 303
+    assert studyplan.load_ui(git_repo).study == "study"
+    assert (
+        client.post("/project", {"protocol": "why-add", "study": "study"}).status == 303
+    )
     assert run_git(git_repo, "status", "--short") == "", path.read_text()
 
 
