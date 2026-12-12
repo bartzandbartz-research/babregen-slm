@@ -514,9 +514,36 @@ def post_chain(request: Request) -> Response:
     return redirect("/study")  # the page that counts the runs and reloads itself
 
 
-def _action_html(action: guide.Action, start: str = "") -> str:
+NO_BUTTON = "This step has no button. You type it in a terminal."
+"""What the block of an action says first if only a terminal takes it."""
+
+
+def _terminal_html(command: str, root: str, after: str = "") -> str:
+    """The numbered steps of an action that only a terminal takes: where to type, the
+    lines to paste, which begin in the project root, the way back to this page, and
+    `after`, what the terminal shows at its end and what follows in the browser."""
+    lines = f"cd {shlex.quote(root)}\n{command}" if root else command
+    return (
+        f"<p><strong>{html.esc(NO_BUTTON)}</strong></p><ol>"
+        "<li>Open a second terminal. Leave the terminal of this server as it is.</li>"
+        "<li>Paste these lines there and press the return key:"
+        f'<pre class="log">{html.esc(lines)}</pre></li>'
+        "<li>Wait until the prompt of the terminal is back. Then "
+        f"{html.link('/study', 'load the page Study again')}: it shows the next "
+        "action.</li></ol>"
+        + (
+            f"<p><strong>After the terminal:</strong> {html.esc(after)}</p>"
+            if after
+            else ""
+        )
+    )
+
+
+def _action_html(action: guide.Action, start: str = "", root: str = "") -> str:
     """The block of the one next action: its heading, who acts, the words, and one
-    control. `start` is the form of `_start_form`, in the place of the link."""
+    control. `start` is the form of `_start_form`, in the place of the link. An action
+    with a command and no control is taken in a terminal, and the block then says so
+    in numbered steps that begin in `root`."""
     look = {"Stop": " stop", "Done": " done"}.get(action.lead, "")
     parts = [
         (
@@ -525,9 +552,12 @@ def _action_html(action: guide.Action, start: str = "") -> str:
         ),
         f'<p class="note">{html.esc(guide.WHO[action.who])}</p>',
     ]
+    typed = bool(action.command) and not start and not action.href
+    if typed:
+        parts.append(_terminal_html(action.command, root, action.after))
     if action.text:
         parts.append(f"<p>{html.esc(action.text)}</p>")
-    if action.command:
+    if action.command and not typed:
         parts.append(f'<pre class="log">{html.esc(action.command)}</pre>')
     if start:
         parts.append(start)
@@ -654,7 +684,11 @@ def study_page(request: Request) -> Response:
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '
         f"{html.esc(ui.protocol)}.</p>"
         + steps_html(stages, action, _reported(app, ui))
-        + _action_html(action, _start_form(request, action, loaded.spec, ui))
+        + _action_html(
+            action,
+            _start_form(request, action, loaded.spec, ui),
+            str(app.project.root),
+        )
         + _chain_html(request, action)
         + plan
         + "<h2>The stages of the study</h2>"
@@ -677,7 +711,11 @@ def _next_of_study(request: Request) -> str:
     action, stages, _n = _guide(app, loaded.spec, ui)
     return (
         steps_html(stages, action, _reported(app, ui))
-        + _action_html(action, _start_form(request, action, loaded.spec, ui))
+        + _action_html(
+            action,
+            _start_form(request, action, loaded.spec, ui),
+            str(app.project.root),
+        )
         + _chain_html(request, action)
     )
 
@@ -690,6 +728,7 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         "commit",
         "report",
         "home",
+        "push",
         "setup",
         "settings",
         *REVIEW_JOBS,
@@ -716,8 +755,33 @@ STUDY_STEPS = ("score", "mutate", "local", "rescore", "gate-start", "coding-star
 """The steps that write into the study directory, in the order of a study."""
 
 
+ABOVE = "No button: typed in a terminal. The block above this table has the lines."
+"""What the row of a stage says if a terminal takes it and the block above shows how."""
+
+
+def _typed_block(stage: status.Stage, model: str, root: str) -> str:
+    """The block above the stages for a next stage that only a terminal takes: the
+    numbered steps over the whole width, and what the command does."""
+    scripted = stage.command.startswith("bash ")
+    title = "start and seal the gate" if scripted else "start the gate"
+    note = status.OPERATOR_NOTE if scripted else status.START_NOTE
+    return (
+        f'<div class="lead"><h3>Next: {html.esc(title)}</h3>'
+        + _terminal_html(
+            status.operator_lines(stage.command, model),
+            root,
+            status.AFTER_SCRIPT if scripted else "",
+        )
+        + f'<p class="note">{html.esc(note)}</p></div>'
+    )
+
+
 def _stage_way(stage: status.Stage, model: str = "") -> object:
-    """The way on of a stage: its link, or the command of the operator with what it does."""
+    """The way on of a stage: its link, or the command of the operator with what it does.
+    The next stage with a command points to the block of `_typed_block` above the table.
+    """
+    if stage.command and stage.next:
+        return html.Html(f"<strong>{html.esc(ABOVE)}</strong>")
     if stage.command:
         scripted = stage.command.startswith("bash ")
         note = status.OPERATOR_NOTE if scripted else status.START_NOTE
@@ -787,9 +851,29 @@ def _study_section(app: App, study: str, found: studyfacts.Results, reviews) -> 
         "study directory, in the places that babregen report reads. Commit the machine "
         "part once, after the last run: a commit between two runs gives them different "
         "base commits. The gate and the coding commit by themselves and come last.</p>"
+        + "".join(
+            _typed_block(stage, model, str(app.project.root))
+            for stage in stages
+            if stage.command and stage.next
+        )
         + html.table(["stage", "the study holds", "go on"], lines)
         + done
         + held
+    )
+
+
+def _overview_lead(app: App, spec, ui: studyplan.UiConfig) -> str:
+    """The block at the head of the overview that names the next action of the study and
+    leads to the page Study, which takes it."""
+    action, _stages, _n = _guide(app, spec, ui)
+    go = str(html.link("/study", "Go to the page Study")).replace(
+        "<a ", '<a class="go" ', 1
+    )
+    return (
+        f'<div class="lead"><h2>Next in the study: {html.esc(action.title)}</h2>'
+        f'<p class="note">{html.esc(guide.WHO[action.who])}</p>'
+        "<p>The page Study takes this action or says how it is taken.</p>"
+        f"<p>{go}</p></div>"
     )
 
 
@@ -828,6 +912,7 @@ def overview_page(request: Request) -> Response:
             + html.table(heads, rows)
         )
     if chosen.study:
+        sections.insert(0, _overview_lead(app, loaded.spec, chosen))
         sections.insert(
             0,
             f"<p>{html.link('/study', 'The page Study')} leads through the study "
@@ -1359,6 +1444,33 @@ def _result_cell(value: object, root: Path) -> object:
     return value
 
 
+PUSH_FIRST = (
+    "The commit is made, and the upstream does not hold it yet. Press Push: it is the "
+    "next action. The study goes on when the commit is on the upstream."
+)
+"""What the page of a commit says above its push button while the upstream lacks it."""
+
+
+def _push_lead(request: Request, job: Job) -> str:
+    """The block "Next: push this commit" for the page of a commit that the upstream
+    lacks, with the push button in it, so that one control of the page is the next one;
+    ``""`` if nothing is to push or the branch has no upstream."""
+    if job.kind not in ("commit", "review-commit") or job.exit_class != "ok":
+        return ""
+    try:
+        if commit.plan_push(request.app.project.root).count == 0:
+            return ""
+    except ConfigurationError:
+        return ""
+    return (
+        '<div class="lead"><h2>Next: push this commit</h2>'
+        f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
+        f"<p>{html.esc(PUSH_FIRST)}</p>"
+        + sections.push_block(request, f"/push/{job.id}")
+        + "</div>"
+    )
+
+
 def _commit_section(request: Request, job: Job, states: dict[str, str]) -> str:
     root = request.app.project.root
     if job.kind in ("commit", "review-commit") and job.exit_class == "ok":
@@ -1518,7 +1630,12 @@ def job_page(request: Request) -> Response:
         + "</dl>"
     ]
     back = None if job.running else _back_to_study(app, job)
-    if back and job.inputs.get("phase") != "preview":
+    push = "" if job.running or not back else _push_lead(request, job)
+    if push:
+        # the push comes before the next action of the study, and its button is the one
+        # highlighted control of the page
+        parts.append(push)
+    elif back and job.inputs.get("phase") != "preview":
         # a preview has one control, its Start button: a link back above it led in a loop
         parts.append(_next_of_study(request))
     shown = [
@@ -1566,7 +1683,7 @@ def job_page(request: Request) -> Response:
             for n in job.files
         ]
         parts.append("<h2>Files written</h2>" + html.table(["file", "git"], rows))
-    if not job.running:
+    if not job.running and not push:
         parts.append(_commit_section(request, job, states))
     if not job.running:
         after = [i for i in (result or {}).get("next", []) if isinstance(i, dict)]

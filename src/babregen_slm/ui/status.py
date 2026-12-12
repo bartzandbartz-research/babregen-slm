@@ -44,6 +44,7 @@ from babregen.studyplan import StudyPlan
 from babregen_slm.ui.project import below_project, packages, plain, unit_stem
 
 __all__ = [
+    "AFTER_SCRIPT",
     "CODING_NEXT",
     "COLUMNS",
     "GATE_COMMANDS",
@@ -311,6 +312,18 @@ OPERATOR_NOTE = (
     "taken in. When the script has ended, load this page again: it then leads to the gate."
 )
 """What the overview says below the command of `OPERATOR_SCRIPT`."""
+
+
+AFTER_SCRIPT = (
+    'The last lines of the script read "sealed: ... survivors" and "next: commit '
+    '.../seal.toml". Type nothing more in the terminal: the commit is a button here. '
+    'The page Study then reads "Next: the gate" with the link "open the gate". On the '
+    "page of the gate you commit the seal and push it, with one button each, build the "
+    "page of the rating, rate every mutant on it, and give the downloaded file to the "
+    "interface."
+)
+"""What the block of `OPERATOR_SCRIPT` says about the time after the script: what the
+terminal shows at its end, and what the person does next in the browser."""
 
 
 def operator_lines(command: str, model: str = "") -> str:

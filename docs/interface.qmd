@@ -69,6 +69,10 @@ the project. The study directory is the name of one directory below `regen/runs/
 
 ## The overview
 
+With a study, the overview opens with the block "Next in the study", which names the next
+action and has one button, "Go to the page Study". The overview shows the state, and the
+page "Study" takes the action.
+
 The overview has one line for every module of the pilots. The columns are the steps in the
 order that the interface proposes: the unit record, `check`, the deletion test, the mutation
 report, the gate, the run and the coding. The first step that is not done decides the line
@@ -130,6 +134,11 @@ identity, and hooks run as they always do. The push is a second button; it is ne
 and the page lists the commits it would send. After a refused push the interface does not
 pull, rebase or merge. That is left to you, because a rebase gives the commits of an evidence
 chain a new time.
+
+In a study, the page of a commit that the upstream does not hold yet opens with the block
+"Next: push this commit", and the push button stands in that block. It is the one
+highlighted control of the page, so the push is not passed over for the next action of the
+study. The result of the push then shows the line of steps and the next action.
 
 A branch without an upstream gets the button "Publish the branch … as a new branch" in
 the place of the push button, if the project has exactly one remote. The page shows the
@@ -470,6 +479,10 @@ have survivors. If the study directory holds `operate_gate.sh`, as after the set
 tutorial, this is the command line of the script, and the row says what the script does.
 The script takes the proposer from the shell variable `PROPOSER`, so the line
 `PROPOSER=<model of the settings>` stands above the command.
+While the gate is the next stage, the command stands in a block above the table, over the
+whole width: "This step has no button. You type it in a terminal.", the numbered steps with
+the lines to paste, and what follows after the terminal. The row then points to that block.
+The page "Study" shows the same steps in its block.
 The script prints no verdict, so the rater may start it. Without the script the row shows
 `babregen gate start`. The step "Start a gate" stays for a gate outside a study.
 

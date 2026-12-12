@@ -274,13 +274,16 @@ not change, and the block says what can be done.
 
 The block then reads "commit the machine part" with the number of files. Run the check of
 the records with the link beside it, then open the page of the commit. It lists every
-file and commits them with one button. In a published study, the page of the job offers
-the push.
+file and commits them with one button. In a published study, the page of the job then
+reads "Next: push this commit". Press "Push" in that block. The result of the push shows
+the next action of the study.
 
 ## The gate {#sec-run-gate}
 
-If a mutant survived, the block shows the command of the operator: the line `PROPOSER=`
-and the line of the script `operate_gate.sh`. An operator types both in a terminal. With
+If a mutant survived, the block says "This step has no button. You type it in a terminal."
+and lists the steps: open a second terminal, paste the lines, wait for the prompt, load the
+page "Study" again. The lines are `cd` into the project root, the line `PROPOSER=` and the
+line of the script `operate_gate.sh`. The script ends with "sealed: ... survivors". With
 one person, you are operator and rater, and the report of the study says so. The script
 prints no verdict. Do not open `regen/runs/study/gate/sealed/`.
 

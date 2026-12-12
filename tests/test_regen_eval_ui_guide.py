@@ -572,6 +572,7 @@ def test_the_command_of_the_operator_script_starts_with_the_line_of_the_proposer
     committed(sub)
     action = act(sub)
     assert action.state == "gate-start" and action.text == status.OPERATOR_NOTE
+    assert action.after == status.AFTER_SCRIPT  # what follows the terminal is said
     first, second = action.command.splitlines()
     assert first == "PROPOSER=m"
     assert second.startswith(f"bash {STUDY}/operate_gate.sh {STUDY}/gate $PROPOSER ")

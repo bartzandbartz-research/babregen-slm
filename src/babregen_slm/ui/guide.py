@@ -170,6 +170,8 @@ class Action:
         label (str): The text of the link that takes the action; ``""`` if it has none.
         href (str): The address of that link.
         command (str): The command line for a terminal; ``""`` if the action has none.
+        after (str): What follows a command that only a terminal takes: what the
+            terminal shows at its end and what to do next; ``""`` if nothing is said.
         lead (str): One of `LEADS`.
         also (tuple[tuple[str, str], ...]): More links, as text and address, for a state
             that has two ways on.
@@ -185,6 +187,7 @@ class Action:
     lead: str = "Next"
     also: tuple[tuple[str, str], ...] = ()
     subject: str = ""
+    after: str = ""
 
 
 def _step(name: str, **values: object) -> str:
@@ -883,6 +886,7 @@ def _review(
             "operator",
             status.OPERATOR_NOTE if scripted else status.START_NOTE,
             command=status.operator_lines(stage.command, model),
+            after=status.AFTER_SCRIPT if scripted else "",
         )
     mine = next((r for r in reviews if r.path == f"{study}/{kind}"), None)
     if mine is None:

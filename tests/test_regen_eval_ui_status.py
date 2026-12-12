@@ -686,6 +686,14 @@ def test_the_overview_lists_what_the_study_holds_and_links_its_steps(sub):
     assert 'href="/step/gate-start"' not in scripted
     assert f"bash {STUDY}/operate_gate.sh {STUDY}/gate $PROPOSER" in scripted
     assert html.esc(status.OPERATOR_NOTE) in scripted
+    # the command stands above the table as numbered steps, not squeezed into the row
+    assert "This step has no button. You type it in a terminal." in scripted
+    section = scripted[scripted.index(f"<h2>Study {STUDY}</h2>") :]
+    assert section.index("<li>Open a second terminal.") < section.index("<table")
+    assert "The block above this table has the lines." in scripted
+    # and it says what the terminal shows at its end and what follows in the browser
+    assert "<strong>After the terminal:</strong>" in scripted
+    assert html.esc(status.AFTER_SCRIPT) in scripted
     assert f"<h2>Study {STUDY}</h2>" in page and "after the last run" in page
     assert 'href="/study/commit"' in page
     # the gate commits by itself: it is offered after the commit of the machine part

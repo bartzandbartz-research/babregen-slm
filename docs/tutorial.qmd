@@ -364,9 +364,13 @@ Three mutants of `primes` survived, so the trial has a gate. The gate has two ro
 Whoever draws and seals the proposals does not rate, and the interface is used by the
 rater. So the first step of the gate is not a button.
 
-The block reads "Next: start and seal the gate" and shows the command of the operator:
-the line `PROPOSER=` with the model of the settings, and below it the command line of the
-script. Copy both into a terminal. With the model of this page they are:
+The block reads "Next: start and seal the gate" and says first "This step has no button.
+You type it in a terminal." Numbered steps follow: open a second terminal, paste the lines,
+wait for the prompt, load the page "Study" again. The lines begin with `cd` into the project
+root, then the line `PROPOSER=` with the model of the settings, then the command line of the
+script. Below the steps the block says what the terminal shows at its end and what follows
+in the browser. The page "Overview" shows the same block above its table of stages. With
+the model of this page the lines are:
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen

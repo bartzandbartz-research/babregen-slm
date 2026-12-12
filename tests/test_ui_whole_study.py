@@ -512,7 +512,8 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
         person.rescore()
         before = study_table(web.get("/overview").body)["gate"]
         person.commit_machine_part()
-        after = study_table(web.get("/overview").body)["gate"]
+        shown = web.get("/overview").body
+        after = study_table(shown)["gate"]
     assert row["action"] == "" and not row["next"]
     assert row["holds"] == (
         "not started: 2 survivors. It starts after the commit of the machine part"
@@ -523,11 +524,56 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     assert before["action"] == ""  # rescored, not committed yet
     # committed: the gate is next, with the command of the operator and no link (D2)
     assert after["action"] == "" and after["next"]
-    way = str(after["way"])
-    assert f"{A}/gate {A}/mutation/{STEM}.toml" in way.replace("$PROPOSER ", "")
-    assert way.startswith(("bash ", "uv run babregen gate start "))
+    # the row points to the block above the table, which has the lines for a terminal
+    assert "The block above this table has the lines." in str(after["way"])
+    assert f"{A}/gate {A}/mutation/{STEM}.toml" in shown.replace("$PROPOSER ", "")
+    assert "\nbash " in shown or "\nuv run babregen gate start " in shown
+    # and the overview opens with the next action of the study and the way to its page
+    assert "<h2>Next in the study: start " in shown
+    assert 'class="go" href="/study">Go to the page Study</a>' in shown
     _, report = report_of(study, tmp_path)
     assert "the files name 2 base commits" not in section(report, "Deviations")
+
+
+def test_after_a_commit_the_push_is_the_one_next_action(study, tmp_path):
+    """The page of the commit of the machine part named the start of the gate as the next
+    action, with its own highlighted control, and showed the push button far below. The
+    push was overlooked. The result of the push named no next action. The page of the
+    commit now reads "Next: push this commit" with the push button in the block and no
+    other highlighted control, and the result of the push leads on with the study."""
+    top = Path(plain_git(study, "rev-parse", "--show-toplevel"))
+    bare = tmp_path / "upstream.git"
+    plain_git(tmp_path, "init", "-q", "--bare", str(bare))
+    plain_git(top, "remote", "add", "upstream", str(bare))
+    branch = plain_git(top, "rev-parse", "--abbrev-ref", "HEAD")
+    plain_git(top, "push", "-q", "-u", "upstream", branch)
+    with simple_model() as model, interface(study) as web:
+        person = Clicks(web, study, Walk(study))
+        save_settings(web, model.url)
+        files_that_no_command_writes(study)
+        person.control(*CONTROLS[0])
+        person.mutate()
+        person.canary()
+        person.run(1)
+        person.rescore()
+        done = person.commit_machine_part()
+        page = web.get(f"/jobs/{done.id}").body
+        head = re.search(r'name="head" value="([0-9a-f]{40})"', page).group(1)
+        action = re.search(r'action="(/push/[^"]+)"', page).group(1)
+        sent = wait_job(web, web.post(action, {"head": head}))
+        pushed = web.get(f"/jobs/{sent.id}").body
+        later = web.get(f"/jobs/{done.id}").body
+    assert "<h2>Next: push this commit</h2>" in page
+    assert page.count('action="/push/') == 1 and 'class="go"' not in page
+    assert (
+        "<h2>Push</h2>" not in page and "Next: start" not in page.split("<h2>Inputs")[0]
+    )
+    assert sent.exit_class == "ok"
+    # the result of the push shows the next action of the study
+    assert 'class="lead"' in pushed and "Back to the study. Next: start" in pushed
+    # with the commit on the upstream, the page of the commit leads on with the study
+    assert "<h2>Next: push this commit</h2>" not in later
+    assert "holds every commit" in later
 
 
 def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
@@ -686,3 +732,7 @@ def test_the_page_of_the_study_leads_through_the_machine_part(study):
     ]
     assert read[-1] in ("Next: start and seal the gate", "Next: start the gate")
     assert 'class="go"' not in last and f"{A}/gate" in last
+    # the step has no button, and the block says so in numbered steps from the root
+    assert "This step has no button. You type it in a terminal." in last
+    assert "<li>Open a second terminal." in last and '<pre class="log">cd ' in last
+    assert 'href="/study">load the page Study again</a>' in last

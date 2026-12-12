@@ -15,6 +15,7 @@ public = [
     "STOP_CLASSES",
     "GATE_COMMANDS",
     "GATE_NEXT",
+    "AFTER_SCRIPT",
     "OPERATOR_NOTE",
     "operator_lines",
     "START_NOTE",
