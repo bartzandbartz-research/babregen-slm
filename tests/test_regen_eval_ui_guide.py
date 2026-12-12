@@ -116,7 +116,9 @@ WITH_SETUP = dataclasses.replace(PLAN, setup=studyplan.SETUP_FILES)
 def setup_files(sub, *names: str) -> None:
     (sub / STUDY / "setup").mkdir(parents=True, exist_ok=True)
     for name in names:
-        (sub / STUDY / "setup" / name).write_text("x\n")
+        # a log of the test suite counts only if it ends with passed tests only
+        text = "2 passed in 0.01s\n" if name == "pytest.log" else "x\n"
+        (sub / STUDY / "setup" / name).write_text(text)
 
 
 def test_the_files_of_the_setup_come_before_the_first_control(sub):

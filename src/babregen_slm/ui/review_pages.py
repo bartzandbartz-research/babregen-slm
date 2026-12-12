@@ -440,19 +440,20 @@ def _next_step(info: status.ReviewDir, st: gate.ReviewStatus) -> str:
 
 def _buttons(
     request: Request, spec: RegenSpec, info: status.ReviewDir, st: gate.ReviewStatus
-) -> str:
-    """The buttons that the next step allows."""
-    action, out = st.next_step, []
+) -> tuple[str, str]:
+    """The buttons that the next step allows: the one that is the next action, and the
+    others. The block of a stage (`_rate_section`) is highlighted by its own lead."""
+    action, first, others = st.next_step, "", []
     if _rates(st):
-        out.append(_rate_section(request, spec, info, st))
+        others.append(_rate_section(request, spec, info, st))
     elif action in reviews.COMMIT_STEPS:
-        out.append(_commit_section(request, info))
+        first = _commit_section(request, info)
     elif action == "push-seal":
-        out.append(sections.push_block(request, f"/review/{info.id}/push"))
-        out.append(sections.branch_block(request, f"/review/{info.id}/branch"))
+        first = sections.push_block(request, f"/review/{info.id}/push")
+        others.append(sections.branch_block(request, f"/review/{info.id}/branch"))
     if info.kind == "coding" and action in _BUTTONS and st.committed:
-        out.append("<h2>Agent</h2>" + _agent_section(request, info))
-    return "".join(out)
+        others.append("<h2>Agent</h2>" + _agent_section(request, info))
+    return first, "".join(others)
 
 
 UNREAD_UPSTREAM = (
@@ -507,12 +508,13 @@ def directory_page(request: Request) -> Response:
             f"<p>{_check_link(root, info)}</p>"
         )
         return render(request, title, "".join(parts))
-    parts += [
-        _next_step(info, st),
-        _unread_upstream(root, info, st),
-        _buttons(request, spec, info, st),
-        f"<p>{_check_link(root, info)}</p>",
-    ]
+    first, others = _buttons(request, spec, info, st)
+    said = _next_step(info, st) + _unread_upstream(root, info, st)
+    # the control of the next action is the one highlighted control; the others are quiet
+    parts.append(
+        f'<div class="lead">{said}{first}</div>' if "<button" in first else said + first
+    )
+    parts += [others, f"<p>{_check_link(root, info)}</p>"]
     return render(request, title, "".join(parts))
 
 

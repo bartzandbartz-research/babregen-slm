@@ -3,8 +3,9 @@
 
 """The one upload of the interface: an answers file chosen in a file chooser.
 
-A review page is answered in the browser and downloaded as a file; the person gives that file
-to the interface unchanged. The upload is a ``multipart/form-data`` POST with exactly two
+A review page that the interface serves submits its answers by its own form. This upload is
+the fallback for a page that was opened as a file and can only download: the person gives the
+downloaded file to the interface unchanged. The upload is a ``multipart/form-data`` POST with exactly two
 parts, the form token and the file, and this parser accepts nothing else. It is strict on
 purpose: the standard library has no parser that refuses what it does not need, and an upload
 is the one request whose body the server does not choose. Refused are: a boundary that is not

@@ -12,6 +12,8 @@ public = [
     "freeze_action",
     "SETUP_HREF",
     "missing_setup",
+    "passed_only",
+    "stale_log",
     "REPLACED",
     "home_directory",
     "home_leaks",
@@ -135,6 +137,11 @@ evaluations = [
     "test_rejected_runs_without_a_coding_start_the_coding_of_the_runs",
 ]
 decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_ui_look_in_a_browser.py"
+kind = "test"
+note = ""
 
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"

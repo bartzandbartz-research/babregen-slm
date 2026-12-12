@@ -222,7 +222,16 @@ exactly these files and no other change of the working tree, it is made under yo
 identity, and hooks run as they always do. The push is a second button; it is never forced,
 and the page lists the commits it would send. After a refused push the interface does not
 pull, rebase or merge. That is left to you, because a rebase gives the commits of an evidence
-chain a new time.
+chain a new time. For two refusals the page adds one plain sentence to the words of git. If
+the remote holds a branch whose name begins with the name of yours and a slash, such as
+`study/v1` for the branch `study`, git cannot create `study` there, and the sentence names
+the other branch and says to rename your branch or the other one. If the account may not
+push, the sentence says so and names the repository of your own as the place to publish to.
+The commit is kept in both cases, and the page of the failed push has one control, "Push
+again".
+
+There is one highlighted control on a page, and it is filled. Every other button, such as
+the buttons of the coach, is outlined.
 
 In a study, the page of a commit that the upstream does not hold yet opens with the block
 "Next: push this commit", and the push button stands in that block. It is the one
@@ -500,6 +509,20 @@ the plan of the study names, or the setting Model SHA-256 with a plan that names
 the file is one of the list and never a typed path, and a file that is
 there is never written again. Nothing is committed. The block and the page also show the
 lines for a terminal, with a comment line for any other name, which no button writes.
+
+The log of the test suite is written only if the suite passes. The test suite runs in the
+environment of the project: with `uv run pytest -q -p no:cacheprovider` in the project root
+if the project has a `uv.lock` or a `pyproject.toml` and uv is on the path, as the tutorial
+does, and otherwise with the Python that runs the interface. The page names which one it
+uses. The output goes to a file in the directory of the job. It is moved to
+`<study>/setup/pytest.log` only if pytest ended with the code 0 and the last non-empty line
+of the log counts only passed tests, with warnings allowed, such as `26 passed, 2 warnings in
+0.3s`. Otherwise the job fails, its result page shows the end of the log, nothing is written
+to the study directory, and the page "Study" says that the test suite does not pass and that
+no run may start. Its one control runs the tests again. A `pytest.log` that is there and does
+not end that way, written by an older version or by hand, counts as not there: the page says
+that the log on disk does not end with passed tests only, and the press writes it again. A
+log that passes is never replaced.
 `mutate_timeout`, `attempts` and `tries` may be
 left out. A table `[[plan.repetitions]]` names one completed run that the protocol
 repeats once, with its unit and its seed. The repetitions come after the runs and are

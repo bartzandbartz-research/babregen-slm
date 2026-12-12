@@ -186,8 +186,8 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
             r"unrecognized arguments|out of order|stage is taken in once|cannot find.*toml",
             re.IGNORECASE,
         ),
-        "Either multiple old `*.toml` files matched in `~/Downloads`, or a download from a different gate/coding stage was supplied.",
-        "Run `babregen gate check <gate_dir>` (or `coding check`) to confirm the current stage, and pass the single newest downloaded `.toml` matching that stage's hash.",
+        "The answers were not taken in: the review page was submitted at a stage other than the one that waits (a stage is taken in once and in order), or, in the fallback without the interface (download and take in a file), several old `*.toml` files in `~/Downloads` matched or the file belongs to another stage.",
+        "Run `babregen gate check <gate_dir>` (or `coding check`) to confirm the current stage, then open the review page of that stage from the interface and press Submit the answers. Only in the fallback without the interface, take in the single newest downloaded `.toml` that matches the hash of the stage.",
     ),
     TroubleRule(
         "LMS_SERVER_DOWN",

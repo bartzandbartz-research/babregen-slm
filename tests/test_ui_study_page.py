@@ -420,7 +420,7 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
     monkeypatch.setattr(
         routes,
         "setup_test_command",
-        lambda: [sys.executable, "-c", "print('2 passed')"],
+        lambda root: [sys.executable, "-c", "print('2 passed in 0.01s')"],
     )
     place = sub / STUDY / "setup"
     with running(sub) as server:
@@ -457,11 +457,11 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
         web.post("/study/setup", {"name": "model-sha256.txt", "file": str(model)})
         assert (place / "model-sha256.txt").read_text() == f"{digest}  q.gguf\n"
         web.post("/study/setup", {"name": "pytest.log"})
-        assert (place / "pytest.log").read_text() == "2 passed\n"
+        assert (place / "pytest.log").read_text() == "2 passed in 0.01s\n"
         # a file that is there is never written again
-        (place / "pytest.log").write_text("kept\n")
+        (place / "pytest.log").write_text("9 passed in 0.01s\n")  # a log that passes
         assert web.post("/study/setup", {"name": "pytest.log"}).status == 409
-        assert (place / "pytest.log").read_text() == "kept\n"
+        assert (place / "pytest.log").read_text() == "9 passed in 0.01s\n"
         assert web.post("/study/setup", {"name": "notes.txt"}).status == 409
 
 
@@ -511,7 +511,7 @@ def test_the_result_of_a_setup_file_holds_the_next_action_of_the_study(
     monkeypatch.setattr(
         routes,
         "setup_test_command",
-        lambda: [sys.executable, "-c", "print('2 passed')"],
+        lambda root: [sys.executable, "-c", "print('2 passed in 0.01s')"],
     )
     with running(sub) as server:
         web = Client(server)

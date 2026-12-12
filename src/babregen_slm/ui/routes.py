@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -69,7 +70,14 @@ from babregen_slm.ui.web import (
     unreadable,
 )
 
-__all__ = ["NOT_ENDED", "NO_STUDY", "ROUTES", "resolve", "unit_rows"]
+__all__ = [
+    "NOT_ENDED",
+    "NO_STUDY",
+    "ROUTES",
+    "resolve",
+    "setup_test_command",
+    "unit_rows",
+]
 
 
 # --- setup page -------------------------------------------------------------------
@@ -530,14 +538,23 @@ def _long_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
 
 
 def _inprocess(
-    app: App, st: state.StudyState, key: str, kind: str, title: str, inputs, work
+    app: App,
+    st: state.StudyState,
+    key: str,
+    kind: str,
+    title: str,
+    inputs,
+    work,
+    pass_job: bool = False,
 ) -> chain.Step:
-    """A step that runs in the thread of the chain, as a job of its own."""
+    """A step that runs in the thread of the chain, as a job of its own. With `pass_job`
+    the work gets the record of the job, to find the directory of the job."""
 
     def run() -> Job:
         return app.store.run(
-            kind, title, {**inputs, **_in_chain(st, key)}, work, writes=True
-        )
+            kind, title, {**inputs, **_in_chain(st, key)}, work, writes=True,
+            pass_job=pass_job,
+        )  # fmt: skip
 
     return chain.Step(key, title, run)
 
@@ -563,10 +580,11 @@ def _setup_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
                 "setup",
             )
         chosen = files[0]
-    inputs, work = _setup_work(root, ui, name, chosen)
+    inputs, work = _setup_work(root, app.store.directory, ui, name, chosen)
     return _inprocess(
-        app, st, "model" if chosen else "pytest", "setup", f"write {name}", inputs, work
-    )
+        app, st, "model" if chosen else "pytest", "setup", f"write {name}", inputs, work,
+        pass_job=True,
+    )  # fmt: skip
 
 
 def _candidates_step(app: App, st: state.StudyState) -> chain.Step:
@@ -881,6 +899,35 @@ def _ended_html(app: App, st: state.StudyState) -> str:
     return said
 
 
+def _tests_note(app: App, st: state.StudyState) -> str:
+    """The sentence of the page Study while the log of the test suite is what stops the
+    setup: the log on disk does not pass, or the last run of the tests did not. ``""`` at
+    any other step."""
+    if st.part != 0 or st.step != "pytest":
+        return ""
+    root, ui = app.project.root, st.ui
+    if guide.stale_log(root, ui.study_dir, ui.plan):
+        return STALE_SENTENCE.format(study=ui.study_dir)
+    last = next(
+        (
+            j
+            for j in app.store.all()
+            if j.kind == "setup" and j.title == "write pytest.log"
+        ),
+        None,
+    )
+    if (
+        last is not None
+        and last.exit_class == "failed"
+        and last.summary == TESTS_FAILED
+    ):
+        return (
+            "The test suite does not pass, so no run may start. The press runs the "
+            "tests again."
+        )
+    return ""
+
+
 def _press_lead(request: Request, st: state.StudyState) -> str:
     """The lead that offers the press of the current part."""
     part = parts.PARTS[st.part]
@@ -892,6 +939,10 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     label = f"Continue: {part.name}" if began else part.name
     title = label if began else f"Next: {label}"
     note = _ended_html(request.app, st)
+    tests = _tests_note(request.app, st)
+    if tests:
+        note += f'<p class="error">{html.esc(tests)}</p>'
+        label = "Run the tests again"
     fields = (
         f'<input type="hidden" name="part" value="{st.part}">'
         f'<input type="hidden" name="seen" value="{_seen(st)}">'
@@ -1258,23 +1309,75 @@ def _home_work(app: App, study: str, free: tuple[str, ...]):
 SETUP_TIMEOUT = 1800
 """Seconds that the test suite of the project may take for the log of the setup."""
 
+LOG_TAIL = 30
+"""The lines of the end of a log that the result of a failed test suite shows."""
+
 SETUP_TITLE = "The files of the setup"
 
 
-def setup_test_command() -> list[str]:
-    """The command whose output is the log of the setup: the test suite of the project,
-    with the Python that runs the interface."""
-    return [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+STALE_SENTENCE = (
+    "The log {study}/setup/pytest.log on disk does not end with passed tests only, so "
+    "it counts as not there. The press writes it again."
+)
+"""What the pages say of a log of the test suite that is there and does not pass."""
+
+TESTS_FAILED = "the test suite does not pass"
+"""The summary of the job that ran the test suite and got no log that passes."""
+
+TEST_FLAGS = ["-q", "-p", "no:cacheprovider"]
+"""The arguments of pytest for the log of the setup, as the tutorial gives them."""
 
 
-def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> str:
+def uses_uv(root: Path) -> bool:
+    """Whether the tests run with uv: the project has a ``uv.lock`` or a
+    ``pyproject.toml``, and uv is on the path."""
+    has_project = any((root / name).is_file() for name in ("uv.lock", "pyproject.toml"))
+    return has_project and shutil.which("uv") is not None
+
+
+def setup_test_command(root: Path) -> list[str]:
+    """The command whose output is the log of the setup: the test suite of the project in
+    the environment of the project, as the tutorial runs it (``uv run pytest``), or with
+    the Python that runs the interface if there is no uv or no project file. The Python of
+    the interface does not hold the package of the project, so its tests could not even be
+    collected."""
+    if uses_uv(root):
+        return ["uv", "run", "pytest", *TEST_FLAGS]
+    return [sys.executable, "-m", "pytest", *TEST_FLAGS]
+
+
+def _tests_where(root: Path) -> str:
+    """One sentence that names how the tests run."""
+    if uses_uv(root):
+        return (
+            "They run with uv in the environment of the project, as the tutorial does, "
+            "in the project root."
+        )
+    return (
+        "They run with the Python that runs this interface, because uv or a file of the "
+        "project (uv.lock or pyproject.toml) was not found. The package of the project "
+        "must be installed for that Python."
+    )
+
+
+def _setup_buttons(
+    request: Request, study: str, missing: tuple[str, ...], stale: bool = False
+) -> str:
+    root = request.app.project.root
     blocks = []
     if "pytest.log" in missing:
         blocks.append(
             "<h2>pytest.log</h2><p>The button runs the test suite of the project and "
-            f"writes what it prints to {html.esc(study)}/setup/pytest.log. The log must "
-            "end with a line that counts only passed tests.</p>"
-            f'<pre class="log">{html.esc(shlex.join(setup_test_command()))}</pre>'
+            f"writes its log to {html.esc(study)}/setup/pytest.log if the tests pass. "
+            "The log must end with a line that counts only passed tests: a log of a "
+            "suite that fails is not written, and the result shows its end. "
+            f"{html.esc(_tests_where(root))}</p>"
+            + (
+                f'<p class="error">{html.esc(STALE_SENTENCE.format(study=study))}</p>'
+                if stale
+                else ""
+            )
+            + f'<pre class="log">{html.esc(shlex.join(setup_test_command(root)))}</pre>'
             + str(
                 html.form(
                     guide.SETUP_HREF,
@@ -1314,6 +1417,8 @@ def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> st
             "if the hash differs from the hash that the plan of the study names.</p>"
             + chooser
         )
+    if blocks:  # the first button is the one highlighted control of the page
+        blocks[0] = f'<div class="lead">{blocks[0]}</div>'
     return "".join(blocks)
 
 
@@ -1336,7 +1441,12 @@ def study_setup_page(request: Request) -> Response:
     body = (
         "<p>A file that is there is never written again. Nothing is committed: the "
         "commit of the machine part takes the files.</p>"
-        + _setup_buttons(request, ui.study_dir, missing)
+        + _setup_buttons(
+            request,
+            ui.study_dir,
+            missing,
+            guide.stale_log(app.project.root, ui.study_dir, ui.plan),
+        )
         + (
             f"<p>No button writes {html.esc(', '.join(other))}: only the protocol says "
             "what such a file holds.</p>"
@@ -1372,20 +1482,21 @@ def post_study_setup(request: Request) -> Response:
                 request, 400, SETUP_TITLE,
                 "Choose one of the model files that the page lists.",
             )  # fmt: skip
-    inputs, work = _setup_work(root, ui, name, chosen)
-    return start(request, "setup", f"write {name}", inputs, work, True)
+    inputs, work = _setup_work(root, app.store.directory, ui, name, chosen)
+    return start(request, "setup", f"write {name}", inputs, work, True, pass_job=True)
 
 
-def _setup_work(root: Path, ui, name: str, model: Path | None):
+def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
     """The inputs and the work of the job that writes the file `name` of the setup: the
-    hash of the model file `model`, or the log of the test suite."""
+    hash of the model file `model`, or the log of the test suite. The work gets the record
+    of its job, whose directory below `jobs` holds the log until it is known to pass."""
     target = root / ui.study_dir / "setup" / name
     rel = f"{ui.study_dir}/setup/{name}"
     back = ({"text": "Back to the study", "href": "/study"},)
     retry = ({"text": "Back to the files of the setup", "href": guide.SETUP_HREF},)
     if model is not None:
 
-        def hash_it() -> Outcome:
+        def hash_it(job: Job) -> Outcome:
             planned = (
                 ui.plan.generator.model_sha256 if ui.plan and ui.plan.generator else ""
             )
@@ -1395,28 +1506,46 @@ def _setup_work(root: Path, ui, name: str, model: Path | None):
 
         return {"file": model.name}, hash_it
 
-    def run() -> Outcome:
+    def run(job: Job) -> Outcome:
+        scratch = jobs / job.id / name
         try:
-            done = subprocess.run(
-                setup_test_command(), cwd=root, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                encoding="utf-8", errors="replace", timeout=SETUP_TIMEOUT, check=False,
-            )  # fmt: skip
+            with scratch.open("wb") as stream:
+                done = subprocess.run(
+                    setup_test_command(root), cwd=root, stdin=subprocess.DEVNULL,
+                    stdout=stream, stderr=subprocess.STDOUT, timeout=SETUP_TIMEOUT,
+                    check=False,
+                )  # fmt: skip
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Outcome(
                 "failed", "the test suite did not end",
                 message=f"{exc}. Nothing was written.", next=retry,
             )  # fmt: skip
+        log = scratch.read_text(encoding="utf-8", errors="replace")
+        if done.returncode != 0 or not guide.passed_only(log):
+            end = "\n".join(log.strip().splitlines()[-LOG_TAIL:]) or "no output"
+            return Outcome(
+                "failed", TESTS_FAILED,
+                message=f"The test suite ended with the code {done.returncode}, and the "
+                "log must end with a line that counts only passed tests. Nothing was "
+                f"written to {rel}, so the setup is not done and no run may start. "
+                "The whole log is in the directory of this job.",
+                texts=({"title": "End of the log", "text": end[-4000:]},),
+                next=retry,
+            )  # fmt: skip
+        if target.is_file() and not guide.stale_log(root, ui.study_dir, ui.plan):
+            return Outcome(
+                "failed", f"{rel} is there",
+                message="A log that passes is never replaced. Nothing was written.",
+                next=back,
+            )  # fmt: skip
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("x", encoding="utf-8") as stream:
-            stream.write(done.stdout)
-        last = (done.stdout.strip().splitlines() or ["no output"])[-1]
+        shutil.move(scratch, target)
+        last = log.strip().splitlines()[-1]
         return Outcome(
-            "ok" if done.returncode == 0 else "result",
+            "ok",
             f"{rel} written",
             message=f"The test suite ended with the code {done.returncode}. The last "
-            f"line of the log is: {last}. The log must count only passed tests. "
-            "Nothing was committed.",
+            f"line of the log is: {last}. Nothing was committed.",
             next=back,
         )
 
@@ -1623,10 +1752,11 @@ FIRST_PUSH = (
 """What the page of a submission on a branch without an upstream says above the first push."""
 
 
-def _push_lead(request: Request, job: Job) -> str:
+def _push_lead(request: Request, job: Job, again: bool = False) -> str:
     """The block "Next: push this commit" for the page of a commit that the upstream lacks,
     with the push button in it, so that one control of the page is the next one; ``""`` if
-    nothing is to push.
+    nothing is to push. With `again` the page is that of a push that failed, and the
+    block offers the push once more.
 
     A submission of a review page that has no upstream gets the first push of its branch in
     the block, because the commit and the push belong together there: its page names no
@@ -1642,7 +1772,7 @@ def _push_lead(request: Request, job: Job) -> str:
         if commit.plan_push(root).count == 0:
             return ""
     except ConfigurationError:
-        if not submitted:
+        if not submitted and not again:
             return ""
         try:
             commit.plan_first_push(root)
@@ -1655,7 +1785,7 @@ def _push_lead(request: Request, job: Job) -> str:
             + sections.push_block(request, f"/push/{job.id}")
             + "</div>"
         )
-    again = submitted and job.exit_class == "failed"
+    again = again or (submitted and job.exit_class == "failed")
     return (
         '<div class="lead"><h2>Next: push this commit</h2>'
         f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
@@ -1665,6 +1795,16 @@ def _push_lead(request: Request, job: Job) -> str:
         )
         + "</div>"
     )
+
+
+def _push_again(request: Request, job: Job) -> str:
+    """The block of the page of a push that failed: the push once more, as its one
+    control, for the commit that the push belonged to; ``""`` if that commit is not known.
+    """
+    origin = request.app.store.get(str(job.inputs.get("job", "")))
+    if origin is None or not _committed(origin):
+        return ""
+    return _push_lead(request, origin, again=True)
 
 
 def _commit_section(request: Request, job: Job, states: dict[str, str]) -> str:
@@ -1882,6 +2022,8 @@ def job_page(request: Request) -> Response:
         blocks.append(inside)
     back = None if job.running else _back_to_study(request, job)
     push = "" if job.running or not back else _push_lead(request, job)
+    if not push and job.kind == "push" and job.exit_class == "failed":
+        push = _push_again(request, job)
     lead = "" if job.running else _result_lead(app.store.result(job.id))
     if push:
         # the push comes before the next action of the study, and its button is the one

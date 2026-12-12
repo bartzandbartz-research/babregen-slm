@@ -65,12 +65,12 @@ def test_prepare_writes_both_setup_files_with_one_press_and_ends_at_calibrate(
     monkeypatch.setattr(
         routes,
         "setup_test_command",
-        lambda: [sys.executable, "-c", "print('2 passed')"],
+        lambda root: [sys.executable, "-c", "print('2 passed in 0.01s')"],
     )
     with interface(study) as web:
         text = done(web)
         place = study / A / "setup"
-        assert (place / "pytest.log").read_text() == "2 passed\n"
+        assert (place / "pytest.log").read_text() == "2 passed in 0.01s\n"
         assert (place / "model-sha256.txt").read_text() == f"{MODEL_SHA}  q.gguf\n"
         assert heading(web) == "Next: Calibrate"
         assert "Prepare &#10003;" in web.get("/study").body
@@ -97,7 +97,7 @@ def test_a_hash_that_differs_from_the_plan_stops_prepare_after_the_log(
     monkeypatch.setattr(
         routes,
         "setup_test_command",
-        lambda: [sys.executable, "-c", "print('2 passed')"],
+        lambda root: [sys.executable, "-c", "print('2 passed in 0.01s')"],
     )
     with interface(study) as web:
         text = done(web)

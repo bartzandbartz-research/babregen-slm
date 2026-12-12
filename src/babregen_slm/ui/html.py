@@ -69,6 +69,7 @@ ol.steps{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem .4rem;padding:0;m
 ol.steps li{padding:.1rem .6rem;border:1px solid #c9c9c2;border-radius:1rem;background:#fff;color:#666}
 ol.steps li.done{color:#1d6b2f;border-color:#1d6b2f}
 ol.steps li.here{color:#1f3a5f;border:2px solid #1f3a5f;font-weight:700}
+button{background:#fff;color:#1f3a5f}
 .lead form button{padding:.45rem 1.1rem;border:1px solid #1f3a5f;border-radius:.3rem;background:#1f3a5f;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .lead details{margin:.5rem 0}
 .lead summary,main>details>summary{cursor:pointer;color:#555;font-size:.9rem}

@@ -43,6 +43,7 @@ __all__ = [
     "PushPlan",
     "Repository",
     "chain_conflict",
+    "explain_refusal",
     "git_text",
     "message_for",
     "plan_branch",
@@ -215,6 +216,58 @@ def git_text(root: Path, *args: str) -> str | None:
 
 def _shown(done) -> str:
     return (done.stdout + done.stderr).strip()[-4000:]
+
+
+_NAME_CONFLICT = re.compile(
+    r"'refs/(?:heads|remotes/[^/']+)/([^']+)': "
+    r"'refs/(?:heads|remotes/[^/']+)/([^']+)' exists"
+)
+"""Both forms of git's refusal of a name below a name: the remote's ("cannot lock ref")
+and the clone's ("update_ref failed for ref")."""
+
+_NO_RIGHT = re.compile(
+    r"permission (?:to \S+ )?denied|not allowed to push|protected branch|\b403\b",
+    re.IGNORECASE,
+)
+"""The common refusals of a push by an account that may not push there."""
+
+
+def explain_refusal(stderr: str, remote: str, branch: str) -> str:
+    """One plain sentence for a refusal of a push that git states in its own words, or
+    ``""`` if the text is none that is known.
+
+    Args:
+        stderr: What git printed.
+        remote: The name of the remote that the push went to.
+        branch: The branch that was pushed.
+    """
+    for name, other in _NAME_CONFLICT.findall(stderr):
+        if name == branch and other.startswith(f"{branch}/"):
+            return (
+                f"The remote {remote} already has a branch whose name begins with "
+                f'"{branch}/" ({other}), so git cannot create "{branch}" there. Rename '
+                "your branch (git branch -m <new>), or remove or rename the other "
+                "branch on the remote. The commit is kept."
+            )
+    if _NO_RIGHT.search(stderr):
+        return (
+            f"This account may not push to {remote}. The tutorial publishes to a "
+            "repository of your own (a remote named publish)."
+        )
+    return ""
+
+
+def _refused(
+    done, remote: str, branch: str, what: str = "git push"
+) -> ConfigurationError:
+    """The error of a push that git ended with a failure: git's words, the sentence of
+    `explain_refusal` if there is one, and what the interface does not do."""
+    said = explain_refusal(done.stdout + done.stderr, remote, branch)
+    return ConfigurationError(
+        f"{what} was refused or failed: {_shown(done)}. "
+        + (said + " " if said else "")
+        + "The interface does not pull, rebase, merge or force; resolve it in a terminal."
+    )
 
 
 def blob_id(data: bytes) -> str:
@@ -636,10 +689,7 @@ def run_first_push(root: Path, offered_head: str, offered_url: str) -> Outcome:
         root, "push", "-u", "--", plan.remote, plan.branch, timeout=PUSH_TIMEOUT
     )
     if done.returncode != 0:
-        raise ConfigurationError(
-            f"git push was refused or failed: {_shown(done)}. The interface does not "
-            "pull, rebase, merge or force; resolve it in a terminal."
-        )
+        raise _refused(done, plan.remote, plan.branch)
     upstream = _upstream(root)
     if (
         upstream != f"{plan.remote}/{plan.branch}"
@@ -678,10 +728,7 @@ def run_push(root: Path, offered_head: str) -> Outcome:
         root, "push", "--", plan.remote, f"{plan.head}:{plan.ref}", timeout=PUSH_TIMEOUT
     )
     if done.returncode != 0:
-        raise ConfigurationError(
-            f"git push was refused or failed: {_shown(done)}. The interface does not pull, "
-            "rebase, merge or force; resolve it in a terminal."
-        )
+        raise _refused(done, plan.remote, plan.ref.removeprefix("refs/heads/"))
     if _git(root, "merge-base", "--is-ancestor", plan.head, "@{u}").returncode != 0:
         raise ConfigurationError(
             f"{plan.upstream} does not hold {plan.head[:12]} after the push"

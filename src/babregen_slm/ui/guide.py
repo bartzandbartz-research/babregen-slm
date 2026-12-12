@@ -46,6 +46,8 @@ __all__ = [
     "changed_files",
     "freeze_action",
     "next_action",
+    "passed_only",
+    "stale_log",
 ]
 
 WHO = {
@@ -265,6 +267,12 @@ CANDIDATE_NOTE = (
 """What the page "Study" says when the candidate file of a control is not there and the
 plan names no source for it."""
 
+_STALE_LOG = (
+    " (the log on disk does not end with passed tests only, so it counts as not there "
+    "and the press writes it again)"
+)
+"""What the page says of a log of the test suite that is there and does not pass."""
+
 KEPT_NOTE = "A file that is there is never replaced. The files need no commit."
 """What both pages say about a candidate that the interface makes."""
 
@@ -275,11 +283,52 @@ SETUP_HREF = "/study/setup"
 """The page that writes the files of the setup with one button each."""
 
 
+PASSED_ONLY = re.compile(
+    r"=*\s*[1-9][0-9]* passed(?:, [1-9][0-9]* warnings?)? in [0-9]+(?:\.[0-9]+)?s"
+    r"(?: \([0-9]+:[0-9]{2}:[0-9]{2}\))?\s*=*"
+)
+"""The last line of a log of pytest that counts nothing but passed tests, and warnings."""
+
+
+def passed_only(text: str) -> bool:
+    """Whether the last non-empty line of a log of pytest counts only passed tests.
+
+    A failed, errored, skipped or expected-failed test, a run that collected nothing and a
+    log without a summary line are not passed. Warnings do not count against the log.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return bool(lines) and PASSED_ONLY.fullmatch(lines[-1]) is not None
+
+
+LOG = "pytest.log"
+"""The file of the setup that holds the log of the test suite."""
+
+
+def stale_log(root: Path, study: str, plan: StudyPlan | None) -> bool:
+    """Whether the plan names a log of the test suite that is there and does not end with
+    passed tests only: one that an older version or a hand wrote."""
+    if plan is None or not study or LOG not in plan.setup:
+        return False
+    path = root / study / "setup" / LOG
+    if not path.is_file():
+        return False
+    try:
+        return not passed_only(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return True
+
+
 def missing_setup(root: Path, study: str, plan: StudyPlan | None) -> tuple[str, ...]:
-    """The files of the setup that the plan names and that are not there."""
+    """The files of the setup that the plan names and that are not there. A log of the
+    test suite that does not end with passed tests only counts as not there."""
     if plan is None or not study:
         return ()
-    return tuple(n for n in plan.setup if not (root / study / "setup" / n).is_file())
+    stale = stale_log(root, study, plan)
+    return tuple(
+        n
+        for n in plan.setup
+        if not (root / study / "setup" / n).is_file() or (n == LOG and stale)
+    )
 
 
 def _setup(root: Path, study: str, plan: StudyPlan | None, facts) -> Action | None:
@@ -287,7 +336,7 @@ def _setup(root: Path, study: str, plan: StudyPlan | None, facts) -> Action | No
     no canary exists; a study that has begun cannot get them any more."""
     if plan is None or facts.canary or facts.tries:
         return None
-    missing = [n for n in plan.setup if not (root / study / "setup" / n).is_file()]
+    missing = list(missing_setup(root, study, plan))
     if not missing:
         return None
     files = ", ".join(f"{study}/setup/{n}" for n in missing)
@@ -299,7 +348,9 @@ def _setup(root: Path, study: str, plan: StudyPlan | None, facts) -> Action | No
             else f"write the {len(missing)} files of the setup"
         ),
         "browser",
-        f"Not there: {files}. The hash of the model file is computed and the test suite "
+        f"Not there: {files}"
+        + (_STALE_LOG if stale_log(root, study, plan) else "")
+        + ". The hash of the model file is computed and the test suite "
         "runs on this machine before the first control. The interface compares the hash "
         "with the hash of the plan and stops the study if they differ. The log must end "
         "with a line that counts only passed tests. The files go into the commit of the "

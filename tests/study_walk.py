@@ -1270,7 +1270,9 @@ def walk_browser(
         patch.setattr(routes, "model_files", lambda: (model,))
         patch.setattr(routes, "file_sha256", lambda path: MODEL_SHA)
         patch.setattr(
-            routes, "setup_test_command", lambda: [sys.executable, "-c", RUN_THE_TESTS]
+            routes,
+            "setup_test_command",
+            lambda root: [sys.executable, "-c", RUN_THE_TESTS],
         )
         fixed_draws_in_children(Path(tmp), patch)
         with interface(root) as web:

@@ -836,10 +836,12 @@ def publish(
         timeout=commit.PUSH_TIMEOUT,
     )  # fmt: skip
     if done.returncode != 0:
+        said = commit.explain_refusal(done.stdout + done.stderr, remote, tag)
         raise ConfigurationError(
             f"git push of the tag {tag} was refused or failed: "
-            f"{(done.stdout + done.stderr).strip()[-400:]}. The branch was pushed. The "
-            "tag is never forced."
+            f"{(done.stdout + done.stderr).strip()[-400:]}. "
+            + (said + " " if said else "")
+            + "The branch was pushed. The tag is never forced."
         )
     held = commit.run_git(
         root, "ls-remote", "--tags", "--", remote, f"refs/tags/{tag}",
