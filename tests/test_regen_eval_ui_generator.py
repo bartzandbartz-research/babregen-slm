@@ -122,13 +122,34 @@ def test_the_argv_of_a_study_run_carries_the_generator_of_the_plan_with_an_empty
     assert run[run.index("--attempts") + 1] == "2"  # the attempts of the plan
 
 
-def test_every_value_that_the_generator_of_the_plan_names_is_passed_to_local():
-    """The plan names five values, and a run passes each of them. A value that
-    babregen adds to the generator of the plan, such as a temperature, is not passed
-    until `_plan_local` passes it, and this test is the reminder (the sampling values
-    are the defaults of ``babregen local`` today)."""
-    named = {f.name for f in dataclasses.fields(studyplan.Generator)}
-    assert named == {"model", "model_sha256", "context_length", "template", "reasoning"}
+SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "score_timeout": 120}
+
+
+@pytest.mark.parametrize(
+    "named, expected",
+    [(SAMPLING, ["0.7", "0.8", "20", "120"]), ({}, [None, None, None, None])],
+    ids=["named", "open"],
+)
+def test_every_value_that_the_generator_of_the_plan_names_is_passed_to_local(
+    sub, named, expected
+):
+    """Clause (6) of a protocol record fixes the sampling and the time limit of a scoring
+    call. A plan that names them passes them to every run, and a plan that leaves them
+    open passes none, so the defaults of ``babregen local`` hold. The list is built by
+    babregen (`Generator.options`), so a value that babregen adds is passed as well."""
+    generator = dataclasses.replace(GENERATOR, **named)
+    study_of(sub, dataclasses.replace(PLAN, generator=generator))
+    after_the_mutation_analysis(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        argv = shown_command(web, "local", {"unit": UNIT, "canary": "on"})
+    options = ("--temperature", "--top-p", "--top-k", "--score-timeout")
+    found = [argv[argv.index(o) + 1] if o in argv else None for o in options]
+    assert found == expected, argv
+    every = generator.options()
+    at = argv.index(every[0])
+    assert argv[at : at + len(every)] == every
 
 
 # -- no page asks for the values of the plan

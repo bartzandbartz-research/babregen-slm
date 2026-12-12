@@ -194,10 +194,11 @@ belongs to the machine: it is `http://127.0.0.1:1234` unless `machine.toml` name
 
 Then follow the block: the canary first. The block of run 1 then shows what the canary
 recorded: the model, the hash, the context length, the template, the reasoning mode, the
-temperature, top-p and top-k. The interface has compared the first five with the plan and
-found no difference, and it would have said so. The plan has no fields for temperature,
-top-p and top-k, so every run passes the defaults of `babregen local`. Clause (6) of the
-record must name the same values, or the study needs a deviation. If you change the plan
+temperature, top-p and top-k. The interface has compared them with the plan and found no
+difference, and it would have said so. A plan may name the temperature, top-p, top-k and
+the time limit of a scoring call in its table `[plan.generator]`. Every run then passes
+them. A value that the plan leaves open is the default of `babregen local`. Clause (6) of
+the record must name the same values, or the study needs a deviation. If you change the plan
 after the canary, the block asks for the canary again and names what differs.
 
 After the canary, take one run at a time. The block names the

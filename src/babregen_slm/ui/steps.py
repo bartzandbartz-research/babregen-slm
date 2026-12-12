@@ -893,10 +893,11 @@ def _plan_local(c: Context, v: Values) -> Plan:
     assert made is not None  # `generator_gap` found it
     if c.study and c.plan is not None and not v["canary"]:
         v = {**v, "attempts": _planned("Attempts", v["attempts"], c.plan.attempts)}
+    # The options of the generator are those of the plan, built by babregen: the model,
+    # its hash, the context length, the template, the reasoning mode and, if the plan
+    # names them, the time limit of a scoring call and the sampling.
     argv = _command(
-        c, "local", str(v["unit"]), "--model", made.model,
-        "--model-sha256", made.model_sha256, "--context-length", str(made.context_length),
-        "--template", made.template, "--reasoning", made.reasoning,
+        c, "local", str(v["unit"]), *made.options(),
         "--protocol", c.protocol,
         "--endpoint", c.machine.local.endpoint or DEFAULT_ENDPOINT,
     )  # fmt: skip

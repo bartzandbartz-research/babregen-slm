@@ -411,7 +411,8 @@ def test_the_first_run_shows_what_the_canary_recorded(sub):
         "top-k 20",
         "The interface compared the model, the hash, the context length, the template",
         "found no difference",
-        "no fields for temperature, top-p and top-k",
+        "A sampling value that the plan names (temperature, top-p, top-k) is compared",
+        "A sampling value that the plan leaves open is the default of babregen local",
     ):
         assert said in first.text, (said, first.text)
     base = {"commit": git(sub, "rev-parse", "HEAD")}

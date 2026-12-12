@@ -602,6 +602,13 @@ def _against_canary(
         ("template", generator.get("template"), made.template),
         ("reasoning", _mode(generator.get("reasoning", "")), made.reasoning),
         (
+            "temperature",
+            _number(generator.get("temperature")),
+            _number(made.temperature),
+        ),
+        ("top-p", _number(generator.get("top_p")), _number(made.top_p)),
+        ("top-k", _number(generator.get("top_k")), _number(made.top_k)),
+        (
             "endpoint",
             generator.get("endpoint"),
             (machine.local.endpoint or DEFAULT_ENDPOINT) + "/v1/completions",
@@ -639,6 +646,13 @@ def _against_canary(
     )
 
 
+def _number(value: object) -> float | None:
+    """A sampling value as a number, so that 20 and 20.0 are one value; None if open."""
+    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
 def _recorded(generator: dict, protocol: str) -> str:
     """What the canary recorded, in words, for the block of the first run."""
     shown = (
@@ -656,9 +670,10 @@ def _recorded(generator: dict, protocol: str) -> str:
         f"The canary recorded: {words}. Every run passes the same values. The "
         "interface compared the model, the hash, the context length, the template and "
         "the reasoning mode with [plan.generator] of regen/ui.toml and found no "
-        "difference. The plan has no fields for temperature, top-p and top-k: a run "
-        f"takes the defaults of babregen local, which the protocol record {protocol} "
-        "must name if it fixes other values."
+        "difference. A sampling value that the plan names (temperature, top-p, top-k) "
+        "is compared in the same way and passed to every run. A sampling value that "
+        "the plan leaves open is the default of babregen local, which the protocol "
+        f"record {protocol} must name if it fixes another value."
     )
 
 
