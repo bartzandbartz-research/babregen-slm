@@ -606,3 +606,34 @@ def test_the_result_of_the_settings_holds_the_next_action_of_the_study(sub):
     # one link back to the study, the one that names the next action
     assert main.split("<h2>Next</h2>")[1].count('href="/study"') == 1
     assert "Back to the study. Next: score the control" in text_of(main)
+
+
+def test_a_started_chain_leads_to_the_page_study_and_the_pages_reload_while_it_is_on(
+    sub, monkeypatch
+):
+    """The press led to the page of the first run of the chain. That page stood still
+    when its run had ended, while the next runs ran, and nothing said to open the page
+    Study (study of 2026-12-12)."""
+    from babregen_slm.ui.jobs import Outcome
+
+    named(sub)
+    monkeypatch.setattr(routes, "start_next", lambda app: a_job())
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        started = web.post("/study/chain", {"chain": "on"})
+        assert started.status == 303 and started.headers["location"] == "/study"
+        study = web.get("/study")
+        assert '<body data-refresh="5">' in study.body  # also between two runs
+        assert "This page reloads itself and counts the runs" in study.body
+        done = server.app.store.finish(
+            server.app.store.create("local", "Run 6 of 41", {}),
+            Outcome("ok", "a"),
+        )
+        ended = web.get(f"/jobs/{done.id}").body
+        assert '<body data-refresh="5">' in ended
+        assert (
+            '<a class="go" href="/study">Watch the runs on the page Study</a>' in ended
+        )
+        server.app.chain = False
+        assert '<body data-refresh="0">' in web.get(f"/jobs/{done.id}").body

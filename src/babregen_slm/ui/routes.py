@@ -460,12 +460,23 @@ def _chain_html(request: Request, action: guide.Action) -> str:
     app = request.app
     note = f'<p class="error">{html.esc(app.chain_note)}</p>' if app.chain_note else ""
     if app.chain:
-        return f"<p>The runs follow one another. {html.esc(CHAIN_RULE)}</p>" + str(
-            html.form(
-                "/study/chain",
-                request.token,
-                '<input type="hidden" name="chain" value="off">',
-                "Stop the chain after the run that runs now",
+        watch = (
+            "<p>This page reloads itself and counts the runs. Press nothing while "
+            "they run.</p>"
+            if request.path == "/study"
+            else '<p><a class="go" href="/study">Watch the runs on the page Study</a>'
+            "</p><p>That page counts the runs. This page shows one step, and the "
+            "block above names the run that runs now.</p>"
+        )
+        return (
+            f"<p>The runs follow one another. {html.esc(CHAIN_RULE)}</p>{watch}"
+            + str(
+                html.form(
+                    "/study/chain",
+                    request.token,
+                    '<input type="hidden" name="chain" value="off">',
+                    "Stop the chain after the run that runs now",
+                )
             )
         )
     if not _is_run(action):
@@ -500,7 +511,7 @@ def post_chain(request: Request) -> Response:
         app.chain = False
         return problem(request, 409, "The chain of runs", started)
     app.chain = True
-    return redirect(f"/jobs/{started.id}")
+    return redirect("/study")  # the page that counts the runs and reloads itself
 
 
 def _action_html(action: guide.Action, start: str = "") -> str:
@@ -652,7 +663,9 @@ def study_page(request: Request) -> Response:
         + f"<p>{html.link('/overview', 'The overview')} has every unit and the single "
         "steps for work outside the study.</p>"
     )
-    return render(request, "Study", body, refresh=5 if action.state == "running" else 0)
+    # with the chain on, the page reloads between two runs as well
+    reloads = action.state == "running" or app.chain
+    return render(request, "Study", body, refresh=5 if reloads else 0)
 
 
 def _next_of_study(request: Request) -> str:
@@ -1572,7 +1585,10 @@ def job_page(request: Request) -> Response:
             for i in after
         )
         parts.append(f"<h2>Next</h2><ul>{links}</ul>")
-    return render(request, job.title, "".join(parts), refresh=3 if job.running else 0)
+    # the page of an ended run reloads while the chain is on: its block names the run
+    # that runs now
+    reloads = 3 if job.running else 5 if app.chain and back else 0
+    return render(request, job.title, "".join(parts), refresh=reloads)
 
 
 # --- settings --------------------------------------------------------------------

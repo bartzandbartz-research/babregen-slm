@@ -208,7 +208,8 @@ trial a run took between 19 and 33 seconds.
 The runs can also follow one another. Below the block of a run, the heading "All
 remaining runs with one press" holds the button "Run the remaining runs one
 after the other". It starts the run that the block names, and the server starts each
-next run when the one before has completed. The chain ends at the first run that does
+next run when the one before has completed. The press leads to the page "Study", which
+reloads itself and counts the runs. Press nothing while they run. The chain ends at the first run that does
 not complete, at anything the page would stop for, and when the server stops. It never
 starts a second try, so an aborted run waits for you. "Stop the chain after the run that
 runs now" turns it off. The chain is off at every start of the server.
