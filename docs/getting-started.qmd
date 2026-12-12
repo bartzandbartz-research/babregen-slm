@@ -15,7 +15,7 @@ This page leads from a checkout to the first page in the browser. A first study 
 | Python 3.13 or newer | the package requires it |
 | babregen 0.13.0 or later | the one runtime dependency |
 | git | the interface keeps its jobs below the git directory, and the steps of the evidence chain are commits |
-| a model server on this machine | optional: the coach and the step `local` ask it |
+| a model server on this machine | the step `local` asks it, and the coach does if a model is set |
 
 : What the package needs. {#tbl-gs-needs}
 
@@ -80,18 +80,19 @@ print the example record, because the first architecture record is written in an
 
 ## The pages
 
-The bar at the top of every page links six pages.
+The bar at the top of every page links five pages. The coach is no entry of the bar: its
+panel stands beside every page, and the page `/coach` is reached from the panel.
 
 | page | address | what it holds |
 |:--|:--|:--|
-| Start | `/` | the choice of the pilots, the protocol record and the study directory |
 | Study | `/study` | the one next action of the study, the stages against the plan, every result |
+| Start | `/` | the choice of the pilots, the protocol record and the study directory |
 | Overview | `/overview` | one line per module of the pilots, and every gate and coding directory |
 | History | `/jobs` | the actions that the interface took, each with its result |
-| Coach | `/coach` | a question about the next action, or a failed command to explain |
 | Settings | `/settings` | the port and the model of this machine |
+| Coach | `/coach`, from the panel | the form of a deviation, and a failed command to explain |
 
-: The pages of the bar. {#tbl-gs-pages}
+: The five pages of the bar, and the page of the coach. {#tbl-gs-pages}
 
 A pilot is a package directory whose modules become units. Tick the pilots on the start
 page and save. The interface writes the choice to `regen/ui.toml`, a tracked file of the

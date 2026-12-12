@@ -27,26 +27,29 @@ typed in an editor.
 | clone, environment, interface | terminal | @sec-run-clone |
 | helper scripts, protocol record, plan, freeze | terminal | @sec-run-freeze |
 | first push of a published study | terminal | @sec-run-freeze |
-| two files of the setup | terminal, the page shows the lines | @sec-run-machine |
+| two files of the setup | interface, or the lines that the page shows | @sec-run-machine |
 | candidates, seven controls, mutation analysis | interface | @sec-run-machine |
 | settings, canary, 41 runs | interface | @sec-run-runs |
 | a deviation | interface | @sec-run-deviation |
 | reproduction | interface | @sec-run-commit |
-| home directory in the logs | terminal, the page shows the lines | @sec-run-commit |
+| home directory in the logs | interface | @sec-run-commit |
 | commit of the machine part, and each push | interface | @sec-run-commit |
 | gate: start and seal | terminal, by an operator | @sec-run-gate |
 | gate: seal commit, three pages, ratings, check | interface | @sec-run-gate |
 | coding: approval of the agents | terminal | @sec-run-coding |
 | coding: start, pages, answers, agents, check | interface | @sec-run-coding |
 | a practice coding, if no run was rejected: start | terminal | @sec-run-coding |
-| report and its commit | terminal | @sec-run-report |
+| report and its commit | interface | @sec-run-report |
+| the figures of the report as files | terminal | @sec-run-report |
 
 : The steps of the study and where each is taken. {#tbl-run-where}
 
 Four steps stay in a terminal on purpose. The freeze is a tag that a person sets. The
 operator of the gate must not be the rater, and the interface is the tool of the rater.
-The browser cannot approve a command of an agent. A push to a new name on a server is
-typed by the person who owns the archive.
+The browser cannot approve a command of an agent. The first push of the freeze is typed
+by the person who owns the archive, before the interface starts. A branch that the
+interface meets without an upstream gets a button that publishes it under its own name
+and never writes over a name that the server holds.
 
 ## What was tested for this page {#sec-run-tested}
 
@@ -66,8 +69,9 @@ with a mock model, and no person has led a study of 41 runs with them.
   expected verdict, 11 of 11 mutants of `fibonacci` and 28 of 31 of `primes` were killed.
   The walk stopped at the settings, because the next step asks the model server.
 - From the settings to the report, the pages were tested in [the trial](tutorial.qmd),
-  with the model Qwen4-35B-A3B and a plan of two seeds. A run of 41 runs presses the same
-  form 41 times.
+  with the model Qwen4-35B-A3B and a plan of two seeds. A study of 41 runs presses the
+  same button 41 times, or takes the chain of runs (@sec-run-runs), which no test ran
+  with a model.
 - The step of the home directory (@sec-run-commit) was tested on a copy of the trial. The
   page named 9 files, the two lines replaced the path, the commit held 123 files, none of
   them with the path, and `babregen check --strict` reported 0 errors.
@@ -142,8 +146,8 @@ uv run babregen-slm web
 
 The preflight must report `BABREGEN_PIN_OK` and no failed check. The second command
 serves the interface on `127.0.0.1` and opens the start page. Leave this terminal open
-and take a second one for the lines that the pages show. Set `MODEL_FILE` there again, as
-Part 2 of the setup page says.
+and take a second one for the lines that the pages show: those of the operator of the
+gate, and the approval of the agents.
 
 The coach is asked through the panel beside every page at any time. It explains and decides
 nothing. While a step runs and while a gate is blinded, the model is not asked.
@@ -152,7 +156,12 @@ nothing. While a step runs and while a gate is blinded, the model is not asked.
 
 Open "Study" and follow its first block, as in the trial:
 
-1. "write the 2 files of the setup": type the lines of the block in the second terminal.
+1. "write the 2 files of the setup": the link of the block opens a page with one button
+   for each file. "Run the tests and write pytest.log" runs the test suite. "Hash the
+   model file and write model-sha256.txt" reads the model file that you choose from the
+   list of LM Studio, which takes a while, and writes nothing if its hash is not the one
+   that the plan names. The block also shows the lines that do the same in a terminal,
+   with `MODEL_FILE` set as Part 2 of the setup page says.
 2. "make the 4 candidates of controls that are missing": one button.
 3. Seven controls, each with one button. Four must be accepted and three
    rejected, as the block says before each one.

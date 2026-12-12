@@ -60,7 +60,7 @@ project lies in a git repository. [The interface](interface.qmd) is the guide of
 | `--no-browser` | the browser is not opened. The address with the launch token, which is valid once, is printed. |
 | `--approve` | each command of `regen/agents.toml` that is not approved yet is shown and approved, once, in this terminal. Nothing is served. A button of the interface runs only an approved command. |
 | `--check` | the configuration is loaded and the address is printed. Nothing is served and nothing is written. |
-| `--mock-model` | the coach of the page "Coach" answers with a fixed text and asks no model server. |
+| `--mock-model` | the coach of the panel and of the page "Coach" answers with a fixed text and asks no model server. |
 
 : The options of `web`. {#tbl-ref-web}
 

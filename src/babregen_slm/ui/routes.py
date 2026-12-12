@@ -1046,7 +1046,8 @@ def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> st
             "<h2>model-sha256.txt</h2><p>The button reads the chosen model file, which "
             "takes a while for a file of many gigabytes, and writes its SHA-256 and "
             f"its name to {html.esc(study)}/setup/model-sha256.txt. It writes nothing "
-            "if the hash differs from the setting Model SHA-256.</p>" + chooser
+            "if the hash differs from the hash that the plan of the study names, or, "
+            "with a plan that names none, from the setting Model SHA-256.</p>" + chooser
         )
     return "".join(parts)
 
@@ -1114,15 +1115,25 @@ def post_study_setup(request: Request) -> Response:
 
         def work() -> Outcome:
             digest = file_sha256(path)
-            wanted = config.load_machine(app.project.state_dir).local.model_sha256
+            planned = (
+                ui.plan.generator.model_sha256 if ui.plan and ui.plan.generator else ""
+            )
+            saved = config.load_machine(app.project.state_dir).local.model_sha256
+            wanted = planned or saved
+            source = (
+                "the hash that the plan of the study names"
+                if planned
+                else "the setting Model SHA-256"
+            )
             if digest != wanted:
                 return Outcome(
                     "failed",
-                    "the hash of the file differs from the setting",
+                    "the hash of the file differs from "
+                    + ("the plan" if planned else "the setting"),
                     message=f"The SHA-256 of {path.parent.name}/{path.name} is {digest}. "
-                    f"It differs from the setting Model SHA-256, {wanted or 'which is empty'}. "
+                    f"It differs from {source}, {wanted or 'which is empty'}. "
                     "Nothing was written. Choose the file of the model that the study "
-                    "names, or correct the setting.",
+                    "names, or correct the value.",
                     next=(
                         {
                             "text": "Back to the files of the setup",

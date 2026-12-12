@@ -406,8 +406,9 @@ the study wants below `<study>/setup/` before its first run. While one is missin
 the study has no canary and no run, the page "Study" asks for them first. The page
 `/study/setup` writes each missing file with one button: for `pytest.log` what the
 test suite of the project prints, for `model-sha256.txt` the hash of a model file
-that LM Studio holds, with its name. The hash is written only if it is the setting
-Model SHA-256, the file is one of the list and never a typed path, and a file that is
+that LM Studio holds, with its name. The hash is written only if it is the hash that
+the plan of the study names, or the setting Model SHA-256 with a plan that names none,
+the file is one of the list and never a typed path, and a file that is
 there is never written again. Nothing is committed. The block and the page also show the
 lines for a terminal, with a comment line for any other name, which no button writes.
 `mutate_timeout`, `attempts` and `tries` may be

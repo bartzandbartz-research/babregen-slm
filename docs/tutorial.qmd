@@ -19,8 +19,9 @@ LM Studio. The results that this page names are the results of that run. The lis
 now name the tag `babregen-v0.13.0` of the examples, which installs babregen 0.13.0 and
 whose plan template names the generator. The interface as it is now needs babregen
 0.13.0. The trial was not run again with the new tag and the new interface: the pages
-that the trial saw had the coach as a page of its own, a preview before each start and
-no proposals in the settings, and the text below describes the pages as the tests of the
+that the trial saw had the coach as a page of its own, a preview before each start, no
+proposals in the settings and no buttons for the files of the setup, and the text below
+describes the pages as the tests of the
 package see them now.
 
 - The listings were run as written, with two exceptions. The clone and the install took
@@ -232,8 +233,8 @@ The first block reads "Next: write the 2 files of the setup". The plan names two
 the hash of the model file and the log of the test suite. The link "write the files of
 the setup" opens a page with one button for each. "Run the tests and write pytest.log"
 runs the test suite. "Hash the model file and write model-sha256.txt" reads a model
-file that LM Studio holds, and writes nothing if its hash differs from the setting
-Model SHA-256. A file that is there is never written again. The block also shows the
+file that LM Studio holds, and writes nothing if its hash differs from the hash that
+the plan of the study names. A file that is there is never written again. The block also shows the
 lines that do the same in a second terminal, with `MODEL_FILE` set to the model file:
 
 ```bash

@@ -522,6 +522,21 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
             "differs from the setting" in refused
             and not (place / "model-sha256.txt").exists()
         )
+        # a plan that names the hash is compared first: in a study the files of the
+        # setup come before the settings
+        generator = studyplan.Generator("q", "0" * 64, 32768, "qwen4", "off")
+        with_hash = dataclasses.replace(
+            PLAN, setup=studyplan.SETUP_FILES, generator=generator
+        )
+        named(sub, with_hash)
+        refused = web.get(
+            web.post(
+                "/study/setup", {"name": "model-sha256.txt", "file": str(model)}
+            ).headers["location"]
+        ).body
+        assert "differs from the hash that the plan of the study names" in refused
+        assert not (place / "model-sha256.txt").exists()
+        named(sub, dataclasses.replace(PLAN, setup=studyplan.SETUP_FILES))
         state = server.app.project.state_dir
         machine = config.load_machine(state)
         local = dataclasses.replace(machine.local, model_sha256=digest)
