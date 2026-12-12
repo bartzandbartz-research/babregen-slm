@@ -359,7 +359,7 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
             {**values, "phase": "start", "argv_sha256": plan.digest}
         )
     )
-    said = action.label if action.lead == "Stop" else action.title
+    said = action.label if action.lead in ("Stop", "Done") else action.title
     label = said[:1].upper() + said[1:]
     return (
         "<details open><summary>The command line that the button starts</summary>"
@@ -386,6 +386,16 @@ def _is_run(action: guide.Action) -> bool:
     return action.state in CHAIN_STATES and action.href.startswith("/step/local")
 
 
+class NoRun(str):
+    """The reason that nothing was started when the study has moved past its runs.
+
+    Attributes:
+        state (str): The state of the study that is next.
+    """
+
+    state: str = ""
+
+
 def start_next(app: App) -> Job | str:
     """Start the run that the page Study names as the next action, as its button does:
     the same plan, the same refusals and the same question to the model server.
@@ -400,9 +410,11 @@ def start_next(app: App) -> Job | str:
             return "The records do not load, or the project names no study."
         action, _stages, _n = _guide(app, loaded.spec, ui)
         if not _is_run(action):
-            return (
+            reason = NoRun(
                 f"The next action is no run of the plan: {action.lead}: {action.title}."
             )
+            reason.state = action.state
+            return reason
         step = steps.STEPS["local"]
         machine = config.load_machine(app.project.state_dir)
         context = steps.Context(
@@ -443,6 +455,7 @@ def chain_after(app: App, job: Job) -> None:
         return
     if job.exit_class not in ("ok", "result"):
         app.chain = False
+        app.chain_failed = True
         app.chain_note = (
             f"The chain of runs ended: {job.title} did not complete "
             f"({job.exit_class}). No run was started after it."
@@ -451,6 +464,8 @@ def chain_after(app: App, job: Job) -> None:
     started = start_next(app)
     if isinstance(started, str):
         app.chain = False
+        app.chain_failed = not isinstance(started, NoRun)
+        app.chain_at = started.state if isinstance(started, NoRun) else ""
         app.chain_note = f"The chain of runs ended after {job.title}. {started}"
 
 
@@ -458,7 +473,13 @@ def _chain_html(request: Request, action: guide.Action) -> str:
     """The control of the chain on the page Study: the button that turns it on before a
     run, the button that turns it off while it is on, and why it ended by itself."""
     app = request.app
-    note = f'<p class="error">{html.esc(app.chain_note)}</p>' if app.chain_note else ""
+    note = ""
+    if app.chain_note and app.chain_failed:
+        note = f'<p class="error">{html.esc(app.chain_note)}</p>'
+    elif app.chain_note and app.chain_at == action.state:
+        note = (
+            f'<p class="note">{html.esc(app.chain_note)}</p>'  # true while it is next
+        )
     if app.chain:
         watch = (
             "<p>This page reloads itself and counts the runs. Press nothing while "
@@ -506,6 +527,7 @@ def post_chain(request: Request) -> Response:
         app.chain_note = ""
         return redirect("/study")
     app.chain_note = ""
+    app.chain_failed = False
     started = start_next(app)
     if isinstance(started, str):
         app.chain = False

@@ -58,6 +58,10 @@ class App:
         chain (bool): Whether the next run of the study starts by itself when a run has
             completed. Off at every start of the server.
         chain_note (str): Why the chain ended by itself, for the page Study.
+        chain_failed (bool): Whether that end is a failure: a run that did not complete,
+            or a run that could not start.
+        chain_at (str): The state of the study when the chain ended because no run
+            followed; the note is shown while the study is still in this state.
 
     """
 
@@ -68,6 +72,8 @@ class App:
     coach_job: str = ""
     chain: bool = False
     chain_note: str = ""
+    chain_failed: bool = False
+    chain_at: str = ""
 
 
 @dataclass

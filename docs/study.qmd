@@ -40,7 +40,7 @@ typed in an editor.
 | coding: start, pages, answers, agents, check | interface | @sec-run-coding |
 | a practice coding, if no run was rejected: start | terminal | @sec-run-coding |
 | report and its commit | interface | @sec-run-report |
-| the figures of the report as files | terminal | @sec-run-report |
+| the figures of the report as files | interface | @sec-run-report |
 
 : The steps of the study and where each is taken. {#tbl-run-where}
 
@@ -326,17 +326,10 @@ them.
 ## The report {#sec-run-report}
 
 When every stage is done, the block starts with "Done:" and holds the button "Write the
-report". It runs `babregen report regen/runs/study --html`, and the page of its job has
-the button that commits `REPORT.md` and `REPORT.html`. The figures as files of their own,
-which an article needs, stay a line for a terminal:
-
-```bash
-cd ~/regen-study/babregen-examples/mathregen
-uv run babregen report regen/runs/study --html --figures regen/runs/study/figures
-open regen/runs/study/REPORT.html
-git add regen/runs/study/REPORT.md regen/runs/study/REPORT.html regen/runs/study/figures
-git commit -m "study: the report and its figures"
-```
+report". It runs `babregen report regen/runs/study --html --figures regen/runs/study/figures`.
+The page of its job lists `REPORT.md`, `REPORT.html` and the figure files as SVG and PDF,
+which an article needs, and has the button that commits them all. To read the page, open
+`regen/runs/study/REPORT.html` in a browser.
 
 The report lists the second run of `fibonacci` with seed 1 as a deviation, because it
 cannot know that the protocol plans it. Say so where the results are written up. In a

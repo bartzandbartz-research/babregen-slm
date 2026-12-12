@@ -637,3 +637,75 @@ def test_a_started_chain_leads_to_the_page_study_and_the_pages_reload_while_it_i
         )
         server.app.chain = False
         assert '<body data-refresh="0">' in web.get(f"/jobs/{done.id}").body
+
+
+# -- the report button and the note of the chain (study of 2026-12-12)
+
+
+def _done_action():
+    return guide.Action(
+        "done",
+        "every stage of the study is done",
+        "browser",
+        "Write the report.",
+        "write the report",
+        "/step/report",
+        lead="Done",
+    )
+
+
+def test_the_button_of_the_last_action_says_what_it_does(sub, monkeypatch):
+    """The button read "Every stage of the study is done", the title of the block."""
+    named(sub)
+    (sub / STUDY).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (_done_action(), (), 0))
+    body = page(sub).body
+    assert ">Write the report</button>" in body
+    assert ">Every stage of the study is done</button>" not in body
+    assert "Done: every stage of the study is done" in body  # the sentence stays
+
+
+def _ended(server, text, at, failed=False):
+    server.app.chain = False
+    server.app.chain_note = text
+    server.app.chain_at = at
+    server.app.chain_failed = failed
+
+
+def test_the_note_of_a_finished_chain_is_no_error_and_goes_when_the_study_moves_on(
+    sub, monkeypatch
+):
+    """A red note stayed on every page until the server restarted."""
+    named(sub)
+    monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (_done_action(), (), 0))
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        now = "done"
+        note = "The chain of runs ended after Run 2 of 2. Next: score again."
+        _ended(server, note, now)
+        shown = web.get("/study").body
+        assert note in shown and f'<p class="error">{note}' not in shown
+        _ended(server, note, "rescore")  # the study is past the note
+        assert note not in web.get("/study").body
+        _ended(server, "The chain of runs ended: Run 2 did not complete.", "x", True)
+        assert (
+            '<p class="error">The chain of runs ended: Run 2' in web.get("/study").body
+        )
+
+
+def test_a_chain_that_ends_on_no_run_records_the_state_it_stopped_at(sub, monkeypatch):
+    named(sub)
+    with running(sub) as server:
+        app = server.app
+        app.chain = True
+        monkeypatch.setattr(
+            routes, "_guide", lambda app, spec, ui: (_done_action(), (), 0)
+        )
+        routes.chain_after(app, a_job())
+        assert not app.chain and not app.chain_failed and app.chain_at == "done"
+        assert "chain of runs ended" in app.chain_note
+        app.chain = True
+        monkeypatch.setattr(routes, "start_next", lambda app: "Missing: x")
+        routes.chain_after(app, a_job())
+        assert app.chain_failed

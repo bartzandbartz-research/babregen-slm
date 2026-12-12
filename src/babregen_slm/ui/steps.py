@@ -943,8 +943,9 @@ def _plan_rescore(c: Context, v: Values) -> Plan:
 
 def _plan_report(c: Context, v: Values) -> Plan:
     """``report`` reads the study directory and writes ``REPORT.md`` and ``REPORT.html``
-    into it, in the place of a report that is there."""
-    argv = _command(c, "report", c.study, "--html")
+    into it, in the place of a report that is there, and the charts as SVG and PDF into
+    its directory ``figures``."""
+    argv = _command(c, "report", c.study, "--html", "--figures", f"{c.study}/figures")
     return Plan(
         tuple(argv),
         f"{c.study}/REPORT.md",

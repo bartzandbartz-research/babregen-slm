@@ -295,13 +295,18 @@ def _listed(
 
 def collect_report(root: Path, study: str) -> Callable[[int], Outcome]:
     """The collector of a ``report`` job for the study directory `study`: the report as
-    Markdown and as one HTML page, for the commit button of the job."""
+    Markdown and as one HTML page, and the files of the charts below ``figures/``, for
+    the commit button of the job."""
 
     def collect(code: int) -> Outcome:
         files = tuple(
             f"{study}/{name}"
             for name in ("REPORT.html", "REPORT.md")
             if (root / study / name).is_file()
+        ) + tuple(
+            f"{study}/figures/{path.name}"
+            for path in sorted((root / study / "figures").glob("*"))
+            if path.is_file()
         )
         if code != 0 or not files:
             return Outcome(message="The command wrote no report.")
@@ -309,7 +314,7 @@ def collect_report(root: Path, study: str) -> Callable[[int], Outcome]:
             summary="report written",
             message=f"The report is {study}/REPORT.md, and {study}/REPORT.html holds "
             "it as one page with the charts. Open the page in a browser from the "
-            "directory. The button below commits both files.",
+            "directory. The button below commits both files and the figures.",
             files=files,
         )
 

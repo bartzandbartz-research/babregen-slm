@@ -1052,13 +1052,21 @@ def test_the_report_is_a_step_with_a_fixed_command_line_and_a_commit_of_its_own(
     assert steps.STEPS["report"].blockers(context(sub)) != []  # needs a study
     ctx = context(sub, study=STUDY)
     plan = step.plan(ctx, values(step))
-    assert plan.argv[5:] == ("report", STUDY, "--html")
+    assert plan.argv[5:] == ("report", STUDY, "--html", "--figures", f"{STUDY}/figures")
     assert plan.out == f"{STUDY}/REPORT.md"
     (sub / STUDY).mkdir(parents=True, exist_ok=True)
     (sub / STUDY / "REPORT.md").write_text("# report\n")
     (sub / STUDY / "REPORT.html").write_text("<p>report</p>\n")
+    (sub / STUDY / "figures").mkdir()
+    for name in ("runs.svg", "runs.pdf"):
+        (sub / STUDY / "figures" / name).write_text("figure\n")
     outcome = plan.collect()(0)
-    assert outcome.files == (f"{STUDY}/REPORT.html", f"{STUDY}/REPORT.md")
+    assert outcome.files == (
+        f"{STUDY}/REPORT.html",
+        f"{STUDY}/REPORT.md",
+        f"{STUDY}/figures/runs.pdf",
+        f"{STUDY}/figures/runs.svg",
+    )
     job = Job("x", "report", "t", {}, "now", files=outcome.files, exit_class="ok")
     assert commit.message_for(job) == "docs(study): write the report of the study"
 

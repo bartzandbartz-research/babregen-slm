@@ -510,8 +510,9 @@ remote addresses. These are the values that a protocol asks the person to check.
 Two things of a study stay in a terminal: the freeze of the protocol by a tag, and the
 files that no command of babregen writes (the candidates of the controls, the hash of the
 model file and the log of the test suite, for example). The report is a step of the
-interface: its job lists `REPORT.md` and `REPORT.html` and has the commit button. The
-figures as files of their own are written in a terminal, with the option `--figures`.
+interface: it runs `babregen report` with `--html` and with `--figures` for the directory
+`figures` of the study. Its job lists `REPORT.md`, `REPORT.html` and the figure files
+below `figures/`, and has the commit button.
 
 ## The chain of runs {#sec-ui-chain}
 
@@ -531,7 +532,10 @@ The chain ends
 - with the button "Stop the chain after the run that runs now",
 - when the server stops.
 
-It never starts a second try. The page "Study" says why the chain ended by itself.
+It never starts a second try. The page "Study" says why the chain ended by itself. A
+chain that ended because no run is left is shown as a plain note, and only while the
+study is still at the step that the note names. A chain that stopped on a run that did
+not complete, or that could not start, is shown as an error.
 
 The press leads to the page "Study", which reloads itself while the chain is on and
 counts the runs in the line of steps. The page of a single run shows that run only. While
