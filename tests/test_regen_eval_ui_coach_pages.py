@@ -19,6 +19,8 @@ from ui_client import Client, running
 
 from babregen_slm.ui import coach_pages
 
+pytestmark = pytest.mark.regen
+
 
 def jobs_of(server) -> list:
     return server.app.store.all()

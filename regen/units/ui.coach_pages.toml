@@ -1,0 +1,136 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The coach in the interface: the panel beside every page, which explains the step or the failure
+of that page and takes one question, and the page that holds the form of a deviation. The coach
+is given the words of the page and what the person types, never a file. It is not asked while a
+step runs or a gate is blinded, and a deviation is appended by babregen with the words of the
+person."""
+pace = "medium"
+public = [
+    "DEFAULT_ENDPOINT",
+    "MAX_TEXT",
+    "ROUTES",
+    "blinded",
+    "panel",
+    "coach_of",
+    "situation",
+    "situation_of",
+]
+depends_on = [
+    "babregen_slm.coach",
+    "babregen_slm.lmstudio",
+    "babregen_slm.ui",
+    "babregen_slm.ui.jobs",
+    "babregen_slm.ui.project",
+    "babregen_slm.ui.web",
+]
+evaluations = ["tests/test_regen_eval_ui_coach_pages.py"]
+unit_tests = []
+
+# Intent: what must stay true for any implementation, and why. Ask "what would a
+# competent stranger get wrong?" and turn every incident that touched the module into
+# an item with an evaluation and a decision record. `babregen add-intent` appends one.
+#
+# [[intent]]
+# id = "COA-1"
+# scope = ""  # where the requirement applies
+# invariant = ""  # what must remain true
+# reason = ""  # why the invariant matters
+# evaluations = []  # test functions in the evaluation files above
+# decisions = []  # ids of regen/decisions/<id>.toml
+
+[[consumers]]
+ref = "src/babregen_slm/cli.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/server.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_coach_pages.py"
+kind = "test"
+note = ""
+
+# Add what the tree cannot show as kind = "external": downstream files
+# (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
+# `babregen add-consumer` appends a consumer; say in its note what it relies on.
+
+[[intent]]
+id = "COA-1"
+scope = "what the coach is given"
+invariant = """
+The coach is given the words of the page and what the person types, never a file. With a sealed
+proposal it shows and sends nothing of it. A gate is blinded until its ratings are complete, and
+while a gate is blinded or a step runs the panel takes no question."""
+reason = """
+A model that reads a sealed proposal or answers during a blind rating can carry what the rater
+must not see."""
+evaluations = [
+    "test_a_gate_is_blinded_until_its_ratings_are_complete",
+    "test_with_a_sealed_proposal_the_coach_shows_and_sends_nothing_of_it",
+    "test_while_a_step_runs_the_panel_takes_no_question",
+    "test_while_a_gate_is_blinded_the_panel_takes_no_question",
+]
+decisions = ["coach-panel"]
+
+[[intent]]
+id = "COA-2"
+scope = "the panel beside every page"
+invariant = """
+The coach is a panel on every page and no entry of the bar. Explain this step answers in the
+panel of the same page, a failed job offers its explanation with the words of its page, the
+panel leads back to a page of the interface only, and a question does not hold the page or the
+project while the model answers."""
+reason = """
+The coach was a page of its own, so a question meant leaving the step and retyping what the page
+said (owner decision of 2026-12-11)."""
+evaluations = [
+    "test_the_coach_is_a_panel_on_every_page_and_no_entry_of_the_bar",
+    "test_explain_this_step_answers_in_the_panel_of_the_same_page",
+    "test_a_question_of_the_panel_does_not_hold_the_page_or_the_project",
+    "test_the_panel_leads_back_to_a_page_of_the_interface_only",
+    "test_a_failed_job_offers_its_explanation_and_passes_the_words_of_its_page",
+]
+decisions = ["coach-panel"]
+
+[[intent]]
+id = "COA-3"
+scope = "a question as a job, and the checks of a request"
+invariant = """
+A question is a job that shows the question and the answer. An empty or an oversized question
+fails as a job and asks nothing. A request from elsewhere, without a session, with another host
+or with an odd or an oversized length asks nothing, makes no job, and the server lives."""
+reason = """
+The page of the coach passes typed text to a model, so it must pass the same checks as every
+page that writes."""
+evaluations = [
+    "test_a_question_is_a_job_that_shows_the_question_and_the_answer",
+    "test_a_request_from_elsewhere_asks_nothing_and_makes_no_job",
+    "test_the_page_of_the_coach_is_not_read_without_a_session_or_with_another_host",
+    "test_an_empty_or_an_oversized_question_fails_as_a_job_and_asks_nothing",
+    "test_a_request_with_an_odd_or_an_oversized_length_is_refused_and_the_server_lives",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "COA-4"
+scope = "post_deviation"
+invariant = """
+A deviation is appended to deviations.toml of the study by babregen, with the words of the
+person. The wording of the model stands beside it and is never written, and nothing is
+committed."""
+reason = """
+The record of a study is written by babregen and decided by the person. The coach explains and
+decides nothing."""
+evaluations = ["test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person"]
+decisions = ["interface-from-babregen"]
