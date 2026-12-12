@@ -43,6 +43,7 @@ __all__ = [
     "PushPlan",
     "Repository",
     "chain_conflict",
+    "git_text",
     "message_for",
     "plan_branch",
     "plan_commit",
@@ -52,6 +53,7 @@ __all__ = [
     "run_branch",
     "run_commit",
     "run_files",
+    "run_git",
     "run_plan",
     "run_push",
 ]
@@ -191,6 +193,24 @@ def _git(root: Path, *args: str, timeout: int | None = None, literal: bool = Fal
 def _text(root: Path, *args: str) -> str | None:
     done = _git(root, *args)
     return done.stdout.strip() if done.returncode == 0 else None
+
+
+def run_git(
+    root: Path, *args: str, timeout: int | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run ``git`` with the argument list `args` in `root`, as every call of this module
+    does: no shell, no terminal, no date variables, batch mode for ssh, and a time limit
+    (`COMMIT_TIMEOUT` unless `timeout` is given).
+
+    Raises:
+        ConfigurationError: If git is missing or stops after the time limit.
+    """
+    return _git(root, *args, timeout=timeout)
+
+
+def git_text(root: Path, *args: str) -> str | None:
+    """The output of ``git`` with `args`, stripped; ``None`` if git ends with an error."""
+    return _text(root, *args)
 
 
 def _shown(done) -> str:

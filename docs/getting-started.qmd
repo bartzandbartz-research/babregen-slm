@@ -93,8 +93,11 @@ panel stands beside every page, and the page `/coach` is reached from the panel.
 : The three pages of the bar, and the page of the coach. {#tbl-gs-pages}
 
 The setup page shows what the interface found, to confirm or to change at its source. It
-writes only the protocol record and the study directory, to `regen/ui.toml`, a tracked file
-of the project, and the result page offers the commit button for it.
+writes the protocol record and the study directory to `regen/ui.toml`, a tracked file of the
+project, and the result page offers the commit button for it. In a project that has the
+templates of a study in `templates/study/`, it also offers the freeze of the study: the block
+shows the whole protocol record first, and one press writes the record and the plan, checks the
+records, and makes the commit and the tag. Nothing is written before that press.
 
 ## The model of a run
 

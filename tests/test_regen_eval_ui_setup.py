@@ -274,7 +274,7 @@ def test_the_rows_are_in_the_order_of_the_study(browser):
     found = [next(i for i, n in enumerate(names) if w in n.lower()) for w in words]
     assert found == sorted(found), names
     freeze = table_rows(browser.get("/").body)[names[-1]]
-    assert "not found by the interface" in freeze[1]
+    assert "no tag found" in freeze[1] and "missing" in freeze[3]
 
 
 def test_the_coach_is_told_the_action_that_the_setup_page_shows(browser):

@@ -243,3 +243,8 @@ decisions = ["interface-from-babregen"]
 ref = "tests/test_ui_gate_prepare.py"
 kind = "test"
 note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_freeze.py"
+kind = "test"
+note = "the model files that the page lists"

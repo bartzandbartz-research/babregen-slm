@@ -8,6 +8,8 @@ it, where, the words for the page, and a link or a command line."""
 pace = "medium"
 public = [
     "decide",
+    "FREEZE_HREF",
+    "freeze_action",
     "SETUP_HREF",
     "missing_setup",
     "REPLACED",
@@ -33,6 +35,7 @@ public = [
 ]
 depends_on = [
     "babregen_slm.preflight",
+    "babregen_slm.ui.freeze",
     "babregen_slm.ui",
     "babregen_slm.ui.config",
     "babregen_slm.ui.jobs",
@@ -318,3 +321,8 @@ note = "the rows plan and model file point to NO_PLAN and SETUP_HREF"
 ref = "src/babregen_slm/ui/review_pages.py"
 kind = "code"
 note = "the page of a directory and the result of a built page use the action of a stage"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the words and the lead of the block"

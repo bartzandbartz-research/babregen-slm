@@ -31,13 +31,22 @@ from babregen.spec import RegenSpec, module_path
 from babregen.studyplan import Control, StudyPlan, UiConfig
 
 from babregen_slm.preflight import generator_gap, scan_home_leaks, setup_hash_gap
-from babregen_slm.ui import agents, status
+from babregen_slm.ui import agents, freeze, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
 from babregen_slm.ui.reviews import next_stage, rate_label
 
-__all__ = ["LEADS", "NO_PLAN", "WHO", "Action", "decide", "next_action"]
+__all__ = [
+    "FREEZE_HREF",
+    "LEADS",
+    "NO_PLAN",
+    "WHO",
+    "Action",
+    "decide",
+    "freeze_action",
+    "next_action",
+]
 
 WHO = {
     "browser": "You act, in the browser.",
@@ -968,6 +977,38 @@ def _review(
     )
 
 
+FREEZE_HREF = "/#freeze"
+"""The block of the freeze on the setup page."""
+
+
+def freeze_action(root: Path) -> Action | None:
+    """The action "Freeze the study", while the project has the templates of a study and no
+    tag is on the commit that added the record of the template; ``None`` otherwise.
+
+    The action links to the block of the setup page, whose one press does the freeze.
+    """
+    if not freeze.templates_present(root):
+        return None
+    try:
+        template = freeze.read_template(root)
+    except ConfigurationError:
+        return None
+    if freeze.record_tags(root, template.id)[0]:
+        return None
+    return Action(
+        "freeze",
+        "Freeze the study",
+        "browser",
+        f"The protocol of the study is frozen before its first run: the record "
+        f"{template.id} and the plan are written from the templates, the records are "
+        f"checked, and one commit and the tag {template.tag} fix them. The setup page shows "
+        "the whole record and the one press that does it, and nothing is written before "
+        "the press.",
+        "open the freeze on the setup page",
+        FREEZE_HREF,
+    )
+
+
 def decide(
     root: Path,
     spec: RegenSpec,
@@ -1031,6 +1072,8 @@ def next_action(
             f"/jobs/{running.id}",
             lead="Running",
         )
+    if (frozen := freeze_action(root)) is not None:
+        return frozen
     facts = studyfacts.study_facts(found, study, root, plan)
     gaps = status.study_gaps(found, study, facts, plan)
     unreadable = [gap for gap in gaps if "cannot be read" in gap]

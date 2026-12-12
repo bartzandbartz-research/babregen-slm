@@ -1,0 +1,199 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The freeze of a study as one press: what the press writes (the record as babregen writes it, the
+plan with the model and the hash of the machine, the files of the templates, one commit and one
+tag), the digest of that preview, and the fixed steps of the job. Every step is babregen or git
+with an argument list. A step whose result is there and equal is skipped, so a repeated press
+changes nothing, and a press after a failure goes on."""
+pace = "slow"
+public = [
+    "BRANCH",
+    "CHECK_TIMEOUT",
+    "COPIES",
+    "STUDY",
+    "Freeze",
+    "Offer",
+    "Template",
+    "already",
+    "create_branch",
+    "look",
+    "publish",
+    "read_template",
+    "record_tags",
+    "run",
+    "tag_commit",
+    "templates_present",
+    "write_model_hash",
+]
+depends_on = [
+    "babregen_slm.lmstudio",
+    "babregen_slm.preflight",
+    "babregen_slm.ui.commit",
+    "babregen_slm.ui.jobs.Outcome",
+]
+evaluations = ["tests/test_regen_eval_ui_freeze.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIFRZ-1"
+scope = "look, Offer, Freeze"
+invariant = """
+The preview is the whole record as babregen writes it: id, tag, title, driver, the decision text
+with {model} and {model_sha256} filled in, the approver, assumes and evidence, and the generator
+table of the plan with the model that the server has loaded and the hash that the setup wrote in
+the place of the values of the template. Nothing is written before a press. Without the two
+templates, or without a name in git config, a model that the server has loaded alone, or the hash
+of its file, no press is offered and the page says what it waits for."""
+reason = """
+The person approves what they read. A record that names a model other than the one on the machine,
+or that was written before the hash was known, would freeze a protocol that no run can follow."""
+evaluations = [
+    "test_the_page_shows_the_whole_record_and_one_press_that_names_what_it_does",
+    "test_nothing_is_written_before_a_press",
+    "test_without_templates_the_block_is_absent_and_the_terminal_way_is_named",
+    "test_a_missing_git_name_offers_no_press_and_the_row_says_how",
+    "test_a_model_that_is_not_the_loaded_one_waits_and_no_press_is_offered",
+    "test_a_hash_that_is_not_computed_comes_first_and_the_press_waits_for_it",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-2"
+scope = "run"
+invariant = """
+The press copies the template files that exist, writes the record through babregen.new_decision,
+writes regen/ui.toml through babregen.studyplan.write_ui, runs babregen check --strict, makes one
+commit of exactly these files and sets an annotated tag on it. The request carries only the digest
+of the preview: if the preview is another one now, nothing is written and the answer is 409. A tag
+that exists elsewhere, a record that exists and differs, a file that exists and differs, a tracked
+file that is changed outside the files of the freeze and a plan that exists and differs stop the
+press before anything is written, with a sentence that names the cause."""
+reason = """
+The record is the authority of the study and is never overwritten. The tag is the freeze, and a
+tag that moves is no freeze. The person approves a preview, so the press must do that and nothing
+else."""
+evaluations = [
+    "test_the_press_freezes_in_one_commit_with_an_annotated_tag",
+    "test_a_press_with_another_state_than_the_preview_is_refused_and_writes_nothing",
+    "test_a_refusal_stops_before_anything_is_written_and_names_the_cause",
+    "test_an_existing_different_copy_stops_the_press_and_names_the_file",
+    "test_an_identical_copy_is_skipped",
+    "test_the_press_ignores_every_field_but_the_digest",
+    "test_the_freeze_runs_only_git_and_babregen_with_argument_lists",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-3"
+scope = "run"
+invariant = """
+A press after a complete freeze writes and commits nothing. A press after a failure in a step goes
+on where it stopped: the files that earlier steps wrote stay, are named, and are skipped when they
+are equal. A strict check that finds an error or a warning stops the job before the commit and
+shows the lines of babregen. A tag that is missing after the commit is set on that commit."""
+reason = """
+A freeze is several writes. A person who meets a failure in the middle must be able to put the
+cause right and press again, with no file to delete by hand."""
+evaluations = [
+    "test_a_second_press_after_a_complete_freeze_changes_nothing",
+    "test_a_press_after_a_failed_check_completes_once_the_defect_is_removed",
+    "test_a_tag_that_is_missing_after_a_commit_is_set_on_that_commit",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-4"
+scope = "create_branch"
+invariant = """
+A detached head is offered one press, git switch -c study, at the head that the page showed. It
+writes nothing else, and the freeze is offered after it."""
+reason = """
+The clone of the tutorial is at a tag, and the freeze commit needs a branch."""
+evaluations = [
+    "test_a_detached_head_is_given_the_branch_study_and_then_the_freeze",
+    "test_the_branch_press_needs_the_head_that_was_shown",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-5"
+scope = "record_tags"
+invariant = """
+A study is frozen if a tag points at the commit that added the record of the protocol. The tag is
+read from git, so a study that was frozen in a terminal is found as well, and every such tag is
+listed. After the freeze the rows protocol record and freeze tag are ok and name the record, the
+tag and the commit, and the next action of the study is no longer the freeze."""
+reason = """
+regen/ui.toml has no key for the tag, and the interface must not invent one."""
+evaluations = [
+    "test_after_the_freeze_the_rows_name_record_tag_and_commit_and_the_study_goes_on",
+    "test_a_study_frozen_in_a_terminal_is_found_by_its_tag_and_every_tag_is_listed",
+    "test_the_tags_of_a_record_are_those_of_the_commit_that_added_it",
+    "test_a_project_that_is_not_frozen_says_so_in_the_row",
+    "test_the_study_page_leads_to_the_freeze_while_the_study_is_not_frozen",
+    "test_with_a_study_named_the_setup_page_still_leads_with_the_freeze",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-6"
+scope = "publish"
+invariant = """
+The result of a freeze offers, as its one highlighted control, the push of the branch and the tag
+to the remote, as two git commands with argument lists, never forced. A branch without an upstream
+is published first, as the first push does, and then the tag is pushed. Without a remote nothing is
+offered."""
+reason = """
+The tutorial publishes the branch and the tag after the freeze. The freeze press pushes nothing,
+because a push cannot be undone."""
+evaluations = [
+    "test_with_an_upstream_the_result_offers_the_push_of_branch_and_tag",
+    "test_without_an_upstream_the_first_push_publishes_the_tag_too",
+    "test_without_a_remote_the_result_goes_on_with_the_study",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-7"
+scope = "start_problem"
+invariant = """
+No file below a review directory is read or named: a changed file there is counted and shown as
+"a file below a review directory"."""
+reason = """
+The blind steps of a gate and a coding keep their contents and names from the page."""
+evaluations = [
+    "test_a_changed_file_below_a_review_directory_is_not_named",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the block, the presses and the push"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/guide.py"
+kind = "code"
+note = "the next action Freeze the study"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/detected.py"
+kind = "code"
+note = "the row freeze tag"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the study directory of the form, and the hash press"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_freeze.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "CHANGELOG.md"
+kind = "doc"
+note = "names the module in the entry of the change"

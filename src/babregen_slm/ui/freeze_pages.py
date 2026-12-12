@@ -1,0 +1,393 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The freeze of a study as it is shown and pressed: the block of the setup page and the
+presses behind it.
+
+The block shows, before any press, the record as babregen will write it, the generator table
+of the plan and the files, and its one control says in its label and in the sentence beside
+it everything that it does. The presses are ``POST /freeze`` (the freeze), ``POST
+/freeze/hash`` (hash the model file, which the freeze waits for), ``POST /freeze/branch``
+(``git switch -c study`` for a detached head) and, on the result page of the freeze, ``POST
+/push/<job>`` (push the branch and the tag). A request carries the digest of what the page
+showed, never a name, a path or a value: `babregen_slm.ui.freeze` builds everything from the
+project.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+from babregen._tools import ConfigurationError
+
+from babregen_slm.ui import commit, config, detected, freeze, guide, html
+from babregen_slm.ui.jobs import Job
+from babregen_slm.ui.web import App, Request, Response, Route, problem, start
+
+__all__ = [
+    "FREEZE_TITLE",
+    "ROUTES",
+    "TUTORIAL",
+    "block",
+    "hash_press",
+    "offer",
+    "press",
+    "push_lead",
+    "push_press",
+]
+
+FREEZE_TITLE = "Freeze the study"
+
+TUTORIAL = (
+    "https://advm1.gm.fh-koeln.de/~bartz/babregen/docs/tutorials/"
+    "full-workflow-setup.html#sec-fw-freeze"
+)
+"""The section of the tutorial of babregen that freezes a study in a terminal."""
+
+HASH_TITLE = "write model-sha256.txt"
+"""The title of the job that hashes the model file: the setup page names a running job by
+this file."""
+
+
+def offer(app: App) -> freeze.Offer:
+    """What the setup page may offer now (`babregen_slm.ui.freeze.look`)."""
+    machine, _ = detected.read_machine(app)
+    endpoint = machine.local.endpoint or config.DEFAULT_ENDPOINT
+    return freeze.look(app.project.root, endpoint)
+
+
+def _pre(text: str) -> str:
+    return f'<pre class="log">{html.esc(text)}</pre>'
+
+
+def _items(values: tuple[str, ...]) -> str:
+    return "<ul>" + "".join(f"<li>{html.esc(v)}</li>" for v in values) + "</ul>"
+
+
+def _sentence(fz: freeze.Freeze) -> str:
+    """The words beside the press: everything that it does, with the real names."""
+    folder = f"regen/runs/{freeze.STUDY}/"
+    copied = ", ".join(t for _, t, _ in fz.copies) or "no file"
+    where = (
+        f"{fz.branch}, which has the upstream {fz.upstream}"
+        if fz.upstream
+        else fz.branch
+    )
+    return (
+        f"The press copies these template files: {copied}. It writes the record {fz.record} "
+        f"with babregen new-decision, approved by {fz.approver}"
+        f"{', and cites it in regen/architecture.toml' if fz.template.cite else ''}. It "
+        f"writes the plan into regen/ui.toml with babregen plan, with the study directory "
+        f"{folder}. It runs babregen check --strict and stops before the commit on any "
+        f"error or warning. It makes one commit on the branch {where}, with the message "
+        f"{fz.message}, which holds exactly {', '.join(fz.files)}. It sets the annotated "
+        f"tag {fz.template.tag} on that commit. It pushes nothing: the page of the result "
+        "offers the push."
+    )
+
+
+def _preview(fz: freeze.Freeze) -> str:
+    t = fz.template
+    facts = [
+        ("id", t.id),
+        ("tag", t.tag),
+        ("title", t.title),
+        ("driver", t.driver),
+        ("approved by", fz.approver),
+        ("date", fz.decided_on.isoformat()),
+        ("model", fz.model),
+        (
+            "model SHA-256",
+            f"{fz.sha256}{f' (file {fz.hash_name})' if fz.hash_name else ''}",
+        ),
+        ("branch", fz.branch),
+    ]
+    dl = "".join(f"<dt>{html.esc(k)}</dt><dd>{html.esc(v)}</dd>" for k, v in facts)
+    return (
+        f"<h3>The record {html.esc(fz.record)}</h3>"
+        f'<dl class="facts">{dl}</dl>'
+        f"<p>It assumes:</p>{_items(fz.assumes)}"
+        f"<p>Its evidence:</p>{_items(t.evidence)}"
+        "<details open><summary>The decision text that you approve</summary>"
+        f"{_pre(fz.decision)}</details>"
+        "<h3>The generator in the plan</h3>"
+        "<p>Model and hash are the values that the model server and the setup gave. "
+        "The other values are those of the template.</p>"
+        f"{_pre(fz.generator_text)}"
+        f"<details><summary>The record as babregen writes it</summary>{_pre(fz.record_text)}"
+        "</details>"
+        f"<details><summary>regen/ui.toml as it is written</summary>{_pre(fz.ui_text)}"
+        "</details>"
+        f"<h3>The files of the commit</h3>{_items(fz.files)}"
+    )
+
+
+def _wrap(inner: str, lead: bool) -> str:
+    """The block: a lead, or a plain section that the page Study links to as well."""
+    if lead:
+        return (
+            '<div class="lead" id="freeze"><h2>Next: Freeze the study</h2>'
+            f'<p class="note">{html.esc(guide.WHO["browser"])}</p>{inner}</div>'
+        )
+    return f'<section id="freeze"><h2>Freeze the study</h2>{inner}</section>'
+
+
+def _hash_form(request: Request, files: tuple[Path, ...]) -> str:
+    if not files:
+        return (
+            "<p>LM Studio holds no model file on this machine, so the page has nothing "
+            "to hash. Hash the file in a terminal as the tutorial does, and write the "
+            f"line to {html.esc(freeze.STUDY)}.</p>"
+        )
+    options = "".join(
+        f'<label><input type="radio" name="file" value="{html.esc(p)}"'
+        f"{' checked' if len(files) == 1 else ''}> "
+        f"{html.esc(p.parent.name)}/{html.esc(p.name)}</label><br>"
+        for p in files
+    )
+    return str(
+        html.form(
+            "/freeze/hash", request.token, options,
+            "Hash the model file and write model-sha256.txt",
+        )
+    )  # fmt: skip
+
+
+def block(
+    request: Request, found: freeze.Offer, files: tuple[Path, ...]
+) -> tuple[str, bool]:
+    """The block of the setup page for the freeze, and whether it is the lead of the page.
+
+    Args:
+        request: The request, for the token.
+        found: `offer` of the project.
+        files: The model files of this machine, for the press that hashes one.
+
+    Returns:
+        tuple[str, bool]: The HTML, which is empty if nothing is to say, and whether it is
+            the one block of the next action.
+    """
+    state, why = found.state, found.why
+    if state == "absent":
+        link = html.external(
+            TUTORIAL, "the section of the tutorial that freezes a study"
+        )
+        said = (
+            '<p class="note">This project has no templates/study/protocol.toml and '
+            "plan.toml, so the interface offers no press for the freeze. A project "
+            f"without templates is frozen in a terminal, as {link} describes.</p>"
+        )
+        return said, False
+    if state == "frozen":
+        said = (
+            f"<p>The study is frozen: the record of {html.esc(found.template.id)} is "
+            f"committed at {html.esc(found.commit[:10])}, and the tag "
+            f"{html.esc(', '.join(found.tags))} points at that commit.</p>"
+        )
+        return said, False
+    if state == "person":
+        return _wrap(f"<p>{html.esc(why)}</p>", False), False
+    if state == "broken":
+        return _wrap(f'<p class="error">{html.esc(why)}</p>', True), True
+    if state in ("git", "model"):
+        head = (
+            "The freeze waits for git"
+            if state == "git"
+            else ("The freeze waits for the model server")
+        )
+        return _wrap(f"<p>{head}: {html.esc(why)}</p>", True), True
+    if state == "detached":
+        fields = f'<input type="hidden" name="head" value="{html.esc(found.commit)}">'
+        inner = (
+            f"<p>{html.esc(why)} The press runs <code>git switch -c {freeze.BRANCH}</code> "
+            f"at the commit {html.esc(found.commit[:10])} and writes nothing else.</p>"
+            + str(
+                html.form(
+                    "/freeze/branch", request.token, fields, "Create the branch study"
+                )
+            )
+        )
+        return _wrap(inner, True), True
+    if state == "hash":
+        inner = (
+            f"<p>The model server has {html.esc(found.model)} loaded, with the context "
+            f"length {found.context}. The freeze waits for the hash of its file: "
+            f"{html.esc(why)} The press reads the whole file, which takes a while for a "
+            f"file of many gigabytes, and writes its SHA-256 and its name to "
+            f"{html.esc(freeze.STUDY)}/setup/model-sha256.txt in "
+            "regen/runs/. It writes nothing else. Choose the file of the loaded model.</p>"
+            + _hash_form(request, files)
+        )
+        return _wrap(inner, True), True
+    fz = found.freeze
+    assert fz is not None
+    inner = f"<p>{html.esc(_sentence(fz))}</p>" + _preview(fz)
+    if state == "blocked":
+        return _wrap(f'<p class="error">{html.esc(why)}</p>' + inner, True), True
+    field = f'<input type="hidden" name="digest" value="{fz.digest}">'
+    label = f"Freeze the study as {fz.approver}"
+    return (
+        _wrap(inner + str(html.form("/freeze", request.token, field, label)), True),
+        True,
+    )
+
+
+# --- the presses -----------------------------------------------------------------------
+
+
+def press(request: Request) -> Response:
+    """``POST /freeze``: the freeze as one job, if the digest is the one of the page now."""
+    app = request.app
+    root = app.project.root
+    found = offer(app)
+    if found.state == "frozen":
+        template = found.template
+        return start(
+            request, "freeze", FREEZE_TITLE, {"tag": template.tag},
+            lambda: freeze.already(root, template), True,
+        )  # fmt: skip
+    if found.freeze is None:
+        return problem(
+            request,
+            409,
+            FREEZE_TITLE,
+            found.why
+            or "The freeze is not offered in this project. Nothing was written.",
+        )
+    fz = found.freeze
+    if request.one("digest") != fz.digest:
+        return problem(
+            request,
+            409,
+            FREEZE_TITLE,
+            "The page that you pressed on is not what the freeze would write now: the "
+            "model, its hash, the templates, the branch or the name of the person changed. "
+            "Nothing was written. Open the setup page again and read the new preview.",
+        )
+    return start(
+        request, "freeze", FREEZE_TITLE, {"tag": fz.template.tag, "record": fz.template.id},
+        lambda: freeze.run(root, fz), True,
+    )  # fmt: skip
+
+
+def hash_press(
+    request: Request, files: tuple[Path, ...], digest_of: Callable[[Path], str]
+) -> Response:
+    """``POST /freeze/hash``: hash one of the model files that the page listed and write
+    the hash where the setup of the study writes it. The file is chosen from `files`, never
+    from a path of the request."""
+    app = request.app
+    root = app.project.root
+    found = offer(app)
+    if found.state != "hash":
+        return problem(
+            request,
+            409,
+            FREEZE_TITLE,
+            "The freeze does not wait for a hash now. Nothing was written. Open the setup "
+            "page again.",
+        )
+    chosen = request.one("file")
+    path = next((p for p in files if str(p) == chosen), None)
+    if path is None:
+        return problem(
+            request,
+            400,
+            FREEZE_TITLE,
+            "Choose one of the model files that the page lists.",
+        )
+    rel = f"regen/runs/{freeze.STUDY}/setup/model-sha256.txt"
+    back = ({"text": "Back to the freeze", "href": "/#freeze"},)
+    return start(
+        request, "setup", HASH_TITLE, {"file": path.name},
+        lambda: freeze.write_model_hash(
+            digest_of(path), path, root / rel, rel, "", back, back
+        ),
+        True,
+    )  # fmt: skip
+
+
+def branch_press(request: Request) -> Response:
+    """``POST /freeze/branch``: ``git switch -c study`` at the detached head that the page
+    showed."""
+    root = request.app.project.root
+    head = request.one("head")
+    return start(
+        request, "freeze-branch", f"Create the branch {freeze.BRANCH}", {},
+        lambda: freeze.create_branch(root, head), True,
+    )  # fmt: skip
+
+
+# --- the push after the freeze -------------------------------------------------------------
+
+
+def _remote_of(root: Path) -> tuple[str, dict[str, str]] | None:
+    """The remote that the push goes to and the hidden fields of its form; ``None`` if
+    there is nothing to push to."""
+    try:
+        plan = commit.plan_push(root)
+    except ConfigurationError:
+        try:
+            first = commit.plan_first_push(root)
+        except ConfigurationError:
+            return None
+        return first.remote, {"first": "on", "head": first.head, "url": first.url}
+    return plan.remote, {"head": plan.head}
+
+
+def push_lead(request: Request, job: Job) -> str:
+    """The block "Next" of the result of a freeze: the push of the branch and the tag, its
+    one control; ``""`` if the job did not end ``ok`` or there is nothing to push to."""
+    if job.kind != "freeze" or job.exit_class != "ok":
+        return ""
+    root = request.app.project.root
+    tag = str(job.inputs.get("tag", ""))
+    if not tag or not freeze.tag_commit(root, tag):
+        return ""
+    found = _remote_of(root)
+    if found is None:
+        return ""
+    remote, fields = found
+    hidden = "".join(
+        f'<input type="hidden" name="{name}" value="{html.esc(value)}">'
+        for name, value in fields.items()
+    )
+    label = f"Push the branch and the tag {tag} to {remote}"
+    where = (
+        f"The branch has no upstream, so the press publishes it as a new branch of {remote} "
+        "first (git push -u, after asking the remote whether the name is free) and then "
+        f"pushes the tag {tag}."
+        if "first" in fields
+        else f"The press runs git push of the branch to {remote} and then git push of "
+        f"refs/tags/{tag}."
+    )
+    return (
+        '<div class="lead"><h2>Next: push the branch and the tag</h2>'
+        f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
+        f"<p>The freeze is committed and tagged here, and {html.esc(remote)} does not "
+        f"hold it yet. {html.esc(where)} Nothing is forced.</p>"
+        + str(html.form(f"/push/{job.id}", request.token, hidden, label))
+        + "</div>"
+    )
+
+
+def push_press(request: Request, job: Job) -> Response:
+    """``POST /push/<job>`` for a freeze job: push the branch, then the tag."""
+    root = request.app.project.root
+    tag = str(job.inputs.get("tag", ""))
+    head = request.one("head")
+    first = (head, request.one("url")) if request.one("first") == "on" else None
+    return start(
+        request, "push", f"Push the branch and the tag {tag} after {job.id}", {"job": job.id},
+        lambda: freeze.publish(root, head, tag, first), True,
+    )  # fmt: skip
+
+
+ROUTES: tuple[Route, ...] = (
+    Route("POST", re.compile(r"/freeze"), press),
+    Route("POST", re.compile(r"/freeze/branch"), branch_press),
+)
+"""The routes of the presses that need no model file; `POST /freeze/hash` is in the table
+of `babregen_slm.ui.routes`, which knows the model files."""

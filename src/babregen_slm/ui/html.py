@@ -32,6 +32,7 @@ __all__ = [
     "cell",
     "editor_link",
     "esc",
+    "external",
     "form",
     "link",
     "page",
@@ -151,6 +152,14 @@ def link(
     target = ' target="_blank" rel="noopener"' if new_tab else ""
     look = f' class="badge {_kind(kind)}"' if kind is not None else ""
     return Html(f'<a href="{esc(href)}"{look}{target}>{esc(text)}</a>')
+
+
+def external(url: str, text: object) -> Html:
+    """A link to a page of the documentation of babregen, which opens in a new tab. Only an
+    ``https://`` address is a link; anything else is shown as plain text."""
+    if not url.startswith("https://") or any(c <= " " or c == "\x7f" for c in url):
+        return Html(esc(text))
+    return Html(f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(text)}</a>')
 
 
 def editor_link(path: Path, line: int | None = None, text: str | None = None) -> Html:

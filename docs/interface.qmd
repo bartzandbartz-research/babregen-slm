@@ -54,7 +54,8 @@ address and serves nothing.
 ## The setup page {#sec-ui-setup}
 
 The setup page is the first page and the only one that a person must read before a study. It
-is served at `/`, and it reads and writes nothing. It has four parts.
+is served at `/`, and it reads and writes nothing until a person presses one of the buttons of
+the freeze (@sec-ui-freeze). It has four parts.
 
 The first part is the table "What the interface found". It has one row for each value that
 the interface detected, in the order of a study: the version of babregen, the project with
@@ -104,6 +105,12 @@ for a step that is taken in a terminal, the command line. If the project names a
 table orders the mutation analysis, the runs, the gate and the coding (@sec-ui-study), and
 the line under a unit is left out for these steps.
 
+If the project has the templates of a study, `templates/study/protocol.toml` and `plan.toml`,
+and the study is not frozen, the block of the freeze takes the place of the next action and
+has the one highlighted control. @sec-ui-freeze describes it. A project without the templates
+gets one sentence with a link to the section of the tutorial of babregen that freezes a study
+in a terminal.
+
 A repository without `regen/architecture.toml` still gets the setup page. The table says that
 the package is missing, and the page says how to print the example record, because the first
 architecture record is written in an editor.
@@ -126,6 +133,71 @@ A run record that was edited by hand and no longer has the shape of a run is lis
 rescored copy, a control and a practice coding do not count as a run of the unit. An
 aborted run asks for the same seed again. A rejected run asks for a coding until one
 exists, also when a later run was accepted.
+
+## The freeze of a study {#sec-ui-freeze}
+
+Before the first run of a study its protocol is frozen. The tutorial of babregen does this
+in a terminal with about ten listings. If the project has `templates/study/protocol.toml` and
+`templates/study/plan.toml`, the setup page does it with presses, and nothing is written
+before a press. Each press names what it writes.
+
+The block of the freeze shows the whole record before any press: the id, the tag, the
+title, the driver, the full text of the decision with the model and the hash filled in, the
+person who approves, the assumptions and the evidence. The text of the decision stands in an
+open section, so that you can read what you approve. The block also shows the table
+`[plan.generator]` as it will be written into `regen/ui.toml`. The model is the one that the
+model server has loaded, the hash is the one that the setup of the study wrote to
+`regen/runs/study/setup/model-sha256.txt`, and every other value is the value of the
+template. The record and the plan therefore agree with the machine.
+
+The values come from where the setup page finds them. The approver is `git config
+user.name`, and without a name the block is not offered and the row "person" says how to set
+it. The model must be the only model that the model server has loaded, with the context
+length of the template. If the hash is not computed, the block says that the freeze waits for
+it and offers the press "Hash the model file and write model-sha256.txt", which reads the
+file that you choose and writes its SHA-256 and its name to that file and nothing else. If
+the head is detached, as in a clone at a tag, the block offers the press "Create the branch
+study", which runs `git switch -c study` and writes nothing else.
+
+The press "Freeze the study as NAME" is one job with fixed steps. Each step is babregen or git
+with an argument list, and no step takes a path or a value from the request.
+
+1. It copies the files of `templates/study/` that exist: `README.md`, `deviations.toml`,
+   `propose_gate.py` and `propose_coding.py` to `regen/runs/study/`, and `agents.toml` to
+   `regen/agents.toml`. A target that exists and differs stops the job and names the file, and
+   an identical target is skipped.
+2. It writes the record `regen/decisions/<id>.toml` with `babregen.new_decision`, and cites it
+   in `regen/architecture.toml` if the template says so. A record that exists is never
+   overwritten: if its text is the text on the page the step is skipped, and otherwise the job
+   stops.
+3. It writes `regen/ui.toml` with the writer of `babregen plan`, with the study directory
+   `study`.
+4. It runs `babregen check --strict`. An error or a warning stops the job before the commit,
+   and the result shows the lines of babregen.
+5. It makes one commit of exactly the files that it wrote, with the message `study: protocol
+   <id> and plan`, and sets the annotated tag of the template on that commit.
+
+Nothing is pushed by this press. A tag that exists already, a record that exists and
+differs, a tracked file that is changed outside these files, and a head that is no branch stop
+the job before it writes anything, with a sentence that names the cause. A step that fails
+leaves what the earlier steps wrote in the working tree, and the result names these files. The
+press is offered again, and a step whose result is there and equal is skipped. A press after a
+complete freeze changes nothing.
+
+The button carries only a hash of what the page showed: the text of the record, the text of
+the plan, the files with the hash of each copy, the branch, the tag and the approver. If the
+state changed in between, for example because another model was loaded, the press is refused
+with 409 and the page shows the new preview. No file below a review directory is read or
+named.
+
+After the freeze the rows "protocol record" and "freeze tag" are ok. The tag is read from git:
+it is every tag that points at the commit that added `regen/decisions/<protocol>.toml`.
+`regen/ui.toml` has no key for it, so a study that was frozen in a terminal is found in the
+same way. The list of the protocol on the setup page shows the record of the plan.
+
+The result of the freeze offers, as its one highlighted control, "Push the branch and the tag
+NAME to REMOTE". It runs `git push` of the branch and `git push` of the tag, never forced. A
+branch without an upstream is published first, as the first push does, and the tag follows.
 
 ## A step
 
@@ -164,8 +236,8 @@ address that the remote pushes to and the commit. The press first asks the remot
 never written over, and nothing is pushed then. Otherwise the branch is published with
 `git push -u`, never forced, and that branch is its upstream from then on. With no
 remote, or with more than one, the page names the line for a terminal as before. The
-freeze of a study is published in a terminal before the interface starts, so the button
-serves the commits that the interface makes on a branch that was never published.
+result of the freeze offers the push of the branch and of the tag (@sec-ui-freeze), and the
+button serves the commits that the interface makes on a branch that was never published.
 
 ## Long steps
 
@@ -516,8 +588,8 @@ The page of a run shows the options of the generator as the run recorded them. T
 of a canary also shows the tools that were offered, the files after the session and the
 remote addresses. These are the values that a protocol asks the person to check.
 
-Two things of a study stay in a terminal: the freeze of the protocol by a tag, and the
-files that no command of babregen writes (the candidates of the controls, the hash of the
+Two things of a study stay in a terminal: the freeze of a project that has no templates of
+a study (@sec-ui-freeze), and the files that no command of babregen writes (the candidates of the controls, the hash of the
 model file and the log of the test suite, for example). The report is a step of the
 interface: it runs `babregen report` with `--html` and with `--figures` for the directory
 `figures` of the study. Its job lists `REPORT.md`, `REPORT.html` and the figure files

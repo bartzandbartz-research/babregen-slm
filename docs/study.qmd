@@ -25,8 +25,8 @@ typed in an editor.
 |:--|:--|:--|
 | tools, model, hash of the model file | terminal | Part 1 of the setup page |
 | clone, environment, interface | terminal | @sec-run-clone |
-| helper scripts, protocol record, plan, freeze | terminal | @sec-run-freeze |
-| first push of a published study | terminal | @sec-run-freeze |
+| helper scripts, protocol record, plan, freeze | interface, or terminal without templates | @sec-run-freeze |
+| push of the branch and the tag of the freeze | interface, or terminal | @sec-run-freeze |
 | two files of the setup | interface, or the lines that the page shows | @sec-run-machine |
 | candidates, seven controls, mutation analysis | interface | @sec-run-machine |
 | canary, 41 runs | interface | @sec-run-runs |
@@ -43,11 +43,12 @@ typed in an editor.
 
 : The steps of the study and where each is taken. {#tbl-run-where}
 
-Three steps stay in a terminal on purpose. The freeze is a tag that a person sets. The
-browser cannot approve a command of an agent. The first push of the freeze is typed
-by the person who owns the archive, before the interface starts. A branch that the
-interface meets without an upstream gets a button that publishes it under its own name
-and never writes over a name that the server holds.
+Two steps stay in a terminal on purpose. The browser cannot approve a command of an agent,
+and a project without the templates of the study is frozen in a terminal. With the templates
+the person presses "Freeze the study as NAME" on the setup page, which is the press of a
+person and no step of a tool. A branch that the interface meets without an upstream gets a
+button that publishes it under its own name, together with the tag of the freeze, and never
+writes over a name that the server holds.
 
 ## What was tested for this page {#sec-run-tested}
 
@@ -122,13 +123,24 @@ nothing. `uv.lock` pins the commit of babregen-slm that was installed.
 
 ## The scripts, the protocol record and the freeze {#sec-run-freeze}
 
-Go on with the setup page, from its section "The first check" to its end, as written:
+If the clone holds `templates/study/protocol.toml` and `plan.toml`, as the examples do from
+the tag `babregen-v0.15.0` on, the interface freezes the study. Open the setup page. The
+block "Freeze the study" shows the whole record `my-study` with the model and the hash filled
+in, the table `[plan.generator]` as it will be written, and the files that the press copies.
+If the hash of the model file is not computed, the block offers the press that computes it
+first. If the head is detached, as in a clone at a tag, it offers "Create the branch study".
+Read the text of the decision, then press "Freeze the study as" and your name. The press copies
+the files, writes the record and `regen/ui.toml`, runs `babregen check --strict`, makes one
+commit and sets the tag `my-study-v1`. It pushes nothing. Without the templates, go on with
+the setup page of the terminal, from its section "The first check" to its end, as written:
 the first check, the helper scripts, the protocol record `my-study`, the plan, and the
-commit with the tag `my-study-v1`. In the test for this page the commit of the freeze
+commit with the tag `my-study-v1`. In the test for the listings the commit of the freeze
 held seven files.
 
-A study that others shall be able to check is pushed now, with the section "Publish the
-freeze" of the setup page. The line `PUBLISH=git@example.org:…` of that section is a
+A study that others shall be able to check is pushed now. After the press of the freeze the
+result page offers "Push the branch and the tag" and the name of the remote, if the project
+has one remote. Without the templates, use the section "Publish the freeze" of the setup
+page. The line `PUBLISH=git@example.org:…` of that section is a
 placeholder that does not answer. The owner of babregen-examples sets
 `PUBLISH=git@gitlab.git.nrw:thomas.bartz-beielstein/babregen-examples.git`, and another
 reader the address of a copy of the repository. `git ls-remote` then lists the numbers

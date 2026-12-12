@@ -17,6 +17,7 @@ public = [
     "PushPlan",
     "Repository",
     "chain_conflict",
+    "git_text",
     "message_for",
     "plan_commit",
     "plan_branch",
@@ -27,6 +28,7 @@ public = [
     "run_branch",
     "run_commit",
     "run_files",
+    "run_git",
     "run_first_push",
     "run_plan",
     "run_push",
@@ -254,3 +256,13 @@ decisions = ["interface-from-babregen"]
 ref = "src/babregen_slm/ui/detected.py"
 kind = "code"
 note = "the rows project and person of the setup page read commit.repository"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze.py"
+kind = "code"
+note = "the git calls of the freeze"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the plan of the push"

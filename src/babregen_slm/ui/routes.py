@@ -37,6 +37,8 @@ from babregen_slm.ui import (
     commit,
     config,
     detected,
+    freeze,
+    freeze_pages,
     guide,
     html,
     review_pages,
@@ -67,7 +69,7 @@ __all__ = ["NOT_ENDED", "NO_STUDY", "ROUTES", "resolve", "unit_rows"]
 
 # --- setup page -------------------------------------------------------------------
 
-DEFAULT_STUDY = "study"
+DEFAULT_STUDY = freeze.STUDY
 """The study directory that the form of the setup page offers if ``regen/ui.toml`` names
 none."""
 
@@ -222,11 +224,21 @@ def setup_page(request: Request) -> Response:
         )
         return render(request, "Setup", "".join(parts))
     form = str(_study_form(request, spec, ui))
-    if ui.study:
+    freezing, is_lead = freeze_pages.block(
+        request, freeze_pages.offer(app), model_files()
+    )
+    if is_lead:
+        parts.append(freezing)
+        parts.append(
+            f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
+            + form
+        )
+    elif ui.study:
         action, _stages, _n = _guide(app, spec, ui)
         parts.append(
             _action_html(action, _start_form(request, action, spec, ui), str(root))
         )
+        parts.append(freezing)
         parts.append(
             f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
             + form
@@ -239,8 +251,14 @@ def setup_page(request: Request) -> Response:
             "their reproduction under one protocol record. Both values are kept in "
             "regen/ui.toml, which is committed.</p>" + form + "</div>"
         )
+        parts.append(freezing)
     parts.append(_modules_html(app, spec, ui))
     return render(request, "Setup", "".join(parts))
+
+
+def post_freeze_hash(request: Request) -> Response:
+    """``POST /freeze/hash``: hash the chosen model file for the freeze."""
+    return freeze_pages.hash_press(request, model_files(), file_sha256)
 
 
 def post_project(request: Request) -> Response:
@@ -697,8 +715,11 @@ def study_page(request: Request) -> Response:
         return render(request, "Study", unreadable(request, loaded))
     ui = studyplan.load_ui(app.project.root)
     if not ui.study:
+        wanted = guide.freeze_action(app.project.root)
         body = (
-            f"<p>{html.esc(NO_STUDY)}</p><p>{html.link('/', 'Open the setup page')}</p>"
+            _action_html(wanted)
+            if wanted is not None
+            else f"<p>{html.esc(NO_STUDY)}</p><p>{html.link('/', 'Open the setup page')}</p>"
         )
         return render(request, "Study", body)
     action, stages, results = _guide(app, loaded.spec, ui)
@@ -710,7 +731,7 @@ def study_page(request: Request) -> Response:
                 + (" " + html.badge("here", "running") if s.name == here else "")
             ),
             s.holds,
-            _stage_way(s),
+            _stage_way(s, action.state != "freeze"),
         ]
         for s in stages
     ]
@@ -776,6 +797,8 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         "home",
         "push",
         "setup",
+        "freeze",
+        "freeze-branch",
         *REVIEW_JOBS,
     ):
         return None
@@ -808,13 +831,14 @@ STUDY_STEPS = (
 """The steps that write into the study directory, in the order of a study."""
 
 
-def _stage_way(stage: status.Stage) -> object:
+def _stage_way(stage: status.Stage, leads: bool = True) -> object:
     """The way on of a stage: its link. The link of the stage that is next looks like a
-    button."""
+    button, unless `leads` is false: the freeze of the study comes first and has the one
+    highlighted control of the page."""
     if not stage.action:
         return ""
     way = html.link(stage.href, stage.action, new_tab=True)
-    if stage.next:
+    if stage.next and leads:
         return html.Html(str(way).replace("<a ", '<a class="go" ', 1))
     return way
 
@@ -1073,34 +1097,15 @@ def post_study_setup(request: Request) -> Response:
             )  # fmt: skip
 
         def work() -> Outcome:
-            digest = file_sha256(path)
             planned = (
                 ui.plan.generator.model_sha256 if ui.plan and ui.plan.generator else ""
             )
-            if planned and digest != planned:
-                return Outcome(
-                    "failed",
-                    "the hash of the file differs from the plan",
-                    message=f"The SHA-256 of {path.parent.name}/{path.name} is {digest}. "
-                    f"The plan names {planned} in [plan.generator] of regen/ui.toml. "
-                    "Nothing was written. Choose the file of the model that the study "
-                    "names, or correct the hash of the plan with babregen plan FILE.",
-                    next=(
-                        {
-                            "text": "Back to the files of the setup",
-                            "href": guide.SETUP_HREF,
-                        },
-                    ),
-                )
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("x", encoding="utf-8") as stream:
-                stream.write(f"{digest}  {path.name}\n")
-            return Outcome(
-                "ok", f"{rel} written",
-                message=f"{rel} holds the hash {digest} and the name {path.name}. "
-                "Nothing was committed.",
-                next=back,
-            )  # fmt: skip
+            retry = (
+                {"text": "Back to the files of the setup", "href": guide.SETUP_HREF},
+            )
+            return freeze.write_model_hash(
+                file_sha256(path), path, target, rel, planned, back, retry
+            )
 
         return start(request, "setup", f"write {name}", {"file": path.name}, work, True)
 
@@ -1304,7 +1309,7 @@ PUSH_FIRST = (
 """What the page of a commit says above its push button while the upstream lacks it."""
 
 
-COMMIT_JOBS = ("commit", "review-commit", "review-submit")
+COMMIT_JOBS = ("commit", "review-commit", "review-submit", "freeze")
 """The jobs that make a commit and then lead to its push."""
 
 
@@ -1342,6 +1347,8 @@ def _push_lead(request: Request, job: Job) -> str:
     the block, because the commit and the push belong together there: its page names no
     other control. For a commit button without an upstream the page keeps the push below.
     """
+    if job.kind == "freeze":
+        return freeze_pages.push_lead(request, job)
     if not _committed(job):
         return ""
     root = request.app.project.root
@@ -1876,6 +1883,8 @@ def post_push(request: Request) -> Response:
         return problem(
             request, 404, "Not found", "There is no commit job with this id."
         )
+    if job.kind == "freeze":
+        return freeze_pages.push_press(request, job)
     return sections.push_job(request, f"Push after {job.id}", {"job": job.id})
 
 
@@ -1902,6 +1911,7 @@ ROUTES: tuple[Route, ...] = (
     _route("GET", r"/jobs", jobs_page),
     _route("GET", rf"/jobs/({JOB_ID.pattern})", job_page),
     _route("POST", r"/project", post_project),
+    _route("POST", r"/freeze/hash", post_freeze_hash),
     _route("GET", r"/study", study_page),
     _route("POST", r"/study/chain", post_chain),
     _route("GET", r"/study/setup", study_setup_page),
@@ -1919,6 +1929,7 @@ ROUTES: tuple[Route, ...] = (
     _route("POST", rf"/push/({JOB_ID.pattern})", post_push),
     _route("GET", r"/static/style\.css", style_sheet),
     _route("GET", r"/static/ui\.js", script),
+    *freeze_pages.ROUTES,
     *review_pages.ROUTES,
     *coach_pages.ROUTES,
 )

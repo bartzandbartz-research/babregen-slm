@@ -117,6 +117,12 @@ named by the plan, see @sec-tut-generator.
 
 ## The protocol and the freeze {#sec-tut-freeze}
 
+If the clone has `templates/study/protocol.toml` and `plan.toml`, the setup page of the
+interface can freeze a study with one press, which shows the whole record before it writes
+anything ([the freeze by presses](interface.qmd#sec-ui-freeze)). The templates name the record `my-study` and the tag
+`my-study-v1`. This trial writes the record `my-trial` with the listings below, so that you
+see each command. The freeze of a study that follows the tutorial of babregen is the press.
+
 The helper scripts of the gate and of the coding are templates of the examples.
 
 ```bash

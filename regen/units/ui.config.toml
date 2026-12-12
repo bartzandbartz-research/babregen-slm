@@ -170,3 +170,13 @@ note = "the row model server reads machine.toml through load_machine"
 ref = "tests/test_regen_eval_ui_setup.py"
 kind = "test"
 note = "the endpoint of the fake model server is written to machine.toml"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the endpoint of the model server"
+
+[[consumers]]
+ref = "tests/freeze_project.py"
+kind = "test"
+note = "writes machine.toml for the fake server"

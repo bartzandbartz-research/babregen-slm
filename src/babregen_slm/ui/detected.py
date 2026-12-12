@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from babregen import studyfacts, studyplan
+from babregen import studyplan
 from babregen._tools import ConfigurationError
 
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NoLoadedList
@@ -35,7 +35,7 @@ from babregen_slm.preflight import (
     setup_hash,
     setup_hash_gap,
 )
-from babregen_slm.ui import commit, config, guide
+from babregen_slm.ui import commit, config, freeze, guide
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Loaded, plain, project_modules
 from babregen_slm.ui.web import App, not_committed
@@ -189,13 +189,18 @@ def _protocol(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
     source = f"regen/ui.toml, {rel}"
     if (root / rel).is_file():
         return Finding("protocol record", ui.protocol, source, "ok")
+    link = (
+        ("Freeze the study", guide.FREEZE_HREF)
+        if guide.freeze_action(root) is not None
+        else ("Write the record", "/step/new-decision")
+    )
     return Finding(
         "protocol record",
         ui.protocol,
         source,
         "missing",
         f"{rel} does not exist.",
-        link=("Write the record", "/step/new-decision"),
+        link=link,
     )
 
 
@@ -327,23 +332,26 @@ def _model_file(
 
 
 def _freeze(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
-    name, source = "freeze tag", "git tag, not read by the interface"
-    bases: tuple[str, ...] = ()
-    if ui.study and not problem:
-        try:
-            found = studyfacts.find_results(root, ui.study_dir)
-            bases = studyfacts.study_facts(found, ui.study_dir, root, ui.plan).bases
-        except (ConfigurationError, OSError, ValueError):
-            bases = ()
-    at = f"the commit {bases[0][:10]}" if bases else "the commit of the freeze"
-    return Finding(
-        name,
-        "not found by the interface",
-        source,
-        "missing",
-        f"No page of the interface records the tag. git tag --points-at lists the tags "
-        f"of {at} in a terminal.",
+    name, source = "freeze tag", "git tag, the commit that added the record"
+    if problem:
+        return Finding(name, "unknown", "regen/ui.toml", "missing", problem)
+    rel = f"regen/decisions/{ui.protocol}.toml"
+    tags, at = freeze.record_tags(root, ui.protocol)
+    if tags:
+        value = "\n".join([*tags, f"at the commit {at[:10]}, which added {rel}"])
+        return Finding(name, value, source, "ok")
+    link = (
+        ("Freeze the study", guide.FREEZE_HREF)
+        if guide.freeze_action(root) is not None
+        else None
     )
+    why = f"No tag points at the commit that added {rel}. " + (
+        "The block of the freeze below makes the tag."
+        if link
+        else "Set the tag after the commit of the record, in a terminal: "
+        "git tag -a NAME -m TITLE."
+    )
+    return Finding(name, "no tag found", source, "missing", why, link=link)
 
 
 def findings(

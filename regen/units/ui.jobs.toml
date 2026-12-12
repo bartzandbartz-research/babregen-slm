@@ -302,3 +302,13 @@ note = "the call of the runner after a long job has ended"
 ref = "src/babregen_slm/ui/detected.py"
 kind = "code"
 note = "the row model file names the setup job that computes the hash"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze.py"
+kind = "code"
+note = "the outcome of the press"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the job of a press"
