@@ -51,7 +51,7 @@ def _port(project: Project, port: int | None) -> int:
         # the port is part of the address under which the browser keeps the answers of a
         # review page, so a run on another port than the usual one is said, not silent
         print(
-            f"babregen-slm web: port {chosen} for this run; the settings name "
+            f"babregen-slm web: port {chosen} for this run; machine.toml names "
             f"{machine.effective_port}. Answers of a review page that were begun under "
             f"port {machine.effective_port} are shown only there.",
             file=sys.stderr,

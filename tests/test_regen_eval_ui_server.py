@@ -163,7 +163,7 @@ def test_a_second_tab_and_the_back_button_use_the_same_form_token(client):
     first = client.token()
     client.get("/overview")
     assert client.token() == first
-    reply = client.post("/settings", {"token": first})
+    reply = client.post("/project", {"token": first, "protocol": "regen-protocol"})
     assert reply.status == 303
 
 
@@ -189,7 +189,7 @@ def test_the_post_of_an_old_tab_after_a_restart_says_how_to_go_on(git_repo):
     with running(git_repo) as second:
         stale = Client(second)
         stale.cookie = f"babregen-ui-{second.port}=old"
-        reply = stale.post("/settings", {"token": "old", "model": "m"})
+        reply = stale.post("/project", {"token": "old", "protocol": "regen-protocol"})
         assert reply.status == 403
         assert "has no session" in reply.body and "not saved" in reply.body
 
@@ -242,18 +242,18 @@ def test_a_killed_server_leaves_a_lock_that_the_next_start_takes(git_repo):
     server.create_server(Project.open(git_repo), 0).server_close()
 
 
-# -- the port of this run and the port of the settings
+# -- the port of this run and the port of machine.toml
 
 
-def test_a_port_that_differs_from_the_settings_is_named(git_repo, capsys):
+def test_a_port_that_differs_from_machine_toml_is_named(git_repo, capsys):
     """``--port`` against ``machine.toml``: the answers of a begun review page are kept by
-    the browser for the address with the port of the settings. Right is one line that
+    the browser for the address with the port of machine.toml. Right is one line that
     says so; found is nothing."""
     config.write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
     assert slm_main(["--root", str(git_repo), "web", "--check", "--port", "9001"]) == 0
     said = capsys.readouterr()
     assert "9001" in said.out
-    assert "9002" in said.out + said.err, "nothing names the port of the settings"
+    assert "9002" in said.out + said.err, "nothing names the port of machine.toml"
 
 
 def test_a_taken_port_message_warns_before_it_offers_another_port(git_repo):
@@ -273,23 +273,12 @@ def test_a_taken_port_message_warns_before_it_offers_another_port(git_repo):
     assert "review" in text or "answers" in text, text
 
 
-def test_a_settings_change_of_the_port_takes_effect_at_the_next_start(git_repo, capsys):
-    """Sound: the port of the settings is taken at the next start, and the form says so."""
-    with running(git_repo) as srv:
-        browser = Client(srv)
-        browser.login()
-        assert browser.post("/settings", {"port": "8819"}).status == 303
-        assert "next start" in browser.get("/settings").body
-    assert slm_main(["--root", str(git_repo), "web", "--check"]) == 0
-    assert capsys.readouterr().out == "http://127.0.0.1:8819/\n"
-
-
 def test_a_wrong_form_token_says_to_go_back_not_to_reload(client):
     """A form of a tab that was loaded from the server before its restart carries the
     token of the old session. The refusal says "Reload the page". The page that the
     browser shows then is the answer to the POST: a reload sends the same form with the
     same token again. Right is "go back, reload the form and send it again"."""
-    reply = client.post("/settings", {"token": "0" * 64, "model": "m"})
+    reply = client.post("/project", {"token": "0" * 64, "protocol": "regen-protocol"})
     assert reply.status == 403
     text = reply.body.split('<p class="error">')[1].split("</p>")[0]
     assert "back" in text.lower(), text

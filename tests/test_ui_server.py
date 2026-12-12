@@ -102,7 +102,7 @@ def test_a_wrong_launch_token_does_not_spend_the_right_one(live, query):
 
 def test_no_page_is_served_without_a_session(live):
     anonymous = Client(live)
-    for path in ("/", "/overview", "/jobs", "/settings", "/static/ui.js"):
+    for path in ("/", "/overview", "/jobs", "/study", "/static/ui.js"):
         reply = anonymous.get(path)
         assert reply.status == 403, path
         assert_hardened(reply)
@@ -153,28 +153,52 @@ def test_a_request_without_a_host_header_is_refused(live, client):
 
 
 def test_a_post_needs_the_own_origin(client):
-    reply = client.post("/settings", {"port": ""}, origin=False)
+    reply = client.post("/project", {"protocol": "regen-protocol"}, origin=False)
     assert reply.status == 403
     foreign = client.post(
-        "/settings", {"port": ""}, headers={"Origin": "http://evil.example"}
+        "/settings",
+        {"protocol": "regen-protocol"},
+        headers={"Origin": "http://evil.example"},
     )
     assert foreign.status == 403
-    null = client.post("/settings", {"port": ""}, headers={"Origin": "null"})
+    null = client.post(
+        "/project", {"protocol": "regen-protocol"}, headers={"Origin": "null"}
+    )
     assert null.status == 403
     assert_hardened(reply) and assert_hardened(foreign)
 
 
 def test_a_post_needs_the_token_of_its_session(client, live):
-    assert client.post("/settings", {"port": ""}, token=False).status == 403
-    assert client.post("/settings", {"port": "", "token": "0" * 64}).status == 403
-    assert client.post("/settings", {"port": "", "token": "\u00e9"}).status == 403
+    assert (
+        client.post("/project", {"protocol": "regen-protocol"}, token=False).status
+        == 403
+    )
+    assert (
+        client.post(
+            "/project", {"protocol": "regen-protocol", "token": "0" * 64}
+        ).status
+        == 403
+    )
+    assert (
+        client.post(
+            "/project", {"protocol": "regen-protocol", "token": "\u00e9"}
+        ).status
+        == 403
+    )
     other = Client(live)  # no session: its own token cannot exist
-    assert other.post("/settings", {"port": "", "token": client.token()}).status == 403
-    assert client.post("/settings", {"port": ""}).status == 303
+    assert (
+        other.post(
+            "/project", {"protocol": "regen-protocol", "token": client.token()}
+        ).status
+        == 403
+    )
+    assert client.post("/project", {"protocol": "regen-protocol"}).status == 303
 
 
 def test_a_post_needs_a_session_before_anything_else(live):
-    reply = Client(live).post("/settings", {"port": "", "token": "x"}, cookie=False)
+    reply = Client(live).post(
+        "/project", {"protocol": "regen-protocol", "token": "x"}, cookie=False
+    )
     assert reply.status == 403
 
 
@@ -253,13 +277,13 @@ def test_every_response_carries_the_policy(client, live):
         start,
         client.get("/overview"),
         client.get("/jobs"),
-        client.get("/settings"),
+        client.get("/study"),
         client.get("/static/style.css"),
         client.get("/static/ui.js"),
         client.get("/nope"),
         client.get("/jobs/20260101T000000Z-abcdef"),
-        client.post("/settings", {"port": "abc"}),
-        client.post("/settings", {"port": ""}),
+        client.post("/project", {"protocol": "nope"}),
+        client.post("/project", {"protocol": "regen-protocol"}),
         Client(live).get("/"),
     ]
     assert sorted({r.status for r in replies}) == [200, 303, 400, 403, 404]
@@ -280,12 +304,12 @@ def test_the_content_types_are_fixed(client):
 
 
 def test_the_pages_carry_no_inline_script_style_or_foreign_resource(client):
-    for path in ("/", "/overview", "/jobs", "/settings"):
+    for path in ("/", "/overview", "/jobs", "/study"):
         body = client.get(path).body
         assert "<style" not in body and ' style="' not in body
         assert "onclick" not in body and "javascript:" not in body
         assert body.count("<script") == 1 and '<script src="/static/ui.js">' in body
-        # the settings name the address of the model server of this machine as text
+        # a page may name the address of the model server of this machine as text
         text = body.replace("http://www.w3.org", "").replace(DEFAULT_ENDPOINT, "")
         assert "http://" not in text or "vscode" in body
 
@@ -308,7 +332,7 @@ def test_the_script_never_touches_the_stored_answers_of_a_review_page():
 
 def test_a_body_larger_than_the_limit_is_refused(client):
     big = b"token=x&pad=" + b"a" * (server.MAX_BODY + 1000)
-    reply = client.post("/settings", body=big)
+    reply = client.post("/project", body=big)
     assert reply.status == 413
     assert_hardened(reply)
     assert client.get("/").status == 200
@@ -316,7 +340,7 @@ def test_a_body_larger_than_the_limit_is_refused(client):
 
 def test_a_declared_size_over_the_limit_is_refused_without_the_body(client, live):
     reply = client.post(
-        "/settings",
+        "/project",
         body=b"",
         headers={"Content-Length": str(server.MAX_BODY + 1)},
     )
@@ -328,7 +352,7 @@ def test_a_body_without_a_length_or_with_chunks_is_refused(live, client):
         with socket.create_connection(("127.0.0.1", live.port), timeout=5) as raw:
             raw.sendall(
                 (
-                    f"POST /settings HTTP/1.0\r\nHost: {live.host}\r\nOrigin: {live.origin}\r\n"
+                    f"POST /project HTTP/1.0\r\nHost: {live.host}\r\nOrigin: {live.origin}\r\n"
                     f"Cookie: {client.cookie}\r\nContent-Type: application/x-www-form-urlencoded\r\n"
                     f"{extra}\r\n"
                 ).encode()
@@ -338,7 +362,7 @@ def test_a_body_without_a_length_or_with_chunks_is_refused(live, client):
 
 def test_only_a_form_is_accepted(client):
     reply = client.post(
-        "/settings",
+        "/project",
         body=b'{"token": "x"}',
         headers={"Content-Type": "application/json"},
     )
@@ -346,13 +370,13 @@ def test_only_a_form_is_accepted(client):
 
 
 def test_a_body_that_is_not_utf8_is_refused(client):
-    assert client.post("/settings", body=b"token=%ff&a=\xff\xfe").status == 400
+    assert client.post("/project", body=b"token=%ff&a=\xff\xfe").status == 400
 
 
 def test_a_silent_connection_is_closed_after_the_time_limit(live, monkeypatch, client):
     monkeypatch.setattr(server.Handler, "timeout", 0.3)
     with socket.create_connection(("127.0.0.1", live.port), timeout=5) as raw:
-        raw.sendall(b"POST /settings HTTP/1.0\r\n")  # never finishes
+        raw.sendall(b"POST /project HTTP/1.0\r\n")  # never finishes
         assert raw.recv(65536) == b""  # the server closed the connection
     assert client.get("/").status == 200  # and keeps serving
 
@@ -362,7 +386,7 @@ def test_a_slow_body_gets_408(live, client, monkeypatch):
     with socket.create_connection(("127.0.0.1", live.port), timeout=5) as raw:
         raw.sendall(
             (
-                f"POST /settings HTTP/1.0\r\nHost: {live.host}\r\nOrigin: {live.origin}\r\n"
+                f"POST /project HTTP/1.0\r\nHost: {live.host}\r\nOrigin: {live.origin}\r\n"
                 f"Cookie: {client.cookie}\r\nContent-Type: application/x-www-form-urlencoded\r\n"
                 "Content-Length: 50\r\n\r\ntoken="
             ).encode()
@@ -449,7 +473,7 @@ def test_a_client_that_sends_the_body_slowly_is_cut_off_by_the_deadline_of_the_r
 ):
     monkeypatch.setattr(server.Handler, "timeout", 1.0)
     head = (
-        f"POST /settings HTTP/1.0\r\nHost: {live.host}\r\nOrigin: {live.origin}\r\n"
+        f"POST /project HTTP/1.0\r\nHost: {live.host}\r\nOrigin: {live.origin}\r\n"
         f"Cookie: {client.cookie}\r\nContent-Type: application/x-www-form-urlencoded\r\n"
         "Content-Length: 60\r\n\r\n"
     ).encode()

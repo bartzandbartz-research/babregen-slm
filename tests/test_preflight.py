@@ -143,7 +143,7 @@ def held(**answer) -> str:
     )
 
 
-def test_a_run_may_start_if_the_one_loaded_model_is_the_model_of_the_settings():
+def test_a_run_may_start_if_the_one_loaded_model_is_the_model_of_the_plan():
     assert held(loaded=[("m", 4096)]) == ""
 
 
@@ -154,9 +154,9 @@ def test_the_server_is_asked_before_a_run_and_every_difference_is_named():
     assert "has no model loaded. Load m with the context length 4096" in held(loaded=[])
     two = held(loaded=[("m", 4096), ("other", 4096)])
     assert "has 2 models loaded (m, other)" in two and "must not share" in two
-    assert "has other loaded, and the settings name m" in held(loaded=[("other", 4096)])
+    assert "has other loaded, and the plan names m" in held(loaded=[("other", 4096)])
     length = held(loaded=[("m", 8192)])
-    assert "context length 8192, and the settings name 4096" in length
+    assert "context length 8192, and the plan names 4096" in length
 
 
 def test_a_server_without_a_list_of_loaded_models_is_asked_what_it_offers():

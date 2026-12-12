@@ -40,7 +40,7 @@ The server opens the start page in the browser and prints its address. Ctrl-C st
 ## Pages
 
 - [Getting started](docs/getting-started.qmd): install, the first start, the pages, the
-  settings, and a trial without a model.
+  model of a run, and a trial without a model.
 - [The interface](docs/interface.qmd): the guide of the pages, from the start page to the
   gate and the coding.
 - [The coach and the drafts](docs/coach.qmd): what the model is given, when it is not

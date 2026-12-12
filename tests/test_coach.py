@@ -56,7 +56,7 @@ def test_a_question_reaches_the_model_with_the_words_of_the_page_and_nothing_els
 @pytest.mark.parametrize(
     ("coach_model", "now", "why"),
     [
-        (None, NOW, "the settings name no model"),
+        (None, NOW, "the plan names no model"),
         ("m", Situation(title="t", busy=True), "a step runs"),
     ],
 )

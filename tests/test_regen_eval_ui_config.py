@@ -3,20 +3,20 @@
 
 """Durable evaluations of the unit babregen_slm.ui.config (regen/units/ui.config.toml).
 
-The strict loading and writing of machine.toml. They bind to the public contract and build
+The strict loading and writing of machine.toml: the port and the endpoint. They bind to the public contract and build
 every file below a temporary directory.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import stat
 
 import pytest
 from babregen._tools import ConfigurationError
+from babregen.drivers import local as driver
 
 from babregen_slm.ui import config
-
-SHA = "ab" * 32
 
 pytestmark = pytest.mark.regen
 
@@ -27,12 +27,7 @@ def test_a_missing_file_gives_the_defaults(tmp_path):
 
 
 def test_machine_toml_round_trips_and_is_private(tmp_path):
-    chosen = config.MachineConfig(
-        9000,
-        config.LocalOptions(
-            "qwen/qwen3-coder-30b", SHA, 32768, "http://127.0.0.1:1234"
-        ),
-    )
+    chosen = config.MachineConfig(9000, config.LocalOptions("http://127.0.0.1:1234"))
     path = config.write_machine(tmp_path, chosen)
     assert config.load_machine(tmp_path) == chosen
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -54,8 +49,6 @@ def test_unset_keys_are_left_out(tmp_path):
         ("format = 1\nport = '80'\n", "port must be an integer"),
         ("format = 1\nport = true\n", "port must be an integer"),
         ("format = 1\nport = 70000\n", "port must be a number from 1 to 65535"),
-        ("format = 1\n[local]\nmodel_sha256 = 'abc'\n", "64 hexadecimal digits"),
-        ("format = 1\n[local]\ncontext_length = 0\n", "positive integer"),
         ("format = 1\n[local]\nendpoint = 'http://example.org'\n", "of this machine"),
         ("format = 1\n[local]\nendpoint = 'file:///x'\n", "of this machine"),
         ("format = 1\nport = \n", "invalid TOML"),
@@ -69,55 +62,70 @@ def test_machine_toml_is_strict_and_names_the_file(tmp_path, text, message):
     assert message in str(caught.value)
 
 
-def test_the_settings_form_means_not_set_by_an_empty_field():
-    fields = {"port": "", "model": " m ", "context_length": "4096", "endpoint": ""}
-    machine = config.machine_from_fields(fields)
-    assert machine.port is None
-    assert machine.local == config.LocalOptions("m", None, 4096, None)
+def test_a_machine_toml_with_the_old_generator_keys_is_refused_with_the_lines_to_delete(
+    tmp_path,
+):
+    """Before the plan named the generator, ``[local]`` held model, hash, context length,
+    template and reasoning. The loader refuses such a file, and the message names the
+    file, the keys and what to do: no key is ignored without a word, and no value of the
+    file is used for a run."""
+    path = tmp_path / "machine.toml"
+    path.write_text(
+        "format = 1\nport = 9000\n[local]\nmodel = 'm'\nmodel_sha256 = 'ab'\n"
+        "context_length = 4096\ntemplate = 'qwen4'\nreasoning = 'off'\n"
+        "endpoint = 'http://127.0.0.1:1234'\n"
+    )
+    with pytest.raises(ConfigurationError) as caught:
+        config.load_machine(tmp_path)
+    said = str(caught.value)
+    assert str(path) in said
+    assert "model, model_sha256, context_length, template, reasoning" in said
+    assert "[plan.generator]" in said and "Delete these lines" in said
+    path.write_text("format = 1\n[local]\nmodel = 'm'\n")
+    with pytest.raises(ConfigurationError, match="Delete this line from machine.toml"):
+        config.load_machine(tmp_path)
+
+
+def test_the_machine_has_no_option_of_the_generator():
+    """The generator is the table ``[plan.generator]`` of regen/ui.toml and nothing else."""
+    assert [f.name for f in dataclasses.fields(config.LocalOptions)] == ["endpoint"]
+    for gone in ("TEMPLATES", "REASONING", "machine_from_fields"):
+        assert not hasattr(config, gone)
+
+
+ENDPOINTS = [
+    "http://127.0.0.1:1234/v1",  # the base address that the clients of such servers take
+    "https://127.0.0.1:1234",
+    "http://localhost:1234/v1/completions",
+    "http://user@127.0.0.1:1234",
+    "http://127.0.0.1:99999",
+    "http://127.0.0.1:abc",
+    "http://127.0.0.1:1234?x=1",
+    "http://127.0.0.1:0",
+]
+
+
+@pytest.mark.parametrize("endpoint", ENDPOINTS)
+def test_machine_toml_refuses_an_endpoint_that_local_refuses(endpoint, tmp_path):
+    """The driver takes ``http://<local host>[:<port>][/]`` and nothing else
+    (`drivers.local._address`). The file accepted more, and the step then failed when it
+    ran. Right is the same rule in both places."""
+    with pytest.raises(ConfigurationError):
+        driver._address(endpoint)  # the driver refuses it
+    (tmp_path / "machine.toml").write_text(
+        f'format = 1\n[local]\nendpoint = "{endpoint}"\n'
+    )
+    with pytest.raises(ConfigurationError, match="of this machine"):
+        config.load_machine(tmp_path)
 
 
 @pytest.mark.parametrize(
-    "fields",
-    [{"port": "abc"}, {"port": "0"}, {"port": "-1"}, {"context_length": "1.5"}],
+    "endpoint",
+    ["http://127.0.0.1:1234", "http://localhost:1234/", "http://[::1]:1234"],
 )
-def test_the_settings_form_refuses_a_value_that_is_not_in_range(fields):
-    with pytest.raises(ConfigurationError):
-        config.machine_from_fields(fields)
-
-
-def test_a_model_that_starts_with_a_dash_is_refused_because_it_becomes_an_argument():
-    with pytest.raises(ValueError, match="must not start with a dash"):
-        config.LocalOptions(model="--help")
-    assert config.LocalOptions(model="qwen/x").model == "qwen/x"
-
-
-def _choices(option: str) -> tuple[str, ...]:
-    """The values that the command line takes for an option of ``local``."""
-    from babregen.cli import build_parser
-
-    (commands,) = [a for a in build_parser()._actions if a.dest == "command"]
-    (found,) = [a for a in commands.choices["local"]._actions if a.dest == option]
-    return tuple(found.choices)
-
-
-def test_the_template_and_the_reasoning_are_values_of_the_command_line(tmp_path):
-    assert sorted(config.TEMPLATES) == sorted(_choices("template"))
-    assert sorted(config.REASONING) == sorted(_choices("reasoning"))
-    chosen = config.MachineConfig(
-        None, config.LocalOptions("m", SHA, 4096, None, "qwen4", "off")
+def test_machine_toml_accepts_what_local_accepts(endpoint, tmp_path):
+    driver._address(endpoint)
+    config.write_machine(
+        tmp_path, config.MachineConfig(None, config.LocalOptions(endpoint))
     )
-    path = config.write_machine(tmp_path, chosen)
-    assert 'template = "qwen4"' in path.read_text()
-    assert config.load_machine(tmp_path) == chosen
-    form = config.machine_from_fields({"template": " mistral ", "reasoning": "none"})
-    assert (form.local.template, form.local.reasoning) == ("mistral", "none")
-    assert config.machine_from_fields({"template": ""}).local.template is None
-    for fields, word in (
-        ({"template": "gpt"}, "template"),
-        ({"reasoning": "yes"}, "reasoning"),
-    ):
-        with pytest.raises(ConfigurationError, match=f"{word} must be one of"):
-            config.machine_from_fields(fields)
-    path.write_text('format = 1\n[local]\ntemplate = "gpt"\n')
-    with pytest.raises(ConfigurationError, match="template must be one of: chatml"):
-        config.load_machine(tmp_path)
+    assert config.load_machine(tmp_path).local.endpoint == endpoint

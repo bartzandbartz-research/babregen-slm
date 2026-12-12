@@ -29,9 +29,9 @@ from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import SpecError
 
-from babregen_slm.lmstudio import LmStudioClient, LmStudioError, file_sha256
+from babregen_slm.lmstudio import file_sha256
 from babregen_slm.lmstudio import model_files as _model_files
-from babregen_slm.preflight import ready
+from babregen_slm.preflight import generator_gap, ready
 from babregen_slm.ui import (
     coach_pages,
     commit,
@@ -348,7 +348,7 @@ def start_next(app: App) -> Job | str:
             return reason
         assert step.plan is not None
         plan = step.plan(context, values)
-        against = server_ready(machine.local)
+        against = server_ready(context)
         if against:
             return f"{NOT_STARTED} {' '.join(against)}"
         inputs = {k: v for k, v in values.items() if v not in ("", False)}
@@ -669,7 +669,6 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         "home",
         "push",
         "setup",
-        "settings",
         *REVIEW_JOBS,
     ):
         return None
@@ -746,10 +745,8 @@ def _study_section(app: App, study: str, found: studyfacts.Results, reviews) -> 
         changed = 0
     plan = studyplan.load_ui(app.project.root).plan
     stages = status.study_stages(found, study, reviews, changed, plan, app.project.root)
-    try:
-        model = config.load_machine(app.project.state_dir).local.model or ""
-    except ConfigurationError:
-        model = ""
+    made = plan.generator if plan is not None else None
+    model = made.model if made is not None else ""
     lines = [
         [
             html.Html(
@@ -1080,8 +1077,8 @@ def _setup_buttons(request: Request, study: str, missing: tuple[str, ...]) -> st
             "<h2>model-sha256.txt</h2><p>The button reads the chosen model file, which "
             "takes a while for a file of many gigabytes, and writes its SHA-256 and "
             f"its name to {html.esc(study)}/setup/model-sha256.txt. It writes nothing "
-            "if the hash differs from the hash that the plan of the study names, or, "
-            "with a plan that names none, from the setting Model SHA-256.</p>" + chooser
+            "if the hash differs from the hash that the plan of the study names.</p>"
+            + chooser
         )
     return "".join(parts)
 
@@ -1152,22 +1149,14 @@ def post_study_setup(request: Request) -> Response:
             planned = (
                 ui.plan.generator.model_sha256 if ui.plan and ui.plan.generator else ""
             )
-            saved = config.load_machine(app.project.state_dir).local.model_sha256
-            wanted = planned or saved
-            source = (
-                "the hash that the plan of the study names"
-                if planned
-                else "the setting Model SHA-256"
-            )
-            if digest != wanted:
+            if planned and digest != planned:
                 return Outcome(
                     "failed",
-                    "the hash of the file differs from "
-                    + ("the plan" if planned else "the setting"),
+                    "the hash of the file differs from the plan",
                     message=f"The SHA-256 of {path.parent.name}/{path.name} is {digest}. "
-                    f"It differs from {source}, {wanted or 'which is empty'}. "
+                    f"The plan names {planned} in [plan.generator] of regen/ui.toml. "
                     "Nothing was written. Choose the file of the model that the study "
-                    "names, or correct the value.",
+                    "names, or correct the hash of the plan with babregen plan FILE.",
                     next=(
                         {
                             "text": "Back to the files of the setup",
@@ -1681,443 +1670,12 @@ def job_page(request: Request) -> Response:
     return render(request, job.title, "".join(parts), refresh=reloads)
 
 
-# --- settings --------------------------------------------------------------------
-
-_FIELDS = (
-    (
-        "port",
-        "Port of the server",
-        (
-            "The port is fixed for a project: the browser keeps the answers of a "
-            "review page for one origin. A change takes effect at the next start."
-        ),
-    ),
-    (
-        "model",
-        "Model",
-        "Model identifier of the model server, as the protocol record names it.",
-    ),
-    (
-        "model_sha256",
-        "Model SHA-256",
-        (
-            "64 hexadecimal digits: what shasum -a 256 prints for the file of the model. "
-            "The protocol record names the value that a study expects."
-        ),
-    ),
-    (
-        "context_length",
-        "Context length",
-        (
-            "The context length the model was loaded with, as the model server shows it. "
-            "The protocol record names the value that a study expects."
-        ),
-    ),
-    (
-        "endpoint",
-        "Endpoint",
-        (
-            "The address of the model server on this machine: the scheme http, the host "
-            "localhost, 127.0.0.1 or [::1], and the port, with nothing after the port."
-        ),
-    ),
-    (
-        "template",
-        "Template",
-        (
-            "The prompt format of the model. It must be the one that the protocol "
-            "record of the study names."
-        ),
-    ),
-    (
-        "reasoning",
-        "Reasoning",
-        "Whether the prompt opens a reasoning block; none for a model without one.",
-    ),
-)
-
-_CHOICES = {"template": config.TEMPLATES, "reasoning": config.REASONING}
-"""The settings that are chosen from a list; the empty choice is the default of local."""
-
-_PLACEHOLDERS = {
-    "port": str(config.DEFAULT_PORT),
-    "model": "as the model server lists it",
-    "model_sha256": "the hash of the model file",
-    "context_length": "such as 32768",
-    "endpoint": "the default of local",
-}
-
-
-def _values(machine: config.MachineConfig) -> dict[str, str]:
-    local = machine.local
-    raw = {
-        "port": machine.port,
-        "model": local.model,
-        "model_sha256": local.model_sha256,
-        "context_length": local.context_length,
-        "endpoint": local.endpoint,
-        "template": local.template,
-        "reasoning": local.reasoning,
-    }
-    return {key: "" if value is None else str(value) for key, value in raw.items()}
-
-
-def _setting(key: str, label: str, hint: str, value: str) -> str:
-    if key in _CHOICES:
-        options = [(name, name) for name in _CHOICES[key]]
-        control = html.select(
-            key, options, value, "the default of local", optional=True
-        )
-    else:
-        control = (
-            f'<input type="text" name="{key}" value="{html.esc(value)}" '
-            f'placeholder="{html.esc(_PLACEHOLDERS[key])}">'
-        )
-    return (
-        f'<label class="text">{html.esc(label)}{control}'
-        f'<span class="note">{html.esc(hint)}</span></label>'
-    )
-
-
-_NEEDED = ("model", "model_sha256", "context_length")
-"""The settings without which the step local does not start."""
-
-_OF_A_STUDY = ("template", "reasoning")
-"""The settings that a run of a study needs as well: its record fixes the prompt format."""
-
-
-def _names_a_study(request: Request) -> bool:
-    try:
-        return bool(studyplan.load_ui(request.app.project.root).study)
-    except ConfigurationError:
-        return False
-
-
-_HASH_LINE = re.compile(r"([0-9a-f]{64})(\s|$)")
-
-
-def loaded_models(endpoint: str | None, mock: bool) -> list[tuple[str, int]]:
-    """The language models that the model server of this machine has loaded, with their
-    context lengths. An empty list if the server does not answer: the page then proposes
-    nothing. The question is a list of models and no prompt."""
-    try:
-        client = LmStudioClient(
-            endpoint or config.DEFAULT_ENDPOINT, timeout=2.0, mock=mock
-        )
-        return client.loaded_models()
-    except (LmStudioError, ValueError):
-        return []
+# --- the model files of the setup ------------------------------------------------
 
 
 def model_files() -> tuple[Path, ...]:
     """The model files of the model server on this machine, for the hash of one of them."""
     return _model_files()
-
-
-_UNSET = {
-    "port": (str(config.DEFAULT_PORT), "the default"),
-    "endpoint": (config.DEFAULT_ENDPOINT, "the default of local"),
-    "template": ("", "the default of local"),
-    "reasoning": ("", "the default of local"),
-}
-"""What stands for a value that is not set and not needed: what is used, and why."""
-
-
-def _sources(
-    request: Request, values: dict[str, str], proposed: dict[str, tuple[str, str]]
-) -> str:
-    """Every value of the settings with where it comes from, and one button that saves
-    the values that the page read. The button sends what the table shows."""
-    study = _names_a_study(request)
-    planned = _planned(request)
-    rows = []
-    for key, label, _hint in _FIELDS:
-        if values[key] and planned.get(key, values[key]) != values[key]:
-            rows.append(
-                [
-                    label,
-                    values[key],
-                    (
-                        "saved, and it differs from the plan of the study, which "
-                        f"names {planned[key]}"
-                    ),
-                ]
-            )
-        elif values[key]:
-            rows.append([label, values[key], "saved"])
-        elif key in proposed:
-            rows.append(
-                [label, proposed[key][0], f"read, not saved: {proposed[key][1]}"]
-            )
-        elif key in _OF_A_STUDY and study:
-            rows.append(
-                [
-                    label,
-                    "",
-                    "not set: choose it below, as the record of the study names it",
-                ]
-            )
-        elif key in _NEEDED:
-            rows.append([label, "", "not set, and the page found no value to read"])
-        else:
-            rows.append([label, *_UNSET[key]])
-    out = str(html.table(["setting", "value", "where it comes from"], rows))
-    if proposed:
-        hidden = "".join(
-            f'<input type="hidden" name="{key}" value="'
-            f'{html.esc(proposed[key][0] if key in proposed else values[key])}">'
-            for key, _label, _hint in _FIELDS
-        )
-        out += (
-            "<p>Compare the values that were read with the protocol record of the "
-            "study. The button saves them as the table shows them and changes no other "
-            "value.</p>"
-            + str(html.form("/settings", request.token, hidden, "Use these values"))
-        )
-    return out
-
-
-def _hash_chooser(request: Request, values: dict[str, str], proposed: dict) -> str:
-    """The model files of this machine with a button that hashes the chosen one and saves
-    the hash. Empty if a hash is saved or read, or if no file is found."""
-    if values["model_sha256"] or "model_sha256" in proposed:
-        return ""
-    files = model_files()
-    if not files:
-        return ""
-    picks = "".join(
-        f'<label><input type="radio" name="file" value="{html.esc(path)}"'
-        f'{" checked" if len(files) == 1 else ""} required> '
-        f"{html.esc(path.parent.name)}/{html.esc(path.name)}</label><br>"
-        for path in files
-    )
-    return (
-        "<h2>The hash of the model file</h2>"
-        "<p>The model server holds these model files. Choose the file of the model that "
-        "the study uses. The file is read once, which takes about a minute for 20 GB, "
-        "and its SHA-256 is saved as the setting Model SHA-256.</p>"
-        + str(
-            html.form(
-                "/settings/hash",
-                request.token,
-                f"<p>{picks}</p>",
-                "Hash the chosen file and save its SHA-256",
-            )
-        )
-    )
-
-
-def post_hash(request: Request) -> Response:
-    """``POST /settings/hash``: hash one model file of the list and save the hash as the
-    setting. Only a file that `model_files` lists is read, never a path of the request.
-    """
-    app = request.app
-    chosen = request.one("file")
-    path = next((p for p in model_files() if str(p) == chosen), None)
-    if path is None:
-        return problem(
-            request,
-            400,
-            "Settings",
-            "Choose one of the model files that the page lists.",
-        )
-
-    def work() -> Outcome:
-        digest = file_sha256(path)
-        fields = _values(config.load_machine(app.project.state_dir))
-        fields["model_sha256"] = digest
-        config.write_machine(app.project.state_dir, config.machine_from_fields(fields))
-        return Outcome(
-            "ok",
-            "hash of the model file saved",
-            message=f"The SHA-256 of {path.parent.name}/{path.name} is {digest}. It was "
-            "saved as the setting Model SHA-256. Compare it with the protocol record of "
-            "the study.",
-            next=({"text": "Back to the settings", "href": "/settings"},),
-        )
-
-    return start(
-        request,
-        "settings",
-        "hash of the model file",
-        {"file": path.name},
-        work,
-        writes=True,
-    )
-
-
-def _planned(request: Request) -> dict[str, str]:
-    """The values of the generator that the plan of the study names, by the key of the
-    setting. Empty without a study, without a plan or without the table."""
-    try:
-        plan = studyplan.load_ui(request.app.project.root).plan
-    except ConfigurationError:
-        return {}
-    made = plan.generator if plan is not None else None
-    if made is None:
-        return {}
-    return {
-        key: str(getattr(made, key))
-        for key, _label in guide.GENERATOR_KEYS
-        if getattr(made, key) not in ("", None)
-    }
-
-
-def _proposals(request: Request, saved: dict[str, str]) -> dict[str, tuple[str, str]]:
-    """What the page can read for the needed settings that are not set: the value and
-    where it was read. Nothing is saved: the person compares and presses "Save"."""
-    app = request.app
-    found: dict[str, tuple[str, str]] = {
-        key: (value, "the plan of the study names it, in regen/ui.toml")
-        for key, value in _planned(request).items()
-        if not saved[key]
-    }
-    missing = [key for key in _NEEDED if not saved[key] and key not in found]
-    if not missing:
-        return found
-    if "model_sha256" in missing:
-        try:
-            ui = studyplan.load_ui(app.project.root)
-            name = f"{ui.study_dir}/setup/model-sha256.txt" if ui.study else ""
-            text = (app.project.root / name).read_text(encoding="utf-8") if name else ""
-        except (ConfigurationError, OSError, ValueError):
-            text = ""
-        line = _HASH_LINE.match(text)
-        if line:
-            found["model_sha256"] = (
-                line[1],
-                f"read from {name}, which the setup of the study wrote",
-            )
-    if "model" in missing or "context_length" in missing:
-        loaded = loaded_models(saved["endpoint"] or None, app.mock_model)
-        if len(loaded) == 1:
-            model, length = loaded[0]
-            if "model" in missing:
-                found["model"] = (
-                    model,
-                    "the one model that the model server has loaded",
-                )
-            if "context_length" in missing and saved["model"] in ("", model):
-                found["context_length"] = (
-                    str(length),
-                    f"the model server reports it for the loaded model {model}",
-                )
-    return found
-
-
-def settings_page(request: Request) -> Response:
-    """``GET /settings``: the values of this machine. A ``machine.toml`` that cannot be
-    read is said above an empty form, whose save writes the file anew. A needed value that
-    is not set is proposed if the page can read it, and is saved only by the person."""
-    try:
-        values = _values(config.load_machine(request.app.project.state_dir))
-        damaged = ""
-    except ConfigurationError as exc:
-        values = _values(config.MachineConfig())
-        project = request.app.project
-        damaged = (
-            f'<p class="error">{html.esc(plain(exc, project.root, project.state_dir))} '
-            "The file cannot be read, so the form is empty. Enter the values again and "
-            "save: the file is then written anew.</p>"
-        )
-    proposed = _proposals(request, values)
-    return render(
-        request, "Settings", damaged + _settings_form(request, values, proposed)
-    )
-
-
-def _settings_form(
-    request: Request,
-    values: dict[str, str],
-    proposed: dict[str, tuple[str, str]] | None = None,
-) -> str:
-    """The form of the settings with `values`, and what the step local still misses. A
-    value of `proposed` stands in its empty field and is marked as not saved."""
-    proposed = proposed or {}
-    inner = "".join(
-        _setting(
-            key,
-            label,
-            (
-                f"Proposed and not saved yet: {proposed[key][1]}. {hint}"
-                if key in proposed
-                else hint
-            ),
-            proposed[key][0] if key in proposed else values[key],
-        )
-        for key, label, hint in _FIELDS
-    )
-    study = _names_a_study(request)
-    wanted = _NEEDED + (_OF_A_STUDY if study else ())
-    needed = [
-        label for key, label, _hint in _FIELDS if key in wanted and not values[key]
-    ]
-    offered = [label for key, label, _hint in _FIELDS if key in proposed]
-    ready = (
-        f'<p class="error">The step local cannot start yet. Missing: '
-        f"{html.esc(', '.join(needed))}.</p>"
-        if needed
-        else "<p>The step local has the values that it needs from this page.</p>"
-    )
-    if study and any(not values[key] for key in _OF_A_STUDY):
-        ready += (
-            "<p>Choose the template and the reasoning mode that the record of the study "
-            "names. An empty choice would be the default of the tool, which the record "
-            "may not name, and nothing would say so.</p>"
-        )
-    if offered:
-        ready += (
-            f"<p>The form holds a proposed value for: {html.esc(', '.join(offered))}. "
-            "Nothing is saved yet. Compare each value with the protocol record of the "
-            'study, then press "Save".</p>'
-        )
-    return (
-        "<p>These values belong to this clone on this machine. They are kept below the "
-        "git directory and are never committed. Empty means not set.</p>"
-        + ready
-        + _sources(request, values, proposed)
-        + _hash_chooser(request, values, proposed)
-        + "<h2>Change a value by hand</h2>"
-        + html.form("/settings", request.token, inner, "Save")
-    )
-
-
-def post_settings(request: Request) -> Response:
-    """``POST /settings``: a job that writes ``machine.toml``."""
-    app = request.app
-    typed = {key: request.one(key).strip() for key, _label, _hint in _FIELDS}
-    try:
-        machine = config.machine_from_fields(typed)
-    except ConfigurationError as exc:
-        # the form again, with what was typed: one wrong field does not cost the others
-        body = (
-            f'<p class="error">{html.esc(exc)}</p>'
-            '<p class="note">Nothing was changed. Correct the field and save again.</p>'
-            + _settings_form(request, typed)
-        )
-        return render(request, "Settings", body, status_code=400)
-
-    def work() -> Outcome:
-        path = config.write_machine(app.project.state_dir, machine)
-        return Outcome(
-            "ok",
-            "settings saved",
-            message=f"{path.name} was written below the git directory. A new port "
-            "takes effect at the next start.",
-            next=(
-                {"text": "Back to the study", "href": landing(app)},
-                {"text": "Back to the settings", "href": "/settings"},
-            ),
-        )
-
-    try:
-        inputs = {k: v for k, v in _values(machine).items() if v}
-        job = app.store.run(
-            "settings", "Save the settings of this machine", inputs, work
-        )
-    except Busy as exc:
-        return problem(request, 409, "Busy", str(exc))
-    return redirect(f"/jobs/{job.id}")
 
 
 # --- steps, commit and push -----------------------------------------------------
@@ -2137,12 +1695,12 @@ def _step(request: Request) -> tuple[steps.Step, steps.Context] | Response:
     try:
         machine = config.load_machine(request.app.project.state_dir)
     except ConfigurationError as exc:
-        if step.name == "local":  # the one step that reads the settings of this machine
+        if step.name == "local":  # the one step that reads the endpoint of this machine
             project = request.app.project
             return problem(
                 request, 400, step.title,
-                f"{plain(exc, project.root, project.state_dir)} Open the settings page "
-                "and save the values again: the file is then written anew.",
+                f"{plain(exc, project.root, project.state_dir)} Correct the file in a "
+                "terminal, or remove it: the defaults are then used.",
             )  # fmt: skip
         machine = config.MachineConfig()
     return step, steps.Context(root, spec, machine, ui.protocol, ui.study_dir, ui.plan)
@@ -2165,13 +1723,18 @@ def step_page(request: Request) -> Response:
     )
 
 
-def server_ready(local: config.LocalOptions) -> tuple[str, ...]:
-    """What the model server says against the settings, before a run starts; empty if
-    the run may start. See `babregen_slm.preflight.ready`."""
+def server_ready(context: steps.Context) -> tuple[str, ...]:
+    """What the model server says against the plan, before a run starts; empty if the
+    run may start. The model and the context length are those of ``[plan.generator]``,
+    the address is the endpoint of this machine. See `babregen_slm.preflight.ready`."""
+    if gap := generator_gap(context.plan):
+        return (gap,)
+    made = context.generator
+    assert made is not None  # `generator_gap` found it
     return ready(
-        str(local.model),
-        int(local.context_length or 0),
-        local.endpoint or config.DEFAULT_ENDPOINT,
+        made.model,
+        int(made.context_length or 0),
+        context.machine.local.endpoint or config.DEFAULT_ENDPOINT,
     )
 
 
@@ -2240,7 +1803,7 @@ def _long(
             "page then shows the command line as it is now.",
         )
     if step.name == "local":  # the one step that asks the model server
-        against = server_ready(context.machine.local)
+        against = server_ready(context)
         if against:
             return problem(
                 request,
@@ -2358,9 +1921,6 @@ ROUTES: tuple[Route, ...] = (
     _route("GET", r"/overview", overview_page),
     _route("GET", r"/jobs", jobs_page),
     _route("GET", rf"/jobs/({JOB_ID.pattern})", job_page),
-    _route("GET", r"/settings", settings_page),
-    _route("POST", r"/settings", post_settings),
-    _route("POST", r"/settings/hash", post_hash),
     _route("POST", r"/project", post_project),
     _route("GET", r"/study", study_page),
     _route("POST", r"/study/chain", post_chain),

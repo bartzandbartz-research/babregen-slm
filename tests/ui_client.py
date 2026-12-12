@@ -132,6 +132,6 @@ class Client:
         return reply
 
     def token(self) -> str:
-        """The form token of this session, read from the settings page like a browser."""
-        page = self.get("/settings").body
+        """The form token of this session, read from the start page like a browser."""
+        page = self.get("/").body
         return re.search(r'name="token" value="([0-9a-f]+)"', page).group(1)

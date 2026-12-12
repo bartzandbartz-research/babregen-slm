@@ -1289,7 +1289,6 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
         "/",
         "/overview",
         "/jobs",
-        "/settings",
         address,
         "/step/gate-start",
         "/step/check",

@@ -14,7 +14,7 @@ walks; the ratings and the answers are dummy answers written from the data of th
 
 What is NOT the tutorial, and why:
 
-* ``--endpoint`` is passed in the terminal walk and typed into the page "Settings" in the
+* ``--endpoint`` is passed in the terminal walk and written to ``machine.toml`` in the
   browser walk, because the model is a fake server and never port 1234.
 * ``operate_gate.sh`` is the function `operate_gate`: the same commands (``gate start``,
   ``gate assign``, ``gate seal``) through ``babregen.cli.main``, with the two proposal files
@@ -58,7 +58,7 @@ from gate_project import page_facts
 from ui_client import Reply, running
 from ui_review_helpers import Browser, address_of, give, press, wait_job
 
-from babregen_slm.ui import agents
+from babregen_slm.ui import agents, config
 
 A = "regen/runs/study"
 G = f"{A}/gate"
@@ -304,7 +304,24 @@ def freeze(base: Path) -> Path:
     text = arch.read_text(encoding="utf-8")
     assert "decisions = []" in text
     arch.write_text(text.replace("decisions = []", 'decisions = ["my-study"]'))
-    studyplan.write_ui(root, studyplan.UiConfig(protocol="my-study", study="study"))
+    plan = studyplan.StudyPlan(
+        controls=(
+            studyplan.Control("calc-positive", UNIT, "accepted"),
+            studyplan.Control("calc-negative", UNIT, "rejected"),
+            studyplan.Control("calc_sum", UNIT, "accepted"),
+            studyplan.Control("calc_minus", UNIT, "rejected"),
+        ),
+        units=(UNIT,),
+        seeds=SEEDS,
+        mutate_timeout=10,
+        attempts=3,
+        tries=2,
+        repetitions=((UNIT, 1),),
+        generator=studyplan.Generator(MODEL, MODEL_SHA, 32768, "qwen4", "off"),
+    )
+    studyplan.write_ui(
+        root, studyplan.UiConfig(protocol="my-study", study="study", plan=plan)
+    )
     script = root / A / "propose_coding.py"
     script.parent.mkdir(parents=True)
     script.write_text(PROPOSE_CODING, encoding="utf-8")
@@ -810,19 +827,15 @@ def start_long(web: Browser, step: str, fields: dict[str, str]):
     return done, line
 
 
-def save_settings(web: Browser, endpoint: str) -> None:
-    """The page "Settings", with the values of the table of the tutorial."""
-    assert "The step local cannot start yet" in web.get("/settings").body
-    saved = web.post(
-        "/settings",
-        {
-            "port": "", "model": MODEL, "model_sha256": MODEL_SHA,
-            "context_length": "32768", "endpoint": endpoint,
-            "template": "qwen4", "reasoning": "off",
-        },
-    )  # fmt: skip
-    assert wait_job(web, saved).summary == "settings saved"
-    assert "The step local has the values that it needs" in web.get("/settings").body
+def point_at_the_model(web: Browser, endpoint: str) -> None:
+    """``machine.toml`` names the endpoint of the model server of this machine, and nothing
+    else: model, hash, context length, template and reasoning are the table
+    ``[plan.generator]`` of ``regen/ui.toml``, which the study froze. No page is visited.
+    """
+    state = web.server.app.project.state_dir
+    config.write_machine(
+        state, config.MachineConfig(None, config.LocalOptions(endpoint))
+    )
 
 
 def approve(root: Path) -> int:
@@ -958,10 +971,10 @@ class Clicks:
 
 
 def browser_machine_part(web: Browser, root: Path, endpoint: str, walk: Walk) -> Clicks:
-    """Sections "Set up the Settings" to "The commit of the machine part" of the browser
+    """Sections "Set up the endpoint" to "The commit of the machine part" of the browser
     page."""
     person = Clicks(web, root, walk)
-    save_settings(web, endpoint)
+    point_at_the_model(web, endpoint)
     files_that_no_command_writes(root)
     person.controls()
     person.mutate()
@@ -1091,7 +1104,7 @@ def interface(root: Path):
 def walk_browser(
     root: Path, endpoint: str, downloads: Path, snapshot: Path | None = None
 ) -> Walk:
-    """The whole browser page, from the settings to the report. The caller has set
+    """The whole browser page, from the endpoint to the report. The caller has set
     ``XDG_CONFIG_HOME`` to a directory outside every repository (the approvals). With
     `snapshot`, the repository is copied there after the commit of the machine part."""
     walk = Walk(root)

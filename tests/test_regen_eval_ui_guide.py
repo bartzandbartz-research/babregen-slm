@@ -37,16 +37,9 @@ PLAN = studyplan.StudyPlan(
     mutate_timeout=10,
     attempts=3,
     tries=3,
+    generator=studyplan.Generator("m", "0" * 64, 4096, "chatml", "off"),
 )
-SET = config.MachineConfig(
-    local=config.LocalOptions(
-        model="m",
-        model_sha256="0" * 64,
-        context_length=4096,
-        template="chatml",
-        reasoning="off",
-    )
-)
+SET = config.MachineConfig()
 
 
 def act(sub, plan=PLAN, machine=SET, running=None, changed=None) -> guide.Action:
@@ -334,18 +327,33 @@ def test_the_canary_comes_before_the_first_run(sub):
     assert path == "/step/local" and values["canary"] == "on"
 
 
-def test_missing_settings_come_before_the_canary_and_not_before_the_controls(sub):
-    assert act(sub, machine=config.MachineConfig()).state == "candidate"
+def test_a_plan_without_a_generator_stops_before_the_canary_and_not_before_the_controls(
+    sub,
+):
+    """The study of 2026-12-11 stopped after the mutation analysis and sent the person
+    to a settings page for values that the plan names. Now the plan is the only source:
+    a plan without the table says which table is missing and the command that writes it.
+    """
+    bare = dataclasses.replace(PLAN, generator=None)
+    assert act(sub, plan=bare).state == "candidate"
     mutated(sub)
-    action = act(sub, machine=config.MachineConfig())
-    assert action.state == "settings" and action.href == "/settings"
-    assert "Model, Model SHA-256, Context length, Template, Reasoning" in action.text
-    # a template that is not chosen is missing: the default of local is not the study's
-    half = config.MachineConfig(
-        local=config.LocalOptions(model="m", model_sha256="0" * 64, context_length=4096)
+    action = act(sub, plan=bare)
+    assert (
+        action.state == "generator"
+        and action.lead == "Stop"
+        and action.who == "terminal"
     )
-    action = act(sub, machine=half)
-    assert action.state == "settings" and "Missing: Template, Reasoning." in action.text
+    assert action.title == "write the table [plan.generator] of regen/ui.toml"
+    assert "regen/ui.toml has no table [plan.generator]" in action.text
+    assert (
+        "babregen plan FILE" in action.text and action.command == "babregen plan FILE"
+    )
+    assert not action.href
+    # a table that leaves a value open names the keys that are open
+    half = dataclasses.replace(PLAN, generator=studyplan.Generator("m", "0" * 64, 4096))
+    action = act(sub, plan=half)
+    assert action.state == "generator" and action.title.startswith("complete the table")
+    assert "leaves template, reasoning open" in action.text
 
 
 def test_the_next_run_is_named_with_its_unit_and_its_seed(sub):
@@ -386,7 +394,7 @@ def recorded_canary(sub, name="canary", **change) -> None:
 
 
 def test_the_first_run_shows_what_the_canary_recorded(sub):
-    """The settings were typed and no page showed what a run really passes to the model
+    """The values were typed and no page showed what a run really passes to the model
     server: the canary records it, and nobody was shown its record before run 1 (study
     of 2026-12-11)."""
     recorded_canary(sub)
@@ -401,7 +409,9 @@ def test_the_first_run_shows_what_the_canary_recorded(sub):
         "temperature 0.7",
         "top-p 0.8",
         "top-k 20",
-        "Compare these values with the protocol record why-add",
+        "The interface compared the model, the hash, the context length, the template",
+        "found no difference",
+        "no fields for temperature, top-p and top-k",
     ):
         assert said in first.text, (said, first.text)
     base = {"commit": git(sub, "rev-parse", "HEAD")}
@@ -409,12 +419,12 @@ def test_the_first_run_shows_what_the_canary_recorded(sub):
     assert "The canary recorded" not in act(sub).text
 
 
-def test_settings_that_differ_from_the_canary_ask_for_a_new_canary(sub):
+def test_a_plan_that_differs_from_the_canary_asks_for_a_new_canary(sub):
     recorded_canary(sub, template="qwen4", context_length=8192)
     action = act(sub)
     assert action.state == "canary-differs" and action.lead == "Next"
-    assert "template: the canary has qwen4, the settings have chatml" in action.text
-    assert "context length: the canary has 8192, the settings have 4096" in action.text
+    assert "template: the canary has qwen4, the plan has chatml" in action.text
+    assert "context length: the canary has 8192, the plan has 4096" in action.text
     path, values = query(action)
     assert path == "/step/local" and values["canary"] == "on"
     # the newest completed canary is the one that counts
@@ -422,7 +432,7 @@ def test_settings_that_differ_from_the_canary_ask_for_a_new_canary(sub):
     assert act(sub).state == "runs"
 
 
-def test_settings_that_change_after_a_run_stop_the_study(sub):
+def test_a_plan_that_changes_after_a_run_stops_the_study(sub):
     recorded_canary(
         sub, reasoning="on: think block opened, the answer follows </think>"
     )
@@ -431,7 +441,7 @@ def test_settings_that_change_after_a_run_stop_the_study(sub):
     action = act(sub)
     assert action.state == "canary-differs" and action.lead == "Stop"
     assert not action.href
-    assert "reasoning: the canary has on, the settings have off" in action.text
+    assert "reasoning: the canary has on, the plan has off" in action.text
     assert "deviation" in action.text
 
 
@@ -452,8 +462,9 @@ def test_a_stop_class_stops_the_runs_and_offers_no_second_try(sub, why):
 
 def test_a_stop_class_stops_the_repetition_as_well(sub):
     plan = studyplan.StudyPlan(
-        PLAN.controls, PLAN.units, PLAN.seeds, 10, 3, 3, repetitions=((UNIT, 1),)
-    )
+        PLAN.controls, PLAN.units, PLAN.seeds, 10, 3, 3, repetitions=((UNIT, 1),),
+        generator=PLAN.generator,
+    )  # fmt: skip
     runs(sub)
     run(
         sub,
@@ -566,7 +577,7 @@ def test_survivors_go_to_the_operator_with_a_command_and_no_link(sub):
 
 def test_the_command_of_the_operator_script_starts_with_the_line_of_the_proposer(sub):
     """A new terminal has no variable PROPOSER: the page sets it to the model of the
-    settings, in the line before the command of the script."""
+    plan, in the line before the command of the script."""
     (sub / STUDY).mkdir(parents=True, exist_ok=True)
     (sub / STUDY / status.OPERATOR_SCRIPT).write_text("#!/bin/sh\n")
     committed(sub)
@@ -618,7 +629,8 @@ def test_without_a_plan_the_action_says_that_it_cannot_count(sub):
     assert guide.NO_PLAN in action.text
     assert action.href == "/step/score?base=HEAD"
     canary(sub)
-    assert guide.NO_PLAN in act(sub, plan=None).text
+    # a run needs the generator of the plan, and no plan has none
+    assert act(sub, plan=None).state == "generator"
 
 
 def test_the_home_directory_is_replaced_before_the_machine_part_is_committed(
@@ -648,24 +660,29 @@ def test_the_home_directory_is_replaced_before_the_machine_part_is_committed(
     assert act(sub).state == "commit"
 
 
-def test_settings_that_differ_from_the_generator_of_the_plan_stop_before_a_run(sub):
-    """The template and the reasoning mode of the study stood in the prose of the record
-    only, so nothing compared the settings with them (study of 2026-12-11)."""
+def test_a_setup_hash_that_differs_from_the_hash_of_the_plan_stops_the_study(sub):
+    """The hash that the setup computed was compared by eye with the protocol record.
+    Now the interface compares it with the plan and stops with both values and both
+    sources, and says nothing if they are equal."""
     mutated(sub)
-    wanted = studyplan.Generator("m", "0" * 64, 4096, "qwen4", "off")
-    plan = dataclasses.replace(PLAN, generator=wanted)
-    action = act(sub, plan=plan)
-    assert (action.state, action.href) == ("settings", "/settings")
-    assert action.title == "the settings differ from the plan of the study"
-    assert "Template: the plan names qwen4, the settings have chatml" in action.text
-    assert "Model" not in action.text.split("Template")[0]  # equal values are not named
-    # a value that the plan leaves open is not compared
-    part = dataclasses.replace(PLAN, generator=studyplan.Generator(reasoning="off"))
-    assert act(sub, plan=part).state != "settings"
-    same = dataclasses.replace(
-        PLAN, generator=studyplan.Generator("m", "0" * 64, 4096, "chatml", "off")
-    )
-    assert act(sub, plan=same).state != "settings"
+    setup = sub / STUDY / "setup"
+    setup.mkdir(parents=True)
+    other = "ab" * 32
+    (setup / "model-sha256.txt").write_text(f"{other}  model.gguf\n")
+    action = act(sub)
+    assert (action.state, action.lead, action.who) == ("setup-hash", "Stop", "terminal")
+    assert action.title == "the hash of the setup differs from the plan"
+    assert other in action.text and "0" * 64 in action.text
+    assert f"{STUDY}/setup/model-sha256.txt" in action.text
+    assert "[plan.generator] of regen/ui.toml" in action.text
+    # an equal hash, in either case, is no difference, and no hash yet is none either
+    (setup / "model-sha256.txt").write_text(f"{'0' * 64}  model.gguf\n")
+    assert act(sub).state == "canary"
+    (setup / "model-sha256.txt").unlink()
+    assert act(sub).state == "canary"
+    # a file that holds no hash cannot be equal
+    (setup / "model-sha256.txt").write_text("no hash here\n")
+    assert act(sub).state == "setup-hash"
 
 
 def test_a_deviation_that_names_the_stopped_run_lets_the_runs_end_there(sub):

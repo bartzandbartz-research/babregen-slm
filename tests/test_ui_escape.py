@@ -117,15 +117,10 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
                 "/step/check", {"strict": MARK, "phase": MARK, "token": token}
             ),
             browser.post("/step/context", {"unit": MARK, "token": token}),
-            browser.post("/settings", {"model": MARK, "port": MARK, "token": token}),
-            browser.post(
-                "/settings", {"model": MARK, "endpoint": MARK, "token": token}
-            ),
             browser.post("/project", {"protocol": MARK, "study": MARK, "token": token}),
             browser.get(f"/step/context?unit={quote(MARK)}"),
             browser.get(f"/step/deletion-test?unit={quote(MARK)}&x={quote(MARK)}"),
         ]
-        browser.post("/settings", {"model": MARK, "token": token})
         # a job whose record, result and log hold the marker
         store.run(
             MARK,
@@ -170,9 +165,7 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
             import time
 
             time.sleep(0.05)
-        pages = crawl(
-            browser, ["/", "/overview", "/jobs", "/settings", "/study/commit"]
-        )
+        pages = crawl(browser, ["/", "/overview", "/jobs", "/study/commit"])
         pages["(the page of the running job)"] = running_page
         for at, reply in enumerate(refused):
             pages[f"(refusal {at}, {reply.status})"] = reply.body

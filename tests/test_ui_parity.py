@@ -16,27 +16,28 @@ import shutil
 from pathlib import Path
 
 import pytest
-from babregen import load_spec
+from babregen import load_spec, studyplan
 from babregen.cli import build_parser, main
 from coding_project import RUN_NAME
 from conftest import GOOD_CALC, git
 from ui_longhelp import MODULE, UNIT, context, fixture_report, run_toml, values
 from ui_review_helpers import sub_coding
 
-from babregen_slm.ui import config, steps
+from babregen_slm.ui import steps
 
 STUDY = "regen/runs/study"
 SHA = "cd" * 32
 
 
-def machine(endpoint=None):
-    """The settings that the browser tutorial asks for (its table of the page Settings)."""
-    local = config.LocalOptions("m", SHA, 32768, endpoint, "qwen4", "off")
-    return config.MachineConfig(None, local)
+def plan_of_the_study():
+    """The plan that the browser tutorial asks for: the table of the generator."""
+    made = studyplan.Generator("m", SHA, 32768, "qwen4", "off")
+    return studyplan.StudyPlan(generator=made)
 
 
 def study(sub, **more):
-    return context(sub, machine=machine(), protocol="why-add", study=STUDY, **more)
+    more.setdefault("plan", plan_of_the_study())
+    return context(sub, protocol="why-add", study=STUDY, **more)
 
 
 def parsed(words) -> dict:

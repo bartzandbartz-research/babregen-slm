@@ -128,13 +128,22 @@ def _project(args: argparse.Namespace):
 
 
 def _local(project):
+    """The generator of the plan (``None`` if it names none) and the endpoint of the
+    machine."""
+    from babregen import studyplan
+
     from babregen_slm.ui import coach_pages, config
 
     try:
         local = config.load_machine(project.state_dir).local
     except ConfigurationError:
         local = config.LocalOptions()
-    return local, local.endpoint or coach_pages.DEFAULT_ENDPOINT
+    try:
+        plan = studyplan.load_ui(project.root).plan
+    except ConfigurationError:
+        plan = None
+    made = plan.generator if plan is not None else None
+    return made, local.endpoint or coach_pages.DEFAULT_ENDPOINT
 
 
 def _ask(args: argparse.Namespace) -> int:
@@ -184,9 +193,9 @@ def _draft_deviation(args: argparse.Namespace) -> int:
 
 def _author(args: argparse.Namespace):
     project, _ = _project(args)
-    local, endpoint = _local(project)
+    made, endpoint = _local(project)
     return project, SlmAuthor(
-        LmStudioClient(endpoint, mock=args.mock_model), local.model
+        LmStudioClient(endpoint, mock=args.mock_model), made.model if made else None
     )
 
 
@@ -285,15 +294,15 @@ def _preflight(args: argparse.Namespace) -> int:
     from babregen_slm.ui.project import Project
 
     project = Project.open(_root(args))
-    local, endpoint = _local(project)
+    made, endpoint = _local(project)
     try:
         study = studyplan.load_ui(project.root).study_dir
     except ConfigurationError:
         study = ""
     results = run_preflight(
         project.root,
-        local.model,
-        local.context_length,
+        (made.model or None) if made else None,
+        made.context_length if made else None,
         None if args.no_server else LmStudioClient(endpoint, timeout=5.0),
         study,
     )

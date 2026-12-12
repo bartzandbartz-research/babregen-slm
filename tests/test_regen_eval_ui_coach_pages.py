@@ -213,7 +213,7 @@ def answered(who, page: str, tries: int = 100) -> str:
     raise AssertionError("the coach did not answer")
 
 
-@pytest.mark.parametrize("page", ["/", "/study", "/overview", "/jobs", "/settings"])
+@pytest.mark.parametrize("page", ["/", "/study", "/overview", "/jobs"])
 def test_the_coach_is_a_panel_on_every_page_and_no_entry_of_the_bar(mocked, page):
     """The coach was a page of its own: to ask about a step, a person left the step
     (study of 2026-12-11)."""
@@ -259,7 +259,7 @@ def test_a_question_of_the_panel_does_not_hold_the_page_or_the_project(
     assert "The coach is answering" in panel_of(waiting)
     assert '<body data-refresh="3">' in waiting
     # the project is free: another action runs while the coach answers
-    saved = mocked.post("/settings", {"port": "9100"})
+    saved = mocked.post("/project", {"protocol": "regen-protocol"})
     assert saved.status == 303 and saved.headers["location"].startswith("/jobs/")
     # a second question waits for the first
     again = mocked.post("/coach/ask", {"question": "and now?", "page": "/jobs"})
@@ -301,7 +301,7 @@ def test_a_failed_job_offers_its_explanation_and_passes_the_words_of_its_page(
 def test_while_a_step_runs_the_panel_takes_no_question(mocked):
     mocked.server.app.store.runner._running = SimpleNamespace(job=None)
     try:
-        panel = panel_of(mocked.get("/settings").body)
+        panel = panel_of(mocked.get("/jobs").body)
     finally:
         mocked.server.app.store.runner._running = None
     assert "A step runs: the model is not asked" in panel
@@ -314,9 +314,9 @@ def test_while_a_gate_is_blinded_the_panel_takes_no_question(mocked, monkeypatch
     monkeypatch.setattr(
         coach_pages, "situation", lambda app: Situation(title="rate", blinded=True)
     )
-    panel = panel_of(mocked.get("/settings").body)
+    panel = panel_of(mocked.get("/jobs").body)
     assert "A gate is blinded: the model is not asked" in panel
     assert "<textarea" not in panel and ">Explain this step</button>" in panel
-    sent = mocked.post("/coach/explain", {"page": "/settings"})
+    sent = mocked.post("/coach/explain", {"page": "/jobs"})
     assert sent.status == 303
-    assert "The model was not asked: a gate is blinded" in answered(mocked, "/settings")
+    assert "The model was not asked: a gate is blinded" in answered(mocked, "/jobs")

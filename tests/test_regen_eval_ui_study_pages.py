@@ -364,11 +364,16 @@ def test_a_run_does_not_start_against_a_server_that_is_not_ready(
     """A run against a server that was down was recorded as aborted and cost one of the
     tries of the study, and nothing asked the server first (walk of 2026-12-11)."""
     monkeypatch.setattr(routes, "server_ready", SERVER_READY)
-    machine = config.MachineConfig(
-        None, config.LocalOptions("fake-model", "ab" * 32, 32768, "http://127.0.0.1:9")
-    )
+    machine = config.MachineConfig(None, config.LocalOptions("http://127.0.0.1:9"))
     config.write_machine(Project.open(sub).state_dir, machine)
-    studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add"))
+    made = studyplan.Generator("fake-model", "ab" * 32, 32768, "chatml", "off")
+    studyplan.write_ui(
+        sub,
+        studyplan.UiConfig(
+            protocol="why-add", study="study", plan=studyplan.StudyPlan(generator=made)
+        ),
+    )
+    run_toml(sub / STUDY / "canary", protocol="canary")
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "protocol")
     fields = {"unit": "samplepkg.core.calc", "attempts": "1", "seed": "5"}
@@ -387,7 +392,8 @@ def test_a_run_does_not_start_against_a_server_that_is_not_ready(
     assert reply.status == 409, reply.body
     assert "The run was not started" in reply.body and "no try" in reply.body
     assert "did not answer" in reply.body
-    assert not list((sub / "regen" / "runs").glob("**/run.toml"))
+    records = list((sub / "regen" / "runs").glob("**/run.toml"))
+    assert records == [sub / STUDY / "canary" / "run.toml"]  # the canary of the setup
     jobs = Project.open(sub).state_dir / "jobs"
     assert len(list(jobs.iterdir())) == 1  # the preview, and no job of a run
 
@@ -398,7 +404,7 @@ def test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it
     with running(sub) as server:
         web = Client(server)
         web.login()
-        for address in ("/", "/study", "/overview", "/jobs", "/settings"):
+        for address in ("/", "/study", "/overview", "/jobs"):
             page = web.get(address).body
             panel = page.split('<aside id="coach"', 1)[1].split("</aside>")[0]
             assert ">Explain this step</button>" in panel, address

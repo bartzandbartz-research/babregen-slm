@@ -165,7 +165,7 @@ def bar(app: App) -> list[tuple[str, object]]:
     ]
 
 
-TYPED = ("/settings", "/step/", "/coach")
+TYPED = ("/step/", "/coach")
 """The pages with fields that a person fills: they do not reload themselves, because a
 reload would empty the fields."""
 

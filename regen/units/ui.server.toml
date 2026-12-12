@@ -61,8 +61,8 @@ invariant = """
 A restart right after a stop gets the port again, also if no request was served. Two servers
 never share a port. One server runs per project: a second start says how to reach the first
 and gets a new address of it, and it signals only a server that says that it renews. A killed
-server leaves a lock that the next start takes. A port that differs from the settings is
-named, a change of the port in the settings takes effect at the next start, and the message
+server leaves a lock that the next start takes. A port that differs from the one in
+machine.toml is named, and the message
 of a taken port warns of what another port costs before it offers one."""
 reason = """
 A restart within about 30 seconds was refused with "port not available ... Stop what uses
@@ -77,9 +77,8 @@ evaluations = [
     "test_a_second_start_gets_a_new_address_of_the_running_server",
     "test_a_server_that_does_not_say_renews_is_not_signalled",
     "test_a_killed_server_leaves_a_lock_that_the_next_start_takes",
-    "test_a_port_that_differs_from_the_settings_is_named",
+    "test_a_port_that_differs_from_machine_toml_is_named",
     "test_a_taken_port_message_warns_before_it_offers_another_port",
-    "test_a_settings_change_of_the_port_takes_effect_at_the_next_start",
 ]
 decisions = ["interface-from-babregen"]
 

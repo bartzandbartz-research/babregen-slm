@@ -172,21 +172,19 @@ def _no_home_directory_in_the_logs(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_model_server_for_the_settings(monkeypatch):
-    """The settings page asks the model server of the machine which model is loaded. A
-    test must not depend on what the machine of the tests has loaded: the page is told
-    that nothing is. The tests of the proposals set their own answer."""
+def _no_model_files_of_the_machine(monkeypatch):
+    """The page of the setup lists the model files of the model server of the machine. A
+    test must not depend on what the machine of the tests holds."""
     from babregen_slm.ui import routes
 
-    monkeypatch.setattr(routes, "loaded_models", lambda endpoint, mock: [])
-    monkeypatch.setattr(routes, "model_files", tuple)  # nor on its model files
+    monkeypatch.setattr(routes, "model_files", tuple)
 
 
 @pytest.fixture(autouse=True)
 def _no_model_server_before_a_run(monkeypatch):
     """Before a run starts, the interface asks the model server what is loaded. With no
-    endpoint in the settings that is the server of the machine of the tests, so a test
+    endpoint in machine.toml that is the server of the machine of the tests, so a test
     is told that the run may start. The tests of the question set the real function."""
     from babregen_slm.ui import routes
 
-    monkeypatch.setattr(routes, "server_ready", lambda local: ())
+    monkeypatch.setattr(routes, "server_ready", lambda context: ())

@@ -41,7 +41,7 @@ from babregen.spec import (
     RegenSpec,
     resolve_unit,
 )
-from babregen.studyplan import DEFAULT_PROTOCOL, StudyPlan
+from babregen.studyplan import DEFAULT_PROTOCOL, Generator, StudyPlan
 from babregen.write import (
     add_consumer,
     add_intent,
@@ -50,6 +50,7 @@ from babregen.write import (
     write_unit,
 )
 
+from babregen_slm.preflight import generator_gap, setup_hash_gap
 from babregen_slm.ui import html, results, reviews, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
@@ -83,7 +84,8 @@ class Context:
     Attributes:
         root (Path): The project root.
         spec (RegenSpec | None): The loaded records; ``None`` if they do not load.
-        machine (MachineConfig): The settings of this machine (the options of ``local``).
+        machine (MachineConfig): The settings of this machine: the port and the endpoint
+            of the model server. The generator of a run is not here, it is in the plan.
         protocol (str): The default protocol of ``local``, from ``regen/ui.toml``.
         study (str): The study directory below the project root, from ``regen/ui.toml``;
             ``""`` if the project has none. With a study, the long steps and the two
@@ -98,6 +100,11 @@ class Context:
     protocol: str = DEFAULT_PROTOCOL
     study: str = ""
     plan: StudyPlan | None = None
+
+    @property
+    def generator(self) -> Generator | None:
+        """The generator that the plan names, or ``None`` without a plan or a table."""
+        return self.plan.generator if self.plan is not None else None
 
     @property
     def records(self) -> RegenSpec:
@@ -236,7 +243,7 @@ ABOUT: dict[str, str] = {
     "this way.",
     "local": "The local model writes the module of the unit anew from its bundle, and the "
     "result is judged as score judges a candidate. The canary sends only one short "
-    "prompt: it shows that the model server answers as the settings say, before a long "
+    "prompt: it shows that the model server answers as the plan says, before a long "
     "run starts.",
     "rescore": "Judges the final module of every run of the study again and compares each "
     "verdict with the recorded one. This is the reproduction of the study.",
@@ -284,13 +291,12 @@ def _where(c: Context, step: str) -> list[str]:
             ),
         ]
     if step == "local":
-        local, default = c.machine.local, "the default of local"
-        lines = []
-        if local.model:
+        made, lines = c.generator, []
+        if made is not None and made.model:
             lines.append(
-                f"Generator: {local.model}, template {local.template or default}, "
-                f"reasoning {local.reasoning or default}, context length "
-                f"{local.context_length}. Protocol: {c.protocol}."
+                f"Generator, from the plan: {made.model}, template {made.template}, "
+                f"reasoning {made.reasoning}, context length {made.context_length}. "
+                f"Protocol: {c.protocol}."
             )
         if s:
             lines.append(
@@ -445,13 +451,10 @@ def form_html(
     missing = step.blockers(context) if step.blockers else []
     if missing:
         items = "".join(f"<li>{e(m)}</li>" for m in missing)
-        where = "".join(
-            f"<p>Set it on the {html.link(href, text)}.</p>"
-            for word, href, text in (
-                ("settings page", "/settings", "settings page"),
-                ("start page", "/", "start page"),
-            )
-            if any(word in m for m in missing)
+        where = (
+            f"<p>Choose it on the {html.link('/', 'start page')}.</p>"
+            if any("start page" in m for m in missing)
+            else ""
         )
         return html.Html(
             f'{head}<p class="error">This step cannot start yet. Missing:</p>'
@@ -772,17 +775,9 @@ def _plan_score(c: Context, v: Values) -> Plan:
 
 
 def _local_missing(c: Context) -> list[str]:
-    """What ``local`` still needs: the options of this machine and the protocol record."""
-    local = c.machine.local
-    wanted = (
-        ("Model", local.model),
-        ("Model SHA-256", local.model_sha256),
-        ("Context length", local.context_length),
-    )
-    if c.study:
-        # a study fixes the prompt format: the default of local is no choice of its record
-        wanted += (("Template", local.template), ("Reasoning", local.reasoning))
-    missing = [f'"{name}" on the settings page' for name, got in wanted if got is None]
+    """What ``local`` still needs: the generator of the plan and the protocol record."""
+    gaps = (generator_gap(c.plan), setup_hash_gap(c.root, c.study, c.plan))
+    missing = [gap for gap in gaps if gap]
     if c.spec is not None and c.protocol not in c.spec.decisions:
         missing.append(
             f"the decision record {c.protocol!r} that fixes the protocol: write it with "
@@ -861,7 +856,7 @@ def _run_order(c: Context, v: Values, facts: studyfacts.StudyFacts) -> None:
     if not facts.canary:
         raise ValueError(
             f"{c.study} holds no completed canary. The canary shows that the model "
-            "server answers as the settings say, and it runs before the first run."
+            "server answers as the plan says, and it runs before the first run."
         )
     if c.plan is None:
         return
@@ -892,17 +887,19 @@ def _run_order(c: Context, v: Values, facts: studyfacts.StudyFacts) -> None:
 def _plan_local(c: Context, v: Values) -> Plan:
     """``local`` chooses its own run directory, and the new one is found after the job; in
     a study the interface names the directory, see `_study_run`."""
-    local = c.machine.local
+    if gap := generator_gap(c.plan):
+        raise ValueError(gap)
+    made = c.generator
+    assert made is not None  # `generator_gap` found it
     if c.study and c.plan is not None and not v["canary"]:
         v = {**v, "attempts": _planned("Attempts", v["attempts"], c.plan.attempts)}
     argv = _command(
-        c, "local", str(v["unit"]), "--model", str(local.model),
-        "--model-sha256", str(local.model_sha256), "--context-length", str(local.context_length),
+        c, "local", str(v["unit"]), "--model", made.model,
+        "--model-sha256", made.model_sha256, "--context-length", str(made.context_length),
+        "--template", made.template, "--reasoning", made.reasoning,
         "--protocol", c.protocol,
+        "--endpoint", c.machine.local.endpoint or DEFAULT_ENDPOINT,
     )  # fmt: skip
-    argv += ["--endpoint", local.endpoint or DEFAULT_ENDPOINT]
-    for key in ("template", "reasoning"):
-        argv += [f"--{key}", got] if (got := getattr(local, key)) else []
     for key in ("attempts", "seed"):
         argv += [f"--{key}", v[key]] if v[key] else []
     argv += ["--canary"] if v["canary"] else []

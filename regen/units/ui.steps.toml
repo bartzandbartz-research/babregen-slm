@@ -22,6 +22,7 @@ public = [
     "read_values",
 ]
 depends_on = [
+    "babregen_slm.preflight",
     "babregen_slm.ui",
     "babregen_slm.ui.config.MachineConfig",
     "babregen_slm.ui.jobs.Outcome",
@@ -98,8 +99,8 @@ A long step is previewed first: the first request shows the exact command line, 
 builds from listed values and bounded numbers only, and writes where it will write. The start runs that
 command as a subprocess. mutate writes a new report below regen/runs/mutate/, score a new run directory
 below regen/runs/, and a repeated run gets the suffix -r2, -r3 and never overwrites. local takes model,
-hash, context length and endpoint from the settings of the machine and says what is missing instead of
-offering the button. A candidate is one of the tracked files, and one that starts with a dash is not
+hash, context length, template and reasoning mode from the table [plan.generator] of the plan and the
+endpoint from machine.toml, and says what is missing instead of offering the button. A candidate is one of the tracked files, and one that starts with a dash is not
 taken for an option. With a study directory the places differ, see UISTP-6."""
 reason = """
 The interface must not become a way to run a free command, and a result is evidence that is never
@@ -111,7 +112,7 @@ evaluations = [
     "test_the_preview_shows_the_command_line_and_starts_nothing",
     "test_a_repeated_run_gets_the_suffix_and_never_overwrites",
     "test_local_says_what_is_missing_instead_of_offering_the_button",
-    "test_local_uses_the_settings_of_the_machine_and_nothing_free",
+    "test_local_takes_the_generator_of_the_plan_and_nothing_free",
     "test_every_kind_of_field_survives_the_round_trip_through_the_follow_up_form",
     "test_a_check_box_survives_the_preview_and_the_start_of_local_through_the_socket",
     "test_a_start_whose_command_line_differs_from_the_preview_is_refused",
@@ -180,14 +181,13 @@ every such run has its rescored copy, so a rescoring that was stopped goes on. N
 overwritten, and an existing gate or coding directory is refused. A candidate may also be a
 Python file of controls/candidates/ of the study, tracked or not, and no symbolic link. The
 list of gate-start holds the reports of the study, and the list of coding-start its rejected
-runs: a control is no run. local passes the template and the reasoning mode of the machine
-settings."""
+runs: a control is no run. local passes the template and the reasoning mode of the plan."""
 reason = """
 Without this a study could not be made in the browser: local ran with the default template
 whatever the protocol fixed, and the results lay where the report does not read. The places are
 those of the report, so that one rule says where a result of a study is."""
 evaluations = [
-    "test_local_passes_the_template_and_the_reasoning_of_the_machine",
+    "test_local_passes_the_template_and_the_reasoning_of_the_plan",
     "test_in_a_study_the_long_steps_write_where_the_report_reads",
     "test_a_candidate_of_a_study_may_be_an_untracked_file_of_its_controls",
     "test_rescore_needs_a_study_and_never_overwrites",
@@ -262,19 +262,20 @@ note = "compares the plan and the files of a step with the command of the termin
 
 [[intent]]
 id = "UISTP-9"
-scope = "the prompt format of a run of a study"
+scope = "the generator of a run"
 invariant = """
-In a study the step local does not start before the settings name a template and a reasoning
-mode, and it names both as missing with the labels of the settings page. The command line of
-local always holds the endpoint, also when the settings name none, so a run does not depend on a
-default of the tool that the interface does not show."""
+The step local does not start before the plan names all five values of the generator, and it
+names the open ones, or the missing table and the command babregen plan FILE. The command line of
+local always holds the five values and the endpoint, also when machine.toml names none, so a run
+does not depend on a default of the tool that the interface does not show. The plan has no
+fields for the sampling values, so a run takes the defaults of local for them."""
 reason = """
 In the study of 2026-12-11 an empty template meant the default of the tool, chatml, while the
-protocol record named qwen4. Nothing compared the two, and a reasoning mode that the record does
-not name was saved without a word."""
+protocol record named qwen4, and the values that the plan names were asked for again on a page of
+settings."""
 evaluations = [
-    "test_a_run_of_a_study_needs_the_template_and_the_reasoning_mode",
-    "test_local_is_told_the_endpoint_also_if_the_settings_name_none",
+    "test_a_plan_that_leaves_a_value_of_the_generator_open_stops_the_run",
+    "test_local_is_told_the_endpoint_also_if_machine_toml_names_none",
 ]
 decisions = ["interface-from-babregen"]
 

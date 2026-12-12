@@ -43,10 +43,10 @@ another browser), run `babregen-slm web` again in a terminal of the project. It 
 server. The running one makes a new address, which is opened or printed. It keeps its long
 step.
 
-The port is fixed for a project (8765 unless the settings page or `--port` says otherwise).
+The port is fixed for a project (8765 unless `machine.toml` or `--port` says otherwise).
 If another program listens on the port, `babregen-slm web` stops with the reason and the command
 that finds the program, and does not choose another port. A start with `--port` that differs
-from the settings says so.
+from `machine.toml` says so.
 The reason is the review pages: the browser keeps the answers of a page for one address, and
 the port is part of the address. `babregen-slm web --check` loads the configuration, prints the
 address and serves nothing.
@@ -87,7 +87,7 @@ the line under a unit is left out for these steps.
 
 A mutation report or a run is marked stale when the module or the evaluations it was made
 from have changed, and the overview then proposes the rerun. The top bar links the pages
-"Study", "Start", "Overview", "History" and "Settings", and marks the page that is
+"Study", "Start", "Overview" and "History", and marks the page that is
 open. The interface opens on "Study" if the project names a study, and on "Start"
 otherwise. On "Study" and on the page of a result of the study, a line of steps stands
 above the block of the next action: the stages that are done, the stage that is open with
@@ -190,72 +190,55 @@ directory if the project names one (@sec-ui-study). A repeated run of the same
 day gets the suffix `-r2`, `-r3` and never overwrites. After a restart of the server the
 overview finds the reports and runs again, because it reads them from these files.
 
-`local` needs a model server on this machine. The settings page holds the model, its hash,
-the context length and the endpoint, in a file below the git directory that belongs to this
-clone and cannot be committed. Until these values are set, the step says what is missing
-instead of offering its button.
+`local` needs a model server on this machine. The interface has no page for its values. A run
+takes the model, its SHA-256, the context length, the template and the reasoning mode from the
+table `[plan.generator]` of `regen/ui.toml`, which the plan of the study holds and which
+`babregen plan FILE` writes. The command line of a run names all five values and the endpoint
+of the model server. `babregen local` has more options, the temperature, top-p, top-k, the
+scoring time limit and the attempts. The table `[plan.generator]` has no field for the first
+four, so a run takes the defaults of the command. The attempts come from the plan itself, from
+its key `attempts`.
 
-The page proposes a needed value that is not set, if the machine holds it. The model and
-its context length are proposed if the model server has exactly one language model loaded.
-The hash is proposed from `setup/model-sha256.txt` of the study directory, which the setup
-of the study wrote. A proposed value stands in its field with the words "Proposed and not
-saved yet" and its source. Nothing is written until you press "Save", a saved value is
-never replaced, and the question to the model server is a list of models and no prompt.
-Compare each proposed value with the protocol record before you save. The template and the
-reasoning mode are not proposed: choose them as the record names them.
+A project whose `regen/ui.toml` has no table `[plan.generator]` cannot start a run from the
+interface. The page "Study" says that the file lacks the table and names `babregen plan FILE`,
+the step `local` says the same instead of offering its button, and nothing falls back to
+another source. A table that leaves one of the five values open is refused in the same way,
+with the keys that are open.
 
-If the plan of the study has the table `[plan.generator]`, its values are proposed
-first, the template and the reasoning mode included, and a saved value that differs from
-the plan is said in the table with the value of the plan. The page "Study" then stops
-before the canary and before a run with "the settings differ from the plan of the
-study".
+The interface compares the plan with the model server and with the setup. Before a run
+starts, it asks the model server which model is loaded. The run starts only if the server
+answers and has exactly the model of the plan loaded, with the context length of the plan.
+Otherwise nothing is started: no job and no run directory, so no try of a study is used, and
+the page names the difference. A server without a list of loaded models, which is any server
+other than LM Studio, is asked which models it offers, and its context length is not compared.
+The check and the start are two moments: a model that is unloaded between them is still found
+by `babregen local`, which aborts the run with the class `model_mismatch`.
 
-Above the fields a table shows every value with where it comes from: saved, read by the
-page, a default, or not set. If the page read a value, the button "Use these values"
-below the table saves what the table shows and changes no other value, so the three
-needed values need no typing.
+The setup of the study writes `setup/model-sha256.txt` with the hash of the model file. If that
+hash differs from `model_sha256` of the plan, the page "Study" stops with "the hash of the setup
+differs from the plan" and the step `local` starts nothing. The message names both values and
+both sources. The button of the page of the setup files writes the hash only if it equals the
+hash of the plan, and writes it if the plan names none. Nothing shows a value for you to compare
+by eye. The page shows a difference only if there is one.
 
-If no hash is saved and none is read, the page lists the model files that LM Studio holds
-below `~/.lmstudio/models/`. Choose the file of the model and press "Hash the chosen file
-and save its SHA-256". The file is read once as a job, and the hash is saved as the
-setting. Only a file of that list is read. In a study the hash comes from
-`setup/model-sha256.txt`, which belongs to the freeze, so the chooser shows where no
-study wrote that file.
-
-In a project with a study, a run does not start before the template and the reasoning mode
-are chosen. An empty choice would be the default of `babregen local`, the template
-`chatml`, whatever the record of the study names, and no check compares the two. The
-command line of a run always names the endpoint, the default `http://127.0.0.1:1234` if
-the settings name none.
-
-Before a run starts, the interface asks the model server which model is loaded. The run
-starts only if the server answers and has exactly the model of the settings loaded, with
-the context length of the settings. Otherwise nothing is started: no job and no run
-directory, so no try of a study is used, and the page names the difference. A server
-without a list of loaded models, which is any server other than LM Studio, is asked which
-models it offers, and its context length is not compared. The check and the start are two
-moments: a model that is unloaded between them is still found by `babregen local`, which
-aborts the run with the class `model_mismatch`.
-
-The endpoint is `http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`,
-with nothing after the port. The settings refuse every other form, such as an address with
-`/v1`, because the step `local` would refuse it when it runs. A refused form comes back with
-what was typed. If the file of the settings is damaged, the page says so above an empty
-form, and a save writes the file anew. The other steps do not read the file and stay
-available.
+What stays with one machine is the endpoint of the model server and the port of the interface.
+They are kept in `machine.toml` below the git directory, a file that belongs to this clone and
+cannot be committed. No page writes it, and @sec-ref-machine lists its keys. The endpoint is
+`http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`, with nothing after the
+port, because the step `local` would refuse every other form, such as an address with `/v1`,
+when it runs. The file is refused when the server starts if it holds an unknown key or a bad
+value. A `machine.toml` of an earlier version that still holds `model`, `model_sha256`,
+`context_length`, `template` or `reasoning` in its table `[local]` is refused in the same way,
+with a message that names the file and the lines to delete. Nothing is read from those lines.
+If the file is damaged while the server runs, the step `local` says so and names the file, and
+the other steps do not read it and stay available.
 
 "Save and continue" and "Save" of the start page write `regen/ui.toml` only if a value
 changes. The file is tracked, may be written by hand and is frozen with a study, so a save
 that changes nothing leaves it as it is.
 
-The settings page has two more fields for the model, the template and the reasoning mode.
-Each is a list of the values of the options `--template` and `--reasoning` of
-[`babregen local`]({{< var babregen_docs_url >}}docs/commands.html#local). The step passes the chosen value to the command.
-The page says below the form whether `local` has what it needs or which value is missing. A model
-whose prompt format is not the default needs them: Qwen4, for example, needs the template
-`qwen4`. The first entry of each list means the default of the command. The first press of the step shows
-the command line with these options, so that it can be compared with the protocol record
-before the run starts.
+The form of the step `local` shows the command line before the run starts. Its template and
+reasoning mode are those of the plan.
 
 ## A study {#sec-ui-study}
 
@@ -346,7 +329,8 @@ to the study" and the action that is next now, so a study is one loop in one tab
 
 | state of the study | the action |
 |:--|:--|
-| a value of the settings is missing, before the canary | open the settings |
+| the plan has no table `[plan.generator]`, or leaves a value of it open, before the canary | "Stop": the block names the table and the command `babregen plan FILE` |
+| the hash of the setup differs from the hash of the plan, before the canary | "Stop": the block names both values and both sources |
 | a file of the setup that the plan names is not there, before the canary | write the files, in a terminal, with the commands of the block |
 | the candidate of a control is not there, and the plan names its source | make the files, with a button |
 | the candidate of a control is not there, and the plan names no source | write the files that the block names, in a terminal |
@@ -357,7 +341,7 @@ to the study" and the action that is next now, so a study is one loop in one tab
 | a step runs | wait; the page of the step is linked |
 | a run of the plan is missing | start it, with unit, seed and attempts |
 | the last try of a run was aborted | the same unit and seed again |
-| the settings differ from the newest completed canary | before the first run: the canary again, with each difference named; after a run: "Stop" and no run |
+| the plan differs from the newest completed canary | before the first run: the canary again, with each difference named; after a run: "Stop" and no run |
 | a try was aborted with the class `internal`, `egress` or `model_mismatch`, or the tries of the plan are used | "Stop": the run directory and the cause, no link to a further try, and the deviation to write |
 | every planned run is completed | score the final candidates again |
 | the reproduction is complete and a file of the study holds the home directory | a page that lists the files, with one button that replaces it in them |
@@ -474,7 +458,7 @@ so the row shows the command of the operator with the gate directory and the rep
 have survivors. If the study directory holds `operate_gate.sh`, as after the setup of the
 tutorial, this is the command line of the script, and the row says what the script does.
 The script takes the proposer from the shell variable `PROPOSER`, so the line
-`PROPOSER=<model of the settings>` stands above the command.
+`PROPOSER=<model of the plan>` stands above the command.
 While the gate is the next stage, the command stands in a block above the table, over the
 whole width: "This step has no button. You type it in a terminal.", the numbered steps with
 the lines to paste, and what follows after the terminal. The row then points to that block.
@@ -558,7 +542,7 @@ page in a narrow one. It is no entry of the bar. The panel holds
 A press leads back to the same page at once. The answer is made beside the project: no
 step waits for it, and one question is answered at a time. The page loads again every
 three seconds until the answer is there. The page script makes no request for this. Pages
-with fields that a person fills (the settings, the form of a step) do not reload, and
+with fields that a person fills (the form of a step) do not reload, and
 their panel links the answer instead.
 
 The panel changes with the state of the study.

@@ -4,8 +4,8 @@
 """The one next action of a study.
 
 A study has many states and one right thing to do in each. `next_action` decides it from
-what the study directory holds, the plan of ``regen/ui.toml``, the settings of this machine
-and the job that runs, and returns an `Action`: what to do, who does it, where, the words
+what the study directory holds, the plan of ``regen/ui.toml`` (with its generator), the
+endpoint of this machine and the job that runs, and returns an `Action`: what to do, who does it, where, the words
 for the page, and a link or a command line. The page "Study" shows exactly this, so that a
 person who is new to a study is led by the interface and not by a tutorial beside it.
 
@@ -30,7 +30,7 @@ from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec, module_path
 from babregen.studyplan import Control, StudyPlan, UiConfig
 
-from babregen_slm.preflight import scan_home_leaks
+from babregen_slm.preflight import generator_gap, scan_home_leaks, setup_hash_gap
 from babregen_slm.ui import status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
@@ -206,68 +206,36 @@ def _names(spec: RegenSpec, module: str) -> tuple[str, str]:
         return module, module
 
 
-GENERATOR_KEYS = (
-    ("model", "Model"),
-    ("model_sha256", "Model SHA-256"),
-    ("context_length", "Context length"),
-    ("template", "Template"),
-    ("reasoning", "Reasoning"),
-)
-"""The values of the generator that the plan of a study can name, with the labels of the
-settings page."""
-
-
-def generator_differences(machine: MachineConfig, plan: StudyPlan | None) -> list[str]:
-    """Where the settings of this machine differ from the generator that the plan of the
-    study names. A value that the plan leaves open, or that is not set, is not compared.
-    """
-    made = plan.generator if plan is not None else None
-    if made is None:
-        return []
-    out = []
-    for key, label in GENERATOR_KEYS:
-        wanted, have = getattr(made, key), getattr(machine.local, key)
-        if wanted not in ("", None) and have is not None and str(have) != str(wanted):
-            out.append(f"{label}: the plan names {wanted}, the settings have {have}")
-    return out
-
-
-def _settings(machine: MachineConfig, ui: UiConfig, spec: RegenSpec) -> Action | None:
-    local = machine.local
-    missing = [
-        label
-        for label, value in (
-            ("Model", local.model),
-            ("Model SHA-256", local.model_sha256),
-            ("Context length", local.context_length),
-            ("Template", local.template),
-            ("Reasoning", local.reasoning),
-        )
-        if value is None
-    ]
-    if missing:
+def _generator(root: Path, ui: UiConfig, spec: RegenSpec) -> Action | None:
+    """The action that stops a run the plan cannot start: no table ``[plan.generator]``, a
+    table that leaves a value open, a hash of the setup that is not the hash of the plan,
+    or a protocol record that does not exist. ``None`` if a run may go on."""
+    made = ui.plan.generator if ui.plan is not None else None
+    gap = generator_gap(ui.plan)
+    if gap:
         return Action(
-            "settings",
-            "enter the settings of this machine",
-            "browser",
-            f"Missing: {', '.join(missing)}. A run needs them to reach the model server "
-            f"and to write its prompt, and the protocol record {ui.protocol} names the "
-            "values that the study expects. An empty template would be the default of "
-            "the tool and not the template of the record.",
-            "open the settings",
-            "/settings",
+            "generator",
+            (
+                "write the table [plan.generator] of regen/ui.toml"
+                if made is None
+                else "complete the table [plan.generator] of regen/ui.toml"
+            ),
+            "terminal",
+            f"{gap} No page of the interface asks for these values: the plan is the "
+            "only source, so that every run of the study is made with the generator "
+            "that the protocol names.",
+            command="babregen plan FILE",
+            after="Then load this page again.",
+            lead="Stop",
         )
-    differs = generator_differences(machine, ui.plan)
+    differs = setup_hash_gap(root, ui.study_dir, ui.plan)
     if differs:
         return Action(
-            "settings",
-            "the settings differ from the plan of the study",
-            "browser",
-            f"{'. '.join(differs)}. The plan of regen/ui.toml repeats what the protocol "
-            f"record {ui.protocol} fixes for the generator, so a run with these settings "
-            "would be a deviation. Set the values of the plan on the settings page.",
-            "open the settings",
-            "/settings",
+            "setup-hash",
+            "the hash of the setup differs from the plan",
+            "terminal",
+            differs,
+            lead="Stop",
         )
     if ui.protocol not in spec.decisions:
         return Action(
@@ -303,10 +271,11 @@ SETUP_NOTE = (
     "runs on this machine, before the first control. The page of the setup files "
     "writes each with one button. The lines below do the same in a terminal, where "
     "MODEL_FILE is the model file, as the setup of the study sets it. "
-    "Without it the line of the hash writes nothing and says so. The hash that "
-    "cat prints must be the hash of the settings, and the log must end with a line "
-    "that counts only passed tests. The files need no commit now: they go into the "
-    "commit of the machine part. Then load this page again."
+    "Without it the line of the hash writes nothing and says so. The interface "
+    "compares the hash of the file with the hash of the plan and stops the study if "
+    "they differ. The log must end with a line that counts only passed tests. The "
+    "files need no commit now: they go into the commit of the machine part. Then load "
+    "this page again."
 )
 """What the page "Study" says below the commands of the setup files."""
 
@@ -607,29 +576,41 @@ def _mode(recorded: object) -> str:
     return str(recorded).split(":", 1)[0]
 
 
+def _model(ui: UiConfig) -> str:
+    """The model of the plan, ``""`` if it names none."""
+    made = ui.plan.generator if ui.plan is not None else None
+    return made.model if made is not None else ""
+
+
 def _against_canary(
     machine: MachineConfig, generator: dict | None, plan: StudyPlan | None, begun: bool
 ) -> Action | None:
-    """The action if the settings are no longer those of the canary; else ``None``."""
+    """The action if the plan no longer names what the canary recorded; else ``None``.
+
+    The plan is compared with the canary, so no page asks a person to compare values: a
+    difference is shown, and an equal value is not.
+    """
     if not generator:
         return None
-    local = machine.local
+    made = plan.generator if plan is not None else None
+    if made is None:
+        return None
     pairs = (
-        ("model", generator.get("model"), local.model),
-        ("hash of the model file", generator.get("model_sha256"), local.model_sha256),
-        ("context length", generator.get("context_length"), local.context_length),
-        ("template", generator.get("template"), local.template),
-        ("reasoning", _mode(generator.get("reasoning", "")), local.reasoning),
+        ("model", generator.get("model"), made.model),
+        ("hash of the model file", generator.get("model_sha256"), made.model_sha256),
+        ("context length", generator.get("context_length"), made.context_length),
+        ("template", generator.get("template"), made.template),
+        ("reasoning", _mode(generator.get("reasoning", "")), made.reasoning),
         (
             "endpoint",
             generator.get("endpoint"),
-            (local.endpoint or DEFAULT_ENDPOINT) + "/v1/completions",
+            (machine.local.endpoint or DEFAULT_ENDPOINT) + "/v1/completions",
         ),
     )
     differs = [
-        f"{name}: the canary has {then}, the settings have {now}"
+        f"{name}: the canary has {then}, the plan has {now}"
         for name, then, now in pairs
-        if then is not None and now is not None and str(then) != str(now)
+        if then is not None and now not in (None, "") and str(then) != str(now)
     ]
     if not differs:
         return None
@@ -637,22 +618,22 @@ def _against_canary(
     if begun:
         return Action(
             "canary-differs",
-            "the settings differ from the canary, and runs are made",
+            "the plan differs from the canary, and runs are made",
             "nobody",
-            f"{said} The runs of a study are made with one generator. Set the settings "
+            f"{said} The runs of a study are made with one generator. Set the plan "
             "back to the values of the canary, or write the change down as a "
             'deviation on the page "Coach" before a further run. Whether the runs go '
-            "on with other settings is a decision that the protocol record must name.",
+            "on with other values is a decision that the protocol record must name.",
             lead="Stop",
         )
     unit = plan.units[0] if plan and plan.units else ""
     return Action(
         "canary-differs",
-        "run the canary again: the settings differ from the canary",
+        "run the canary again: the plan differs from the canary",
         "browser",
         f"{said} The canary shows what a run passes to the model server, so it is "
-        "made with the settings of the runs. Correct the settings if they are not "
-        "those of the protocol record, then run the canary again.",
+        "made with the values of the plan. Correct the plan if it is not what the "
+        "protocol record names, then run the canary again.",
         "run the canary again",
         _step("local", canary="on", unit=unit),
     )
@@ -672,9 +653,12 @@ def _recorded(generator: dict, protocol: str) -> str:
     )
     words = ", ".join(f"{name} {value}" for name, value in shown if value is not None)
     return (
-        f"The canary recorded: {words}. Every run passes the same values. Compare "
-        f"these values with the protocol record {protocol} before the first run: "
-        "after it they are the values of the study."
+        f"The canary recorded: {words}. Every run passes the same values. The "
+        "interface compared the model, the hash, the context length, the template and "
+        "the reasoning mode with [plan.generator] of regen/ui.toml and found no "
+        "difference. The plan has no fields for temperature, top-p and top-k: a run "
+        f"takes the defaults of babregen local, which the protocol record {protocol} "
+        "must name if it fixes other values."
     )
 
 
@@ -684,7 +668,7 @@ def _canary(plan: StudyPlan | None) -> Action:
         "canary",
         "run the canary",
         "browser",
-        "The canary shows that the model server answers as the settings say and that the "
+        "The canary shows that the model server answers as the plan says and that the "
         "model has no tool and no file. It judges no module and takes seconds. No run "
         "starts before a canary is completed.",
         "run the canary",
@@ -693,9 +677,9 @@ def _canary(plan: StudyPlan | None) -> Action:
 
 
 STOP_WHY = {
-    "model_mismatch": "The model server answered with another model than the settings "
-    "name. Load the model of the protocol record alone, with its context length, and "
-    'compare the page "Settings" with the record.',
+    "model_mismatch": "The model server answered with another model than the plan "
+    "names. Load the model of the protocol record alone, with its context length, and "
+    "correct [plan.generator] of regen/ui.toml if it differs from the record.",
     "egress": "The run reached for the network, which the protocol forbids.",
     "internal": "The tool failed, not the model server and not the model.",
 }
@@ -966,8 +950,9 @@ def next_action(
     Args:
         root: The project root.
         spec: The records of the project.
-        ui: The tracked settings of the interface; `ui.study_dir` names the study.
-        machine: The settings of this machine.
+        ui: The tracked file of the interface; `ui.study_dir` names the study and
+            `ui.plan.generator` the generator of the runs.
+        machine: The settings of this machine: its endpoint.
         found: What lies below ``regen/runs/`` (`studyfacts.find_results` for the study).
         reviews: The gate and coding directories with their status.
         changed: How many files of the machine part are not committed.
@@ -1022,9 +1007,7 @@ def next_action(
     machine_part = ("controls", "mutation analysis", "canary", "runs", "reproduction")
     if upcoming is not None and upcoming.name in machine_part:
         waits = (
-            _settings(machine, ui, spec)
-            if upcoming.name in ("canary", "runs")
-            else None
+            _generator(root, ui, spec) if upcoming.name in ("canary", "runs") else None
         )
         if waits is not None:
             return waits
@@ -1109,4 +1092,4 @@ def next_action(
             "/study/commit",
             also=(("check the records first", _step("check")),),
         )
-    return _review(upcoming.name, upcoming, reviews, study, machine.local.model or "")
+    return _review(upcoming.name, upcoming, reviews, study, _model(ui))

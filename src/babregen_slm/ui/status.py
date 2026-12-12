@@ -285,9 +285,9 @@ script of the operator."""
 
 OPERATOR_NOTE = (
     "An operator runs this in a terminal, in the project root. The first line sets "
-    "PROPOSER, the proposer that the protocol names, to the model of the settings of "
-    "this machine. Change the line if the protocol names another model, and complete "
-    "it if the settings name none. The script starts the gate, lets the proposer write the "
+    "PROPOSER, the proposer that the protocol names, to the model of the plan "
+    "(regen/ui.toml). Change the line if the protocol names another model, and complete "
+    "it if the plan names none. The script starts the gate, lets the proposer write the "
     "proposals and seals them. It prints no verdict and no reason, so you may start it "
     "and still rate. Do not open anything below gate/sealed/ before the last rating is "
     "taken in. When the script has ended, load this page again: it then leads to the gate."
@@ -312,11 +312,11 @@ def operator_lines(command: str, model: str = "") -> str:
 
     The command of `OPERATOR_SCRIPT` names the shell variable ``PROPOSER``, which a new
     terminal does not have. The line that sets it comes first, with the model of the
-    settings of this machine. Any other command is returned as it is.
+    plan of the study. Any other command is returned as it is.
 
     Args:
         command: The command of the stage.
-        model: The model of the settings; ``""`` if they name none.
+        model: The model of the plan; ``""`` if it names none.
 
     """
     if not command.startswith("bash "):

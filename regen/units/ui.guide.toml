@@ -3,15 +3,13 @@
 
 summary = """
 The one next action of a study: from what the study directory holds, the plan of
-regen/ui.toml, the settings of this machine and the job that runs, what to do now, who does
+regen/ui.toml (with its generator), the endpoint of this machine and the job that runs, what to do now, who does
 it, where, the words for the page, and a link or a command line."""
 pace = "medium"
 public = [
     "decide",
     "SETUP_HREF",
     "missing_setup",
-    "GENERATOR_KEYS",
-    "generator_differences",
     "REPLACED",
     "home_directory",
     "home_leaks",
@@ -76,8 +74,8 @@ of the mutation analysis with the time limit, and the run with its unit and seed
 link opens the form with these values and with HEAD as the base of a control. A control
 whose candidate is missing is an action for a terminal, which names every candidate file
 that is missing and says that no step of the interface writes them. A candidate may be a
-tracked file of the project. The settings of this machine are asked for before the canary and not before
-a control. The canary comes before the first run. An aborted run is taken again with the
+tracked file of the project. The generator of the plan and the hash of the setup are checked
+before the canary and not before a control. The canary comes before the first run. An aborted run is taken again with the
 same unit and seed. After the last run the candidates are scored again, a partial
 reproduction goes on where it stopped, and the machine part is committed once, with the
 check of the records offered beside it. Without a plan the action says that the interface
@@ -98,7 +96,7 @@ evaluations = [
     "test_the_next_control_is_named_with_its_count_and_its_expectation",
     "test_the_mutation_analysis_names_the_unit_and_the_limit_of_the_plan",
     "test_the_canary_comes_before_the_first_run",
-    "test_missing_settings_come_before_the_canary_and_not_before_the_controls",
+    "test_a_plan_without_a_generator_stops_before_the_canary_and_not_before_the_controls",
     "test_the_next_run_is_named_with_its_unit_and_its_seed",
     "test_an_aborted_run_is_taken_again_with_the_same_unit_and_seed",
     "test_after_the_last_run_the_candidates_are_scored_again",
@@ -116,7 +114,7 @@ scope = "the gate and the coding"
 invariant = """
 Survivors go to the operator: the action is a command line for a terminal and has no link,
 with the words of status.OPERATOR_NOTE or status.START_NOTE. The command of the operator
-script starts with the line that sets PROPOSER to the model of the settings, because a new
+script starts with the line that sets PROPOSER to the model of the plan, because a new
 terminal does not have the variable. Rejected runs without a coding
 start the coding of the runs, and the text says that a control is no run."""
 reason = """
@@ -249,38 +247,45 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIGDE-8"
-scope = "the canary and the settings"
+scope = "the canary and the plan"
 invariant = """
 The block of the first run shows what the newest completed canary recorded about its generator:
-model, hash, context length, template, reasoning mode, temperature, top-p and top-k, and says to
-compare them with the protocol record. If the settings differ from that canary before the first
-run, the page asks for a new canary and names each difference. If they differ after a run was
-made, the page says Stop and offers no run."""
+model, hash, context length, template, reasoning mode, temperature, top-p and top-k, and says that
+the interface compared the first five with the plan and found no difference. The plan has no field
+for the sampling values, and the text says so. If the plan differs from that canary before the first
+run, the page asks for a new canary and names each difference. If it differs after a run was
+made, the page says Stop and offers no run. No text asks the person to compare values by eye."""
 reason = """
 In the study of 2026-12-11 the settings were typed by hand and a reasoning mode that the record
 does not name was saved. No page showed what a run passes to the model server, although the
-canary records it."""
+canary records it, and the person was asked to compare the values with the record by eye."""
 evaluations = [
     "test_the_first_run_shows_what_the_canary_recorded",
-    "test_settings_that_differ_from_the_canary_ask_for_a_new_canary",
-    "test_settings_that_change_after_a_run_stop_the_study",
+    "test_a_plan_that_differs_from_the_canary_asks_for_a_new_canary",
+    "test_a_plan_that_changes_after_a_run_stops_the_study",
 ]
 decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIGDE-9"
-scope = "the generator of the plan against the settings"
+scope = "the generator of the plan and the hash of the setup before a run"
 invariant = """
-If the plan of the study names a generator, a setting of this machine that differs from it stops
-the study before the canary and before a run: the action names each value of the plan and of the
-settings and leads to the settings page. A value that the plan leaves open and a setting that is
-not set are not compared."""
+Before the canary and before a run the page needs the table [plan.generator] of the plan with
+all five values. Without the table the action is a Stop for a terminal that says which file lacks
+which table and gives the command babregen plan FILE, and it has no link to a page of values: no
+page of the interface asks for them, and no other source stands in. A table that leaves a value
+open names the open keys. If setup/model-sha256.txt holds another hash than the plan, the action is
+a Stop that names both values and both sources. An equal hash, a file that is not there yet and a
+plan without a hash say nothing."""
 reason = """
-The template and the reasoning mode of a study stood in the prose of the protocol record only,
-so nothing compared the settings with them, and a run with other settings would have been
-recorded as a run of the study (study of 2026-12-11). babregen 0.13.0 has the table
-[plan.generator]."""
-evaluations = ["test_settings_that_differ_from_the_generator_of_the_plan_stop_before_a_run"]
+In the study of 2026-12-11 the interface stopped after the mutation analysis and sent the person
+to a page of settings for values that the plan names, and for a hash that the setup had computed ten
+minutes earlier. The person was asked to compare the values with the protocol record by eye. babregen
+0.13.0 has the table [plan.generator], so the plan is the only source and the interface compares."""
+evaluations = [
+    "test_a_plan_without_a_generator_stops_before_the_canary_and_not_before_the_controls",
+    "test_a_setup_hash_that_differs_from_the_hash_of_the_plan_stops_the_study",
+]
 decisions = ["interface-from-babregen"]
 
 [[intent]]

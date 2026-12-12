@@ -1,20 +1,18 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The pages of stage 1a: start, overview, jobs and settings."""
+"""The pages of stage 1a: start, overview and jobs."""
 
 from __future__ import annotations
 
 import re
-import stat
 
 import pytest
 from babregen import studyplan
 from conftest import git
 from ui_client import Client, running
 
-from babregen_slm.ui import config, html
-from babregen_slm.ui.project import Project
+from babregen_slm.ui import html
 
 
 @pytest.fixture
@@ -91,24 +89,13 @@ def test_the_form_of_the_study_refuses_what_is_no_record_and_no_name(
     assert not (git_repo / "regen" / "ui.toml").exists()
 
 
-def test_the_settings_say_what_local_still_needs(client):
-    page = client.get("/settings").body
-    assert "The step local cannot start yet" in page
-    assert "Missing: Model, Model SHA-256, Context length." in page
-    assert f'placeholder="{config.DEFAULT_PORT}"' in page
-    for name in (*config.TEMPLATES, *config.REASONING):
-        assert f'<option value="{name}">{name}</option>' in page
-    assert page.count("the default of local</option>") == 2
-
-
 def test_a_job_page_has_the_title_of_its_action_and_a_way_back(client):
-    reply = client.post("/settings", {"port": "9100"})
+    reply = client.post("/project", {"protocol": "regen-protocol"})
     job = job_of(reply)
     page = client.get(f"/jobs/{job}").body
-    assert "<h1>Save the settings of this machine</h1>" in page
+    assert "<h1>Set the protocol and the study directory</h1>" in page
     assert f"<dt>job</dt><dd>{job}</dd>" in page
-    assert '<a href="/settings">Back to the settings</a>' in page
-    assert page.count('<a href="/overview">Back to the overview</a>') == 1
+    assert '<a href="/overview">Open the overview</a>' in page
 
 
 def test_a_list_and_a_wide_cell_are_built_from_escaped_values():
@@ -156,54 +143,6 @@ def test_the_page_of_an_unknown_job_is_404(client):
     assert client.get("/jobs/nothing").status == 404
 
 
-def test_the_settings_are_written_below_the_git_directory(client, git_repo, live):
-    shown = client.get("/settings").body
-    assert 'name="port" value=""' in shown
-    reply = client.post(
-        "/settings",
-        {
-            "port": "9100",
-            "model": "qwen/qwen3-coder-30b",
-            "model_sha256": "ab" * 32,
-            "context_length": "32768",
-            "endpoint": "http://127.0.0.1:1234",
-            "template": "qwen4",
-            "reasoning": "off",
-        },
-    )
-    job_of(reply)
-    state = Project.open(git_repo).state_dir
-    saved = config.load_machine(state)
-    assert saved.port == 9100 and saved.local.context_length == 32768
-    assert (saved.local.template, saved.local.reasoning) == ("qwen4", "off")
-    page = client.get("/settings").body
-    assert '<option value="qwen4" selected>' in page  # a list, not a free text
-    assert '<option value="off" selected>' in page and "has the values" in page
-    assert stat.S_IMODE((state / "machine.toml").stat().st_mode) == 0o600
-    assert 'name="port" value="9100"' in client.get("/settings").body
-    assert git(git_repo, "status", "--porcelain") == ""  # never makes the tree dirty
-    job = client.get(reply.headers["location"]).body
-    assert "never" not in job and "machine.toml was written" in job
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"port": "99999"},
-        {"port": "x"},
-        {"model_sha256": "abc"},
-        {"endpoint": "http://example.org:1234"},
-        {"context_length": "0"},
-        {"template": "gpt"},
-        {"reasoning": "maybe"},
-    ],
-)
-def test_the_settings_refuse_a_value_out_of_range(client, git_repo, fields):
-    reply = client.post("/settings", fields)
-    assert reply.status == 400
-    assert not (Project.open(git_repo).state_dir / "machine.toml").exists()
-
-
 def test_a_broken_configuration_file_is_shown_with_its_name(client, git_repo):
     (git_repo / "regen" / "ui.toml").write_text("format = 1\nsurprise = 1\n")
     reply = client.get("/overview")
@@ -213,21 +152,21 @@ def test_a_broken_configuration_file_is_shown_with_its_name(client, git_repo):
 
 def test_every_dynamic_value_is_escaped(git_repo, tmp_path):
     hostile = '"><script>alert(1)</script>'
-    state = Project.open(git_repo).state_dir
-    config.write_machine(
-        state, config.MachineConfig(None, config.LocalOptions(model=hostile))
+    made = studyplan.Generator(hostile, "ab" * 32, 4096, "qwen4", "off")
+    studyplan.write_ui(
+        git_repo,
+        studyplan.UiConfig(
+            protocol="regen-protocol",
+            study="study",
+            plan=studyplan.StudyPlan(generator=made),
+        ),
     )
-    (git_repo / "regen" / "ui.toml").write_text("format = 1\nprotocol = 'ok'\n")
     with running(git_repo) as srv:
         browser = Client(srv)
         browser.login()
-        page = browser.get("/settings").body
+        page = browser.get("/step/local").body
         assert hostile not in page and "<script>alert" not in page
         assert "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" in page
-        # a job that holds the value in its inputs shows it escaped too
-        job_id = job_of(browser.post("/settings", {"model": hostile}))
-        listing = browser.get(f"/jobs/{job_id}").body
-        assert "<script>alert" not in listing and "&lt;script&gt;" in listing
 
 
 def test_a_hostile_directory_name_is_escaped_in_the_bar(tmp_path):

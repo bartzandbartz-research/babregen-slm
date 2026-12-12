@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
+from babregen.studyplan import StudyPlan
+
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NoLoadedList
 
 __all__ = [
@@ -27,6 +29,7 @@ __all__ = [
     "LoadedModelInfo",
     "UnsupportedBabregen",
     "check_lms_loaded",
+    "generator_gap",
     "parse_lms_ps",
     "pinned_babregen",
     "ready",
@@ -34,6 +37,7 @@ __all__ = [
     "require_pinned_babregen",
     "run_preflight",
     "scan_home_leaks",
+    "setup_hash_gap",
 ]
 
 MINIMUM_BABREGEN = (0, 13, 0)
@@ -42,6 +46,86 @@ later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
 NOT_OPENED = ("sealed", "proposals")
 """The directories of a gate and a coding that no check of this package opens."""
+
+
+GENERATOR_MISSING = (
+    "regen/ui.toml has no table [plan.generator]. It names the model, its SHA-256, the "
+    "context length, the template and the reasoning mode of the runs, and the "
+    "interface takes them from there. Write it with babregen plan FILE, where FILE is "
+    "a TOML file with the tables [plan] and [plan.generator] (babregen plan alone shows "
+    "the plan that regen/ui.toml has)."
+)
+"""What a run lacks if the plan has no generator."""
+
+_GENERATOR_FIELDS = ("model", "model_sha256", "context_length", "template", "reasoning")
+_HASH = re.compile(r"[0-9a-fA-F]{64}(?=\s|$)")
+
+
+def generator_gap(plan: StudyPlan | None) -> str:
+    """Why the plan does not name the generator of a run, or ``""`` if it does.
+
+    A run takes its model, the hash of the model file, the context length, the template
+    and the reasoning mode from the table ``[plan.generator]`` of ``regen/ui.toml`` and
+    from nowhere else.
+
+    Args:
+        plan: The plan of the study; ``None`` if ``regen/ui.toml`` has none.
+
+    Returns:
+        str: The sentence that names the missing table, or the keys it leaves open.
+    """
+    made = plan.generator if plan is not None else None
+    if made is None:
+        return GENERATOR_MISSING
+    open_ = [key for key in _GENERATOR_FIELDS if getattr(made, key) in ("", None)]
+    if open_:
+        return (
+            f"[plan.generator] in regen/ui.toml leaves {', '.join(open_)} open. A run "
+            "needs all five values of the generator, and no other source gives them. "
+            "Write them with babregen plan FILE."
+        )
+    return ""
+
+
+def setup_hash_gap(root: Path, study: str, plan: StudyPlan | None) -> str:
+    """Whether the hash that the setup wrote differs from the hash of the plan.
+
+    The setup computes the SHA-256 of the model file and writes it to
+    ``<study>/setup/model-sha256.txt``. A run is made with the model that the plan
+    names, so the two hashes must be one.
+
+    Args:
+        root: The project root.
+        study: The study directory below `root`; ``""`` without a study.
+        plan: The plan of the study.
+
+    Returns:
+        str: A sentence that names both values and both sources; ``""`` if the file is
+            not there yet, the plan names no hash, or the two are equal.
+    """
+    made = plan.generator if plan is not None else None
+    if made is None or not made.model_sha256 or not study:
+        return ""
+    rel = f"{study}/setup/model-sha256.txt"
+    try:
+        text = (root / rel).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError) as exc:
+        return f"{rel} cannot be read ({exc}), so its hash cannot be compared with the plan."
+    found = _HASH.match(text)
+    have = found[0].lower() if found else ""
+    if have == made.model_sha256.lower():
+        return ""
+    return (
+        f"The hash of the model file in {rel}, which the setup wrote, is "
+        f"{have or 'not a SHA-256 (the file starts with ' + repr(text[:20]) + ')'}. "
+        f"The plan names {made.model_sha256} in [plan.generator] of regen/ui.toml. A run "
+        "must be made with the model of the plan. If the plan is right, remove the "
+        f"setup file in a terminal (rm {rel}) and write it again from the model file "
+        "of the plan. If the file is right, correct the hash of the plan with "
+        "babregen plan FILE."
+    )
 
 
 class UnsupportedBabregen(RuntimeError):
@@ -278,8 +362,8 @@ def parse_lms_ps(output: str) -> list[LoadedModelInfo]:
 def check_lms_loaded(
     model: str, context_length: int | None, lms_ps_output: str
 ) -> list[CheckResult]:
-    """What ``lms ps`` says about the model of the settings: loaded once, with the
-    context length of the settings."""
+    """What ``lms ps`` says about the model of the plan: loaded once, with the context
+    length of the plan."""
     loaded = parse_lms_ps(lms_ps_output)
     results = [
         CheckResult(
@@ -311,8 +395,8 @@ def check_lms_loaded(
                 "LMS_CONTEXT_MISMATCH",
                 "fail",
                 f"The model is loaded with context length {mine.context_length}, and "
-                f"the settings say {context_length}.",
-                "Unload the model and load it with the context length of the settings.",
+                f"the plan says {context_length}.",
+                "Unload the model and load it with the context length of the plan.",
             )
         )
     elif mine is not None:
@@ -323,15 +407,15 @@ def check_lms_loaded(
 def ready(
     model: str, context_length: int, endpoint: str, client: LmStudioClient | None = None
 ) -> tuple[str, ...]:
-    """Why a run must not start now: what the model server says against the settings.
+    """Why a run must not start now: what the model server says against the plan.
 
     A run that starts against a server that is down, or that has another model loaded,
     is recorded as aborted and costs a try of the study. This question is asked first.
     It is a list of models and no prompt.
 
     Args:
-        model: The model of the settings.
-        context_length: The context length of the settings.
+        model: The model of the plan (``[plan.generator]``).
+        context_length: The context length of the plan.
         endpoint: The address of the model server.
         client: A client to ask in the place of one for `endpoint`.
 
@@ -371,16 +455,16 @@ def ready(
     if name != model:
         return (
             (
-                f"The model server has {name} loaded, and the settings name {model}. "
-                "Load the model of the settings, or correct the settings."
+                f"The model server has {name} loaded, and the plan names {model}. "
+                "Load the model of the plan, or correct the plan."
             ),
         )
     if length != context_length:
         return (
             (
                 f"{model} is loaded with the context length {length}, and the "
-                f"settings name {context_length}. Load it again with the context "
-                "length of the settings, or correct the settings."
+                f"plan names {context_length}. Load it again with the context "
+                "length of the plan, or correct the plan."
             ),
         )
     return ()
@@ -433,8 +517,8 @@ def run_preflight(
 
     Args:
         root: The project root.
-        model: The model of the settings; ``None`` if none is set.
-        context_length: The context length of the settings.
+        model: The model of the plan; ``None`` if the plan names none.
+        context_length: The context length of the plan.
         client: The client of the model server; ``None`` asks no server.
         study_dir: The study directory below the root; ``""`` without a study.
     """
@@ -492,8 +576,8 @@ def run_preflight(
             CheckResult(
                 "MODEL_NOT_SET",
                 "warn",
-                "The settings name no model.",
-                "Enter the model on the page Settings of the interface.",
+                "The plan names no model.",
+                "Write [plan.generator] of regen/ui.toml with babregen plan FILE.",
             )
         )
     else:
@@ -512,7 +596,7 @@ def run_preflight(
                         f"The model server at {client.endpoint} "
                         + ("offers" if ok else "does not offer")
                         + f" the model {model}.",
-                        "" if ok else "Load the model, or correct the settings.",
+                        "" if ok else "Load the model, or correct the plan.",
                     )
                 )
             except LmStudioError as exc:

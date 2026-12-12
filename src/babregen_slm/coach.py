@@ -157,7 +157,7 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
             r"template qwen4.*reasoning|empty think block|no_module", re.IGNORECASE
         ),
         "`--template qwen4` requires `--reasoning off` because LM Studio omits closing `</think>` tags in completions.",
-        'Keep `template = "qwen4"` and `reasoning = "off"` in the settings of the interface.',
+        'Keep `template = "qwen4"` and `reasoning = "off"` in `[plan.generator]` of regen/ui.toml.',
     ),
     TroubleRule(
         "OLD_BABREGEN",
@@ -226,7 +226,7 @@ class SlmCoach:
 
     Args:
         client: The client of the local model server.
-        model: The identifier of the model; ``None`` if the settings name none, and the
+        model: The identifier of the model; ``None`` if the plan names none, and the
             coach then answers from the fixed list alone.
     """
 
@@ -311,7 +311,7 @@ class SlmCoach:
         self, prompt: str, hits: list[TroubleRule], situation: Situation
     ) -> ChatReply:
         if not self.model:
-            return _fallback(hits, situation, "the settings name no model")
+            return _fallback(hits, situation, "the plan names no model")
         if situation.busy:
             return _fallback(
                 hits, situation, "a step runs, and the model server serves one request"

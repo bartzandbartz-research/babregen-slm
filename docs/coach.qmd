@@ -45,7 +45,7 @@ Some entries still use the words of that tutorial.
 
 The model is not asked in four cases:
 
-- The settings name no model.
+- The plan names no model.
 - A long step runs. The model server of a study serves one request at a time, and a
   question would compete with the step.
 - A gate is blinded and the text is the output of a command (@sec-coach-blinding).

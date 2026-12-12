@@ -65,9 +65,10 @@ def test_the_bar_starts_with_the_study_and_marks_the_page_that_is_open(sub):
     bar = page(sub, "/study").body.split('<nav class="nav">')[1].split("</nav>")[0]
     assert bar.startswith('<a href="/study" aria-current="page">Study</a>')
     assert bar.count("aria-current") == 1
-    other = page(sub, "/settings").body.split('<nav class="nav">')[1].split("</nav>")[0]
-    assert '<a href="/settings" aria-current="page">Settings</a>' in other
+    other = page(sub, "/overview").body.split('<nav class="nav">')[1].split("</nav>")[0]
+    assert '<a href="/overview" aria-current="page">Overview</a>' in other
     assert '<a href="/study">Study</a>' in other
+    assert "/settings" not in other
 
 
 def test_the_launch_lands_on_the_study_if_the_project_names_one(sub):
@@ -487,8 +488,6 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
     import hashlib
     import sys
 
-    from babregen_slm.ui import config
-
     named(sub, dataclasses.replace(PLAN, setup=studyplan.SETUP_FILES))
     model = tmp_path / "m" / "q.gguf"
     model.parent.mkdir()
@@ -516,18 +515,7 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
             ).status
             == 400
         )
-        # the hash must be the hash of the settings
-        refused = web.get(
-            web.post(
-                "/study/setup", {"name": "model-sha256.txt", "file": str(model)}
-            ).headers["location"]
-        ).body
-        assert (
-            "differs from the setting" in refused
-            and not (place / "model-sha256.txt").exists()
-        )
-        # a plan that names the hash is compared first: in a study the files of the
-        # setup come before the settings
+        # the hash must be the hash of the plan
         generator = studyplan.Generator("q", "0" * 64, 32768, "qwen4", "off")
         with_hash = dataclasses.replace(
             PLAN, setup=studyplan.SETUP_FILES, generator=generator
@@ -538,13 +526,11 @@ def test_the_files_of_the_setup_are_written_by_buttons_and_never_replaced(
                 "/study/setup", {"name": "model-sha256.txt", "file": str(model)}
             ).headers["location"]
         ).body
-        assert "differs from the hash that the plan of the study names" in refused
+        assert "The plan names " + "0" * 64 in text_of(refused)
+        assert "[plan.generator] of regen/ui.toml" in text_of(refused)
         assert not (place / "model-sha256.txt").exists()
-        named(sub, dataclasses.replace(PLAN, setup=studyplan.SETUP_FILES))
-        state = server.app.project.state_dir
-        machine = config.load_machine(state)
-        local = dataclasses.replace(machine.local, model_sha256=digest)
-        config.write_machine(state, dataclasses.replace(machine, local=local))
+        right = studyplan.Generator("q", digest, 32768, "qwen4", "off")
+        named(sub, dataclasses.replace(with_hash, generator=right))
         web.post("/study/setup", {"name": "model-sha256.txt", "file": str(model)})
         assert (place / "model-sha256.txt").read_text() == f"{digest}  q.gguf\n"
         web.post("/study/setup", {"name": "pytest.log"})
@@ -590,15 +576,24 @@ def test_the_line_of_steps_begins_with_the_setup_and_ends_with_the_report():
     assert 'class="here"' not in written
 
 
-def test_the_result_of_the_settings_holds_the_next_action_of_the_study(sub):
-    """After "Use these values" the page said "settings saved" and named no way on: the
-    person had to know that the study goes on with the canary (study of 2026-12-12)."""
-    named(sub)
+def test_the_result_of_a_setup_file_holds_the_next_action_of_the_study(
+    sub, monkeypatch
+):
+    """After a job the page said "saved" and named no way on: the person had to know
+    that the study goes on with the next step (study of 2026-12-12)."""
+    import sys
+
+    named(sub, dataclasses.replace(PLAN, setup=("pytest.log",)))
     candidates(sub)
+    monkeypatch.setattr(
+        routes,
+        "setup_test_command",
+        lambda: [sys.executable, "-c", "print('2 passed')"],
+    )
     with running(sub) as server:
         web = Client(server)
         web.login()
-        saved = web.post("/settings", {"model": "m"})
+        saved = web.post("/study/setup", {"name": "pytest.log"})
         body = web.get(saved.headers["location"]).body
     main = body.split("</main>")[0]
     assert '<ol class="steps">' in main and '<div class="lead' in main

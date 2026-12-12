@@ -29,7 +29,7 @@ typed in an editor.
 | first push of a published study | terminal | @sec-run-freeze |
 | two files of the setup | interface, or the lines that the page shows | @sec-run-machine |
 | candidates, seven controls, mutation analysis | interface | @sec-run-machine |
-| settings, canary, 41 runs | interface | @sec-run-runs |
+| canary, 41 runs | interface | @sec-run-runs |
 | a deviation | interface | @sec-run-deviation |
 | reproduction | interface | @sec-run-commit |
 | home directory in the logs | interface | @sec-run-commit |
@@ -67,8 +67,8 @@ with a mock model, and no person has led a study of 41 runs with them.
 - On that clone, the page "Study" led through the two files of the setup, the four
   candidates, the seven controls and the two mutation analyses. All controls gave the
   expected verdict, 11 of 11 mutants of `fibonacci` and 28 of 31 of `primes` were killed.
-  The walk stopped at the settings, because the next step asks the model server.
-- From the settings to the report, the pages were tested in [the trial](tutorial.qmd),
+  The walk stopped before the canary, because the next step asks the model server.
+- From the canary to the report, the pages were tested in [the trial](tutorial.qmd),
   with the model Qwen4-35B-A3B and a plan of two seeds. A study of 41 runs presses the
   same button 41 times, or takes the chain of runs (@sec-run-runs), which no test ran
   with a model.
@@ -175,29 +175,30 @@ Open "Study" and follow its first block, as in the trial:
 A control that does not give the expected verdict stops the study. Do not go on: enter a
 deviation (@sec-run-deviation) and find the reason first.
 
-## The settings, the canary and the 41 runs {#sec-run-runs}
+## The canary and the 41 runs {#sec-run-runs}
 
 Load the model in LM Studio as Part 1 of the setup page says, once, with the context
-length of the protocol record. The block now reads "enter the settings of this machine".
-The settings page proposes the five values of the generator from the table
-`[plan.generator]` of the plan, which the freeze wrote into `regen/ui.toml` from
-`templates/study/plan.toml`: the model, the hash of the model file, the context length,
-the template `qwen4` and the reasoning mode `off`. The table above the fields names each
-value and its source. Compare them with clause (6) and the line `assumes` of the record
-and press "Use these values". Nothing is typed. No run starts before the five values are
-set, and a saved value that differs from the plan stops the study with the block "the
-settings differ from the plan of the study". Before the canary the page also asks the
-model server which model is loaded, and a model or a context length that differs from
-the settings starts nothing. A plan without the table leaves the model and the context
-length to what the model server reports, the hash to
-`regen/runs/study/setup/model-sha256.txt`, and the template and the reasoning mode to two
-lists. The table needs babregen 0.13.0 and the examples at the tag `babregen-v0.13.0`.
+length of the protocol record. The interface has no page for the model. The five values of
+the generator stand in the table `[plan.generator]` of the plan, which the freeze wrote into
+`regen/ui.toml` from `templates/study/plan.toml`: the model, the hash of the model file, the
+context length, the template `qwen4` and the reasoning mode `off`. A run takes them from
+there, and nothing is typed. Before the canary the interface compares the plan with the setup
+and with the model server. It stops the study with the block "the hash of the setup differs
+from the plan" if `setup/model-sha256.txt` holds another hash than the plan, and it starts
+nothing if the model server has another model or another context length loaded than the
+plan names. Each message names both values and both sources. If the plan has no table
+`[plan.generator]`, the block says that `regen/ui.toml` lacks it and names `babregen plan FILE`,
+and no run can start from the interface. The table needs babregen 0.13.0 and the examples at
+the tag `babregen-v0.13.0`. The address of the model server is the one other thing that
+belongs to the machine: it is `http://127.0.0.1:1234` unless `machine.toml` names another.
 
 Then follow the block: the canary first. The block of run 1 then shows what the canary
 recorded: the model, the hash, the context length, the template, the reasoning mode, the
-temperature, top-p and top-k. These are the values that every run passes to the model
-server. Compare them with clause (6) of the record before you start run 1. If you change
-the settings after the canary, the block asks for the canary again and names what differs.
+temperature, top-p and top-k. The interface has compared the first five with the plan and
+found no difference, and it would have said so. The plan has no fields for temperature,
+top-p and top-k, so every run passes the defaults of `babregen local`. Clause (6) of the
+record must name the same values, or the study needs a deviation. If you change the plan
+after the canary, the block asks for the canary again and names what differs.
 
 After the canary, take one run at a time. The block names the
 unit, the seed and the count, for example "start run 1 of 41". The last run is the
@@ -217,7 +218,7 @@ runs now" turns it off. The chain is off at every start of the server.
 Before each start the interface asks the model server which model is loaded. If the
 server is down, or another model or another context length is loaded, the page says "The
 run was not started" and names the difference. No try is used then: load the model as the
-settings say and start the run again.
+plan says and start the run again.
 
 Three rules of the record hold while the runs are made:
 
@@ -346,8 +347,8 @@ claim.
   For the output of a command of a terminal, follow the link at the foot of the panel
   and paste it into the form "Explain a failed command". During a blinded gate the fixed list of known failures answers, not the
   model.
-- `uv run babregen-slm preflight` checks the tools, the pin of babregen, the settings and
-  the model server.
+- `uv run babregen-slm preflight` checks the tools, the pin of babregen, the model of the plan
+  and the model server.
 - The tables "Troubleshooting" of the two pages of babregen name the failures of the
   terminal steps.
 - A defect of the tool that is found after the freeze is entered as a deviation and is

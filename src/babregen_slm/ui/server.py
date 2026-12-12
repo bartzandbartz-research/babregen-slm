@@ -206,7 +206,7 @@ class UiServer(ThreadingHTTPServer):
             raise ConfigurationError(
                 f"port {port} on 127.0.0.1 is not available ({exc.strerror}): another "
                 f"program listens on it. Find it with `lsof -nP -iTCP:{port} -sTCP:LISTEN` "
-                "and stop it. Another port (--port, or the settings) also works, but the "
+                "and stop it. Another port (--port, or the port in machine.toml) also works, but the "
                 "browser keeps the answers of a review page for one address: answers that "
                 "were begun under this port are not shown under another one."
             ) from exc

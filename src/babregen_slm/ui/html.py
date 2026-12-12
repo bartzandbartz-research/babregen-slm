@@ -295,7 +295,6 @@ NAV = (
     ("/", "Start"),
     ("/overview", "Overview"),
     ("/jobs", "History"),
-    ("/settings", "Settings"),
 )
 """The links of the bar. The study comes first: it says what to do next."""
 

@@ -19,9 +19,9 @@ LM Studio. The results that this page names are the results of that run. The lis
 now name the tag `babregen-v0.13.0` of the examples, which installs babregen 0.13.0 and
 whose plan template names the generator. The interface as it is now needs babregen
 0.13.0. The trial was not run again with the new tag and the new interface: the pages
-that the trial saw had the coach as a page of its own, a preview before each start, no
-proposals in the settings and no buttons for the files of the setup, and the text below
-describes the pages as the tests of the
+that the trial saw had the coach as a page of its own, a preview before each start, a
+page of settings where the model was entered and no buttons for the files of the setup, and
+the text below describes the pages as the tests of the
 package see them now.
 
 - The listings were run as written, with two exceptions. The clone and the install took
@@ -43,19 +43,19 @@ The option `--mock-model` concerns the coach only. With it, a question gets a fi
 and no model server is asked.
 
 The study itself cannot be mocked. The canary and the runs call `babregen local`, which
-asks the model server of the settings, and the proposals of the gate and of the coding are
+asks the model server of the plan, and the proposals of the gate and of the coding are
 written by a model as well. So the page has two parts:
 
 | part | sections | model server |
 |:--|:--|:--|
 | setup, controls, mutation analysis | up to @sec-tut-mutation | not needed |
-| canary, runs, gate, coding | from @sec-tut-settings on | needed |
+| canary, runs, gate, coding | from @sec-tut-generator on | needed |
 
 : The parts of the trial and the model server. {#tbl-tut-parts}
 
 The reproduction, the commits and the report call no model. With a real model the whole
 page runs as written. Start the interface without
-`--mock-model` then, and the coach asks the model of the settings as well. The model
+`--mock-model` then, and the coach asks the model of the plan as well. The model
 server answers one request at a time, so the coach is not asked while a step of the study
 runs.
 
@@ -113,7 +113,7 @@ uv run babregen-slm preflight --no-server
 The test suite passes with 26 tests, the check reports 2 units and 0 errors, and the
 preflight lists the tools and reports with `BABREGEN_PIN_OK` that babregen is the version
 that `uv.lock` pins. Its warning `MODEL_NOT_SET` is expected here: the model is
-entered in @sec-tut-settings.
+named by the plan, see @sec-tut-generator.
 
 ## The protocol and the freeze {#sec-tut-freeze}
 
@@ -207,7 +207,7 @@ The server binds `127.0.0.1` and opens the start page in the browser. Leave the 
 open: Ctrl-C stops the server. Leave out `--mock-model` if the model server runs and the
 coach shall ask it (@sec-tut-model).
 
-The bar of every page has five entries: Study, Start, Overview, History and Settings. The
+The bar of every page has four entries: Study, Start, Overview and History. The
 coach stands beside every page as a panel.
 The entry of the page that is open is marked.
 The trial needs one of them most of the time.
@@ -299,34 +299,35 @@ and its page shows your question and the answer.
 
 With `--mock-model` the answer is a fixed text that begins with "Mock Local SLM". It shows
 that the page works, and it explains nothing. With a model, the answer comes from the model
-of the settings.
+of the plan.
 
 The second form of the page takes the output of a failed command. The coach compares it
 with a fixed list of known failures and, with a model, asks the model to explain it. While
 a gate is blinded, pasted output is not passed to the model, and the page says so. The
 coach starts no step and opens no file. [The coach](coach.qmd) describes the rules.
 
-## The settings of this machine {#sec-tut-settings}
+## The model of the plan {#sec-tut-generator}
 
 From here on the model server must run, with the model loaded as clause (6) of the record
 says. Part 1 of the setup page of babregen shows the commands (`lms load`, `lms server
 start`, `lms ps`).
 
-The block reads "Next: enter the settings of this machine" and names what is missing:
-the model, its hash, and the context length. Open the settings and enter the identifier of
-the model, the hash that `cat regen/runs/study/setup/model-sha256.txt` printed, the context
-length 32768, the template `qwen4` and the reasoning mode `off`. Save. The settings are
-kept below the git directory, in `machine.toml`, and are never committed.
-
-The page proposes the model, the context length and the hash if the machine holds them:
-the fields are then filled and marked "Proposed and not saved yet". Compare them with the
-record, choose the template and the reasoning mode, and save. The trial of this page was
-run before the proposals existed and typed the three values.
+The interface asks for no value. The plan of the study, the table `[plan.generator]` of
+`regen/ui.toml`, names the model, its hash, the context length 32768, the template `qwen4`
+and the reasoning mode `off`, and a run takes them from there. If the plan has no such table,
+the block says that `regen/ui.toml` lacks it and names `babregen plan FILE`, which writes it.
+The interface compares the plan with the setup and with the model server before the canary. It
+stops with a message that names both values if the hash in `model-sha256.txt` is not the hash
+of the plan, or if the model server has another model or another context length loaded.
+Without a difference it says nothing. The address of the model server is
+`http://127.0.0.1:1234` unless the file `machine.toml` below the git directory names another.
+The trial of this page was run before the plan took over and typed the values on a page of
+settings.
 
 ## The canary and the runs {#sec-tut-runs}
 
 The block reads "Next: run the canary". The canary shows that the model server answers as
-the settings say and that the model has no tool and no file. It judges no module. Its
+the plan says and that the model has no tool and no file. It judges no module. Its
 page shows the tools that were offered, the files after the session and the remote
 addresses. No run starts before a canary is completed.
 
@@ -367,7 +368,7 @@ rater. So the first step of the gate is not a button.
 The block reads "Next: start and seal the gate" and says first "This step has no button.
 You type it in a terminal." Numbered steps follow: open a second terminal, paste the lines,
 wait for the prompt, load the page "Study" again. The lines begin with `cd` into the project
-root, then the line `PROPOSER=` with the model of the settings, then the command line of the
+root, then the line `PROPOSER=` with the model of the plan, then the command line of the
 script. Below the steps the block says what the terminal shows at its end and what follows
 in the browser. The page "Overview" shows the same block above its table of stages. With
 the model of this page the lines are:
@@ -453,7 +454,7 @@ removing the directory removes the trial:
 rm -rf ~/regen-trial
 ```
 
-The settings and the jobs of the interface were kept below the git directory of the clone
+The jobs of the interface, and `machine.toml` if you wrote one, were kept below the git directory of the clone
 and go with it.
 
 ## Where to go on

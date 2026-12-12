@@ -34,6 +34,8 @@ from fake_server import fenced
 from study_walk import (
     CONTROLS,
     MACHINE_MESSAGE_TERMINAL,
+    MODEL,
+    MODEL_SHA,
     STEM,
     UNIT,
     A,
@@ -55,7 +57,7 @@ from study_walk import (
     history,
     interface,
     plain_git,
-    save_settings,
+    point_at_the_model,
     study_table,
     text_of,
     tree,
@@ -160,6 +162,27 @@ def machine_part(walks, tmp_path, home) -> Path:
     root = tmp_path / "work" / "outer" / "demo"
     approve(root)
     return root
+
+
+def lean_plan(root: Path) -> None:
+    """A plan of one control, one unit and two seeds, with the generator of the walk, for
+    the tests that click a part of the study: a plan makes a run wait for its controls and
+    its mutation analysis, as the full plan of the walk does. Committed, as the freeze
+    would have it: ``local`` refuses a changed tracked file."""
+    ui = studyplan.load_ui(root)
+    plan = studyplan.StudyPlan(
+        controls=(studyplan.Control("calc-positive", UNIT, "accepted"),),
+        units=(UNIT,),
+        seeds=(1, 2),
+        mutate_timeout=10,
+        attempts=3,
+        tries=2,
+        generator=studyplan.Generator(MODEL, MODEL_SHA, 32768, "qwen4", "off"),
+    )
+    studyplan.write_ui(
+        root, studyplan.UiConfig(protocol=ui.protocol, study=ui.study, plan=plan)
+    )
+    plain_git(root, "commit", "-q", "-m", "chore(regen): a lean plan", "regen/ui.toml")
 
 
 def simple_model() -> Model:
@@ -345,7 +368,7 @@ def test_a_repeated_step_of_a_study_is_refused(study, tmp_path):
     the command that removes it, and the study holds each result once."""
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
         person.control(*CONTROLS[0])
         person.mutate()
@@ -373,7 +396,9 @@ def test_a_repeated_step_of_a_study_is_refused(study, tmp_path):
         assert "A step of a study is taken once" in said and "rm -r " in said, what
     assert f"{A}/controls/{name} exists" in text_of(refused["control"].body)
     assert not list((study / A).glob("**/*-r2*"))
-    assert stages["mutation analysis"]["holds"] == "1 report, 2 survivors"
+    assert (
+        stages["mutation analysis"]["holds"] == "1 report for 1 of 1 unit, 2 survivors"
+    )
     _, report = report_of(study, tmp_path)
     assert section(report, "Mutation analysis").count("| samplepkg.core.calc |") == 1
 
@@ -384,7 +409,7 @@ def test_the_report_names_a_repeated_result_of_an_older_study(study, tmp_path):
     and lists each repetition as a deviation."""
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
         person.control(*CONTROLS[0])
         person.mutate()
@@ -458,10 +483,13 @@ def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_p
     the machine part as next and offers no way to rescore, the form of ``rescore`` refuses,
     and ``babregen report`` counts "1 not scored again" outside its deviations, with a
     recommendation whose command ``rescore`` refuses as well."""
+    lean_plan(study)
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
+        person.control(*CONTROLS[0])
+        person.mutate()
         person.canary()
         person.run(1)
         person.rescore()
@@ -498,9 +526,10 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     The page of the gate then led through four commit buttons, and the runs afterwards
     named another base commit than the controls. The gate is now offered after the commit
     of the machine part, and its start is refused before."""
+    lean_plan(study)
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
         person.control(*CONTROLS[0])
         person.mutate()
@@ -547,9 +576,10 @@ def test_after_a_commit_the_push_is_the_one_next_action(study, tmp_path):
     plain_git(top, "remote", "add", "upstream", str(bare))
     branch = plain_git(top, "rev-parse", "--abbrev-ref", "HEAD")
     plain_git(top, "push", "-q", "-u", "upstream", branch)
+    lean_plan(study)
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
         person.control(*CONTROLS[0])
         person.mutate()
@@ -580,10 +610,13 @@ def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
     """Decision D4. The result page of a run of the study had a commit button under a
     note. Pressed between two runs, it gave them different base commits. The page now
     links the commit of the machine part, which is refused before the reproduction."""
+    lean_plan(study)
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
+        person.control(*CONTROLS[0])
+        person.mutate()
         person.canary()
         first = person.run(1)
         page = web.get(f"/jobs/{first.id}").body
@@ -710,13 +743,14 @@ def test_the_page_of_the_study_leads_through_the_machine_part(study):
         units=(UNIT,),
         seeds=(1, 2),
         mutate_timeout=10,
+        generator=studyplan.Generator(MODEL, MODEL_SHA, 32768, "qwen4", "off"),
     )
     studyplan.write_ui(
         study, studyplan.UiConfig(protocol=ui.protocol, study=ui.study, plan=plan)
     )
     plain_git(study, "commit", "-q", "-m", "chore(regen): the plan", "regen/ui.toml")
     with simple_model() as model, interface(study) as web:
-        save_settings(web, model.url)
+        point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
         read = follow_the_study(web)
         last = web.get("/study").body

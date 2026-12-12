@@ -56,7 +56,7 @@ project lies in a git repository. [The interface](interface.qmd) is the guide of
 
 | option | effect |
 |:--|:--|
-| `--port N` | the port of the server for this run. The default is the port of `machine.toml`, else 8765. A port that is taken is an error, and no other port is chosen. A port that differs from the settings is reported on standard error. |
+| `--port N` | the port of the server for this run. The default is the port of `machine.toml`, else 8765. A port that is taken is an error, and no other port is chosen. A port that differs from the one in `machine.toml` is reported on standard error. |
 | `--no-browser` | the browser is not opened. The address with the launch token, which is valid once, is printed. |
 | `--approve` | each command of `regen/agents.toml` that is not approved yet is shown and approved, once, in this terminal. Nothing is served. A button of the interface runs only an approved command. |
 | `--check` | the configuration is loaded and the address is printed. Nothing is served and nothing is written. |
@@ -85,16 +85,16 @@ line counts the checks and the failures. The exit code is 1 if a check failed.
 | `lms` is on the `PATH` | `warn` |
 | babregen is installed and has the modules that this package calls | `fail` |
 | the project has `regen/architecture.toml` | `fail` |
-| the settings name a model | `warn` |
-| `lms ps` lists the model of the settings | `warn` |
+| the plan names a model | `warn` |
+| `lms ps` lists the model of the plan | `warn` |
 | `lms ps` lists the model once, not a second time as `<model>:2` | `fail` |
-| the model is loaded with the context length of the settings | `fail` |
+| the model is loaded with the context length of the plan | `fail` |
 | the model server answers and offers the model | `warn` |
 | no file of the study holds the path of the home directory | `warn` |
 
 : The checks of `preflight`. {#tbl-ref-preflight}
 
-The checks of `lms ps` run only if `lms` is found and the settings name a model. With
+The checks of `lms ps` run only if `lms` is found and the plan names a model. With
 `--no-server` the model server is not asked. The last check reads the files of the study
 directory that `regen/ui.toml` names. It opens nothing below `sealed/` or `proposals/`,
 follows no symbolic link and changes no file, because most files of a study are bound to a
@@ -245,39 +245,34 @@ error that names the file. The guide explains the plan in
 
 ## The file machine.toml {#sec-ref-machine}
 
-`machine.toml` holds the settings of one clone on one machine. It lies in the state
-directory of the project below the git directory, `<git-dir>/babregen-ui/<key>/`, where
-git never tracks it. The page "Settings" writes it, readable by the user only. It is read
-as strictly as `regen/ui.toml`.
+`machine.toml` holds what belongs to one clone on one machine: the port of the interface and
+the address of the model server. It lies in the state directory of the project below the git
+directory, `<git-dir>/babregen-ui/<key>/`, where git never tracks it. No page writes it. You
+create it with an editor if you need it, and the interface reads it as strictly as
+`regen/ui.toml`. The generator of a run, which is the model, its hash, the context length, the
+template and the reasoning mode, is no setting of a machine. It is the table `[plan.generator]`
+of `regen/ui.toml`.
 
 ```toml
 format = 1
 port = 8765
 
 [local]
-model = "qwen4-35b-a3b"
-model_sha256 = "<64 hexadecimal digits>"
-context_length = 32768
 endpoint = "http://127.0.0.1:1234"
-template = "qwen4"
-reasoning = "off"
 ```
 
 | key | meaning |
 |:--|:--|
 | `port` | the port of the server, from 1 to 65535. Without it the port is 8765. |
-| `local.model` | the identifier of the model at the model server |
-| `local.model_sha256` | the SHA-256 of the model file, 64 hexadecimal digits |
-| `local.context_length` | the context length that the model was loaded with |
 | `local.endpoint` | the address of the model server: `http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`, with nothing after the port |
-| `local.template` | the prompt format of the step `local`: `chatml`, `mistral` or `qwen4` |
-| `local.reasoning` | the reasoning mode of the step `local`: `off`, `on` or `none` |
 
 : The keys of `machine.toml`. {#tbl-ref-machine}
 
-Every key may be left out. The step `local` of the interface needs `model`, `model_sha256`
-and `context_length`. The coach uses `model` and `endpoint`. Without an endpoint the coach
-asks `http://127.0.0.1:1234`.
+Every key may be left out, and so may the file. Without an endpoint the step `local` and the
+coach ask `http://127.0.0.1:1234`. A file that still holds `model`, `model_sha256`,
+`context_length`, `template` or `reasoning` in `[local]`, as earlier versions of the interface
+wrote it, is refused with a message that names the file and the lines to delete. The server
+does not start with such a file, and no value of it is used.
 
 ## Other files that the package writes
 

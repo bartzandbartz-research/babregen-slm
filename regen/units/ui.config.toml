@@ -2,21 +2,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 summary = """
-The settings of one machine, machine.toml: the port of the server and the options of local for
-one clone on one machine, with the template and the reasoning mode of the model; below the git
-directory; never committed. It is loaded strictly, by the reader of regen/ui.toml
+The settings of one machine, machine.toml: the port of the server and the endpoint of the model
+server for one clone on one machine; below the git directory; never committed. The generator of a
+run (model, hash, context length, template, reasoning) is the plan of regen/ui.toml and not a
+setting of a machine. The file is loaded strictly, by the reader of regen/ui.toml
 (babregen.studyplan, which holds the tracked file and the plan of a study), and written in one
 step."""
 pace = "slow"
 public = [
     "DEFAULT_ENDPOINT",
     "DEFAULT_PORT",
-    "REASONING",
-    "TEMPLATES",
     "LocalOptions",
     "MachineConfig",
     "load_machine",
-    "machine_from_fields",
     "machine_path",
     "write_machine",
 ]
@@ -32,14 +30,19 @@ invariant = """
 A file that does not exist gives the defaults. A file that exists is accepted only with
 `format = 1`, the keys of its table (also in `[local]`), values of the right type and in
 range; anything else raises `ConfigurationError` with the path of the file in the message,
-and an unknown key is named."""
+and an unknown key is named. A `[local]` that still holds a key of the generator (model,
+model_sha256, context_length, template, reasoning) is refused with the keys and the words
+"Delete these lines", and none of its values is used."""
 reason = """
 The files steer a server that can change files. A typo that is silently ignored would run
 with the default, and a message without the file sends the person searching. The same
-refusal for both files keeps the two loaders from drifting apart."""
+refusal for both files keeps the two loaders from drifting apart. A value of an earlier
+version that is ignored without a word would let a run go on with a generator that the plan
+does not name."""
 evaluations = [
     "test_a_missing_file_gives_the_defaults",
     "test_machine_toml_is_strict_and_names_the_file",
+    "test_a_machine_toml_with_the_old_generator_keys_is_refused_with_the_lines_to_delete",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -60,22 +63,6 @@ evaluations = [
 ]
 decisions = ["interface-from-babregen"]
 
-[[intent]]
-id = "UICFG-3"
-scope = "machine_from_fields"
-invariant = """
-An empty field means not set; a field that is not a whole number, or a value out of range,
-raises `ConfigurationError` and builds nothing."""
-reason = """
-The settings form posts text. Whatever it accepts becomes machine.toml, so it must meet
-the same rules as the loader."""
-evaluations = [
-    "test_the_settings_form_means_not_set_by_an_empty_field",
-    "test_the_settings_form_refuses_a_value_that_is_not_in_range",
-    "test_a_model_that_starts_with_a_dash_is_refused_because_it_becomes_an_argument",
-]
-decisions = ["interface-from-babregen"]
-
 [[consumers]]
 ref = "src/babregen_slm/ui/__init__.py"
 kind = "code"
@@ -84,7 +71,7 @@ note = "loads both files before it serves"
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
-note = "the start page and the settings pages read and write the files"
+note = "the start page reads the files"
 
 [[consumers]]
 ref = "tests/test_regen_eval_ui_config.py"
@@ -93,11 +80,6 @@ note = ""
 
 [[consumers]]
 ref = "tests/test_ui_command.py"
-kind = "test"
-note = ""
-
-[[consumers]]
-ref = "tests/test_ui_pages.py"
 kind = "test"
 note = ""
 
@@ -113,17 +95,21 @@ note = ""
 
 [[intent]]
 id = "UICFG-4"
-scope = "LocalOptions.template, LocalOptions.reasoning"
+scope = "LocalOptions"
 invariant = """
-The template and the reasoning mode of local are accepted only if they are values that the
-command line takes for --template and --reasoning, from a file and from the settings form alike.
-The rules of the study directory are an intent item of babregen.studyplan."""
+The machine names the endpoint of the model server and no option of the generator: LocalOptions has
+the one field endpoint, and the module has no list of templates, no list of reasoning modes and no
+reader of form fields. An endpoint is accepted only if the step local accepts it, which is the rule
+of the driver: http, a local host, a port and nothing after it."""
 reason = """
-The values become arguments of a command and a directory that steps write into. A template that
-the command would refuse must be refused when it is set, not at the start of a run, and a study
-must not point outside regen/runs/."""
+The generator is the plan of the study. A second place that held the model, the hash, the template
+and the reasoning mode let the page ask for values that the plan names, and let a run go on with a
+value that the protocol does not name (study of 2026-12-11). An endpoint that the step would refuse
+must be refused when it is read, not at the start of a run."""
 evaluations = [
-    "test_the_template_and_the_reasoning_are_values_of_the_command_line",
+    "test_the_machine_has_no_option_of_the_generator",
+    "test_machine_toml_refuses_an_endpoint_that_local_refuses",
+    "test_machine_toml_accepts_what_local_accepts",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -137,24 +123,19 @@ kind = "test"
 note = "tests how a long job of the interface ends without a result"
 
 [[consumers]]
-ref = "tests/test_regen_eval_ui_settings.py"
+ref = "tests/test_regen_eval_ui_generator.py"
 kind = "test"
 note = "test or helper of the interface, from the deep check of 2026-12-05"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/guide.py"
 kind = "code"
-note = "the plan of the study and the settings of this machine"
+note = "the plan of the study and the endpoint of this machine"
 
 [[consumers]]
 ref = "tests/test_regen_eval_ui_guide.py"
 kind = "test"
-note = "builds a plan and the settings"
-
-[[consumers]]
-ref = "tests/test_ui_parity.py"
-kind = "test"
-note = "compares the plan and the files of a step with the command of the terminal"
+note = "builds a plan and the endpoint"
 
 [[consumers]]
 ref = "src/babregen_slm/cli.py"
@@ -167,14 +148,15 @@ kind = "code"
 [[consumers]]
 ref = "tests/test_regen_eval_ui_study_pages.py"
 kind = "test"
-note = "the settings of the test of the question to the model server before a run"
+note = "the endpoint of the test of the question to the model server before a run"
 
 [[consumers]]
 ref = "tests/test_ui_server.py"
 kind = "test"
-note = "the address of the model server, which the settings page shows as text"
+note = "the address of the model server, which a page shows as text"
+
 
 [[consumers]]
-ref = "tests/test_ui_study_page.py"
+ref = "tests/study_walk.py"
 kind = "test"
-note = "the hash of the settings that the file of the setup must hold"
+note = "writes machine.toml with the endpoint of the fake model server"

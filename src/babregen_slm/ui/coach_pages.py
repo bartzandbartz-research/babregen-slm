@@ -51,7 +51,7 @@ __all__ = [
 ]
 
 DEFAULT_ENDPOINT = config.DEFAULT_ENDPOINT
-"""The model server that is asked if the settings name none."""
+"""The model server that is asked if ``machine.toml`` names none."""
 
 MAX_TEXT = 8000
 """The most characters of a question or of pasted output that a request may hold."""
@@ -134,8 +134,17 @@ def _machine(project: Project) -> config.MachineConfig:
         return config.MachineConfig()
 
 
+def _plan_model(project: Project) -> str:
+    """The model of ``[plan.generator]``; ``""`` if the plan names none or does not load."""
+    try:
+        plan = studyplan.load_ui(project.root).plan
+    except ConfigurationError:
+        return ""
+    return plan.generator.model if plan is not None and plan.generator else ""
+
+
 def coach_of(project: Project, mock: bool = False) -> SlmCoach:
-    """The coach of the project, with the model and the endpoint of its settings.
+    """The coach of the project, with the model of its plan and the endpoint of its machine.
 
     Args:
         project: The project.
@@ -143,7 +152,7 @@ def coach_of(project: Project, mock: bool = False) -> SlmCoach:
     """
     local = _machine(project).local
     client = LmStudioClient(local.endpoint or DEFAULT_ENDPOINT, mock=mock)
-    return SlmCoach(client, local.model or ("mock-model" if mock else None))
+    return SlmCoach(client, _plan_model(project) or ("mock-model" if mock else None))
 
 
 def _area(name: str, label: str) -> str:

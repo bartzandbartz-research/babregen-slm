@@ -4,7 +4,8 @@
 summary = """
 The route table and the pages of the interface: the start page with the protocol and the study,
 the overview with the units, the study and the review directories, the pages of a step and of
-a job, the settings of this machine, and the commit of the machine part of a study."""
+a job, the files of the setup, and the commit of the machine part of a study. There is no page
+of settings: the generator of a run is the plan."""
 pace = "slow"
 public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "chain_after", "job_title", "steps_html", "landing", "model_files", "resolve", "server_ready", "start_next", "unit_rows"]
 depends_on = [
@@ -16,32 +17,30 @@ depends_on = [
     "babregen_slm.ui.web",
 ]
 evaluations = [
-    "tests/test_regen_eval_ui_settings.py",
+    "tests/test_regen_eval_ui_generator.py",
     "tests/test_regen_eval_ui_study_pages.py",
 ]
 unit_tests = []
 
 [[intent]]
 id = "UIRTE-1"
-scope = "the settings page"
+scope = "the generator of a run"
 invariant = """
-The settings refuse an endpoint that the step local would refuse and accept what it accepts.
-A wrong value is refused with its field and nothing is written, the form comes back with what
-was typed, and values are saved as typed with their spaces cut. The page and the form of
-local name a missing value by the same label, and the page says where a value comes from."""
+A run, the canary included, is built from the table [plan.generator] of regen/ui.toml alone: its
+command line holds the model, the hash, the context length, the template and the reasoning mode of
+the plan and the protocol record, with a machine.toml that names nothing. The table of the plan
+has no sampling fields, so the command line holds none. A project without the table, or with a
+table that leaves a value open, cannot start a run: the page of the step names the table and the
+command babregen plan FILE. There is no page and no route Settings, and no page links to one."""
 reason = """
-The settings saved http://127.0.0.1:1234/v1 and said that local had what it needed. The
-started run then failed, after the form was left (deep check of 2026-12-05, finding R1-10). One wrong field of
-seven cost the other six, because the refusal was a bare page."""
+The study of 2026-12-11 stopped after the mutation analysis and sent the person to a page of
+settings for values that the plan of the study names. Two places for one value let a run go on
+with the one that the protocol does not name."""
 evaluations = [
-    "test_the_settings_refuse_an_endpoint_that_local_refuses",
-    "test_the_settings_accept_what_local_accepts",
-    "test_the_settings_page_shows_a_refused_endpoint_before_the_run",
-    "test_a_wrong_value_is_refused_with_the_field_and_nothing_is_written",
-    "test_the_values_come_back_as_typed_and_spaces_are_cut",
-    "test_a_refused_form_keeps_what_was_typed",
-    "test_the_missing_values_have_the_same_names_on_both_pages",
-    "test_the_settings_say_where_a_value_comes_from",
+    "test_the_argv_of_a_study_run_carries_the_generator_of_the_plan_with_an_empty_machine_toml",
+    "test_every_value_that_the_generator_of_the_plan_names_is_passed_to_local",
+    "test_without_the_table_generator_the_next_action_names_the_table_and_the_command",
+    "test_there_is_no_settings_page_and_no_page_links_to_one",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -51,19 +50,18 @@ scope = "a damaged or hand-written configuration file"
 invariant = """
 A regen/ui.toml that cannot be read leaves the pages that do not read it, and the page that
 needs it names the file below the project and says to correct it and to reload. A damaged
-machine.toml is shown on the settings page above a form whose save writes the file anew, and
-it stops only the step that reads it. A save of the start page that changes nothing leaves a
+machine.toml stops only the step that reads it and names the file. A machine.toml with the old
+keys of the generator is refused when the server starts, with the file and the lines to delete,
+and the command ends with the code 2. A save of the start page that changes nothing leaves a
 hand-written regen/ui.toml as it is. A reserved directory cannot be the study directory by another case."""
 reason = """
-One wrong character in a configuration file turned every page into "500", also the settings
-page, which is the one editor of a file below the git directory. A save of the start page without
+One wrong character in a configuration file turned every page into "500". A save of the start page without
 a change rewrote a tracked file that a study freezes (deep check of 2026-12-05, finding F16 and R1-11, R1-12)."""
 evaluations = [
     "test_a_damaged_ui_toml_leaves_the_pages_that_do_not_read_it",
     "test_the_page_of_a_damaged_file_says_what_to_do",
-    "test_a_damaged_machine_toml_is_shown_on_the_settings_page",
     "test_a_damaged_machine_toml_stops_only_the_step_that_reads_it",
-    "test_a_save_repairs_a_damaged_machine_toml",
+    "test_a_machine_toml_with_the_old_generator_keys_stops_the_start_with_a_message",
     "test_a_save_without_a_change_leaves_a_hand_written_ui_toml_as_it_is",
     "test_a_study_cannot_take_a_reserved_directory_by_its_case",
 ]
@@ -132,20 +130,17 @@ note = "the page Study and the text NO_STUDY"
 
 [[intent]]
 id = "UIRTE-4"
-scope = "proposed values on the settings page"
+scope = "the hash of the setup against the plan"
 invariant = """
-For a needed setting that is not set, the settings page proposes the value that the machine
-holds and says where it was read: the model and its context length if the model server has
-exactly one language model loaded, and the hash from the file that the setup of the study wrote.
-A proposal stands in the form and is marked as not saved. Nothing is written until the person
-saves, a saved value is never replaced, and no prompt is sent to the model."""
+If setup/model-sha256.txt of the study holds another hash than model_sha256 of the plan, the page
+Study stops, the form of local offers no button and its preview is refused, and every message
+names both values and both sources. Nothing asks the person to compare the two by eye, and equal
+hashes are not shown."""
 reason = """
-In the study of 2026-12-11 the page said that three values were missing and left the person to
-find them, although the model server and the study directory held all three."""
+In the study of 2026-12-11 the hash that the setup had computed ten minutes earlier was typed
+again on a page of settings, and the person was asked to compare it with the protocol record."""
 evaluations = [
-    "test_the_settings_propose_what_the_machine_can_read_and_save_nothing",
-    "test_the_settings_propose_no_model_if_the_choice_is_not_clear",
-    "test_a_saved_value_is_not_replaced_by_a_proposal",
+    "test_a_setup_hash_that_differs_from_the_plan_stops_the_next_action_and_the_run",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -153,21 +148,7 @@ decisions = ["interface-from-babregen"]
 ref = "tests/conftest.py"
 kind = "test"
 note = """
-the fixture that keeps the settings page from asking the model server of the test machine"""
-
-[[intent]]
-id = "UIRTE-5"
-scope = "the settings page of a project with a study"
-invariant = """
-If the project names a study, the settings page lists the template and the reasoning mode as
-missing until both are chosen, and says that an empty choice would be the default of the tool
-and not the value of the record."""
-reason = """
-In the study of 2026-12-11 an empty template meant the default of the tool, chatml, while the
-protocol record named qwen4. Nothing compared the two, and a reasoning mode that the record does
-not name was saved without a word."""
-evaluations = ["test_the_settings_of_a_study_miss_the_template_and_the_reasoning_mode"]
-decisions = ["interface-from-babregen"]
+the fixture that keeps the page of the setup files from listing the model files of the test machine"""
 
 [[intent]]
 id = "UIRTE-6"
@@ -175,7 +156,7 @@ scope = "the model server before a run starts"
 invariant = """
 Before the step local starts, the interface asks the model server which model is loaded. If the
 server does not answer, has no model or more than one loaded, or has another model or another
-context length than the settings name, nothing is started: no job, no run directory, and so no
+context length than the plan names, nothing is started: no job, no run directory, and so no
 try of the study is used. The refusal names the difference. A server without a list of loaded
 models is asked which models it offers. The question is a list of models and no prompt."""
 reason = """
@@ -198,43 +179,6 @@ The coach was a page of its own, so a person left the step to ask about it, and 
 the page until the model had answered (study of 2026-12-11)."""
 evaluations = ["test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it"]
 decisions = ["coach-panel"]
-
-[[intent]]
-id = "UIRTE-8"
-scope = "the settings without typing"
-invariant = """
-The settings page shows every value with where it comes from: saved, read by the page, a
-default, or not set. One button saves the values that the page read, as the table shows them,
-and changes no other value. If no hash of the model file is saved or read, the page lists the
-model files of the model server, and a button hashes the chosen file and saves the hash. Only a
-file of that list is read, never a path that a request names. Nothing is saved without a press
-of a button that says so."""
-reason = """
-The values stood in seven text fields, nothing said in one place which value was saved and which
-was read, and the hash of the model file was made with shasum in a terminal and pasted (study of
-2026-12-11)."""
-evaluations = [
-    "test_one_button_takes_the_values_that_the_page_read",
-    "test_the_hash_of_a_model_file_is_made_by_a_button_and_saved",
-]
-decisions = ["interface-from-babregen"]
-
-[[intent]]
-id = "UIRTE-9"
-scope = "the generator of the plan on the settings page"
-invariant = """
-A value of the generator that the plan of the study names is proposed for a setting that is not
-set, before what the model server or a file of the setup holds, and the template and the
-reasoning mode are proposed this way too. The button that takes the proposals saves them. A
-saved value that differs from the plan is said in the table with the value of the plan, and it
-is never replaced."""
-reason = """
-Template and reasoning mode were chosen from two lists by reading clause (6) of the record, and
-nothing said that a saved value was not the one of the study (study of 2026-12-11)."""
-evaluations = [
-    "test_the_plan_of_the_study_proposes_the_generator_and_a_saved_value_is_compared",
-]
-decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIRTE-10"

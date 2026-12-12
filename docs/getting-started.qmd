@@ -1,6 +1,6 @@
 ---
 title: "Getting started"
-subtitle: "Install, the first start, the pages, the settings, and a trial without a model"
+subtitle: "Install, the first start, the pages, the model of a run, and a trial without a model"
 ---
 
 This page leads from a checkout to the first page in the browser. A first study is walked in the
@@ -80,7 +80,7 @@ print the example record, because the first architecture record is written in an
 
 ## The pages
 
-The bar at the top of every page links five pages. The coach is no entry of the bar: its
+The bar at the top of every page links four pages. The coach is no entry of the bar: its
 panel stands beside every page, and the page `/coach` is reached from the panel.
 
 | page | address | what it holds |
@@ -89,25 +89,34 @@ panel stands beside every page, and the page `/coach` is reached from the panel.
 | Start | `/` | the protocol record and the study directory |
 | Overview | `/overview` | one line per module of the project, and every gate and coding directory |
 | History | `/jobs` | the actions that the interface took, each with its result |
-| Settings | `/settings` | the port and the model of this machine |
 | Coach | `/coach`, from the panel | the form of a deviation, and a failed command to explain |
 
-: The five pages of the bar, and the page of the coach. {#tbl-gs-pages}
+: The four pages of the bar, and the page of the coach. {#tbl-gs-pages}
 
 The start page writes the protocol record and the study directory to `regen/ui.toml`, a
 tracked file of the project, and the result page offers the commit button for it.
 
-## The settings
+## The model of a run
 
-The page "Settings" holds the values of this clone on this machine: the port of the server,
-the model, the hash of the model file, the context length, the endpoint of the model
-server, the template and the reasoning mode. They are kept in `machine.toml` below the git
-directory and are never committed. An empty field means not set.
+The interface has no page for the model. A run takes the model, its SHA-256, the context
+length, the template and the reasoning mode from the table `[plan.generator]` of
+`regen/ui.toml`, the tracked file that holds the plan of the study. The command
+`babregen plan FILE` writes the table. A project whose `regen/ui.toml` has no such table
+cannot start a run from the interface. The page "Study" then names the missing table and
+the command.
 
-The step `local` needs the model, its hash and the context length. Until they are set, the
-page says which value is missing. The coach needs the model only. Without an endpoint it
-asks `http://127.0.0.1:1234`. The settings accept an endpoint on this machine and refuse
-every other address.
+Before a run the interface compares the plan with the model server and with the setup of
+the study. It stops the run if the model server has another model loaded, or another context
+length, than the plan names. It stops the study if the hash in `model-sha256.txt` of the
+setup differs from the hash of the plan. The message names both values and both sources.
+Nothing asks you to compare a value by eye.
+
+What belongs to one machine and not to a plan is the port of the server and the address of
+the model server. They are kept in `machine.toml` below the git directory and are never
+committed. Without the file the port is 8765 and the model server is
+`http://127.0.0.1:1234`. The file accepts an address on this machine and refuses every
+other one. The coach uses the model of the plan and the address of `machine.toml`.
+@sec-ref-machine lists the keys.
 
 ## The check before a study {#sec-gs-preflight}
 
@@ -117,7 +126,7 @@ babregen-slm preflight
 
 The command reads and reports. It changes nothing and loads no model. It checks the tools,
 the version of babregen, the presence of `regen/architecture.toml`, the model of the
-settings, and the model server. With `--no-server` the model server is not asked. Every
+plan, and the model server. With `--no-server` the model server is not asked. Every
 check prints one line with `ok`, `warn` or `fail`. The exit code is 1 if a check failed.
 The [reference](reference.qmd#sec-ref-preflight) lists the checks.
 
@@ -135,7 +144,7 @@ commands of the terminal take the same option:
 babregen-slm ask "What comes next?" --mock-model
 ```
 
-Without the option and without a model in the settings, the coach still answers. It names
+Without the option and without a model in the plan, the coach still answers. It names
 the known failures that match the text, or the next action of the study as the page
 "Study" states it.
 

@@ -61,12 +61,17 @@ def text(page: str) -> str:
 
 
 def study(sub, endpoint: str) -> None:
-    """The freeze of a study: the settings of the machine, the protocol, the directory."""
-    local = config.LocalOptions(
-        "fake-model", "ab" * 32, 32768, endpoint, "qwen4", "off"
-    )
+    """The freeze of a study: the endpoint of the machine, the protocol, the directory and
+    the plan with its generator."""
+    local = config.LocalOptions(endpoint)
     config.write_machine(Project.open(sub).state_dir, config.MachineConfig(None, local))
-    studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add", study="study"))
+    made = studyplan.Generator("fake-model", "ab" * 32, 32768, "qwen4", "off")
+    studyplan.write_ui(
+        sub,
+        studyplan.UiConfig(
+            protocol="why-add", study="study", plan=studyplan.StudyPlan(generator=made)
+        ),
+    )
     run_toml(sub / STUDY / "canary", protocol="canary")  # a run needs a canary
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "protocol")
