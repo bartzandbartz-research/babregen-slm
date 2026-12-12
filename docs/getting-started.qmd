@@ -13,7 +13,7 @@ This page leads from a checkout to the first page in the browser. A first study 
 | requirement | why |
 |:--|:--|
 | Python 3.13 or newer | the package requires it |
-| babregen 0.13.0 or later | the one runtime dependency |
+| babregen 0.15.0 or later | the one runtime dependency |
 | git | the interface keeps its jobs below the git directory, and the steps of the evidence chain are commits |
 | a model server on this machine | the step `local` asks it, and the coach does if a model is set |
 
@@ -57,7 +57,7 @@ with `uv run babregen-slm web`. The [tutorial](tutorial.qmd) shows the install.
 
 Every start of the command line checks the installed babregen. If babregen is missing, or
 lacks a module that this package calls, every command stops with one line and the exit
-code 2. A babregen later than 0.13.0 is accepted.
+code 2. A babregen later than 0.15.0 is accepted.
 
 ## The first start
 

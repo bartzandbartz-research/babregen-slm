@@ -41,7 +41,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (0, 13, 0)
+MINIMUM_BABREGEN = (0, 15, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -193,8 +193,10 @@ def require_babregen() -> str:
 
     There is no upper bound. The lower bound is what this package calls: the modules
     ``babregen.studyplan`` and ``babregen.studyfacts``, which exist from 0.12.0 on, and the
-    generator of a plan and ``add-deviation``, which exist from 0.13.0 on, so
-    that a checkout of babregen before its release is accepted too.
+    generator of a plan and ``add-deviation``, which exist from 0.13.0 on, and the
+    sampling of that generator, which exists from 0.15.0 on. The check looks at what
+    is there and not at the number, so that a checkout of babregen before its release
+    is accepted too.
 
     Raises:
         UnsupportedBabregen: If babregen is not installed or lacks a module.
@@ -219,6 +221,11 @@ def require_babregen() -> str:
             f"babregen {text} is installed, and it has no module {exc.name}. This "
             f"package needs babregen {_range()}."
         ) from exc
+    if not hasattr(babregen.studyplan.Generator, "options"):  # from 0.15.0 on
+        raise UnsupportedBabregen(
+            f"babregen {text} is installed, and the generator of its plan names no "
+            f"sampling. This package needs babregen {_range()}."
+        )
     return text
 
 
