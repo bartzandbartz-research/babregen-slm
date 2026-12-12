@@ -5,8 +5,9 @@
 
 The two human steps through the interface, over a real socket, in projects that lie in a
 subdirectory of their repository. The answers are dummy answers that a helper writes from the
-data of the page, in a temporary project; nothing here is a human rating. The operator steps
-of a gate (the two agents, assign, seal) are done by the test between the requests.
+data of the page, in a temporary project; nothing here is a human rating. The steps
+of a gate before its seal (the two proposals, assign, seal) are done by the test between the requests, as
+the button "Prepare the gate" of the page Study does them.
 """
 
 from __future__ import annotations
@@ -63,31 +64,28 @@ def operator_section(web, address):
     return web.get(address).body.split("<h2>Next")[1].split("Run the check")[0]
 
 
-def test_the_page_tells_the_operator_what_to_run_for_each_agent(web, flow):
-    """The rater can hand over the step: brief, output, prompt and the command that follows;
-    the agent steps wait, they are no error, and they still have no form."""
+def test_the_page_of_an_unsealed_gate_points_to_the_button_of_the_page_study(web, flow):
+    """A gate that is started and not sealed has no form on its page, whatever step is next:
+    the page says that the page Study prepares it, and it names no brief, no prompt and no
+    command line for a terminal. The step is a to do, no error."""
     address, started = start_gate(web, flow)
-    rel = flow.dir.relative_to(flow.root).as_posix()
     job = web.get(f"/jobs/{started.id}").body
-    assert "second role" in job and f"{rel}/sealed/first.toml" in job
+    assert "Prepare the gate" in job and "operator" not in job
 
-    def told(which, then):
+    def told():
         part = operator_section(web, address)
-        assert f"<code>{rel}/BRIEF-{which}.md</code>" in part
-        assert f"<code>{rel}/sealed/{which}.toml</code>" in part
-        assert f">Follow {rel}/BRIEF-{which}.md exactly.</pre>" in part
-        assert f">uv run babregen gate {then} {rel}</pre>" in part
-        assert "hand it to the operator" in part
-        assert "Waiting for: " in part
-        assert "<form" not in part and 'class="error"' not in part
+        assert reviews.PREPARE_TEXT in part.replace("&#x27;", "'")
+        assert "BRIEF-" not in part and "uv run babregen" not in part
+        assert "operator" not in part and "<form" not in part
+        assert 'class="error"' not in part
 
-    told("first", "assign")
+    told()  # the first proposal is missing
     flow.write_first()
-    assert "BRIEF-" not in operator_section(web, address)
+    told()  # the assignment is not drawn
     gate.assign(flow.spec, flow.dir)
-    told("second", "seal")
+    told()  # the second proposal is missing
     flow.write_second()
-    assert "BRIEF-" not in operator_section(web, address)
+    told()  # the seal is not made
 
 
 def test_a_gate_from_its_start_to_verdicts_toml(web, flow):
@@ -97,24 +95,21 @@ def test_a_gate_from_its_start_to_verdicts_toml(web, flow):
         r"regen/runs/gate/\d{4}-\d\d-\d\d-core\.calc/gate\.toml", started.files[0]
     )
     page = web.get(address).body
-    # who acts: an operator, with the command; no button for the agents, assign or seal
-    assert (
-        "<strong>operator</strong> acts" in page
-        and "The first agent writes its proposal" in page
-    )
+    # no button for the proposals, assign or seal: the page Study prepares the gate
+    assert "the first proposal is missing: prepare the gate" in page
     assert "Whoever drew and sealed the proposals does not rate." in page
     assert "<form" not in page.split("<h2>Next")[1].split("Run the check")[0]
-    assert web.post(f"{address}agent", {"role": "gate-first"}).status in (
+    assert web.post(f"{address}agent", {"role": "gate-propose"}).status in (
         400,
         404,
         405,
         409,
     )
     flow.write_first()
-    assert "uv run babregen gate assign" in web.get(address).body
+    assert "the assignment is not drawn: prepare the gate" in web.get(address).body
     gate.assign(flow.spec, flow.dir)
     flow.write_second()
-    assert "uv run babregen gate seal" in web.get(address).body
+    assert "the seal is not made: prepare the gate" in web.get(address).body
     gate.seal(flow.spec, flow.dir)
     # the seal is committed from the page, with the files of the start that are not committed
     page = web.get(address).body
@@ -990,11 +985,19 @@ def test_babregen_ui_approve_is_a_command_of_the_terminal(
         ("format = 2\n", "format must be 1"),
         (
             'format = 1\n[[agent]]\nrole = "gate-first"\nargv = ["x"]\ntimeout_s = 5\n',
-            "the role gate-first has no button",
+            "role must be one of coding-propose, coding-check, gate-propose",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "gate-second"\nargv = ["x"]\ntimeout_s = 5\n',
-            "operator in a terminal",
+            'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{stage}", "{dir}", "{model}"]\ntimeout_s = 5\n',
+            None,
+        ),
+        (
+            'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{brief}"]\ntimeout_s = 5\n',
+            "{brief} is not a word that is replaced; only {stage}, {dir}, {model} are",
+        ),
+        (
+            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{model}", "{brief}", "{target}"]\ntimeout_s = 5\n',
+            None,
         ),
         (
             'format = 1\n[[agent]]\nrole = "other"\nargv = ["x"]\ntimeout_s = 5\n',
@@ -1014,7 +1017,7 @@ def test_babregen_ui_approve_is_a_command_of_the_terminal(
         ),
         (
             'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{dir}"]\ntimeout_s = 5\n',
-            "{dir} is not a word that is replaced",
+            "{dir} is not a word that is replaced; only {brief}, {target}, {model} are",
         ),
         (
             'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{brief"]\ntimeout_s = 5\n',
@@ -1047,7 +1050,7 @@ def test_babregen_ui_approve_is_a_command_of_the_terminal(
         ("format = 1\n[[agent]\n", "invalid TOML"),
     ],
 )
-def test_the_agents_file_is_loaded_strictly_and_a_gate_role_is_refused_with_its_reason(
+def test_the_agents_file_is_loaded_strictly_and_each_role_names_only_its_words(
     tmp_path, text, message
 ):
     from babregen._tools import ConfigurationError
@@ -1080,15 +1083,15 @@ def test_the_template_of_babregen_example_agents_loads_and_names_only_the_two_wo
     (tmp_path / "regen").mkdir()
     (tmp_path / "regen" / "agents.toml").write_text(template)
     found = agents.load_agents(tmp_path)
-    assert [a.role for a in found] == ["coding-propose", "coding-check"]
+    assert [a.role for a in found if a.role in agents.CODING_ROLES] == [
+        "coding-propose",
+        "coding-check",
+    ]
     assert (
-        agents.expand(found[0], "d/BRIEF.md", "d/proposals")[2]
+        agents.expand(found[0], {"brief": "d/BRIEF.md", "target": "d/proposals"})[2]
         == "Read d/BRIEF.md and write the proposals below d/proposals."
     )
-    assert (
-        "gate-first" not in [a.role for a in found]
-        and "operator in a terminal" in template
-    )
+    assert "gate-first" not in [a.role for a in found]
 
 
 def test_an_agent_that_runs_too_long_is_stopped_and_the_job_says_why(
@@ -1105,12 +1108,12 @@ def test_an_agent_that_runs_too_long_is_stopped_and_the_job_says_why(
     assert LOG_MARK not in cweb.get(f"/jobs/{job.id}").body
 
 
-def test_the_checking_agent_has_a_button_only_once_a_proposal_exists_and_a_gate_role_never(
+def test_the_checking_agent_has_a_button_only_once_a_proposal_exists_and_the_gate_role_never(
     cweb, project, tmp_path
 ):
     address = own_in_and_committed(cweb, project, tmp_path)
     assert cweb.post(f"{address}agent", {"role": "coding-check"}).status in (400, 409)
-    for role in ("gate-first", "gate-second", "", "coding-propose; rm", "../x"):
+    for role in ("gate-first", "gate-propose", "", "coding-propose; rm", "../x"):
         assert cweb.post(f"{address}agent", {"role": role}).status == 400
     assert "Run the checking agent" not in cweb.get(address).body
 

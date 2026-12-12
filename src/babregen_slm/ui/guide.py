@@ -31,7 +31,7 @@ from babregen.spec import RegenSpec, module_path
 from babregen.studyplan import Control, StudyPlan, UiConfig
 
 from babregen_slm.preflight import generator_gap, scan_home_leaks, setup_hash_gap
-from babregen_slm.ui import status
+from babregen_slm.ui import agents, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
@@ -41,7 +41,6 @@ __all__ = ["LEADS", "NO_PLAN", "WHO", "Action", "decide", "next_action"]
 WHO = {
     "browser": "You act, in the browser.",
     "terminal": "You act, in a terminal, in the project root.",
-    "operator": "An operator acts, in a terminal, in the project root.",
     "wait": "Nobody acts: the step runs.",
     "nobody": "Nobody acts.",
 }
@@ -869,25 +868,55 @@ def _run(
     )
 
 
+def _prepare(root: Path, ui: UiConfig, holds: str, started: bool) -> Action:
+    """The preparation of the gate: one press runs ``babregen gate prepare``, which starts
+    the gate if it is not started, lets the proposer write the two proposals, draws the
+    assignment and seals. It prints counts only, so the rater may press it. The press is
+    a Stop that says what is missing, if the command of the role ``gate-propose`` cannot
+    run: the file, the role, the model of the plan or the approval."""
+    title = "prepare the gate again" if started else "prepare the gate"
+    try:
+        agents.command_of(root, agents.GATE_ROLE, {"model": _model(ui)})
+    except agents.NotApproved as exc:
+        return Action(
+            "gate-agent", title, "terminal", str(exc), command=agents.APPROVE_COMMAND,
+            after="Then load this page again.", lead="Stop",
+        )  # fmt: skip
+    except ConfigurationError as exc:
+        return Action("gate-agent", title, "terminal", str(exc), lead="Stop")
+    now = (
+        "The gate is started and not sealed: a step whose file exists is not repeated, "
+        "so the press goes on where the last one stopped."
+        if started
+        else f"{holds.removeprefix('not started: ').capitalize()} of the study get a gate."
+    )
+    return Action(
+        "gate-prepare",
+        title,
+        "browser",
+        f"{now} One press starts the gate, lets the proposer of regen/agents.toml write the "
+        "first proposals, draws the assignment, lets it write the second proposals and "
+        "seals the gate. The log shows counts only, never a verdict or a reason, so you "
+        "may press it and still rate. Do not open anything below gate/sealed/ before the "
+        "last rating is taken in.",
+        title,
+        _step("gate-prepare"),
+    )
+
+
 def _review(
     kind: str,
     stage: status.Stage,
     reviews: tuple[status.ReviewDir, ...],
     study: str,
-    model: str = "",
+    root: Path,
+    ui: UiConfig,
 ) -> Action:
     """The gate or the coding: its start, or the page of its directory."""
-    if stage.command:
-        scripted = stage.command.startswith("bash ")
-        return Action(
-            "gate-start",
-            "start and seal the gate" if scripted else "start the gate",
-            "operator",
-            status.OPERATOR_NOTE if scripted else status.START_NOTE,
-            command=status.operator_lines(stage.command, model),
-            after=status.AFTER_SCRIPT if scripted else "",
-        )
     mine = next((r for r in reviews if r.path == f"{study}/{kind}"), None)
+    step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
+    if kind == "gate" and (mine is None or step in status.PREPARE_STEPS):
+        return _prepare(root, ui, stage.holds, mine is not None)
     if mine is None:
         return Action(
             "coding-start",
@@ -898,21 +927,6 @@ def _review(
             "an agent proposes. A control is no run and is not coded here.",
             "start the coding",
             _step("coding-start"),
-        )
-    step = mine.raw.next_step if mine.raw is not None else ""
-    if kind == "gate" and step in status.OPERATOR_STEPS:
-        command = status.GATE_COMMANDS.get(step, "").replace("{dir}", mine.path)
-        return Action(
-            "gate-operator",
-            f"the gate waits for the operator: {mine.next.split(': ', 1)[-1]}",
-            "operator",
-            "The interface has no button for the proposals and the seal of a gate, "
-            "because whoever draws and seals them does not rate. The page of the gate "
-            "shows the brief and the prompt for the agent. Do not open anything below "
-            "gate/sealed/.",
-            f"open the {kind}",
-            f"/review/{mine.id}/",
-            command,
         )
     return Action(
         kind,
@@ -1107,4 +1121,4 @@ def next_action(
             "/study/commit",
             also=(("check the records first", _step("check")),),
         )
-    return _review(upcoming.name, upcoming, reviews, study, _model(ui))
+    return _review(upcoming.name, upcoming, reviews, study, root, ui)

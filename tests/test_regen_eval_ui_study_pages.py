@@ -199,10 +199,11 @@ def test_ignored_files_and_the_gate_stay_out_of_the_commit(sub):
 # --- the reload ----------------------------------------------------------------------------
 
 
-def test_the_setup_page_never_reloads_and_the_page_study_reloads_for_the_operator(sub):
+def test_the_setup_page_never_reloads_and_the_page_study_reloads_only_for_a_job(sub):
     """Sound: the setup page holds the form of the study directory, so it never reloads
     itself, and a reload would empty what is typed. The page Study holds no field to type
-    in, and it reloads while a gate waits for the operator. R3-24 (reading only) is what
+    in, and it reloads only while a job runs or a chain is on, no longer for a gate that waits
+    for an operator. R3-24 (reading only) is what
     it does hide: the list "The results of the study" is a ``<details>`` without
     ``open``, which every reload closes again."""
     from babregen import load_spec
@@ -222,7 +223,7 @@ def test_the_setup_page_never_reloads_and_the_page_study_reloads_for_the_operato
         page = web.get("/study").body
     assert 'data-refresh="0"' in setup
     main = page.split("<main>", 1)[1].split("</main>")[0]
-    assert 'data-refresh="10"' in page
+    assert 'data-refresh="0"' in page and 'data-refresh="10"' not in page
     assert not re.search(r"<(textarea|select)\b|<input type=\"text\"", main)
     # the panel of the coach beside it holds buttons and no field either
     assert not re.search(r"<(textarea|select)\b", page)

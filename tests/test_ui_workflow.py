@@ -9,21 +9,22 @@ tests walk the states of a unit and of a gate and look at that line, compare the
 interface with the commands of the tutorial ``docs/tutorials/step-by-step.qmd``, and take one
 unit from the start page to a complete gate.
 
-Eight of these tests failed against 0.3.1: the row of a gate that waits for the operator said
-neither "terminal" nor the command, the overview did not reload while it waited, a coding in
+Eight of these tests failed against 0.3.1: the row of a gate that waits said neither
+"terminal" nor the command, the overview did not reload while it waited, a coding in
 progress had no link in the row of its unit, and two next lines had their link only in the
 cell above. A helper that cannot reach the state a test needs raises `Precondition`.
 
 Everything here is a FIXTURE in a temporary project; the proposals and ratings are dummy
-data. The operator steps of a gate run exactly the commands that the page of the gate prints.
+data. The steps of a gate before its seal are what the button "Prepare the gate" of the page
+Study runs (``gate assign`` and ``gate seal`` here, through their functions); no page of the
+gate prints a command for them.
 """
 
 from __future__ import annotations
 
 import html as _html
 import re
-import shlex
-from contextlib import chdir, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -126,20 +127,9 @@ def start_gate(web: Browser, flow: SubFlow) -> str:
     return address_of(web, "gate")
 
 
-def printed_command(page: str, word: str) -> list[str]:
-    """The arguments of the ``babregen gate <word> DIR`` line that a gate page prints."""
-    found = re.search(
-        rf'<pre class="log">uv run (babregen gate {word} [^<]+)</pre>', page
-    )
-    need(found, f"the page of the gate prints no command for {word}")
-    return shlex.split(_html.unescape(found.group(1)))[1:]
-
-
-def operator_runs(flow: SubFlow, page: str, word: str) -> None:
-    """The operator copies the command from the page into a terminal in the project root."""
-    with chdir(flow.root):
-        code = cli.main(printed_command(page, word))
-    need(code == 0, f"babregen gate {word} ended with code {code}")
+def take(flow: SubFlow, word: str) -> None:
+    """The step of the gate that the preparation takes, through its function."""
+    {"assign": gate.assign, "seal": gate.seal}[word](flow.spec, flow.dir)
 
 
 # -- the steps that the overview proposes for a unit
@@ -232,12 +222,12 @@ def test_a_coding_in_progress_is_linked_from_the_row_of_its_unit(flow, web):
     assert f"/review/{review.id}/" in links(cell), text_of(cell)
 
 
-# -- the gate on the overview, operator step by operator step
+# -- the gate on the overview, step by step
 
 
-def test_the_setup_page_follows_the_gate_after_each_operator_step(flow, web):
-    """What the interface shows changes with each step that the operator takes in a terminal,
-    on a plain reload, and every line links the page of the gate."""
+def test_the_setup_page_follows_the_gate_after_each_step_of_the_preparation(flow, web):
+    """What the interface shows changes with each step that the preparation takes, on a
+    plain reload, and every line links the page of the gate."""
     address = start_gate(web, flow)
     seen = []
 
@@ -250,57 +240,44 @@ def test_the_setup_page_follows_the_gate_after_each_operator_step(flow, web):
     look("write-first")
     flow.write_first()
     look("assign")
-    operator_runs(flow, web.get(address).body, "assign")
+    take(flow, "assign")
     look("write-second")
     flow.write_second()
     look("seal")
-    operator_runs(flow, web.get(address).body, "seal")
+    take(flow, "seal")
     look("commit-seal")
     assert len(set(seen)) == 5
 
 
-@pytest.mark.parametrize("step", ["write-first", "write-second"])
-def test_a_row_that_waits_for_an_agent_says_that_the_step_is_taken_in_a_terminal(
+@pytest.mark.parametrize("step", status.PREPARE_STEPS)
+def test_a_row_of_an_unsealed_gate_says_to_prepare_it_and_links_its_page(
     flow, web, step
 ):
-    """This is the line that stopped the owner at mathregen.primes in 0.3.1: it said "waiting
-    for the operator" and "open the gate", and not that somebody has to act in a terminal.
-    """
+    """In 0.3.1 the row said "waiting for the operator" and "open the gate", and not that
+    somebody has to act. It now says what is missing and that the gate is prepared, and it
+    names no terminal and no operator."""
     address = start_gate(web, flow)
-    if step == "write-second":
+    if step in ("assign", "write-second", "seal"):
         flow.write_first()
-        operator_runs(flow, web.get(address).body, "assign")
+    if step in ("write-second", "seal"):
+        take(flow, "assign")
+    if step == "seal":
+        flow.write_second()
     line = next_line(overview(web))
     need(status.GATE_NEXT[step] in text_of(line), text_of(line))
-    need("waiting for:" in text_of(line), text_of(line))
+    need("This step is taken on the page of the gate." in text_of(line), text_of(line))
     need(address in links(line), "the row no longer links the page of the gate")
-    assert "terminal" in text_of(line), text_of(line)
+    assert "prepare the gate" in text_of(line)
+    assert "terminal" not in text_of(line) and "operator" not in text_of(line)
 
 
-@pytest.mark.parametrize("word", ["assign", "seal"])
-def test_a_row_that_waits_for_a_command_shows_the_command_with_its_directory(
-    flow, web, word
-):
+def test_no_page_reloads_itself_for_a_gate_that_is_not_sealed(flow, web):
+    """Nobody changes the state of the gate between two requests any more: the button of
+    the page Study takes the steps, and its job page reloads while it runs. The page of the
+    gate and the setup page stay still (the page Study: test_regen_eval_ui_study_pages).
+    """
     address = start_gate(web, flow)
-    flow.write_first()
-    if word == "seal":
-        operator_runs(flow, web.get(address).body, "assign")
-        flow.write_second()
-    command = " ".join(
-        ["uv", "run", "babregen", *printed_command(web.get(address).body, word)]
-    )
-    need(command.endswith(flow.dir.relative_to(flow.root).as_posix()), command)
-    line = next_line(overview(web))
-    need(status.GATE_NEXT[word] in text_of(line), text_of(line))
-    assert command in text_of(line), text_of(line)
-
-
-def test_the_gate_page_reloads_itself_while_the_gate_waits_for_the_operator(flow, web):
-    """The operator changes the state without a request, so the page of the gate looks
-    again by itself. The setup page holds a form and never reloads, and the page Study
-    reloads for the operator (test_regen_eval_ui_study_pages)."""
-    address = start_gate(web, flow)
-    need('data-refresh="5"' in web.get(address).body, "the gate page does not reload")
+    need('data-refresh="0"' in web.get(address).body, "the gate page reloads itself")
     need('<body data-refresh="0"' in overview(web), "the setup page reloads itself")
 
 
@@ -311,9 +288,9 @@ def test_a_seal_that_cannot_be_pushed_does_not_end_the_gate(flow, web):
     flow.upstream()
     address = start_gate(web, flow)
     flow.write_first()
-    operator_runs(flow, web.get(address).body, "assign")
+    take(flow, "assign")
     flow.write_second()
-    operator_runs(flow, web.get(address).body, "seal")
+    take(flow, "seal")
     page = web.get(address).body
     assert "A push is needed only if the branch has an upstream" in page
     done = wait_job(web, press(web, address, "commit", page))
@@ -338,18 +315,6 @@ def test_a_seal_that_cannot_be_pushed_does_not_end_the_gate(flow, web):
     assert "pushed = false" in (flow.dir / "gate-blind.html").read_text(
         encoding="utf-8"
     )
-
-
-def test_the_page_of_a_waiting_gate_holds_everything_the_operator_needs(flow, web):
-    """The page behind "open the gate" has the rest: the prompt for the
-    agent, the file it writes and the command that follows, each with the directory."""
-    address = start_gate(web, flow)
-    rel = flow.dir.relative_to(flow.root).as_posix()
-    page = web.get(address).body
-    assert f"Follow {rel}/BRIEF-first.md exactly." in page
-    assert f"<code>{rel}/sealed/first.toml</code>" in page
-    assert printed_command(page, "assign") == ["gate", "assign", rel]
-    assert "terminal" in page
 
 
 # -- the interface against the tutorial
@@ -477,8 +442,7 @@ def follow(line: str, start: str) -> str:
 @pytest.mark.slow
 def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
     """Every step is found from what the interface shows: the next line of the overview, the
-    buttons of the pages, and for the operator the prompt and the commands that the page of
-    the gate prints. Nothing is known from outside but the dummy proposals and ratings.
+    buttons of the pages. Nothing is known from outside but the dummy proposals and ratings.
     """
     flow.upstream()
     git(flow.root, "rm", "-q", "regen/ui.toml")
@@ -506,15 +470,13 @@ def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
         rel = flow.dir.relative_to(flow.root).as_posix()
         # the overview sends the unit to the page of its gate
         address = follow(next_line(overview(web)), "/review/gate-")
-        # the operator: first agent, assign, second agent, seal, as the page says
+        # the steps that the button "Prepare the gate" takes: here the test takes them
         page = web.get(address).body
-        assert f"Follow {rel}/BRIEF-first.md exactly." in page
+        assert "prepare the gate" in page and "BRIEF-first.md" not in page
         flow.write_first()
-        operator_runs(flow, web.get(address).body, "assign")
-        page = web.get(address).body
-        assert f"Follow {rel}/BRIEF-second.md exactly." in page
+        take(flow, "assign")
         flow.write_second()
-        operator_runs(flow, web.get(address).body, "seal")
+        take(flow, "seal")
         # the rater: commit and push the seal, then page, rating, intake and commit per stage
         for action in ("commit", "push"):
             done = wait_job(web, press(web, address, action))

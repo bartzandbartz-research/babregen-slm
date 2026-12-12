@@ -339,11 +339,12 @@ def test_the_job_of_a_review_commit_links_back_to_its_directory(tmp_path):
 # -- sound: the owner's walk of 2026-12-05 ----------------------------------------------------------
 
 
-def test_a_gate_started_and_committed_in_the_browser_goes_on_after_the_seal_of_the_operator(
+def test_a_gate_started_and_committed_in_the_browser_goes_on_after_its_seal(
     tmp_path,
 ):
     """The gate is started by the step of the interface, the start is committed by the button
-    of its job ("gate(...): start"), the operator seals in a terminal. The commit of the seal
+    of its job ("gate(...): start"), the seal is made by the commands that the step "Prepare
+    the gate" runs (here the test runs them). The commit of the seal
     then lists one file, the gate ends complete with a clean tree, and the check finds
     nothing. What the page says while it waits is pinned here too (known finding 1)."""
     from ui_review_helpers import hidden
@@ -364,12 +365,11 @@ def test_a_gate_started_and_committed_in_the_browser_goes_on_after_the_seal_of_t
         waiting = web.get(address).body
         said = text(waiting)
         assert (
-            "operator acts" in said and f"Follow {rel}/BRIEF-first.md exactly." in said
+            "person acts" in said
+            and "the first proposal is missing: prepare the gate" in said
         )
-        assert (
-            f"babregen gate assign {rel}" in said
-            and "<form" not in waiting.split("<main>")[1].split("</main>")[0]
-        )
+        assert "operator" not in said and "BRIEF-first.md" not in said
+        assert "<form" not in waiting.split("<main>")[1].split("</main>")[0]
         checked = wait_job(web, web.post("/step/gate-check", {"dir": rel}))
         assert checked.summary == "reached started: 0 problems"
         flow.operator()

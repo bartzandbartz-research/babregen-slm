@@ -80,8 +80,8 @@ git ignores and the gate stay out of the commit, and a file that appears between
 the button stops the commit. A run record or a mutation report of an odd shape, and a file
 without the right to read, are listed and leave the rest of the page. A record of the study
 that cannot be read is said by the page Study, which then does not call the study done. The
-setup page holds a field and never reloads itself, and the page Study holds none and reloads while
-a gate waits for the operator."""
+setup page holds a field and never reloads itself, and the page Study holds none and reloads only
+while a job runs or the chain of runs is on."""
 reason = """
 The overview was the page that a person read before every step, and it contradicted git and
 babregen report: the bar said 0 where the row said 2, a run.toml whose generator was a text
@@ -98,7 +98,7 @@ evaluations = [
     "test_one_odd_mutation_report_does_not_take_the_pages_down",
     "test_a_file_without_the_right_to_read_is_listed_and_the_page_goes_on",
     "test_a_record_that_cannot_be_read_is_said_in_the_table_of_the_study",
-    "test_the_setup_page_never_reloads_and_the_page_study_reloads_for_the_operator",
+    "test_the_setup_page_never_reloads_and_the_page_study_reloads_only_for_a_job",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -238,3 +238,8 @@ evaluations = [
     "test_a_page_with_a_field_is_not_reloaded_for_the_coach",
 ]
 decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_ui_gate_prepare.py"
+kind = "test"
+note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"

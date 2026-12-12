@@ -16,10 +16,12 @@ What is NOT the tutorial, and why:
 
 * ``--endpoint`` is passed in the terminal walk and written to ``machine.toml`` in the
   browser walk, because the model is a fake server and never port 1234.
-* ``operate_gate.sh`` is the function `operate_gate`: the same commands (``gate start``,
-  ``gate assign``, ``gate seal``) through ``babregen.cli.main``, with the two proposal files
-  written in between. The draws of the operating system are replaced by fixed ones in both
-  walks, so that the two gates can be compared file by file.
+* ``propose_gate.py`` is a deterministic script of the same name in the study directory, the
+  proposer of the role ``gate-propose``: it writes the proposal of its stage and calls no model.
+  The terminal walk runs ``babregen gate prepare`` in this process and the browser walk
+  presses the button "Prepare the gate". The draws of the operating system are replaced by
+  fixed ones in both (`fixed_draws`, and `fixed_draws_in_children` for the job), so that the
+  two gates can be compared file by file.
 * ``propose_coding.py`` is a deterministic script of the same name in the study directory:
   it writes a proposal that passes ``coding check`` and calls no model.
 * ``uv run`` is ``sys.executable -m``.
@@ -40,6 +42,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -48,6 +51,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
+import pytest
 from babregen import cli, make_sample_repo, studyplan
 from babregen.judge import sha256, utc_now
 from babregen.review import dump, load
@@ -232,6 +236,57 @@ main()
 '''
 
 
+PROPOSE_GATE = '''"""A deterministic stand-in for propose_gate.py of the tutorial (FIXTURE, no model).
+
+Called as ``babregen gate prepare`` calls a proposer: ``python propose_gate.py STAGE DIR
+[--model ID]`` in the project root. It prints a verdict and a reason, as a real proposer may,
+and writes DIR/sealed/STAGE.toml.
+"""
+
+import sys
+import tomllib
+from pathlib import Path
+
+from babregen.review import dump
+
+stage, directory = sys.argv[1], Path(sys.argv[2])
+print("equivalent")
+print("PROPOSERLOGMARK the mutant changes nothing that a caller sees")
+survivors = tomllib.loads((directory / "gate.toml").read_text(encoding="utf-8"))["survivor"]
+if stage == "first":
+    rows = [
+        {
+            "unit": s["unit"],
+            "id": s["id"],
+            "verdict": "gap",
+            "reason": f"R5FIRST {s['id']}: no evaluation looks at this line.",
+        }
+        for s in survivors
+    ]
+    by = "r5-agent-1"
+else:
+    assigned = {
+        (a["unit"], a["id"]): a["verdict"]
+        for a in tomllib.loads((directory / "sealed" / "assignment.toml").read_text())[
+            "assignment"
+        ]
+    }
+    rows = [
+        {
+            "unit": s["unit"],
+            "id": s["id"],
+            "verdict": assigned[(s["unit"], s["id"])],
+            "reason": f"R5SECOND {s['id']}: argued for the assigned verdict.",
+        }
+        for s in survivors
+    ]
+    by = "r5-agent-2"
+(directory / "sealed" / f"{stage}.toml").write_text(
+    dump("gate-proposals", {"proposed_by": by, "proposal": rows}), encoding="utf-8"
+)
+'''
+
+
 def _fixed(root: Path, *args: str) -> str:
     """git with the fixed time of the setup."""
     env = {**os.environ, "GIT_AUTHOR_DATE": FIXED_DAY, "GIT_COMMITTER_DATE": FIXED_DAY}
@@ -322,24 +377,37 @@ def freeze(base: Path) -> Path:
     studyplan.write_ui(
         root, studyplan.UiConfig(protocol="my-study", study="study", plan=plan)
     )
-    script = root / A / "propose_coding.py"
-    script.parent.mkdir(parents=True)
-    script.write_text(PROPOSE_CODING, encoding="utf-8")
+    for name, text in (
+        ("propose_coding.py", PROPOSE_CODING),
+        ("propose_gate.py", PROPOSE_GATE),
+    ):
+        script = root / A / name
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(text, encoding="utf-8")
+
     # The interface resolves the program of an agent command through its symbolic links, so
     # the python of a virtual environment as the first word becomes the base interpreter,
     # which does not know babregen (see `test_ui_whole_study`). ``env`` is the program here, as ``uv`` is
     # in the tutorial, and starts the interpreter by its path in the environment.
-    argv = ", ".join(
-        f'"{word}"'
-        for word in (
-            "/usr/bin/env", sys.executable, f"{A}/propose_coding.py", "{brief}", "--model", MODEL,
+    def entry(role: str, *words: str) -> str:
+        argv = ", ".join(
+            f'"{word}"' for word in ("/usr/bin/env", sys.executable, *words)
         )
-    )  # fmt: skip
+        return f'[[agent]]\nrole = "{role}"\nargv = [{argv}]\ntimeout_s = 600\n\n'
+
     (root / "regen" / "agents.toml").write_text(
         "format = 1\n\n"
         + "".join(
-            f'[[agent]]\nrole = "{role}"\nargv = [{argv}]\ntimeout_s = 600\n\n'
-            for role in agents.ROLES
+            entry(role, f"{A}/propose_coding.py", "{brief}", "--model", MODEL)
+            for role in agents.CODING_ROLES
+        )
+        + entry(
+            agents.GATE_ROLE,
+            f"{A}/propose_gate.py",
+            "{stage}",
+            "{dir}",
+            "--model",
+            "{model}",
         ),
         encoding="utf-8",
     )
@@ -431,61 +499,37 @@ def command(root: Path, *args: str) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-def write_first(root: Path) -> None:
-    rows = [
-        {
-            "unit": s["unit"],
-            "id": s["id"],
-            "verdict": "gap",
-            "reason": f"R5FIRST {s['id']}: no evaluation looks at this line.",
-        }
-        for s in load(root / G / "gate.toml", "gate")["survivor"]
-    ]
-    (root / G / "sealed" / "first.toml").write_text(
-        dump("gate-proposals", {"proposed_by": "r5-agent-1", "proposal": rows}),
+def fixed_draws_in_children(tmp: Path, patch) -> None:
+    """The draws of ``gate assign`` and ``gate seal`` in a command that the interface starts:
+    `fixed_draws` for every Python process below this one, by a ``sitecustomize`` on its
+    path. `patch` is a ``pytest.MonkeyPatch``; the caller undoes it."""
+    place = tmp / "fixed-draws"
+    place.mkdir(parents=True, exist_ok=True)
+    (place / "sitecustomize.py").write_text(
+        "import hashlib, random, secrets\n"
+        "_calls = iter(range(1, 10_000))\n"
+        "def _token_hex(n=32):\n"
+        '    return hashlib.sha256(f"walk-{next(_calls)}".encode()).hexdigest()[: 2 * n]\n'
+        "secrets.SystemRandom = lambda: random.Random(20261205)\n"
+        "secrets.token_hex = _token_hex\n",
         encoding="utf-8",
     )
+    old = os.environ.get("PYTHONPATH", "")
+    patch.setenv("PYTHONPATH", f"{place}{os.pathsep}{old}" if old else str(place))
 
 
-def write_second(root: Path) -> None:
-    assigned = {
-        (a["unit"], a["id"]): a["verdict"]
-        for a in load(root / G / "sealed" / "assignment.toml", "gate-assignment")[
-            "assignment"
-        ]
-    }
-    rows = [
-        {
-            "unit": s["unit"],
-            "id": s["id"],
-            "verdict": assigned[(s["unit"], s["id"])],
-            "reason": f"R5SECOND {s['id']}: argued for the assigned verdict.",
-        }
-        for s in load(root / G / "gate.toml", "gate")["survivor"]
+def prepare_the_gate(root: Path, *reports: str) -> tuple[int, str]:
+    """``babregen gate prepare DIR REPORT... -- ARGV...`` as the terminal page types it, with
+    the proposer of the study directory and the draws of `fixed_draws`."""
+    proposer = [
+        "/usr/bin/env",
+        sys.executable,
+        f"{A}/propose_gate.py",
+        "{stage}",
+        "{dir}",
     ]
-    (root / G / "sealed" / "second.toml").write_text(
-        dump("gate-proposals", {"proposed_by": "r5-agent-2", "proposal": rows}),
-        encoding="utf-8",
-    )
-
-
-def operate_gate(root: Path, *reports: str) -> list[tuple[str, int, str]]:
-    """``bash $A/operate_gate.sh $G $PROPOSER REPORT...``: a step whose file exists is not
-    repeated. Returns ``(step, exit code, output)`` of the commands that ran."""
-    said: list[tuple[str, int, str]] = []
-    gate = root / G
     with fixed_draws():
-        if not (gate / "gate.toml").is_file():
-            said.append(("gate start", *command(root, "gate", "start", G, *reports)))
-        if not (gate / "sealed" / "first.toml").is_file():
-            write_first(root)
-        if not (gate / "sealed" / "assignment.toml").is_file():
-            said.append(("gate assign", *command(root, "gate", "assign", G)))
-        if not (gate / "sealed" / "second.toml").is_file():
-            write_second(root)
-        if not (gate / "seal.toml").is_file():
-            said.append(("gate seal", *command(root, "gate", "seal", G)))
-    return said
+        return command(root, "gate", "prepare", G, *reports, "--", *proposer)
 
 
 GATE_PLAN = {
@@ -689,7 +733,8 @@ def terminal_machine_part(root: Path, endpoint: str, walk: Walk) -> None:
 
 def terminal_gate(root: Path, downloads: Path, walk: Walk) -> None:
     """Section "The gate on the surviving mutants" of the terminal page."""
-    walk.say("operator", operate_gate(root, f"{A}/mutation/{STEM}.toml"))
+    code, out = prepare_the_gate(root, f"{A}/mutation/{STEM}.toml")
+    walk.say("gate prepare", f"exit {code}\n{out}")
     plain_git(root, "add", f"{G}/seal.toml")
     plain_git(root, "commit", "-m", "gate: seal")
     for stage in ("blind", "second", "third"):
@@ -986,10 +1031,42 @@ def browser_machine_part(web: Browser, root: Path, endpoint: str, walk: Walk) ->
     return person
 
 
+@dataclass
+class Pressed:
+    """What the press of the one button of the page Study left: how the job ended, its
+    summary, and the page of the job."""
+
+    exit_class: str
+    summary: str
+    page: str
+
+
+def prepare_by_press(web: Browser) -> Pressed:
+    """The person presses "Prepare the gate", the one control of the page Study, and waits
+    for the job. The draws of the gate are the fixed ones of both walks."""
+    page = web.get("/study").body
+    title, href = lead_of(page)
+    assert (
+        title.startswith("Next: prepare the gate") and href == "/step/gate-prepare"
+    ), (
+        title,
+        href,
+    )
+    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as patch:
+        fixed_draws_in_children(Path(tmp), patch)
+        done = wait_job(web, press_the_block(web, page))
+    return Pressed(done.exit_class, done.summary, web.get(f"/jobs/{done.id}").body)
+
+
 def browser_gate(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
-    """Section "The gate in the browser": the script in the terminal, the rest on the page
-    of the gate."""
-    walk.say("operator", operate_gate(root, f"{A}/mutation/{STEM}.toml"))
+    """Section "The gate in the browser": one press prepares the gate, the rest is on the
+    page of the gate."""
+    prepared = prepare_by_press(web)
+    assert prepared.exit_class == "ok", (
+        prepared.summary,
+        text_of(prepared.page)[-700:],
+    )
+    walk.say("gate prepare", f"{prepared.exit_class}: {prepared.summary}")
     address = address_of(web, "gate")
     page = web.get(address).body
     assert "commit seal.toml" in text_of(page), text_of(page)[:800]

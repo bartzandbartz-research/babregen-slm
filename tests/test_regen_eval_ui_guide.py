@@ -22,7 +22,7 @@ from conftest import git
 from ui_longhelp import fixture_report
 from ui_study_help import STUDY, UNIT, run, run_toml
 
-from babregen_slm.ui import config, guide, status
+from babregen_slm.ui import agents, config, guide, status
 from babregen_slm.ui.jobs import Job
 
 pytestmark = pytest.mark.regen
@@ -566,29 +566,62 @@ def test_the_machine_part_is_committed_once_after_the_check(sub):
     assert action.also == (("check the records first", "/step/check"),)
 
 
-def test_survivors_go_to_the_operator_with_a_command_and_no_link(sub):
+def proposer(sub, tmp_path, monkeypatch, approved: bool = True) -> None:
+    """``regen/agents.toml`` with the proposer of the gate, approved in a terminal."""
+    home = tmp_path / "config-home"
+    home.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    (sub / "regen" / "agents.toml").write_text(
+        'format = 1\n\n[[agent]]\nrole = "gate-propose"\n'
+        f'argv = ["{sys.executable}", "propose.py", "{{stage}}", "{{dir}}", "--model", "{{model}}"]\n'
+        "timeout_s = 60\n",
+        encoding="utf-8",
+    )
+    if approved:
+        assert (
+            agents.approve(
+                sub, ask=lambda q: "y", out=lambda t: None, is_terminal=lambda: True
+            )
+            == 1
+        )
+
+
+def test_survivors_are_prepared_by_one_press_of_a_button(sub, tmp_path, monkeypatch):
+    committed(sub)
+    proposer(sub, tmp_path, monkeypatch)
+    action = act(sub)
+    assert (action.state, action.lead, action.who) == (
+        "gate-prepare",
+        "Next",
+        "browser",
+    )
+    assert action.title == "prepare the gate" and action.href == "/step/gate-prepare"
+    assert not action.command and "counts only" in action.text
+
+
+def test_the_gate_without_its_proposer_stops_and_names_the_file_and_the_role(sub):
     committed(sub)
     action = act(sub)
-    assert action.state == "gate-start" and action.who == "operator"
+    assert (action.state, action.lead) == ("gate-agent", "Stop")
+    assert "regen/agents.toml does not exist for the role gate-propose" in action.text
+    assert not action.href and not action.command
+    (sub / "regen" / "agents.toml").write_text("format = 1\n", encoding="utf-8")
+    assert "regen/agents.toml has no entry for the role gate-propose" in act(sub).text
+
+
+def test_an_unapproved_proposer_stops_with_the_command_that_approves_it(
+    sub, tmp_path, monkeypatch
+):
+    committed(sub)
+    proposer(sub, tmp_path, monkeypatch, approved=False)
+    action = act(sub)
+    assert (action.state, action.lead, action.who) == ("gate-agent", "Stop", "terminal")
+    assert action.command == "babregen-slm web --approve"
+    assert (
+        "The command for gate-propose in regen/agents.toml is not approved"
+        in action.text
+    )
     assert not action.href
-    assert action.command.startswith(("bash ", "uv run babregen gate start "))
-    assert f"{STUDY}/gate" in action.command
-    assert action.text in (status.OPERATOR_NOTE, status.START_NOTE)
-
-
-def test_the_command_of_the_operator_script_starts_with_the_line_of_the_proposer(sub):
-    """A new terminal has no variable PROPOSER: the page sets it to the model of the
-    plan, in the line before the command of the script."""
-    (sub / STUDY).mkdir(parents=True, exist_ok=True)
-    (sub / STUDY / status.OPERATOR_SCRIPT).write_text("#!/bin/sh\n")
-    committed(sub)
-    action = act(sub)
-    assert action.state == "gate-start" and action.text == status.OPERATOR_NOTE
-    assert action.after == status.AFTER_SCRIPT  # what follows the terminal is said
-    first, second = action.command.splitlines()
-    assert first == "PROPOSER=m"
-    assert second.startswith(f"bash {STUDY}/operate_gate.sh {STUDY}/gate $PROPOSER ")
-    assert "The first line sets PROPOSER" in action.text
 
 
 def test_rejected_runs_without_a_coding_start_the_coding_of_the_runs(sub):

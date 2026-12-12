@@ -39,7 +39,7 @@ The package `ui` has one module per concern.
 | `status`, `guide` | the tables of the modules and of the study, and the one next action of the page "Study" |
 | `reviews`, `review_pages` | the pages of a gate or coding directory, the review page and the intake |
 | `commit` | the commit and the push of the files that a job wrote |
-| `agents` | the commands of the coding agents and their approval |
+| `agents` | the commands of the coding agents and of the proposer of the gate, and their approval |
 | `multipart` | the parser of the one upload, an answers file |
 | `config`, `project`, `results` | `machine.toml`, the project with its state directory, and the files of a result |
 | `coach_pages` | the page "Coach", the one module of `ui` that asks the coach |

@@ -207,26 +207,13 @@ def _upload_section(request: Request, spec: RegenSpec, info: status.ReviewDir) -
     )
 
 
-def _approval(root: Path, agent: agents.Agent) -> str:
-    """``yes``, ``no`` or ``unreadable`` (the approvals file cannot be read)."""
-    try:
-        return "yes" if agents.is_approved(root, agent) else "no"
-    except ConfigurationError:
-        return "unreadable"
-
-
 _APPROVAL_WORDS = {
-    "no": (
-        "is not approved, or something changed since it was approved: the command, a file of "
-        "the project that it names, or the program that its first word resolves to in the "
-        "environment of this server. Run <code>babregen-slm web --approve</code> in a terminal that "
-        "has the same PATH as the one that started the server."
-    ),
-    "unreadable": (
-        "cannot be checked: the file of the approvals cannot be read. Run "
-        "<code>babregen-slm web --approve</code> in a terminal."
-    ),
+    state: html.esc(text).replace(
+        agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
+    )
+    for state, text in agents.APPROVAL_WORDS.items()
 }
+"""`agents.APPROVAL_WORDS` as HTML, with the command of the terminal in code."""
 
 
 def _agent_form(request: Request, info: status.ReviewDir, role: str) -> str:
@@ -242,7 +229,7 @@ def _agent_form(request: Request, info: status.ReviewDir, role: str) -> str:
             "<code>regen/agents.toml</code> (<code>babregen example agents</code> prints a "
             "template) and approve it with <code>babregen-slm web --approve</code>.</p>"
         )
-    state = _approval(root, agent)
+    state = agents.approval_state(root, agent)
     if state != "yes":
         return f"<p>The command for <code>{role}</code> {_APPROVAL_WORDS[state]}</p>"
     field = html.Html(f'<input type="hidden" name="role" value="{role}">')
@@ -287,7 +274,7 @@ def _agent_section(request: Request, info: status.ReviewDir) -> str:
     present = bool(info.raw and info.raw.proposals)
     out += [
         _agent_form(request, info, role)
-        for role in agents.ROLES
+        for role in agents.CODING_ROLES
         if role == "coding-propose" or present
     ]
     out.append(_agent_state(info))
@@ -309,25 +296,8 @@ def _facts(root: Path, info: status.ReviewDir) -> str:
     return f'<dl class="facts">{rows}</dl>'
 
 
-def _operator(info: status.ReviewDir, step: reviews.Step) -> str:
-    """What the rater hands to the operator of an agent step: the brief, the file that the
-    agent writes, a prompt to copy and the command that follows."""
-    brief = html.esc(f"{info.path}/{step.brief}")
-    then = html.esc(step.then.replace("{dir}", info.path))
-    return (
-        "<p>If you rate, do not do this yourself: hand it to the operator, who works in the "
-        "project root.</p>"
-        f"<p>The brief is <code>{brief}</code>. The agent writes "
-        f"<code>{html.esc(f'{info.path}/{step.writes}')}</code>.</p>"
-        "<p>The prompt for a fresh agent session:</p>"
-        f'<pre class="log">Follow {brief} exactly.</pre>'
-        f'<p>When the file is written, the operator runs:</p><pre class="log">{then}</pre>'
-    )
-
-
 def _next_step(info: status.ReviewDir, st: gate.ReviewStatus) -> str:
-    """Who acts next and what they do, the command of an operator, and the reason that the
-    command that refuses gives."""
+    """Who acts next and what they do, and the reason that the command that refuses gives."""
     step = reviews.WHO[info.kind].get(
         st.next_step, reviews.Step("person", st.next_step)
     )
@@ -337,21 +307,15 @@ def _next_step(info: status.ReviewDir, st: gate.ReviewStatus) -> str:
             f"acts. {html.esc(step.text)}</p>"
         )
     ]
-    if step.command:
-        shown = step.command.replace("{dir}", info.path)
-        out.append(f'<pre class="log">{html.esc(shown)}</pre>')
-    if step.brief:
-        out.append(_operator(info, step))
     if st.blocked:
-        waits = info.label == "waiting for"
-        failing = not waits and st.next_step not in (
+        failing = st.next_step not in (
             *reviews.COMMIT_STEPS,
+            *status.PREPARE_STEPS,
             "push-seal",
             *(("propose",) if info.label == "finished" else ()),
         )
-        lead = "Waiting for: " if waits else ""
         out.append(
-            f'<p class="{"error" if failing else ""}">{lead}{html.esc(st.blocked)}</p>'
+            f'<p class="{"error" if failing else ""}">{html.esc(st.blocked)}</p>'
         )
     return "".join(out)
 
@@ -432,17 +396,13 @@ def directory_page(request: Request) -> Response:
             f"<p>{_check_link(root, info)}</p>"
         )
         return render(request, title, "".join(parts))
-    waits = (
-        reviews.WHO[info.kind].get(st.next_step, reviews.Step("person", "")).who
-        == "operator"
-    )
     parts += [
         _next_step(info, st),
         _unread_upstream(root, info, st),
         _buttons(request, spec, info, st),
         f"<p>{_check_link(root, info)}</p>",
     ]
-    return render(request, title, "".join(parts), refresh=5 if waits else 0)
+    return render(request, title, "".join(parts))
 
 
 # --- serving a review page --------------------------------------------------------------------------
@@ -746,7 +706,7 @@ def post_agent(request: Request) -> Response:
         return got
     _spec, info = got
     root, role = request.app.project.root, request.one("role")
-    if role not in agents.ROLES:
+    if role not in agents.CODING_ROLES:
         return problem(request, 400, "Agent", "There is no button for this role.")
     reason = reviews.agent_allowed(
         info, (root / info.path / "coding-final.html").exists()
@@ -761,18 +721,26 @@ def post_agent(request: Request) -> Response:
         return problem(request, 400, "Agent", plain(exc, root))
     if agent is None:
         return problem(request, 400, "Agent", f"No command is configured for {role}.")
-    state = _approval(root, agent)
+    state = agents.approval_state(root, agent)
     if state != "yes":
         return problem(
-            request,
-            403,
-            "Agent",
-            f"The command for {role} {re.sub('<[^>]+>', '', _APPROVAL_WORDS[state])}",
-        )
+            request, 403, "Agent",
+            f"The command for {role} {agents.APPROVAL_WORDS[state]}",
+        )  # fmt: skip
     brief = (
         f"{info.path}/{'BRIEF.md' if role == 'coding-propose' else 'BRIEF-CHECK.md'}"
     )
-    argv = agents.expand(agent, brief, f"{info.path}/proposals")
+    try:
+        argv = agents.expand(
+            agent,
+            {
+                "brief": brief,
+                "target": f"{info.path}/proposals",
+                "model": agents.plan_model(root),
+            },
+        )
+    except ConfigurationError as exc:
+        return problem(request, 400, "Agent", str(exc))
     # the approved program, started by the path that a terminal would start it by
     argv[0] = str(agents.program_as_found(root, agent.argv[0]))
 

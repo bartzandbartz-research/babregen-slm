@@ -27,8 +27,6 @@ from ui_study_help import (
     upcoming,
 )
 
-from babregen_slm.ui import status
-
 MACHINE = "commit of the machine part"
 
 
@@ -65,29 +63,26 @@ def overview(web) -> str:
 # --- the link "start the gate" (known finding 1) ---------------------------------------
 
 
-def test_the_next_stage_after_the_commit_is_not_a_link_that_ends_in_a_terminal(
-    sub,
-):
-    """R3-10 (known finding 1). After the commit of the machine part the mark "here" is on
-    the gate, and its one link is "start the gate" (step gate-start). The step after it
-    (the first proposal, assign, seal) has no button, and the tutorial says: do not follow
-    the link. The table does not say that the gate is started and carried on by an
-    operator in a terminal."""
+def test_the_next_stage_after_the_commit_links_the_step_that_prepares_the_gate(sub):
+    """R3-10 (known finding 1), after the change of 2026-12-12. After the commit of the
+    machine part the mark "here" is on the gate, and its one link is "prepare the gate"
+    (step gate-prepare), a button that takes the gate to its seal. No block for a terminal
+    and no script of an operator is named."""
     machine_part(sub)
     assert upcoming(sub) == ["gate"]
     gate = stages(sub)["gate"]
-    assert (gate.holds, gate.action, gate.href) == ("not started: 2 survivors", "", "")
-    # the stage carries the command of the operator and no link
-    assert gate.command == (
-        f"uv run babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
+    assert (gate.holds, gate.action, gate.href) == (
+        "not started: 2 survivors",
+        "prepare the gate",
+        "/step/gate-prepare",
     )
-    assert re.search("operator.*terminal", status.START_NOTE)
 
 
 def test_what_start_the_gate_does_and_what_the_page_study_says_then(sub):
-    """R3-10, recorded (this test passes; it says what happens today). The link it writes ``<study>/gate`` (gate.toml, two briefs,
-    .gitignore), offers a commit button for them, and from then on the overview reloads
-    itself every ten seconds and the row of the gate links a page without a button."""
+    """R3-10, recorded. The step "Start a gate" writes ``<study>/gate`` (gate.toml, two
+    briefs, .gitignore) and offers a commit button for them. The overview then does not
+    reload itself, the row of the gate links a page without a button, and the gate is
+    taken on by "prepare the gate"."""
     machine_part(sub)
     with running(sub) as server:
         web = Client(server)
@@ -113,9 +108,9 @@ def test_what_start_the_gate_does_and_what_the_page_study_says_then(sub):
     ]
     assert "<h2>Commit</h2>" in result  # the start can be committed apart from the seal
     assert study_table(page)["gate here"][0] == (
-        "started, next: waiting for the operator: the first agent writes its proposal"
+        "started, next: the first proposal is missing: prepare the gate"
     )
-    assert 'data-refresh="10"' in page
+    assert 'data-refresh="0"' in page
     assert report(sub).gate == "open"
     # the page of the gate: no form, one link to a step, which only reads
     assert "<form" not in gate_page.split("<main>", 1)[1].split("</main>")[0]
@@ -126,7 +121,8 @@ def test_the_gate_can_be_started_while_the_runs_are_made(sub):
     """R3-11. "start the gate" is offered from the first report with a survivor on, before
     the canary and the runs. A gate that is started there keeps the overview reloading
     every ten seconds for the rest of the machine part (hours), because it waits for the
-    operator, and the mark "here" stays on the runs."""
+    operator, and the mark "here" stays on the runs. The page no longer reloads for an
+    operator at all."""
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=2)
     name_the_study(sub)
     with running(sub) as server:

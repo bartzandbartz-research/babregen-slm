@@ -243,6 +243,59 @@ error that names the file. The guide explains the plan in
 [its section](interface.qmd#sec-ui-plan), and the command is documented with
 [babregen]({{< var babregen_docs_url >}}docs/commands.html#plan).
 
+## The file regen/agents.toml {#sec-ref-agents}
+
+`regen/agents.toml` holds the commands that a button of the interface runs for an agent. It
+belongs to the project, it is committed, and only a person writes it. A command in a
+repository means that a cloned repository can bring a command with it, so a command runs only
+after the person approved it once in a terminal with `babregen-slm web --approve`. The
+approval is bound to the hash of the project root, the role, the text of the command with its
+time limit, the program that its first word resolves to, and the content of the project files
+that the command names. A button of the interface approves nothing.
+
+```toml
+format = 1
+
+[[agent]]
+role = "gate-propose"
+argv = ["uv", "run", "python", "regen/runs/study/propose_gate.py", "{stage}", "{dir}", "--model", "{model}"]
+timeout_s = 3600
+```
+
+| key | meaning |
+|:--|:--|
+| `format` | `1`. |
+| `role` | one of `coding-propose`, `coding-check` and `gate-propose`. Each role is given at most once. |
+| `argv` | the program and its arguments, a non-empty list of non-empty strings. No shell is involved. |
+| `timeout_s` | the time limit in seconds, from 1 to 86400. The process group is stopped after it. |
+
+: The keys of an entry `[[agent]]`. {#tbl-ref-agents}
+
+The words in braces that an argument may hold depend on the role.
+
+| role | runs | words that are replaced |
+|:--|:--|:--|
+| `coding-propose`, `coding-check` | the button of the page of a coding | `{brief}`, `{target}` and `{model}` |
+| `gate-propose` | the proposer of the step "Prepare the gate" | `{model}`, and `{stage}` and `{dir}` as they are |
+
+: The words of an argument by role. {#tbl-ref-agents-words}
+
+`{model}` is the model of `[plan.generator]` in `regen/ui.toml`, so the file does not name the
+model. If the plan names no model, a role that holds `{model}` is not run, and the page says
+so. `{brief}` is the path of the brief and `{target}` the path of the `proposals/` directory of
+the coding. In `gate-propose`, `{stage}` and `{dir}` are not replaced by the interface. The
+step passes them to `babregen gate prepare`, which replaces them by `first` or `second` and by
+the gate directory, once for each call of the proposer. Any other word in braces is an error
+that names the file. The role `gate-propose` has no button on a page of a coding.
+
+The step runs `babregen gate prepare DIR REPORT... -- ARGV...` with the expanded argument list
+as `ARGV`. The proposer runs without a shell, in the project root. Its output goes to
+`DIR/sealed/propose-<stage>.log`, which no page of the interface shows. The time limit of the
+entry is the limit of one call, and the job is stopped after twice that time, because it
+calls the proposer twice. If the entry is missing, is not approved, or needs a model that the
+plan does not name, the action of the page "Study" is a "Stop" that names the file and the
+role.
+
 ## The file machine.toml {#sec-ref-machine}
 
 `machine.toml` holds what belongs to one clone on one machine: the port of the interface and

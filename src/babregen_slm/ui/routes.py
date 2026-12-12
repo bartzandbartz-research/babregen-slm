@@ -333,11 +333,8 @@ def unit_rows(
         text = f"next: {html.esc(row.next)}{go}" + (
             f"<br>{row.label}: {why}" if row.blocked else ""
         )
-        if row.hint:
-            said = f" <code>{html.esc(row.command)}</code>" if row.command else ""
-            text += f"<br>{html.esc(row.hint)}{said}"
-        elif row.review:
-            # no step of the operator: the page of the directory has the button or the link
+        if row.review:
+            # the page of the directory has the button or the link
             text += (
                 f"<br>This step is taken on the page of the {row.review.split('-')[0]}."
             )
@@ -690,10 +687,6 @@ NO_STUDY = (
 """What the page "Study" says in a project that names no study directory."""
 
 
-STUDY_REFRESH = 10
-"""Seconds after which the page Study reloads itself while a gate waits for the operator."""
-
-
 def study_page(request: Request) -> Response:
     """``GET /study``: the one next action of the study, then its stages and results."""
     app = request.app
@@ -708,8 +701,6 @@ def study_page(request: Request) -> Response:
         return render(request, "Study", body)
     action, stages, results = _guide(app, loaded.spec, ui)
     here = next((s.name for s in stages if s.next), "")
-    made = ui.plan.generator if ui.plan is not None else None
-    model = made.model if made is not None else ""
     lines = [
         [
             html.Html(
@@ -717,7 +708,7 @@ def study_page(request: Request) -> Response:
                 + (" " + html.badge("here", "running") if s.name == here else "")
             ),
             s.holds,
-            _stage_way(s, model),
+            _stage_way(s),
         ]
         for s in stages
     ]
@@ -750,13 +741,8 @@ def study_page(request: Request) -> Response:
         + f"<p>{html.link('/', 'The setup page')} has the modules of the project and the "
         "single steps for work outside the study.</p>"
     )
-    # with the chain on, the page reloads between two runs as well; a step of the
-    # operator changes the state without a request, so the page looks again by itself
-    reviews = status.review_dirs(loaded.spec, found)
-    if action.state == "running" or app.chain:
-        refresh = 5
-    else:
-        refresh = STUDY_REFRESH if status.waits_for_operator(reviews) else 0
+    # with the chain on, the page reloads between two runs as well
+    refresh = 5 if action.state == "running" or app.chain else 0
     return render(request, "Study", body, refresh=refresh)
 
 
@@ -808,31 +794,25 @@ def _back_to_study(app: App, job: Job) -> dict | None:
 REVIEW_JOBS = ("review-intake", "review-commit")
 """The jobs of a gate or a coding after which the study may go on with another action."""
 
-STUDY_STEPS = ("score", "mutate", "local", "rescore", "gate-start", "coding-start")
+STUDY_STEPS = (
+    "score",
+    "mutate",
+    "local",
+    "rescore",
+    "gate-prepare",
+    "gate-start",
+    "coding-start",
+)
 """The steps that write into the study directory, in the order of a study."""
 
 
-ABOVE = "No button: typed in a terminal. The block above this table has the lines."
-"""What the row of a stage says if a terminal takes it and the block above shows how."""
-
-
-def _stage_way(stage: status.Stage, model: str = "") -> object:
-    """The way on of a stage: its link, or the command of the operator with what it does.
-    The next stage with a command points to the block of `_typed_block` above the table.
-    """
-    if stage.command and stage.next:
-        return html.Html(f"<strong>{html.esc(ABOVE)}</strong>")
-    if stage.command:
-        scripted = stage.command.startswith("bash ")
-        note = status.OPERATOR_NOTE if scripted else status.START_NOTE
-        return html.Html(
-            f'<pre class="log">{html.esc(status.operator_lines(stage.command, model))}'
-            f'</pre><p class="note">{html.esc(note)}</p>'
-        )
+def _stage_way(stage: status.Stage) -> object:
+    """The way on of a stage: its link. The link of the stage that is next looks like a
+    button."""
     if not stage.action:
         return ""
     way = html.link(stage.href, stage.action, new_tab=True)
-    if stage.next:  # the link of the stage that is next looks like a button
+    if stage.next:
         return html.Html(str(way).replace("<a ", '<a class="go" ', 1))
     return way
 
@@ -1767,6 +1747,8 @@ def _long(
             list(plan.argv),
             context.root,
             plan.collect(),
+            timeout=plan.timeout,
+            results=plan.results,
         )
     except Busy as exc:
         return busy(request, exc)

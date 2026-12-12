@@ -10,9 +10,9 @@ step (`commit_files`); whether an agent may run (`agent_allowed`). Everything is
 fixed names and git and nothing below ``sealed/`` or ``proposals/``; the lists of files below
 those folders are the fixed names of the engine, never a listing of the folder.
 
-The role sentence of the gate pages stays true: the gate has no button for the agents, for
-``gate assign`` or for ``gate seal``. An operator, another person or an agent session, runs
-them in a terminal, and the page says who acts next and which command they run.
+The steps of a gate before its seal, the two proposals, the assignment and the seal, have no
+button on the page of the directory: the step "Prepare the gate" of the page Study takes them in
+one press, and the page of the directory says so.
 """
 
 from __future__ import annotations
@@ -27,12 +27,14 @@ from babregen.review import coding, gate, vocab
 from babregen.review.formats import load
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui.status import GATE_COMMANDS, ReviewDir
+from babregen_slm.ui.status import PREPARE_STEPS, ReviewDir
 
 __all__ = [
     "CHANGED",
     "CLOCK_LIMITS",
     "COMMIT_STEPS",
+    "PREPARE_TEXT",
+    "PROPOSER_LOGS",
     "SEALED_FILES",
     "WHO",
     "Step",
@@ -61,6 +63,12 @@ SEALED_FILES = ("key", "shown", "first", "second", "assignment")
 """The files with fixed names below ``sealed/``: the same as the engine's ``_SEALED_FILES``,
 which a test pins. They are committed with the last rating and are never listed or shown."""
 
+PROPOSER_LOGS = ("propose-first.log", "propose-second.log")
+"""The logs that ``babregen gate prepare`` keeps below ``sealed/``, one for each call of the
+proposer. They can hold a verdict and a reason, so no page shows them and no commit takes them
+before the last rating. The last commit takes those that exist, because nothing is blind then
+and a gate that is complete must leave no file behind."""
+
 CLOCK_LIMITS = {"gate": 2, "coding": 120}
 """Seconds that the clock of the browser may differ from the clock of the server before the
 page warns. The coding allows 120 seconds. The gate allows no difference between the clock of
@@ -73,54 +81,26 @@ class Step:
     """Who acts at a next step of a directory and what they do.
 
     Attributes:
-        who (str): ``person`` (in the browser), ``operator`` (in a terminal), ``agent`` or
-            ``git`` (a commit or a push, by a button).
+        who (str): ``person`` (in the browser), ``agent`` or ``git`` (a commit or a push, by a
+            button).
         text (str): What happens, in plain words.
-        command (str): For an operator, the command line with ``{dir}`` for the directory.
-        brief (str): For an agent that the operator starts, the name of its brief.
-        writes (str): For such an agent, the file below the directory that it writes.
-        then (str): The command line that follows such an agent, with ``{dir}``.
     """
 
     who: str
     text: str
-    command: str = ""
-    brief: str = ""
-    writes: str = ""
-    then: str = ""
 
+
+PREPARE_TEXT = (
+    "The gate is not sealed yet. The page Study has the button Prepare the gate: it takes "
+    "the gate on where it stopped, lets the proposer write the two proposals, draws the "
+    "assignment and seals. A step whose file exists is not repeated. The button prints "
+    "counts only, so you may press it and still rate."
+)
+"""What the page of a gate says at a step that the preparation takes."""
 
 WHO: dict[str, dict[str, Step]] = {
     "gate": {
-        "write-first": Step(
-            "operator",
-            "The first agent writes its proposal for every survivor from BRIEF-first.md. "
-            "The interface has no button for it: an operator, another person or an agent "
-            "session, does it in a terminal, and this page shows the new state when it is "
-            "loaded again.",
-            brief="BRIEF-first.md",
-            writes="sealed/first.toml",
-            then="uv run babregen gate assign {dir}",
-        ),
-        "assign": Step(
-            "operator",
-            "The operator draws the assignment for the second agent.",
-            GATE_COMMANDS["assign"],
-        ),
-        "write-second": Step(
-            "operator",
-            "The second agent writes its proposal from BRIEF-second.md, in a fresh session "
-            "that sees nothing of the first. The operator does it in a terminal.",
-            brief="BRIEF-second.md",
-            writes="sealed/second.toml",
-            then="uv run babregen gate seal {dir}",
-        ),
-        "seal": Step(
-            "operator",
-            "The operator checks the two proposals, draws the mutants for the second and "
-            "third page and seals the session.",
-            GATE_COMMANDS["seal"],
-        ),
+        **{step: Step("person", PREPARE_TEXT) for step in PREPARE_STEPS},
         "commit-seal": Step(
             "git",
             "Commit seal.toml (with the files of the start that are not committed yet). The "
@@ -145,8 +125,8 @@ WHO: dict[str, dict[str, Step]] = {
         ),
         "commit-last": Step(
             "git",
-            "Commit the last rating with its page, verdicts.toml, the sealed files and the "
-            "removal of .gitignore.",
+            "Commit the last rating with its page, verdicts.toml, the sealed files, the logs of "
+            "the proposer and the removal of .gitignore.",
         ),
         "check": Step("person", "Run the check of the gate."),
         "none": Step(
@@ -320,6 +300,7 @@ def candidates(
                 "commit-last": [
                     *ratings, *pages, "verdicts.toml", ".gitignore", *_GATE_START,
                     *(f"sealed/{n}.toml" for n in SEALED_FILES),
+                    *(f"sealed/{n}" for n in PROPOSER_LOGS),
                 ],
             },
             {

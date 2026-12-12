@@ -23,6 +23,7 @@ from babregen_slm.ui.project import read_toml
 __all__ = [
     "MAX_DIFFS",
     "MAX_FILES",
+    "collect_gate_prepare",
     "collect_local",
     "collect_mutate",
     "collect_rescore",
@@ -316,6 +317,32 @@ def collect_report(root: Path, study: str) -> Callable[[int], Outcome]:
             "it as one page with the charts. Open the page in a browser from the "
             "directory. The button below commits both files and the figures.",
             files=files,
+        )
+
+    return collect
+
+
+def collect_gate_prepare(out: str) -> Callable[[int], Outcome]:
+    """The collector of a ``gate prepare`` job for the gate directory `out`.
+
+    It reads nothing: the counts are in the log of the job, which babregen wrote and which
+    holds counts only, and the directory below ``sealed/`` is never opened or listed. No file
+    is listed for a commit button either, because the commit of ``seal.toml`` is the next
+    action of the page Study and takes the files of the start with it.
+    """
+
+    def collect(code: int) -> Outcome:
+        if code == 0:
+            return Outcome(
+                summary="the gate is sealed",
+                message=f"The gate {out} is sealed. The log above shows the counts and "
+                "nothing else. The next action is the commit of seal.toml.",
+            )
+        return Outcome(
+            message=f"The preparation of {out} did not end. A step whose file exists is "
+            "not repeated, so a new press goes on where it stopped. The log of the "
+            "proposer is kept below sealed/ in the directory and is not shown here: it "
+            "can hold a verdict and a reason.",
         )
 
     return collect

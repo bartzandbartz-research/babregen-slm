@@ -337,8 +337,8 @@ one action that the study needs now, and nothing else is offered beside it:
 
 - a heading that starts with "Next:", "Running:", "Stop:" or "Done:" and names the
   action, for example "Next: score the control fibonacci-negative (2 of 7)";
-- one line on who acts and where: you in the browser, you in a terminal, an operator in
-  a terminal, or nobody because a step runs;
+- one line on who acts and where: you in the browser, you in a terminal, or nobody because
+  a step runs;
 - one or two sentences on what is expected and what a result means;
 - one button that opens the form of the step with the values of the action, or one
   command line for a terminal.
@@ -366,7 +366,8 @@ to the study" and the action that is next now, so a study is one loop in one tab
 | every planned run is completed | score the final candidates again |
 | the reproduction is complete and a file of the study holds the home directory | a page that lists the files, with one button that replaces it in them |
 | the reproduction is complete | commit the machine part, with the check of the records beside it |
-| mutants survived and the gate is not sealed | the command of the operator, no button |
+| mutants survived and the gate is not sealed | "Prepare the gate", one button that runs `babregen gate prepare` |
+| the command of the role `gate-propose` cannot run | "Stop": the block names the file and the role, or the entry that must be approved, with the command of the terminal that approves it |
 | a gate or a coding is open | the page of its directory |
 | runs were rejected and no coding exists | start the coding of these runs |
 | a record cannot be read | stop, with the name of the file |
@@ -459,7 +460,7 @@ stage on. One row carries the mark "here".
 | runs | `local` | until the plan is met or the reproduction has begun, and not after a control against its expectation |
 | reproduction | `rescore` | from the first run on, to be taken after the last one, until every run with a verdict has its copy |
 | commit | the page "Commit the machine part of the study" | after the reproduction, while a file is not committed |
-| gate | the command of the operator, then the page of the gate | after the commit, if a mutant survived |
+| gate | `gate-prepare`, then the page of the gate | after the commit, if a mutant survived |
 | coding | `coding start`, then the page of the coding | after the commit, if a run was rejected |
 
 : The stages of a study on the page "Study". {#tbl-ui-stages}
@@ -473,18 +474,26 @@ no result of the machine part. The page shows the files before the press. The co
 refused if a file changed in between. Without a study the single result pages keep
 their commit button.
 
-The stage of the gate has no link. A gate that is started waits for an operator at once,
-so the row shows the command of the operator with the gate directory and the reports that
-have survivors. If the study directory holds `operate_gate.sh`, as after the setup of the
-tutorial, this is the command line of the script, and the row says what the script does.
-The script takes the proposer from the shell variable `PROPOSER`, so the line
-`PROPOSER=<model of the plan>` stands above the command.
-While the gate is the next stage, the command stands in a block above the table, over the
-whole width: "This step has no button. You type it in a terminal.", the numbered steps with
-the lines to paste, and what follows after the terminal. The row then points to that block.
-The page "Study" shows the same steps in its block.
-The script prints no verdict, so the rater may start it. Without the script the row shows
-`babregen gate start`. The step "Start a gate" stays for a gate outside a study.
+The stage of the gate links the step "Prepare the gate". The gate is prepared by one press:
+the step runs `babregen gate prepare` for the gate directory of the study and the mutation
+reports that have survivors, with the proposer of the role `gate-propose` of
+`regen/agents.toml`. The command starts the gate, runs the proposer for the first proposals,
+draws the assignment, runs the proposer again for the second proposals, and seals the gate.
+A step whose file exists is not repeated. The job page shows the lines that babregen
+printed, which are counts only, and then the next action, the commit of `seal.toml`. The
+command prints no verdict and no reason, and the output of the proposer goes to
+`sealed/propose-first.log` and `sealed/propose-second.log`, which no page shows or links. So
+the rater may press the button and still rate. Do not open anything below `sealed/` before
+the last rating is taken in. If the preparation stops, because the proposer failed or the
+server was stopped, the next action is "Prepare the gate again", and the message of babregen
+names the stage and the path of the log. The step "Start a gate" stays for a gate outside a
+study. A gate that it started is taken on by the same button.
+
+The button runs a fixed argument list and never a line for a shell. The words `{stage}` and
+`{dir}` of the proposer are passed on as they are, because babregen fills them, and
+`{model}` is the model of the plan. If `regen/agents.toml` lacks the role, or the entry is
+not approved, the action is a "Stop" that says so. The time limit of the entry is the limit
+of one call of the proposer, so the job is stopped after twice that time.
 
 A study can lack something that no stage still brings: a record that cannot be read, runs
 without a completed canary, a control against its expectation, or a result that the plan
@@ -610,7 +619,7 @@ drafts](coach.qmd) describes the fixed list and the coach commands of a terminal
 ## The gate and the coding
 
 The setup page links a page for every gate and coding directory. The page says who acts next: a
-person in the browser, an operator in a terminal, an agent, or git by a button. It offers
+person in the browser, an agent, or git by a button. It offers
 only the buttons of the stage that is reached. What it shows comes from the files with fixed
 names and from git, and from nothing below `sealed/` or `proposals/`.
 
@@ -625,24 +634,22 @@ them, holds the block of the next action of the study.
 Both are rated in the same way. The interface serves the review page. The person answers
 on it in the browser, downloads the answers file, and gives that file to the page of the
 directory through a file chooser. Each commit of the evidence chain is a button with a
-fixed list of files. Two steps of the gate have no button: `gate assign` and `gate seal`
-stay in a terminal, because whoever seals does not rate.
+fixed list of files. The steps of a gate before its seal have no button on its page. The
+button "Prepare the gate" of the page "Study" takes them in one press.
 
-### The gate needs a second role
+### The gate is prepared by one press {#sec-ui-gate-prepare}
 
-Every gate page says that whoever drew and sealed the proposals does not rate. The interface
-is used by the rater. It therefore has no button for the two agents of the gate, for `gate
-assign` or for `gate seal`. An operator, who is another person or an agent session, runs
-these steps in a terminal, and the page of the directory shows which command is next and the
-new state when it is loaded again:
+Every gate page says that whoever drew and sealed the proposals does not rate. A gate has
+two proposers that propose a verdict for every survivor, an assignment that draws which
+verdict the second one argues for, and a seal. The proposer prints its answer, and so the
+single commands of these steps can show a verdict. The command `babregen gate prepare` runs
+them all and keeps the output of the proposer in a log. It prints counts only, so the rater
+may start it.
 
 | who | what | where |
 |:--|:--|:--|
-| rater | `gate start` with a mutation report | interface |
-| operator | the first agent writes its proposal from `BRIEF-first.md` | terminal |
-| operator | `uv run babregen gate assign DIR` | terminal |
-| operator | the second agent, in a fresh session, from `BRIEF-second.md` | terminal |
-| operator | `uv run babregen gate seal DIR` | terminal |
+| rater | presses "Prepare the gate" on the page "Study" | interface |
+| babregen | starts the gate, runs the proposer for the first proposals, draws the assignment, runs the proposer for the second proposals, seals | the job of the button |
 | rater | commit `seal.toml`, then push it | interface |
 | rater | build the blind page, rate, take the answers in, commit | interface |
 | rater | the same for the second page and, if a mutant was drawn, the third | interface |
@@ -650,22 +657,20 @@ new state when it is loaded again:
 
 : Who does what in a gate that is run with the interface. {#tbl-ui-gate-roles}
 
-The interface starts no agent. Until the operator acts, the page "Study" shows "waiting for",
-says that the step is taken in a terminal, and links the page of the directory. For `gate
-assign` and `gate seal` the page shows the command line with the directory. While a gate
-waits for the operator, the page "Study" reloads itself every 10 seconds, so the new state shows
-without a click. For each agent the page of the directory shows the brief, the file to
-write, a prompt to copy and the command that follows. The session of the operator, in the
-project root, with `DIR` for the gate directory:
+The proposer is the program of the role `gate-propose` in `regen/agents.toml`, which a person
+approved once in a terminal (@sec-ui-agents). The interface starts no model itself: it runs
+`babregen gate prepare`, and babregen runs the proposer once for each stage as a new process,
+without a shell, in the project root. The proposer writes `DIR/sealed/first.toml` and
+`DIR/sealed/second.toml`. Whatever it prints goes to `DIR/sealed/propose-first.log` and
+`DIR/sealed/propose-second.log`. The pages of the interface show no verdict, no reason and
+nothing below `sealed/`. They do not serve, list or link the two logs. The logs can hold a
+verdict and a reason, so the commit of the last rating is the first commit that takes them.
+Open nothing below `DIR/sealed/` before the last rating is taken in.
 
-1. Open a fresh agent session with the prompt `Follow DIR/BRIEF-first.md exactly.` It writes
-   `DIR/sealed/first.toml`.
-2. Run `uv run babregen gate assign DIR`.
-3. Open another fresh session, not a continuation of the first, with the prompt
-   `Follow DIR/BRIEF-second.md exactly.` It writes `DIR/sealed/second.toml`.
-4. Run `uv run babregen gate seal DIR`.
-
-The rater does not watch these sessions and does not open `DIR/sealed/`.
+If the preparation does not end, the page "Study" offers the button again with the heading
+"Prepare the gate again". The message of babregen names the stage and the path of its log
+and never quotes the log. A step whose file exists is not repeated, so the press goes on at
+the step that failed.
 
 Do not upgrade babregen while a gate is open. The directory is bound to the version that
 started it, and another version can only check it.
@@ -720,20 +725,26 @@ are kept by the browser and not in the file, so nothing is lost.
 After a commit, a push or a new branch, the page of the job links back to the directory,
 where the next step is.
 
-### The agents of the coding
+### The agents and the proposer of the gate {#sec-ui-agents}
 
 In a coding, the own answer comes first. After `answers-own.toml` is committed, the page of
 the directory can run the agent that writes the proposals, and the one that checks them, by a
-button. The commands are yours:
+button. The gate has the third role `gate-propose`, the proposer that the button "Prepare the
+gate" hands to `babregen gate prepare`. The commands are yours:
 
 ```bash
 babregen example agents > regen/agents.toml   # a template; edit it in an editor
 babregen-slm web --approve                         # shows each command, asks once
 ```
 
-`regen/agents.toml` holds one argument list per role (`coding-propose`, `coding-check`) and a
-time limit. Only `{brief}` and `{target}` are replaced, by the path of the brief and of the
-`proposals/` directory, and no shell is involved. A command runs only after you approved it in
+`regen/agents.toml` holds one argument list per role (`coding-propose`, `coding-check`,
+`gate-propose`) and a time limit. In the roles of a coding, `{brief}` and `{target}` are
+replaced, by the path of the brief and of the `proposals/` directory. In `gate-propose`,
+`{stage}` and `{dir}` are passed on as they are, and babregen replaces them by `first` or
+`second` and by the gate directory. In every role `{model}` is replaced by the model of
+`[plan.generator]` in `regen/ui.toml`, so the file does not name the model. A role that names
+`{model}` while the plan names no model is a "Stop". No other word in braces is allowed, and
+no shell is involved. A command runs only after you approved it in
 a terminal. The browser cannot approve one, so a cloned repository cannot bring a command that
 runs on a press. The approval is kept in a file of your user, outside every repository. It is
 bound to the project, the role, the text of the command, the program that its first word
@@ -777,14 +788,14 @@ Steps that are marked terminal are not buttons.
 | 3 | person | opens `check`, the deletion test and `measures` from the setup page | findings as tables |
 | 4 | person | opens `mutate` for a unit, starts it | a job; then the report with the survivors |
 | 5 | person | commits the report | the report is evidence for the gate |
-| 6 | person | opens `gate start` and ticks the report | the gate directory with two briefs |
-| 7 | operator, terminal | first agent, `gate assign`, second agent, `gate seal` | `seal.toml` |
+| 6 | person | presses "Prepare the gate" on the page "Study" | a job: the gate is started, proposed twice, assigned and sealed |
+| 7 | person | reads the counts on the job page | `seal.toml` |
 | 8 | person | commits and pushes the seal | the blind page can be built |
 | 9 | person | builds each page, rates, downloads, takes the file in, commits | the ratings, at the end `verdicts.toml` |
 | 10 | person | opens `score` for a candidate, or `local` | a run directory, accepted or rejected |
 | 11 | person | commits the run, opens `coding start` and ticks a rejected run | the coding directory |
 | 12 | person | builds the first page, answers, takes the file in, commits | `answers-own.toml` |
-| 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm web --approve` (once) | the agent commands are approved |
+| 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm web --approve` (once, before step 6 for `gate-propose`) | the agent commands are approved |
 | 14 | person | runs the proposing agent, then builds the final page, answers, takes the file in, commits | `answers-final.toml` |
 | 15 | person | `gate check` and `coding check` | no problem |
 

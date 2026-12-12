@@ -34,16 +34,18 @@ id = "UIREV-1"
 scope = "directory_page, WHO"
 invariant = """
 The page of a gate or coding directory is built on the two status functions and the vocabularies only. It
-shows the stage, the facts that the status allows, who acts next (person, operator, agent or git) in plain
-words with the command an operator runs, the reason of the command that refuses a step, and the buttons
-that the stage allows. A gate has no button for its two agents, for assign or for seal; the page of the gate
-says that whoever drew and sealed the proposals does not rate. A directory is named by an address from the
-list, never by a path. The setup page links these pages."""
+shows the stage, the facts that the status allows, who acts next (person, agent or git) in plain
+words, the reason of the command that refuses a step, and the buttons that the stage allows. A gate has no
+button for its two proposals, for assign or for seal: the page of a gate that is not sealed says that the page
+Study prepares it, names no brief, prompt or command line for a terminal, and has no form for the step. The page
+of the gate says that whoever drew and sealed the proposals does not rate. A directory is named by an address
+from the list, never by a path. The setup page links these pages."""
 reason = """
-Decision 3 of the owner: the rater must not press the buttons of the steps that draw and seal. The page waits for
-the operator and shows the new state when it is loaded again."""
+The step "Prepare the gate" takes the steps before the seal in one press and prints counts only, so the owner
+decided that the rater may press it. The page of the directory shows no content of sealed/ and points to the
+button instead of a block for a terminal, which a person did not find."""
 evaluations = [
-    "test_the_page_tells_the_operator_what_to_run_for_each_agent",
+    "test_the_page_of_an_unsealed_gate_points_to_the_button_of_the_page_study",
     "test_a_gate_from_its_start_to_verdicts_toml",
     "test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path",
     "test_the_directory_pages_show_what_a_status_allows_and_nothing_more",
@@ -131,9 +133,10 @@ invariant = """
 A coding agent runs only after answers-own.toml is committed and not once the final page exists, as a long job
 with the approved argument list and the time limit of the record. The command comes from regen/agents.toml,
 loaded strictly, and runs only if it was approved once in a terminal; the approval is bound to the project, the
-role and the whole text of the command, and no request of the browser can give one. A role of the gate is
-refused by the loader. The output of the agent is not shown: the page shows the state and the exit only, until
-the coding is complete."""
+role and the whole text of the command, and no request of the browser can give one. Each role names its own
+words in braces, and {model} is the model of the plan for every role. The role gate-propose is the proposer of
+the gate and has no button on a coding page. The output of the agent is not shown: the page shows the state
+and the exit only, until the coding is complete."""
 reason = """
 A command line in a repository means that a cloned repository can bring a command with it. The output can hold
 the proposal, which the rater must not see before the own answer is committed."""
@@ -142,10 +145,10 @@ evaluations = [
     "test_an_approval_is_bound_to_the_project_and_the_browser_cannot_give_one",
     "test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_its_place",
     "test_babregen_ui_approve_is_a_command_of_the_terminal",
-    "test_the_agents_file_is_loaded_strictly_and_a_gate_role_is_refused_with_its_reason",
+    "test_the_agents_file_is_loaded_strictly_and_each_role_names_only_its_words",
     "test_the_template_of_babregen_example_agents_loads_and_names_only_the_two_words",
     "test_an_agent_that_runs_too_long_is_stopped_and_the_job_says_why",
-    "test_the_checking_agent_has_a_button_only_once_a_proposal_exists_and_a_gate_role_never",
+    "test_the_checking_agent_has_a_button_only_once_a_proposal_exists_and_the_gate_role_never",
     "test_nothing_of_a_proposal_is_shown_before_the_final_stage",
     "test_the_check_of_a_coding_shows_no_proposal_before_the_own_answers_are_committed",
     "test_a_directory_without_a_proposal_may_be_checked_at_any_stage",

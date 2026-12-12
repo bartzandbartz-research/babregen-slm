@@ -34,9 +34,8 @@ typed in an editor.
 | reproduction | interface | @sec-run-commit |
 | home directory in the logs | interface | @sec-run-commit |
 | commit of the machine part, and each push | interface | @sec-run-commit |
-| gate: start and seal | terminal, by an operator | @sec-run-gate |
-| gate: seal commit, three pages, ratings, check | interface | @sec-run-gate |
-| coding: approval of the agents | terminal | @sec-run-coding |
+| gate and coding: approval of the agent commands | terminal | @sec-run-gate |
+| gate: prepare, seal commit, three pages, ratings, check | interface | @sec-run-gate |
 | coding: start, pages, answers, agents, check | interface | @sec-run-coding |
 | a practice coding, if no run was rejected: start | terminal | @sec-run-coding |
 | report and its commit | interface | @sec-run-report |
@@ -44,9 +43,8 @@ typed in an editor.
 
 : The steps of the study and where each is taken. {#tbl-run-where}
 
-Four steps stay in a terminal on purpose. The freeze is a tag that a person sets. The
-operator of the gate must not be the rater, and the interface is the tool of the rater.
-The browser cannot approve a command of an agent. The first push of the freeze is typed
+Three steps stay in a terminal on purpose. The freeze is a tag that a person sets. The
+browser cannot approve a command of an agent. The first push of the freeze is typed
 by the person who owns the archive, before the interface starts. A branch that the
 interface meets without an upstream gets a button that publishes it under its own name
 and never writes over a name that the server holds.
@@ -151,8 +149,7 @@ uv run babregen-slm web
 
 The preflight must report `BABREGEN_PIN_OK` and no failed check. The second command
 serves the interface on `127.0.0.1` and opens the setup page. Leave this terminal open
-and take a second one for the lines that the pages show: those of the operator of the
-gate, and the approval of the agents.
+and take a second one for the lines that the pages show and for the approval of the agents.
 
 The coach is asked through the panel beside every page at any time. It explains and decides
 nothing. While a step runs and while a gate is blinded, the model is not asked.
@@ -282,12 +279,30 @@ the next action of the study.
 
 ## The gate {#sec-run-gate}
 
-If a mutant survived, the block says "This step has no button. You type it in a terminal."
-and lists the steps: open a second terminal, paste the lines, wait for the prompt, load the
-page "Study" again. The lines are `cd` into the project root, the line `PROPOSER=` and the
-line of the script `operate_gate.sh`. The script ends with "sealed: ... survivors". With
-one person, you are operator and rater, and the report of the study says so. The script
-prints no verdict. Do not open `regen/runs/study/gate/sealed/`.
+If a mutant survived, the block reads "prepare the gate" and shows the command line that its
+button runs. The button prepares the whole gate in one press. It starts the gate, runs the
+proposer of the role `gate-propose` for the first proposals, draws the assignment, runs the
+proposer for the second proposals, and seals the gate. The proposer is a command of
+`regen/agents.toml`, and `{model}` in it is the model of the plan. The command line of the
+button is fixed and holds no text of a person or a model.
+
+If the block reads "Stop: prepare the gate", it names the file and the role that is missing,
+or says that the entry is not approved. Approve it once in a terminal. Stop the server,
+run the line below, which shows each command of `regen/agents.toml` that is not approved
+yet and asks about it, and start the interface again.
+
+```bash
+cd ~/regen-study/babregen-examples/mathregen
+uv run babregen-slm web --approve
+```
+
+The job page shows the lines that babregen printed: "started", "proposer first: log in ...",
+"assigned", "proposer second: log in ...", and "sealed: ... survivors". They are counts and
+the paths of two logs, and no verdict and no reason. So you may press the button and still
+rate. Do not open the two logs or anything else in `regen/runs/study/gate/sealed/` before
+the last rating is taken in. The next action on the job page is the commit of `seal.toml`.
+If the preparation stops, for example because the proposer failed, the block reads
+"prepare the gate again". A step whose file exists is not repeated.
 
 Then follow the page of the gate directory, as in the trial: commit the seal, and for
 each page build it, open it, rate, download the answers, take the file in, and commit.
@@ -299,8 +314,9 @@ before the first rating.
 
 If a run was rejected, the block reads "start the coding of the rejected runs" and starts
 it with one button. The agents that write and check the proposals run only after their
-commands are approved. Stop the server and approve the two agent commands of
-`regen/agents.toml`, once, in a terminal:
+commands are approved. The approval of the section on the gate covers them too. If you
+skipped it, stop the server and approve the agent commands of `regen/agents.toml`, once, in
+a terminal:
 
 ```bash
 cd ~/regen-study/babregen-examples/mathregen

@@ -122,10 +122,19 @@ The helper scripts of the gate and of the coding are templates of the examples.
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
 mkdir -p regen/runs/study
-cp templates/study/operate_gate.sh templates/study/propose_gate.py \
-    templates/study/propose_coding.py regen/runs/study/
+cp templates/study/propose_gate.py templates/study/propose_coding.py regen/runs/study/
 cp templates/study/agents.toml regen/agents.toml
+cat >> regen/agents.toml <<'EOF'
+
+[[agent]]
+role = "gate-propose"
+argv = ["uv", "run", "python", "regen/runs/study/propose_gate.py", "{stage}", "{dir}", "--model", "{model}"]
+timeout_s = 3600
+EOF
 ```
+
+The last entry is the proposer of the gate. `{stage}` and `{dir}` are filled in by babregen,
+and `{model}` is the model of the plan, so the file does not name the model.
 
 The protocol record fixes the trial before its first run. `MODEL` is the identifier of the
 model in LM Studio and `SHA` the hash of its file, as Part 1 of the setup page of babregen
@@ -147,7 +156,7 @@ touches the package outside regen/runs/. \
 there. If a control fails, no run starts. \
 (4) Mutation analysis: babregen mutate UNIT --timeout 10 for each unit. \
 (5) Gate: every surviving mutant gets one verdict with babregen gate; one rater; the \
-operator is the script regen/runs/study/operate_gate.sh. \
+proposer is regen/runs/study/propose_gate.py, started by babregen gate prepare. \
 (6) Generator: the model $MODEL in LM Studio on localhost, context length 32768, one \
 prediction at a time, --template qwen4 --reasoning off --attempts 3. \
 (7) Setup: the model hash is computed on the run machine, the test suite passes, and one \
@@ -363,28 +372,40 @@ the run for this page it held 123 files.
 
 Three mutants of `primes` survived, so the trial has a gate. The gate has two roles.
 Whoever draws and seals the proposals does not rate, and the interface is used by the
-rater. So the first step of the gate is not a button.
+rater. The proposals are written by the model, and the command that prepares the gate
+prints no verdict and no reason, so the rater may start it.
 
-The block reads "Next: start and seal the gate" and says first "This step has no button.
-You type it in a terminal." Numbered steps follow: open a second terminal, paste the lines,
-wait for the prompt, load the page "Study" again. The lines begin with `cd` into the project
-root, then the line `PROPOSER=` with the model of the plan, then the command line of the
-script. Below the steps the block says what the terminal shows at its end and what follows
-in the browser. The page "Setup" shows the same block below its table of what the interface found. With
-the model of this page the lines are:
+The proposer is a command of `regen/agents.toml`, and a person approves it once in a
+terminal. Stop the server with Ctrl-C, run the line below, which shows each command that is
+not approved yet and asks about it, and start the interface again.
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
-PROPOSER=qwen4-35b-a3b
-bash regen/runs/study/operate_gate.sh regen/runs/study/gate $PROPOSER regen/runs/study/mutation/primes.toml
+uv run babregen-slm web --approve
 ```
 
-The script starts the gate, has the two proposals written by the model, assigns and seals
-them, and prints no verdict. In the run for this page it took 99 seconds and ended with
-"sealed: 3 survivors, 1 drawn". Do not open `regen/runs/study/gate/sealed/`.
+The block reads "Next: prepare the gate" and shows the command line that its button runs.
+The line has this shape. The page names the Python of the environment and the project
+directory in full:
 
-Then load the page "Study" again and follow the block to the page of the gate directory.
-That page says who acts next and offers only the buttons of the stage that is reached:
+```bash
+# ~/regen-trial/babregen-examples/mathregen
+uv run babregen --root . gate prepare regen/runs/study/gate regen/runs/study/mutation/primes.toml -- uv run python regen/runs/study/propose_gate.py {stage} {dir} --model qwen4-35b-a3b
+```
+
+Press the button. The job starts the gate, has the model write the first proposals,
+draws the assignment, has the model write the second proposals, and seals the gate. The
+words `{stage}` and `{dir}` stay as they are in the command line, because babregen fills
+them in. The job page shows what babregen printed, which is counts and the paths of two
+logs. In the run for this page it took 99 seconds and ended with
+"sealed: 3 survivors, 1 drawn". Do not open `regen/runs/study/gate/sealed/`, where the
+two logs are, before the last rating is taken in. If the job stops, the block reads
+"Next: prepare the gate again", and the press goes on where the job stopped.
+
+The job page ends with the block of the next action, the commit of `seal.toml`.
+
+Follow the block to the page of the gate directory. That page says who acts next and offers
+only the buttons of the stage that is reached:
 
 1. Commit the seal, with its button. The branch `study` of the trial has no upstream, so
    there is no push step, and the blind page records that the seal was not pushed.

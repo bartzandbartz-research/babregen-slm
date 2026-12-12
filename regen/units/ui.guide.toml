@@ -112,19 +112,24 @@ decisions = ["interface-from-babregen"]
 id = "UIGDE-3"
 scope = "the gate and the coding"
 invariant = """
-Survivors go to the operator: the action is a command line for a terminal and has no link,
-with the words of status.OPERATOR_NOTE or status.START_NOTE. The command of the operator
-script starts with the line that sets PROPOSER to the model of the plan, because a new
-terminal does not have the variable. Rejected runs without a coding
-start the coding of the runs, and the text says that a control is no run."""
+Survivors go to one press: the action "prepare the gate" has the link of the step
+gate-prepare and no command line for a terminal, and a gate that is started and not sealed has
+the same action as "prepare the gate again". If the command of the role gate-propose cannot run,
+because regen/agents.toml does not exist, has no entry for the role, names no model for
+{model} or holds an entry that is not approved, the action is a Stop that says which file lacks
+which role or that the entry must be approved, with the command of the terminal that approves.
+Rejected runs without a coding start the coding of the runs, and the text says that a control is
+no run."""
 reason = """
-The interface has no button for the steps of the operator, because whoever draws and seals
-the proposals does not rate (decision D2). The link "start the gate" led to a gate that had
-no next action in the browser, and "start the coding" listed rejected controls as runs
-(findings F11 and F3)."""
+The rater may start the preparation, because babregen gate prepare prints counts and no
+verdict (the owner decided so on 2026-12-12). In the study of that day the rater did not
+find the block that told him to type a script in a terminal, and the study stood still.
+"start the coding" listed rejected controls as
+runs (findings F11 and F3)."""
 evaluations = [
-    "test_survivors_go_to_the_operator_with_a_command_and_no_link",
-    "test_the_command_of_the_operator_script_starts_with_the_line_of_the_proposer",
+    "test_survivors_are_prepared_by_one_press_of_a_button",
+    "test_the_gate_without_its_proposer_stops_and_names_the_file_and_the_role",
+    "test_an_unapproved_proposer_stops_with_the_command_that_approves_it",
     "test_rejected_runs_without_a_coding_start_the_coding_of_the_runs",
 ]
 decisions = ["interface-from-babregen"]

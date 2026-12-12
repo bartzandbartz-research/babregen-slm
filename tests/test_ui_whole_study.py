@@ -527,6 +527,7 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     named another base commit than the controls. The gate is now offered after the commit
     of the machine part, and its start is refused before."""
     lean_plan(study)
+    approve(study)
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
         point_at_the_model(web, model.url)
@@ -551,14 +552,11 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     assert "come after its machine part" in text_of(early.body)
     assert not (study / A / "gate").exists()
     assert before["action"] == ""  # rescored, not committed yet
-    # committed: the gate is next, with the command of the operator and no link (D2)
-    assert after["action"] == "" and after["next"]
-    # the row points to the block above the table, which has the lines for a terminal
-    assert "The block above this table has the lines." in str(after["way"])
-    assert f"{A}/gate {A}/mutation/{STEM}.toml" in shown.replace("$PROPOSER ", "")
-    assert "\nbash " in shown or "\nuv run babregen gate start " in shown
-    # and the page opens with the next action of the study, which names the lines
-    assert "<h2>Next: start " in shown
+    # committed: the gate is next, and its one button prepares it
+    assert after["action"] == "prepare the gate" and after["next"]
+    assert after["href"] == "/step/gate-prepare"
+    # the page opens with the next action of the study, which is that press
+    assert "<h2>Next: prepare the gate</h2>" in shown
     _, report = report_of(study, tmp_path)
     assert "the files name 2 base commits" not in section(report, "Deviations")
 
@@ -576,6 +574,7 @@ def test_after_a_commit_the_push_is_the_one_next_action(study, tmp_path):
     branch = plain_git(top, "rev-parse", "--abbrev-ref", "HEAD")
     plain_git(top, "push", "-q", "-u", "upstream", branch)
     lean_plan(study)
+    approve(study)
     with simple_model() as model, interface(study) as web:
         person = Clicks(web, study, Walk(study))
         point_at_the_model(web, model.url)
@@ -595,11 +594,15 @@ def test_after_a_commit_the_push_is_the_one_next_action(study, tmp_path):
     assert "<h2>Next: push this commit</h2>" in page
     assert page.count('action="/push/') == 1 and 'class="go"' not in page
     assert (
-        "<h2>Push</h2>" not in page and "Next: start" not in page.split("<h2>Inputs")[0]
+        "<h2>Push</h2>" not in page
+        and "Next: prepare" not in page.split("<h2>Inputs")[0]
     )
     assert sent.exit_class == "ok"
     # the result of the push shows the next action of the study
-    assert 'class="lead"' in pushed and "Back to the study. Next: start" in pushed
+    assert (
+        'class="lead"' in pushed
+        and "Back to the study. Next: prepare the gate" in pushed
+    )
     # with the commit on the upstream, the page of the commit leads on with the study
     assert "<h2>Next: push this commit</h2>" not in later
     assert "holds every commit" in later
@@ -634,32 +637,28 @@ def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
     assert "the files name 2 base commits" not in section(report, "Deviations")
 
 
-def test_the_gate_started_by_the_link_of_the_page_study_ends_as_the_gate_of_the_script(
+def test_a_gate_started_by_the_step_start_a_gate_is_prepared_by_the_same_press(
     machine_part, walks, tmp_path
 ):
     """The gate is started by the step "Start a gate", which the row of the study no longer
-    links, and its start is committed by the button of the result page. The operator script
-    then finds ``gate.toml`` and goes on, the commit of the seal lists one file, and the
-    gate ends with the same files and the same ``gate report`` as the gate that the script
-    started."""
+    links, and its start is committed by the button of the result page. The page Study
+    then offers "Prepare the gate again", and the press goes on at the first proposal
+    without starting the gate again. The commit of the seal lists one file, and the gate
+    ends with the same files and the same ``gate report`` as the gate that was prepared in
+    one press."""
     root = machine_part
     with interface(root) as web:
         walk = Walk(root)
         row = study_table(web.get("/study").body)["gate"]
-        assert row["action"] == "" and row["next"]
+        assert row["action"] == "prepare the gate" and row["next"]
         form = web.get("/step/gate-start").body
         offered = re.findall(r'name="reports" value="([^"]+)"', form)
         assert offered == [f"{A}/mutation/{STEM}.toml"]
         started = wait_job(web, web.post("/step/gate-start", {"reports": offered}))
         assert started.summary == "2 survivors in 1 reports"
-        page = text_of(web.get(address_of(web, "gate")).body)
-        assert "waiting for the operator: the first agent writes its proposal" in page
         Clicks(web, root, walk).commit_of_result_page(started)
+        assert "<h2>Next: prepare the gate again</h2>" in web.get("/study").body
         browser_gate(web, root, tmp_path / "downloads", walk)
-    assert (
-        "'gate start'" not in walk.said["operator"]
-    )  # the script did not start it again
-    assert "'gate assign'" in walk.said["operator"] and "'gate seal'" in walk.said["operator"]  # fmt: skip
     assert walk.said["gate check"] == "ok: reached complete: 0 problems"
     commits = history(root)
     assert [m for m, _ in commits[1:]] == [
@@ -748,12 +747,13 @@ def test_the_page_of_the_study_leads_through_the_machine_part(study):
         study, studyplan.UiConfig(protocol=ui.protocol, study=ui.study, plan=plan)
     )
     plain_git(study, "commit", "-q", "-m", "chore(regen): the plan", "regen/ui.toml")
+    approve(study)
     with simple_model() as model, interface(study) as web:
         point_at_the_model(web, model.url)
         files_that_no_command_writes(study)
         read = follow_the_study(web)
         last = web.get("/study").body
-    assert read[:-1] == [
+    assert read[:-2] == [
         "Next: score the control calc-positive (1 of 2)",
         "Next: score the control calc-negative (2 of 2)",
         f"Next: run the mutation analysis of {UNIT} (1 of 1)",
@@ -763,9 +763,8 @@ def test_the_page_of_the_study_leads_through_the_machine_part(study):
         "Next: score every final candidate again",
         "Next: commit the machine part, " + read[7].rsplit(", ", 1)[-1],
     ]
-    assert read[-1] in ("Next: start and seal the gate", "Next: start the gate")
-    assert 'class="go"' not in last and f"{A}/gate" in last
-    # the step has no button, and the block says so in numbered steps from the root
-    assert "This step has no button. You type it in a terminal." in last
-    assert "<li>Open a second terminal." in last and '<pre class="log">cd ' in last
-    assert 'href="/study">load the page Study again</a>' in last
+    # the press prepares the gate, and the next action is the commit of its seal
+    assert read[-2:] == ["Next: prepare the gate", "Next: the gate: commit seal.toml"]
+    assert 'class="go"' in last and "commit seal.toml" in last
+    assert "operate_gate" not in last and "Type this in a terminal" not in last
+    assert "This step has no button" not in last

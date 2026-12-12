@@ -51,7 +51,7 @@ from babregen.write import (
 )
 
 from babregen_slm.preflight import generator_gap, setup_hash_gap
-from babregen_slm.ui import html, results, reviews, status
+from babregen_slm.ui import agents, html, results, reviews, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
@@ -124,11 +124,16 @@ class Plan:
             ``""`` for a command that chooses its own (``local``).
         collect (Callable): Makes the collector of the result from the run, see
             `babregen_slm.ui.jobs.Runner.start`.
+        timeout (float | None): Seconds after which the job is stopped; ``None`` for none.
+        results (bool): Whether exit code 1 is a result of the command, as it is for the
+            commands of babregen that judge. ``False``: every code but 0 fails the job.
     """
 
     argv: tuple[str, ...]
     out: str
     collect: Callable[[], Callable[[int], Outcome]]
+    timeout: float | None = None
+    results: bool = True
 
     @property
     def digest(self) -> str:
@@ -250,6 +255,11 @@ ABOUT: dict[str, str] = {
     "report": "Reads the study directory and writes what it holds: the numbers, the "
     "deviations and what follows, as REPORT.md and as one page REPORT.html in the study "
     "directory. A report that is there is replaced.",
+    "gate-prepare": "Takes the gate of the study to its seal in one command: it starts the gate, "
+    "lets the proposer of regen/agents.toml write the first proposals, draws the assignment, "
+    "lets it write the second proposals and seals the gate. A step whose file exists is not "
+    "repeated. The command prints counts only, and the output of the proposer is kept below "
+    "gate/sealed/, where nobody reads it before the last rating.",
     "gate-start": "Opens a gate for the surviving mutants of the chosen reports. In a gate "
     "two agents propose a verdict for each survivor, and a person rates the survivors "
     "blind.",
@@ -313,6 +323,15 @@ def _where(c: Context, step: str) -> list[str]:
                 f"It reads the runs directly below {s} and keeps the rescored runs below "
                 f"{s}/rescore. Press it after the last run. A run that has its copy is "
                 "not scored again, so a rescoring that was stopped goes on where it stopped."
+            )
+        ]
+    if step == "gate-prepare":
+        return [
+            (
+                f"The gate goes to {s}/gate, from the reports of {s}/mutation that have "
+                "survivors. The proposer is the entry gate-propose of regen/agents.toml, "
+                "approved in a terminal. A gate that was started and not sealed is taken "
+                "on where it stopped."
             )
         ]
     if step == "gate-start":
@@ -937,6 +956,38 @@ def _plan_rescore(c: Context, v: Values) -> Plan:
     return Plan(tuple(argv), out, lambda: results.collect_rescore(c.root, c.study, out))
 
 
+def _study_reports(c: Context) -> list[str]:
+    """The mutation reports of the study that hold survivors, one for each unit, in the
+    order of the units: the reports that a gate of the study is made from."""
+    facts = _facts(c)
+    return [
+        facts.reports[unit]
+        for unit, alive in sorted(facts.mutated.items())
+        if alive and unit in facts.reports
+    ]
+
+
+def _plan_gate_prepare(c: Context, v: Values) -> Plan:
+    """``gate prepare`` takes the gate of the study, ``<study>/gate``, to its seal. The
+    proposer is the approved command of the role ``gate-propose`` with ``{model}`` replaced
+    and ``{stage}`` and ``{dir}`` as they are: babregen fills them. The command line is
+    fixed: no text of a person or a model reaches it. Its time limit is two calls of the
+    proposer, one for each stage."""
+    reports = _study_reports(c)
+    if not reports:
+        raise ValueError(f"{c.study}/mutation holds no report with survivors")
+    made = c.generator
+    agent, proposer = agents.command_of(
+        c.root, agents.GATE_ROLE, {"model": made.model if made is not None else ""}
+    )
+    out = f"{c.study}/gate"
+    argv = _command(c, "gate", "prepare", out, *reports, "--", *proposer)
+    return Plan(
+        tuple(argv), out, lambda: results.collect_gate_prepare(out),
+        timeout=2 * agent.timeout_s, results=False,
+    )  # fmt: skip
+
+
 def _plan_report(c: Context, v: Values) -> Plan:
     """``report`` reads the study directory and writes ``REPORT.md`` and ``REPORT.html``
     into it, in the place of a report that is there, and the charts as SVG and PDF into
@@ -1044,10 +1095,9 @@ def _gate_start(c: Context, v: Values, phase: str) -> Outcome:
     )
     return Outcome(
         "ok", f"{done.survivors} survivors in {done.reports} reports",
-        message=f"The gate directory is {rel}. The gate needs a second role: an operator, who "
-        "does not rate, runs the two agents, the assignment and the seal in a terminal. First, "
-        f"an agent reads BRIEF-first.md and writes {rel}/sealed/first.toml. The page of the "
-        "directory shows each step.",
+        message=f"The gate directory is {rel}. It is started and not prepared: the proposals "
+        "and the seal are still to come. The page Study has the step Prepare the gate, which "
+        "takes it on from here.",
         files=files, next=({"text": "Open the gate", "href": f"/review/{status.review_id('gate', rel)}/"},),
     )  # fmt: skip
 
@@ -1272,6 +1322,7 @@ STEPS: dict[str, Step] = {
         Step("deletion-test", "Deletion test", _fields(_UNIT), _deletion),
         Step("context", "Context", _fields(_UNIT, "save|Save it below regen/runs/context/|check||*"), _context),
         Step("compact", "Compaction", (), _compact),
+        Step("gate-prepare", "Prepare the gate", (), _never, plan=_plan_gate_prepare, blockers=_study_missing, refuses=_after_machine_part),
         Step("gate-start", "Start a gate", _fields("reports|Mutation reports with survivors|pick|mutation_reports|*"), _gate_start, locks=True, refuses=_after_machine_part),
         Step("coding-start", "Start a coding", _fields("runs|Rejected runs|pick|rejected_runs|*"), _coding_start, locks=True, refuses=_after_machine_part),
         Step("gate-check", "Check a gate", _fields("dir|Gate directory|select|gate_dirs"), _gate_check),

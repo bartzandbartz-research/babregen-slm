@@ -106,7 +106,7 @@ if (clock) {
 }
 })();
 """
-"""The one script of the interface. It reloads a page that waits for a job or an operator, and
+"""The one script of the interface. It reloads a page that waits for a job, and
 on the page of a review directory it compares the clock of the browser with the clock that the
 server wrote into the page, and warns above the limit of the step. It reads two attributes of
 the page and writes one warning; it reads no stored answer of a review page, sends nothing and

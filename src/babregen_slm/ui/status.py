@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import shlex
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,38 +43,31 @@ from babregen.studyplan import StudyPlan
 from babregen_slm.ui.project import below_project, plain, project_modules, unit_stem
 
 __all__ = [
-    "AFTER_SCRIPT",
     "CODING_NEXT",
     "COLUMNS",
-    "GATE_COMMANDS",
     "GATE_NEXT",
     "MACHINE_PARTS",
-    "OPERATOR_NOTE",
-    "OPERATOR_SCRIPT",
-    "OPERATOR_STEPS",
-    "START_NOTE",
+    "PREPARE_STEPS",
     "STOP_CLASSES",
     "Cell",
     "ReviewDir",
     "Stage",
     "UnitRow",
-    "operator_lines",
     "review_dirs",
     "review_id",
     "study_gaps",
     "study_rows",
     "study_stages",
-    "waits_for_operator",
 ]
 
 COLUMNS = ("record", "check", "deletion", "mutation", "gate", "run", "coding")
 """The columns of the table of the modules, in the order of the steps."""
 
 GATE_NEXT = {
-    "write-first": "waiting for the operator: the first agent writes its proposal",
-    "assign": "waiting for the operator: babregen gate assign",
-    "write-second": "waiting for the operator: the second agent writes its proposal",
-    "seal": "waiting for the operator: babregen gate seal",
+    "write-first": "the first proposal is missing: prepare the gate",
+    "assign": "the assignment is not drawn: prepare the gate",
+    "write-second": "the second proposal is missing: prepare the gate",
+    "seal": "the seal is not made: prepare the gate",
     "commit-seal": "commit seal.toml",
     "push-seal": "push the commit of seal.toml",
     "page": "build the next page",
@@ -87,29 +79,14 @@ GATE_NEXT = {
 }
 """What each next step of a gate directory means, in plain words."""
 
-_AGENT_STEPS = ("write-first", "write-second")
-"""The next steps of a gate that wait for an agent of the operator: nothing refuses them, so
-their reason is a wait and not a block."""
-
-GATE_COMMANDS = {
-    "assign": "uv run babregen gate assign {dir}",
-    "seal": "uv run babregen gate seal {dir}",
-}
-"""The command line of each next step of a gate that the operator runs in a terminal, with
-``{dir}`` for the gate directory below the project root."""
-
-OPERATOR_STEPS = (*_AGENT_STEPS, *GATE_COMMANDS)
-"""The next steps of a gate that nobody can take in the interface."""
+PREPARE_STEPS = ("write-first", "assign", "write-second", "seal")
+"""The next steps of a gate that the step "Prepare the gate" takes: the two proposals, the
+assignment and the seal. A step whose file exists is not repeated, so a preparation that
+stopped goes on at the step that failed."""
 
 _GIT_STEPS = ("commit-", "push-")
 """How the next steps start that are a commit or a push by a button of the page of the
 directory: their reason names what is to do and refuses nothing."""
-
-_AGENT_HINT = (
-    "An operator takes this step in a terminal, not in this interface. The page of the gate "
-    "shows the prompt for the agent and the command that follows."
-)
-_COMMAND_HINT = "An operator runs this in a terminal, in the project root:"
 
 CODING_NEXT = {
     "page": "build the next page",
@@ -154,10 +131,7 @@ class UnitRow:
             table shows each as a link.
         review (str): The address of the gate directory that the next step is in; ``""`` if
             it is in none.
-        label (str): What the reason is: ``blocked``, ``waiting for`` or ``to do``.
-        hint (str): Where the next step is taken if it is not taken in the interface, in
-            plain words; ``""`` if the links of the row are the way.
-        command (str): The command line that `hint` is about; ``""`` if it names none.
+        label (str): What the reason is: ``blocked``, ``finished`` or ``to do``.
     """
 
     module: str
@@ -169,8 +143,6 @@ class UnitRow:
     go: tuple[str, ...] = ()
     review: str = ""
     label: str = "blocked"
-    hint: str = ""
-    command: str = ""
 
     @property
     def has_record(self) -> bool:
@@ -216,16 +188,17 @@ class ReviewDir:
 
     @property
     def label(self) -> str:
-        """What `blocked` is: ``waiting for`` if an agent of the operator acts, ``to do``
-        if the next step is the commit or the push that the reason asks for, ``finished``
-        for a coding without a proposal, which is complete after its first stage, else
-        ``blocked``."""
+        """What `blocked` is: ``to do`` if the next step is the commit or the push that the
+        reason asks for, or the preparation of a gate, ``finished`` for a coding without a
+        proposal, which is complete after its first stage, else ``blocked``."""
         step = self.raw.next_step if self.raw is not None else ""
-        if step in _AGENT_STEPS:
-            return "waiting for"
         if self.kind == "coding" and step == "propose":
             return "finished"
-        return "to do" if step.startswith(_GIT_STEPS) else "blocked"
+        return (
+            "to do"
+            if step.startswith(_GIT_STEPS) or step in PREPARE_STEPS
+            else "blocked"
+        )
 
 
 def study_rows(found: Results, study: str) -> list[list[str]]:
@@ -268,62 +241,6 @@ def study_rows(found: Results, study: str) -> list[list[str]]:
     return sorted(rows, key=lambda row: (order.index(row[0]), in_order(row[1])))
 
 
-OPERATOR_SCRIPT = "operate_gate.sh"
-"""The script of the study directory with which the operator starts and seals the gate. The
-setup of the tutorial puts it there. Where it exists, the stage "gate" of the study shows
-its command line and no link, so that the rater does not start a gate that then waits for
-an operator."""
-
-START_NOTE = (
-    "An operator runs this in a terminal, in the project root, and then lets the two "
-    "agents write their proposals as the page of the gate says. The interface has no "
-    "button for these steps: whoever draws and seals the proposals does not rate. When "
-    "the gate is started, load this page again: it then leads to the gate."
-)
-"""What the page Study says below the command that starts a gate of a study without the
-script of the operator."""
-
-OPERATOR_NOTE = (
-    "An operator runs this in a terminal, in the project root. The first line sets "
-    "PROPOSER, the proposer that the protocol names, to the model of the plan "
-    "(regen/ui.toml). Change the line if the protocol names another model, and complete "
-    "it if the plan names none. The script starts the gate, lets the proposer write the "
-    "proposals and seals them. It prints no verdict and no reason, so you may start it "
-    "and still rate. Do not open anything below gate/sealed/ before the last rating is "
-    "taken in. When the script has ended, load this page again: it then leads to the gate."
-)
-"""What the page Study says below the command of `OPERATOR_SCRIPT`."""
-
-
-AFTER_SCRIPT = (
-    'The last lines of the script read "sealed: ... survivors" and "next: commit '
-    '.../seal.toml". Type nothing more in the terminal: the commit is a button here. '
-    'The page Study then reads "Next: the gate" with the link "open the gate". On the '
-    "page of the gate you commit the seal and push it, with one button each, build the "
-    "page of the rating, rate every mutant on it, and give the downloaded file to the "
-    "interface."
-)
-"""What the block of `OPERATOR_SCRIPT` says about the time after the script: what the
-terminal shows at its end, and what the person does next in the browser."""
-
-
-def operator_lines(command: str, model: str = "") -> str:
-    """The lines that an operator types for `command`, the command of the stage "gate".
-
-    The command of `OPERATOR_SCRIPT` names the shell variable ``PROPOSER``, which a new
-    terminal does not have. The line that sets it comes first, with the model of the
-    plan of the study. Any other command is returned as it is.
-
-    Args:
-        command: The command of the stage.
-        model: The model of the plan; ``""`` if it names none.
-
-    """
-    if not command.startswith("bash "):
-        return command
-    return f"PROPOSER={shlex.quote(model) if model else ''}\n{command}"
-
-
 @dataclass(frozen=True)
 class Stage:
     """One stage of a study, as the page Study shows it.
@@ -335,8 +252,6 @@ class Stage:
             nothing to do in the interface.
         href (str): The address of that link.
         next (bool): Whether this is the stage to go on with.
-        command (str): The command line of an operator that takes the stage on in a
-            terminal, where the interface has no button; ``""`` if there is none.
     """
 
     name: str
@@ -344,7 +259,6 @@ class Stage:
     action: str = ""
     href: str = ""
     next: bool = False
-    command: str = ""
 
 
 def _some(n: int, one: str, many: str = "") -> str:
@@ -441,18 +355,7 @@ def study_stages(
                 kind, f"{holds}. It starts after the commit of the machine part"
             )
         if kind == "gate":
-            # an operator starts the gate: no link, the command (ADR, decision D2)
-            given = " ".join(
-                facts.reports[unit]
-                for unit, alive in sorted(facts.mutated.items())
-                if alive and unit in facts.reports
-            )
-            script = f"{study}/{OPERATOR_SCRIPT}"
-            if root is not None and (root / script).is_file():
-                command = f"bash {script} {study}/gate $PROPOSER {given}"
-            else:
-                command = f"uv run babregen gate start {study}/gate {given}"
-            return Stage(kind, holds, command=command)
+            return Stage(kind, holds, "prepare the gate", "/step/gate-prepare")
         return Stage(kind, holds, f"start the {kind}", f"/step/{kind}-start")
 
     scored = len(part["control"])
@@ -570,10 +473,10 @@ def study_stages(
             bool(planned) and bool(needed),  # with a plan, after the last planned run
             False,
         )
-    waiting += (bool(stages[6].action or stages[6].command), bool(stages[7].action))
+    waiting += (bool(stages[6].action), bool(stages[7].action))
     first = next((i for i, w in enumerate(waiting) if w), None)
     return tuple(
-        Stage(s.name, s.holds, s.action, s.href, i == first, s.command)
+        Stage(s.name, s.holds, s.action, s.href, i == first)
         for i, s in enumerate(stages)
     )
 
@@ -666,15 +569,6 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
                 )
             )  # fmt: skip
     return tuple(out)
-
-
-def waits_for_operator(reviews: tuple[ReviewDir, ...]) -> bool:
-    """Whether a gate waits for a step that the operator takes in a terminal: the state then
-    changes without a request to the interface."""
-    return any(
-        r.kind == "gate" and r.raw is not None and r.raw.next_step in OPERATOR_STEPS
-        for r in reviews
-    )
 
 
 def _rated(review: ReviewDir) -> int | None:
@@ -858,12 +752,9 @@ def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir,
         )
     if mine and mine[-1].stage != "complete":
         last = mine[-1]
-        step = last.raw.next_step if last.raw is not None else ""
-        command = GATE_COMMANDS.get(step, "").replace("{dir}", last.path)
-        hint = _AGENT_HINT if step in _AGENT_STEPS else _COMMAND_HINT if command else ""
         return UnitRow(
             module, rel, cells, f"gate: {last.next}", last.blocked,
-            review=last.id, label=last.label, hint=hint, command=command,
+            review=last.id, label=last.label,
         )  # fmt: skip
     if not runs:
         return row(f"judge a candidate or regenerate {stem}", "", "score", "local")

@@ -10,6 +10,8 @@ public = [
     "CHANGED",
     "CLOCK_LIMITS",
     "COMMIT_STEPS",
+    "PREPARE_TEXT",
+    "PROPOSER_LOGS",
     "SEALED_FILES",
     "WHO",
     "Step",
@@ -38,14 +40,14 @@ id = "UIREV-1"
 scope = "the gate and the coding in the browser against the terminal"
 invariant = """
 A gate and a coding that are taken in the browser leave the files and the report that the
-terminal path leaves. A gate that was started and committed in the browser goes on after the
-seal of the operator."""
+terminal path leaves. A gate that was started and committed in the browser goes on after its
+seal."""
 reason = """
 The browser path is a second way through the same engine, and a study may mix the two. If
 the files or the report differed, the path would decide the evidence."""
 evaluations = [
     "test_a_gate_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
-    "test_a_gate_started_and_committed_in_the_browser_goes_on_after_the_seal_of_the_operator",
+    "test_a_gate_started_and_committed_in_the_browser_goes_on_after_its_seal",
     "test_a_coding_of_two_runs_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
 ]
 decisions = ["interface-from-babregen"]
@@ -131,6 +133,6 @@ note = ""
 # `babregen add-consumer` appends a consumer; say in its note what it relies on.
 
 [[consumers]]
-ref = "tests/test_regen_eval_ui_status.py"
+ref = "tests/test_ui_gate_prepare.py"
 kind = "test"
-note = "the command lines that the pages of a gate show to the operator"
+note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"

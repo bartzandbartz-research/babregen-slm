@@ -33,6 +33,9 @@ from ui_review_walk import (
 pytestmark = pytest.mark.regen
 
 SEALED = ("FIRSTMARK", "SECONDMARK")
+LOGMARK = "LOGMARK"
+"""The marker of ``sealed/propose-first.log``, which ``babregen gate prepare`` keeps. No page
+and no file of the interface holds it, at any stage, not even after the last rating."""
 
 
 def login(server) -> Browser:
@@ -78,8 +81,10 @@ def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
         reply = web.post(f"{address}{action}", {"digest": "0" * 64, "head": "0" * 40})
         if reply.status == 303:
             web.get(f"/jobs/{wait_job(web, reply).id}")
-    for role in ("coding-propose", "coding-check"):
-        web.post(f"{address}agent", {"role": role})
+    for role in ("coding-propose", "coding-check", "gate-propose"):
+        reply = web.post(f"{address}agent", {"role": role})
+        if kind == "gate" or role == "gate-propose":
+            assert reply.status in (400, 404, 409), (role, reply.status)
 
 
 def holders(web: Browser, *markers: str) -> set[str]:
@@ -103,7 +108,11 @@ def test_no_answer_of_the_interface_holds_a_sealed_text_before_its_stage(tmp_pat
         rel = flow.dir.relative_to(flow.root).as_posix()
         address = address_of(web, "gate")
         flow.write_first()
+        (flow.dir / "sealed" / "propose-first.log").write_text(
+            f"{LOGMARK} equivalent: the reason of the proposer\n", encoding="utf-8"
+        )
         sweep(web, address, "gate", rel)
+        assert holders(web, LOGMARK) == set()
         from babregen.review import gate
 
         gate.assign(flow.spec, flow.dir)
@@ -153,6 +162,7 @@ def test_no_answer_of_the_interface_holds_a_sealed_text_before_its_stage(tmp_pat
         assert (
             holders(web, *SEALED) == set()
         )  # committed, the second page not built yet
+        assert holders(web, LOGMARK) == set()
 
         drawn = flow.drawn()  # the test may look: it is the operator here
         assert len(drawn) == 1
@@ -175,8 +185,9 @@ def test_no_answer_of_the_interface_holds_a_sealed_text_before_its_stage(tmp_pat
             f"GET {address}gate-second.html",
             f"GET {address}gate-third.html",
         }
-        for marker in (*SEALED, "CHANGEDMARK"):
+        for marker in (*SEALED, "CHANGEDMARK", LOGMARK):
             assert marker not in written(server)
+        assert holders(web, LOGMARK) == set()  # also after the last rating
         # the page of the gate never says which mutant was drawn
         for what, body in web.seen:
             if what == f"GET {address}":

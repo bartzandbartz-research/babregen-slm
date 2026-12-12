@@ -22,7 +22,7 @@ from ui_longhelp import (
 )
 from ui_study_help import run
 
-from babregen_slm.ui import html, status
+from babregen_slm.ui import status
 
 pytestmark = pytest.mark.regen
 
@@ -125,10 +125,12 @@ def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_pat
     row = rows(spec, reviews=(review,))[UNIT]
     assert cells(row)["gate"].text == "started"
     assert row.next == f"gate: {review.next}" and row.blocked == review.blocked
-    assert (row.review, row.label) == (review.id, "waiting for")
+    assert (row.review, row.label) == (review.id, "to do")
 
 
-def test_only_the_two_agent_steps_of_a_gate_wait_and_a_refusal_is_blocked(tmp_path):
+def test_the_steps_that_the_preparation_takes_are_to_do_and_a_refusal_is_blocked(
+    tmp_path,
+):
     flow = Flow(tmp_path)
     write_report(
         flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
@@ -150,10 +152,10 @@ def test_only_the_two_agent_steps_of_a_gate_wait_and_a_refusal_is_blocked(tmp_pa
     look()
     gate.seal(flow.spec, flow.dir)
     look()
-    waiting = {step for step, label in labels.items() if label == "waiting for"}
-    assert waiting == {"write-first", "write-second"}
-    # the commit that the reason asks for is the next step itself: it is to do, not blocked
-    assert labels["commit-seal"] == "to do"
+    # the preparation takes these steps, and the commit that the reason asks for is the next
+    # step itself: all of them are to do, not blocked, and none waits for somebody
+    assert set(labels) == {*status.PREPARE_STEPS, "commit-seal"}
+    assert set(labels.values()) == {"to do"}
     studyplan.write_ui(flow.root, studyplan.UiConfig())
     with running(flow.root) as srv:
         browser = Client(srv)
@@ -257,15 +259,12 @@ def test_the_setup_page_shows_the_table_the_reasons_and_the_review_directories(
         page = browser.get("/").body
     for column in status.COLUMNS:
         assert f"<th>{column}</th>" in page
-    assert (
-        "next: gate: waiting for the operator: the first agent writes its proposal"
-        in page
-    )
-    assert "waiting for: The first agent has not written its proposal yet." in page
-    assert "blocked: The first agent" not in page
+    assert "next: gate: the first proposal is missing: prepare the gate" in page
+    assert "to do: The first agent has not written its proposal yet." in page
+    assert "blocked: The first agent" not in page and "operator" not in page
     # the unit row itself links to the page of its gate, not only the table of directories
     assert re.search(
-        r'proposal <a [^>]*href="/review/gate-[0-9a-f]{10}/"[^>]*>open the gate</a>',
+        r'gate <a [^>]*href="/review/gate-[0-9a-f]{10}/"[^>]*>open the gate</a>',
         page,
     )
     assert "<h2>Review directories</h2>" in page and "regen/runs/gate" in page
@@ -528,8 +527,8 @@ def test_the_setup_page_has_one_stem_and_one_reader_for_toml():
 
 def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
     """A row that names a next step holds a step page, the page of its review directory or a
-    file for the editor; a step of the operator of a gate says so and gives the command.
-    """
+    file for the editor; a step of a gate before its seal leads to the page of its gate, which
+    says that the page Study prepares it."""
 
     def way(row):
         assert row.next and (row.go or row.review or row.where[0]), row.next
@@ -546,15 +545,13 @@ def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
     )
     assert way(rows(spec)[UNIT]).go == ("gate-start",)
     flow.start()
-    rel = flow.dir.relative_to(flow.root).as_posix()
     seen = {}
 
     def look():
         (review,) = status.review_dirs(flow.spec)
         row = way(rows(flow.spec, reviews=(review,))[UNIT])
         assert row.review == review.id
-        assert status.waits_for_operator((review,)) == bool(row.hint)
-        seen[review.raw.next_step] = (bool(row.hint), row.command)
+        seen[review.raw.next_step] = row.review
 
     look()
     flow.write_first()
@@ -565,14 +562,8 @@ def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
     look()
     gate.seal(flow.spec, flow.dir)
     look()
-    assert seen == {
-        "write-first": (True, ""),
-        "assign": (True, f"uv run babregen gate assign {rel}"),
-        "write-second": (True, ""),
-        "seal": (True, f"uv run babregen gate seal {rel}"),
-        "commit-seal": (False, ""),
-    }
-    assert set(seen) - {"commit-seal"} == set(status.OPERATOR_STEPS)
+    assert set(seen) == {*status.PREPARE_STEPS, "commit-seal"}
+    assert len(set(seen.values())) == 1 and all(seen.values())
     # a coding in progress is found from the row of its unit, as a gate is
     write_report(
         flow.root, 0, "regen/runs/mutate/2026-01-02-core.calc-abcdef123456.toml"
@@ -666,22 +657,6 @@ def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
         git(sub.parent, "add", "-A")
         git(sub.parent, "commit", "-q", "-m", "the machine part")
         committed = web.get("/study").body
-        (sub / STUDY / "operate_gate.sh").write_text("#!/bin/sh\n", encoding="utf-8")
-        git(sub.parent, "add", "-A")
-        git(sub.parent, "commit", "-q", "-m", "the script of the operator")
-        scripted = web.get("/study").body
-    # with the script of the operator the row shows its command and no link (decision D2)
-    assert 'href="/step/gate-start"' not in scripted
-    assert f"bash {STUDY}/operate_gate.sh {STUDY}/gate $PROPOSER" in scripted
-    assert html.esc(status.OPERATOR_NOTE) in scripted
-    # the command stands above the table as numbered steps, not squeezed into the row
-    assert "This step has no button. You type it in a terminal." in scripted
-    stages = scripted.index("<h2>The stages of the study</h2>")
-    assert scripted.index("<li>Open a second terminal.") < stages
-    assert "The block above this table has the lines." in scripted
-    # and it says what the terminal shows at its end and what follows in the browser
-    assert "<strong>After the terminal:</strong>" in scripted
-    assert html.esc(status.AFTER_SCRIPT) in scripted
     assert "<h2>The stages of the study</h2>" in page
     assert 'href="/study/commit"' in page
     # the link of the stage that is next looks like a button, and the page opens with
@@ -691,13 +666,14 @@ def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     # the gate commits by itself: it is offered after the commit of the machine part
     assert 'href="/step/gate-start"' not in page
     assert "It starts after the commit of the machine part" in page
-    # an operator starts the gate: the row shows the command and no link (decision D2)
+    # the gate is prepared by one press: the row links the step, and no block for a terminal
+    # tells a person to type a script
     assert 'href="/step/gate-start"' not in committed
+    assert '<a class="go" href="/step/gate-prepare"' in committed
     assert (
-        f"uv run babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
-        in committed
+        "operate_gate" not in committed and "Type this in a terminal" not in committed
     )
-    assert html.esc(status.START_NOTE) in committed
+    assert "This step has no button" not in committed
     assert 'href="/study/commit"' not in committed
     assert 'href="/step/coding-start"' not in committed  # no run was rejected
     for address in ("score", "mutate", "local", "rescore"):
@@ -758,35 +734,19 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
         assert closed[name].action == "", name  # the machine part is closed
     # the aborted run has no verdict to reproduce
     assert closed["reproduction"].holds == "1 of 1 run rescored"
-    assert closed["gate"].action == ""  # the gate commits by itself, after this commit
+    assert (
+        closed["gate"].action == ""
+    )  # the gate follows the commit of the machine part
     assert closed["gate"].holds.endswith(
         "It starts after the commit of the machine part"
     )
     # a rejected control is no run: nothing asks for a coding
     assert closed["coding"].holds == "none needed: no run was rejected"
     assert upcoming() == ["gate"]  # committed: the survivors come next
-    assert (stages()["gate"].action, stages()["gate"].href) == ("", "")
-    assert stages()["gate"].command == (
-        f"uv run babregen gate start {STUDY}/gate {STUDY}/mutation/core.calc.toml"
+    assert (stages()["gate"].action, stages()["gate"].href) == (
+        "prepare the gate",
+        "/step/gate-prepare",
     )
-    (sub / STUDY / status.OPERATOR_SCRIPT).write_text("#!/bin/sh\n", encoding="utf-8")
-    found = studyfacts.find_results(sub, STUDY)
-    scripted = {s.name: s for s in status.study_stages(found, STUDY, root=sub)}["gate"]
-    assert scripted.next and (scripted.action, scripted.href) == ("", "")
-    assert scripted.command == (
-        f"bash {STUDY}/operate_gate.sh {STUDY}/gate $PROPOSER {STUDY}/mutation/core.calc.toml"
-    )
-    # the line that sets PROPOSER comes first, with the model of the settings
-    assert status.operator_lines(scripted.command, "qwen4-35b-a3b") == (
-        f"PROPOSER=qwen4-35b-a3b\n{scripted.command}"
-    )
-    assert status.operator_lines(scripted.command, "a model") == (
-        f"PROPOSER='a model'\n{scripted.command}"
-    )
-    assert status.operator_lines(scripted.command) == f"PROPOSER=\n{scripted.command}"
-    plain_start = f"uv run babregen gate start {STUDY}/gate x.toml"
-    assert status.operator_lines(plain_start, "m") == plain_start
-    (sub / STUDY / status.OPERATOR_SCRIPT).unlink()
     assert stages()["coding"].action == ""
     spec = load_spec(sub)
     gate.start(
@@ -797,6 +757,7 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
     opened = stages(reviews=reviews)["gate"]
     assert opened.action == "open the gate" and opened.href.startswith("/review/gate-")
     assert opened.holds == f"started, next: {status.GATE_NEXT['write-first']}"
+    assert "prepare the gate" in opened.holds and "operator" not in opened.holds
     run_toml(sub / STUDY / "core.calc-seed3-try1", protocol="why-add", accepted=False)
     # a run that came after the reproduction: the reproduction is open again and next
     late = stages(reviews=reviews)
@@ -1013,16 +974,3 @@ def test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps(sub):
     assert "next: run the mutation analysis" not in named
     assert 'colspan="7"' in bare  # the line of a unit spans the row
     assert '<span class="badge running">here</span>' in stages
-
-
-def test_every_line_for_a_terminal_starts_with_uv_run():
-    """The pages showed "babregen gate assign", which a shell outside the environment of
-    the project does not find (study walk of 2026-12-11)."""
-    from babregen_slm.ui import reviews
-
-    for line in status.GATE_COMMANDS.values():
-        assert line.startswith("uv run babregen ")
-    for steps_of in reviews.WHO.values():
-        for step in steps_of.values():
-            for line in (step.command, step.then):
-                assert not line.startswith("babregen "), line
