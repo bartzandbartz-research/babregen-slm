@@ -542,3 +542,30 @@ def test_the_list_of_what_the_interface_did_is_called_history(sub):
     body = page(sub, "/jobs").body
     assert '<a href="/jobs" aria-current="page">History</a>' in body
     assert "<h1>History</h1>" in body and ">Jobs<" not in body
+
+
+def test_the_line_of_steps_begins_with_the_setup_and_ends_with_the_report():
+    """The line began at the controls and ended at the coding, so the files of the
+    setup and the report, which the block asks for, had no place in it."""
+    from babregen_slm.ui import status
+
+    stages = (status.Stage("controls", "0 of 2", next=True), status.Stage("runs", ""))
+
+    def line(state, reported=False):
+        action = guide.Action(state, "t", "browser")
+        return routes.steps_html(stages, action, reported)
+
+    assert line("setup").startswith(
+        '<ol class="steps"><li class="here" aria-current="step">setup</li><li>controls'
+    )
+    assert line("setup").count('class="here"') == 1
+    going = line("controls")
+    assert going.startswith('<ol class="steps"><li class="done">setup &#10003;</li>')
+    assert '<li class="here" aria-current="step">controls 0 of 2</li>' in going
+    assert going.endswith("<li>report</li></ol>")
+    ended = (status.Stage("controls", "2 of 2"), status.Stage("runs", ""))
+    last = routes.steps_html(ended, guide.Action("done", "t", "browser"), False)
+    assert last.endswith('<li class="here" aria-current="step">report</li></ol>')
+    written = routes.steps_html(ended, guide.Action("done", "t", "browser"), True)
+    assert written.endswith('<li class="done">report &#10003;</li></ol>')
+    assert 'class="here"' not in written

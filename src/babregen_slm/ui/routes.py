@@ -554,11 +554,24 @@ def landing(app: App) -> str:
         return "/"
 
 
-def _steps_html(stages: tuple[status.Stage, ...]) -> str:
-    """The stages of the study as one line of steps: done, here, to come. The stage that
-    is next shows its count, as "3 of 7"."""
+def steps_html(
+    stages: tuple[status.Stage, ...],
+    action: guide.Action | None = None,
+    reported: bool = False,
+) -> str:
+    """The study as one line of steps: done, here, to come. The line begins with the
+    files of the setup and ends with the report, which are no stages of the study
+    directory but steps that the block of `action` asks for. The stage that is next
+    shows its count, as "3 of 7". `reported` says that the report is written."""
+    state = action.state if action is not None else ""
     at = next((i for i, s in enumerate(stages) if s.next), len(stages))
+    here = '<li class="here" aria-current="step">{}</li>'
+    done = '<li class="done">{} &#10003;</li>'
     items = []
+    if action is not None:
+        items.append((here if state == "setup" else done).format("setup"))
+        if state == "setup":
+            at = -1  # the files of the setup come before every stage
     for i, stage in enumerate(stages):
         if i < at:
             items.append(f'<li class="done">{html.esc(stage.name)} &#10003;</li>')
@@ -571,7 +584,17 @@ def _steps_html(stages: tuple[status.Stage, ...]) -> str:
             )
         else:
             items.append(f"<li>{html.esc(stage.name)}</li>")
+    if action is not None:
+        if state not in ("done", "gaps"):
+            items.append("<li>report</li>")
+        else:
+            items.append((done if reported else here).format("report"))
     return f'<ol class="steps">{"".join(items)}</ol>'
+
+
+def _reported(app: App, ui: studyplan.UiConfig) -> bool:
+    """Whether the report of the study is written."""
+    return (app.project.root / ui.study_dir / "REPORT.md").is_file()
 
 
 NO_STUDY = (
@@ -620,7 +643,7 @@ def study_page(request: Request) -> Response:
     body = (
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '
         f"{html.esc(ui.protocol)}.</p>"
-        + _steps_html(stages)
+        + steps_html(stages, action, _reported(app, ui))
         + _action_html(action, _start_form(request, action, loaded.spec, ui))
         + _chain_html(request, action)
         + plan
@@ -641,7 +664,7 @@ def _next_of_study(request: Request) -> str:
     ui = studyplan.load_ui(app.project.root)
     action, stages, _n = _guide(app, loaded.spec, ui)
     return (
-        _steps_html(stages)
+        steps_html(stages, action, _reported(app, ui))
         + _action_html(action, _start_form(request, action, loaded.spec, ui))
         + _chain_html(request, action)
     )

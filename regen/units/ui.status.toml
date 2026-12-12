@@ -325,3 +325,8 @@ The pages showed babregen gate assign, which a shell outside the environment of 
 not find (study walk of 2026-12-11)."""
 evaluations = ["test_every_line_for_a_terminal_starts_with_uv_run"]
 decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "tests/test_ui_study_page.py"
+kind = "test"
+note = "the stages that the line of steps of the page Study shows"

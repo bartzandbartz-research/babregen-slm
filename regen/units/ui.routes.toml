@@ -6,7 +6,7 @@ The route table and the pages of the interface: the start page with the pilots a
 the overview with the units, the study and the review directories, the pages of a step and of
 a job, the settings of this machine, and the commit of the machine part of a study."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "chain_after", "job_title", "landing", "model_files", "resolve", "server_ready", "start_next", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "chain_after", "job_title", "steps_html", "landing", "model_files", "resolve", "server_ready", "start_next", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",

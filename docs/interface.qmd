@@ -88,7 +88,9 @@ from have changed, and the overview then proposes the rerun. The top bar links t
 open. The interface opens on "Study" if the project names a study, and on "Start"
 otherwise. On "Study" and on the page of a result of the study, a line of steps stands
 above the block of the next action: the stages that are done, the stage that is open with
-its count, such as "controls 3 of 7", and the stages to come. The job of a run is named
+its count, such as "controls 3 of 7", and the stages to come. The line begins with
+"setup", the files of the setup that the plan names, and ends with "report", which is
+open once the study is complete and done once the report is written. The job of a run is named
 with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the pilots,
 the job that runs and the number of files that are not committed. The number is what
 `git status` lists below the project, whoever wrote the files, and it is the same on every
