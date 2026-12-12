@@ -789,7 +789,12 @@ def _stage_way(stage: status.Stage, model: str = "") -> object:
             f'<pre class="log">{html.esc(status.operator_lines(stage.command, model))}'
             f'</pre><p class="note">{html.esc(note)}</p>'
         )
-    return html.link(stage.href, stage.action, new_tab=True) if stage.action else ""
+    if not stage.action:
+        return ""
+    way = html.link(stage.href, stage.action, new_tab=True)
+    if stage.next:  # the link of the stage that is next looks like a button
+        return html.Html(str(way).replace("<a ", '<a class="go" ', 1))
+    return way
 
 
 def _study_section(app: App, study: str, found: studyfacts.Results, reviews) -> str:
@@ -866,14 +871,21 @@ def _overview_lead(app: App, spec, ui: studyplan.UiConfig) -> str:
     """The block at the head of the overview that names the next action of the study and
     leads to the page Study, which takes it."""
     action, _stages, _n = _guide(app, spec, ui)
-    go = str(html.link("/study", "Go to the page Study")).replace(
-        "<a ", '<a class="go" ', 1
+    direct = action.href.startswith("/review/")  # the page of a gate or a coding
+    go = str(
+        html.link(action.href, action.label)
+        if direct
+        else html.link("/study", "Go to the page Study")
+    ).replace("<a ", '<a class="go" ', 1)
+    said = (
+        "The page of the directory has the button of this step."
+        if direct
+        else "The page Study takes this action or says how it is taken."
     )
     return (
         f'<div class="lead"><h2>Next in the study: {html.esc(action.title)}</h2>'
         f'<p class="note">{html.esc(guide.WHO[action.who])}</p>'
-        "<p>The page Study takes this action or says how it is taken.</p>"
-        f"<p>{go}</p></div>"
+        f"<p>{said}</p><p>{go}</p></div>"
     )
 
 
@@ -1608,6 +1620,27 @@ def _again(job: Job) -> dict[str, str] | None:
     return {"text": f"Start this step again: {step.title}", "href": address}
 
 
+def _result_lead(result: dict | None) -> str:
+    """The block "Next" of a result whose way on is one link with words of its own, such
+    as the built page of a gate: the link is the highlighted control of the page."""
+    for item in (result or {}).get("next", []):
+        if isinstance(item, dict) and item.get("lead"):
+            go = str(html.link(str(item.get("href", "")), item.get("text", "")))
+            return (
+                f'<div class="lead"><h2>Next: {html.esc(_lower(item.get("text", "")))}'
+                f'</h2><p class="note">{html.esc(guide.WHO["browser"])}</p>'
+                f"<p>{html.esc(item['lead'])}</p>"
+                f"<p>{go.replace('<a ', '<a class="go" ', 1)}</p></div>"
+            )
+    return ""
+
+
+def _lower(text: object) -> str:
+    """`text` with a small first letter, to follow "Next: "."""
+    said = str(text)
+    return said[:1].lower() + said[1:]
+
+
 def job_page(request: Request) -> Response:
     """``GET /jobs/<id>``: the progress or the result of one job, and its commit button."""
     app = request.app
@@ -1638,6 +1671,8 @@ def job_page(request: Request) -> Response:
     elif back and job.inputs.get("phase") != "preview":
         # a preview has one control, its Start button: a link back above it led in a loop
         parts.append(_next_of_study(request))
+    if not job.running:
+        parts.append(_result_lead(app.store.result(job.id)))
     shown = [
         (k, ", ".join(v) if isinstance(v, list) else str(v))
         for k, v in job.inputs.items()

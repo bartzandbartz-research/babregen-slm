@@ -696,6 +696,10 @@ def test_the_overview_lists_what_the_study_holds_and_links_its_steps(sub):
     assert html.esc(status.AFTER_SCRIPT) in scripted
     assert f"<h2>Study {STUDY}</h2>" in page and "after the last run" in page
     assert 'href="/study/commit"' in page
+    # the link of the stage that is next looks like a button, and the page opens with
+    # the next action of the study
+    assert '<a class="go" href="/study/commit"' in page
+    assert "<h2>Next in the study: " in page
     # the gate commits by itself: it is offered after the commit of the machine part
     assert 'href="/step/gate-start"' not in page
     assert "It starts after the commit of the machine part" in page

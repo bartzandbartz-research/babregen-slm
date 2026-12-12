@@ -1989,3 +1989,7 @@ def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
         in result
     )
     assert result.index("Open the page") < result.index("Back to the directory")
+    # the way on is a block of its own with one highlighted link, not only a list entry
+    assert "<h2>Next: open the page coding-own.html</h2>" in result
+    assert f'<a class="go" href="{address}coding-own.html">' in result
+    assert "give the downloaded file, unchanged, to the interface" in result

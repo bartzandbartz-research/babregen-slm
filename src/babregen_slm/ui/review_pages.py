@@ -525,6 +525,14 @@ def _guarded(
     return _step_guard(request, got[1], *steps) or got
 
 
+OPEN_AND_ANSWER = (
+    "Open the page and answer there. When every answer is saved, press the download "
+    "button of the page. Then come back to the page of the directory and give the "
+    "downloaded file, unchanged, to the interface."
+)
+"""What the result of a built page says above the link that opens the page."""
+
+
 def post_page(request: Request) -> Response:
     """``POST /review/<id>/page``: build the next page as a job."""
     got = _guarded(request, "page")
@@ -548,7 +556,13 @@ def post_page(request: Request) -> Response:
         rel = path.resolve().relative_to(root.resolve()).as_posix()
         name = Path(rel).name
         opens = (
-            ({"text": f"Open the page {name}", "href": f"/review/{info.id}/{name}"},)
+            (
+                {
+                    "text": f"Open the page {name}",
+                    "href": f"/review/{info.id}/{name}",
+                    "lead": OPEN_AND_ANSWER,
+                },
+            )
             if re.fullmatch(rf"{_PAGE}\.html", name)
             else ()
         )
