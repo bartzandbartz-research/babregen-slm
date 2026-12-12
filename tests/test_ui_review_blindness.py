@@ -69,6 +69,7 @@ def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
         web.get(route)
     for name in pages:
         web.get(f"{address}{name}.html")
+    serves_nothing_else(web, address)
     for job in web.server.app.store.all():
         web.get(f"/jobs/{job.id}")
     reply = web.post(f"/step/{kind}-check", {"dir": rel})
@@ -85,6 +86,59 @@ def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
         reply = web.post(f"{address}agent", {"role": role})
         if kind == "gate" or role == "gate-propose":
             assert reply.status in (400, 404, 409), (role, reply.status)
+
+
+TRICKS = (
+    "sealed/key.toml",
+    "sealed/shown.toml",
+    "sealed/first.toml",
+    "sealed/second.toml",
+    "sealed/assignment.toml",
+    "sealed/propose-first.log",
+    "proposals/STRAYMARK.txt",
+    "proposals/second-run.toml",
+    "proposals/second-run.check.toml",
+    "gate-blind.html/../sealed/key.toml",
+    "coding-own.html/../proposals/second-run.toml",
+    "..%2fsealed%2fkey.toml",
+    "%2e%2e/sealed/key.toml",
+    "%2e%2e%2fproposals%2fsecond-run.toml",
+    "gate-blind.html%2f..%2fsealed%2fkey.toml",
+    "gate-blind.html%00",
+    "%2fetc%2fpasswd",
+    "/etc/passwd",
+    "seal.toml",
+    "rating-blind.toml",
+    "verdicts.toml",
+    "answers-own.toml",
+    "BRIEF.md",
+    "..",
+)
+"""Names that the route of a review page must not serve at any stage: files below the sealed
+and the proposal folder, every other file of the directory, and encoded paths that lead to
+them."""
+
+
+def serves_nothing_else(web: Browser, address: str) -> None:
+    """The routes of the served pages answer none of `TRICKS` and take no post for them, and
+    a post to a page name without the right page hash is refused."""
+    form = {"answers": "x", "page_sha256": "0" * 64}
+    for tail in TRICKS:
+        for reply in (
+            web.get(address + tail),
+            web.post(address + tail, form, token=False),
+            web.post(address + tail, form),
+        ):
+            assert reply.status in (400, 403, 404, 405), (tail, reply.status)
+    for name in (
+        "gate-blind",
+        "gate-second",
+        "gate-third",
+        "coding-own",
+        "coding-final",
+    ):
+        reply = web.post(f"{address}{name}.html", form, token=False)
+        assert reply.status in (404, 409), (name, reply.status)
 
 
 def holders(web: Browser, *markers: str) -> set[str]:
@@ -246,7 +300,7 @@ def test_no_answer_of_the_interface_holds_a_word_of_a_proposal_before_the_own_an
         (made.where / "coding-final.html").write_text(
             "<p>PROPMARK</p>", encoding="utf-8"
         )
-        assert web.get(f"{address}coding-final.html").status == 409
+        assert web.get(f"{address}coding-final.html").status in (404, 409)
         (made.where / "coding-final.html").unlink()
         own = export_coding(made.where, "own", tmp_path / "own.toml")
         final = own.read_bytes().replace(b'stage = "own"', b'stage = "final"')

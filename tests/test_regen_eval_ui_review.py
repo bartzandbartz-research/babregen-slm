@@ -143,9 +143,9 @@ def test_a_gate_from_its_start_to_verdicts_toml(web, flow):
     )  # a page is not built before the push
     done = wait_job(web, press(web, address, "push", page))
     assert done.exit_class == "ok", done.summary
-    for stage in ("blind", "second", "third"):
+    for number, stage in enumerate(("blind", "second", "third"), start=1):
         page = web.get(address).body
-        assert f"Build the {stage} page" in page
+        assert f"Rate the survivors (stage {number}" in page
         done = wait_job(web, press(web, address, "page", page))
         assert done.exit_class == "ok", done.summary
         name = f"gate-{stage}.html"
@@ -241,7 +241,8 @@ def test_a_page_that_is_not_built_or_of_a_later_stage_is_not_reachable_by_its_ad
     )
     refused = web.get(f"{address}gate-second.html")
     assert (
-        refused.status == 409
+        refused.status
+        == 404  # the stage is not open, so the file is not even looked at
         and "<html lang" in refused.body
         and "page-sha256" not in refused.body
     )
@@ -295,13 +296,14 @@ def test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_o
     )
     assert (
         "default-src 'none'" in policy
-        and "form-action 'none'" in policy
+        and "form-action 'self'"
+        in policy  # the form of the page posts to its own address
         and "frame-ancestors 'none'" in policy
     )
     assert (
         "unsafe" not in policy
         and "connect-src" not in policy
-        and "'self'" not in policy
+        and policy.count("'self'") == 1  # the form-action and nothing else
     )
     assert (
         served.headers["content-type"] == "text/html; charset=utf-8"
@@ -688,7 +690,9 @@ def test_a_coding_from_its_start_to_the_final_answers_with_an_approved_agent(
 
     address = start_coding(cweb, project)
     page = cweb.get(address).body
-    assert "Build the own page" in page and "<h2>Agent</h2>" not in page
+    assert (
+        "Code the rejected runs (own answers)" in page and "<h2>Agent</h2>" not in page
+    )
     assert "coding.toml" not in page or "Run the check" in page
     # before answers-own.toml is committed no agent runs: no button, and a direct POST is refused
     refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
@@ -762,7 +766,7 @@ def test_a_coding_from_its_start_to_the_final_answers_with_an_approved_agent(
     page = cweb.get(address).body
     assert (
         "A proposal is present: yes; they pass the check: yes" in page
-        and "Build the final page" in page
+        and "Code the rejected runs (final answers)" in page
     )
     # the agent may run again until the final page exists
     again = wait_job(cweb, press(cweb, address, "agent", page))
@@ -1844,9 +1848,9 @@ def test_the_stages_of_a_gate_follow_its_seal_and_the_pages_follow_them(tmp_path
                 reviews.next_stage(one.spec, status.review_dirs(one.spec)[0]) == stage
             )
             page = web.get(address).body
-            assert f"Build the {stage} page" in page
+            assert "Rate the survivors (stage" in page
             wait_job(web, press(web, address, "page", page))
-            assert f"Open the {stage} page" in web.get(address).body
+            assert f'href="{address}gate-{stage}.html"' in web.get(address).body
             wait_job(web, give(web, address, one.export(stage)))
             if stage == "blind":
                 wait_job(web, press(web, address, "commit"))
@@ -1855,7 +1859,9 @@ def test_the_stages_of_a_gate_follow_its_seal_and_the_pages_follow_them(tmp_path
             one.spec, status.review_dirs(one.spec)[0]
         ) == ""
         assert web.get(f"{address}gate-third.html").status == 404
-        assert "Build the" not in web.get(address).body.split("Run the check")[0]
+        assert (
+            "Rate the survivors" not in web.get(address).body.split("Run the check")[0]
+        )
 
 
 def test_the_upload_does_not_ask_the_store_which_job_runs(web, flow, monkeypatch):
@@ -1979,7 +1985,7 @@ def test_a_commit_step_names_at_most_one_file_of_a_chain_and_never_lists_a_seale
 
 
 def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
-    """After "Build the own page" the person went back to the directory, found the link
+    """After the build of the own page the person went back to the directory, found the link
     of the page there and opened it: three presses for one step (study of 2026-12-11).
     """
     address = start_coding(cweb, project)
@@ -1988,16 +1994,18 @@ def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
     result = cweb.get(f"/jobs/{built.id}").body
     # the page opens in a tab of its own: opened in the tab of the interface, it took
     # the place of the interface, and the page has no link back (study of 2026-12-12)
+    label = "Code the rejected runs (own answers)"
     assert (
         f'<a href="{address}coding-own.html" target="_blank" rel="noopener">'
-        "Open the page coding-own.html</a>" in result
+        f"{label}</a>" in result
     )
-    assert result.index("Open the page") < result.index("Back to the directory")
+    assert result.index(label) < result.index("Back to the directory")
     # the way on is a block of its own with one highlighted link, not only a list entry
-    assert "<h2>Next: open the page coding-own.html</h2>" in result
+    assert "<h2>Next: code the rejected runs (own answers)</h2>" in result
     assert (
         f'<a class="go" href="{address}coding-own.html" target="_blank" rel="noopener">'
         in result
     )
     assert "The page opens in a tab of its own, and this tab stays as it is." in result
-    assert "give the downloaded file, unchanged, to the interface" in result
+    assert "press Submit the answers at the end of the page" in result
+    assert "Submitting the answers on that page takes them in, commits" in result

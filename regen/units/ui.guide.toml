@@ -37,6 +37,7 @@ depends_on = [
     "babregen_slm.ui.config",
     "babregen_slm.ui.jobs",
     "babregen_slm.ui.project",
+    "babregen_slm.ui.reviews",
 ]
 evaluations = [
     "tests/test_regen_eval_ui_guide.py",
@@ -312,3 +313,8 @@ decisions = ["chain-of-runs"]
 ref = "src/babregen_slm/ui/detected.py"
 kind = "code"
 note = "the rows plan and model file point to NO_PLAN and SETUP_HREF"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/review_pages.py"
+kind = "code"
+note = "the page of a directory and the result of a built page use the action of a stage"

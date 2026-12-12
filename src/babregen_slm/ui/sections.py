@@ -77,9 +77,9 @@ def commit_block(request: Request, plan: commit.Plan, action: str, root: Path) -
     )
 
 
-def push_block(request: Request, action: str) -> str:
-    """What a push would send, and its button; the reason if there is nothing to push or no
-    upstream."""
+def push_block(request: Request, action: str, label: str = "Push") -> str:
+    """What a push would send, and its button (named `label`); the reason if there is nothing
+    to push or no upstream, or the first push of a branch that has none."""
     try:
         plan = commit.plan_push(request.app.project.root)
     except ConfigurationError as exc:
@@ -96,7 +96,7 @@ def push_block(request: Request, action: str) -> str:
     return (
         f"<p>The push sends every commit that {html.esc(plan.upstream)} lacks, not only "
         f"this one:</p><ul>{listed}</ul>{more}"
-        + html.form(action, request.token, field, "Push")
+        + html.form(action, request.token, field, label)
         + f'<p class="note">{PUSH_NOTE}</p>'
     )
 

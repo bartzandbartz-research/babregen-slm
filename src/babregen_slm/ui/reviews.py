@@ -46,7 +46,9 @@ __all__ = [
     "check_refusal",
     "commit_files",
     "next_stage",
+    "rate_label",
     "run_names",
+    "submit_files",
     "unit_label",
 ]
 
@@ -117,8 +119,8 @@ WHO: dict[str, dict[str, Step]] = {
         "page": Step("person", "Build the next page."),
         "intake": Step(
             "person",
-            "Rate every mutant on the page, press the download button of the page, and give "
-            "the downloaded file, unchanged, to the interface.",
+            "Rate every mutant on the page and submit the answers there. The interface "
+            "takes them in, commits and pushes.",
         ),
         "commit-rating": Step(
             "git", "Commit the rating that was taken in, with the page it was made on."
@@ -137,8 +139,8 @@ WHO: dict[str, dict[str, Step]] = {
         "page": Step("person", "Build the next page."),
         "intake": Step(
             "person",
-            "Answer on the page, press the download button of the page, and give the "
-            "downloaded file, unchanged, to the interface.",
+            "Answer on the page and submit the answers there. The interface takes them "
+            "in and commits.",
         ),
         "commit-answers": Step(
             "git",
@@ -224,14 +226,84 @@ def commit_files(
     step = status.next_step
     if step not in wanted or changed_after_commit(info, states_of, names):
         return None
+    return _listed(root, info, wanted[step], states_of), message[step]
+
+
+def _listed(
+    root: Path,
+    info: ReviewDir,
+    wanted: list[str],
+    states_of: dict[str, str],
+    coming: tuple[str, ...] = (),
+) -> list[str]:
+    """The names of `wanted` that a commit takes: those that are present (or `coming`, a
+    file that the intake is about to write) and not committed as they are, and a tracked file
+    that is gone."""
     files = []
-    for name in wanted[step]:
+    for name in wanted:
         rel = f"{info.path}/{name}"
         state = states_of.get(rel, "untracked")
-        present = (root / rel).exists()
+        present = (root / rel).exists() or name in coming
         if (present and state != "clean") or (not present and state == "modified"):
             files.append(rel)
-    return files, message[step]
+    return files
+
+
+def submit_files(
+    root: Path,
+    info: ReviewDir,
+    stage: str,
+    states_of: dict[str, str],
+    names: tuple[str, ...] = (),
+) -> tuple[list[str], str] | None:
+    """The files and the message of the commit that follows the intake of the answers of
+    `stage`, before the answers are taken in: what a submission of the page will commit.
+
+    It is the list of `commit_files` for the step that follows the intake, with the file that
+    the intake writes counted as present. After the intake `commit_files` gives the same
+    list, which a test pins.
+
+    Args:
+        root: The project root.
+        info: The directory.
+        stage: The stage that is open, as `next_stage` says.
+        states_of: The git state of every path that `candidate_paths` names.
+        names: For a coding, the names of its runs, from its manifest.
+
+    Returns:
+        tuple[list[str], str] | None: The files and the message; ``None`` if the commit is
+        refused (a committed file changed) or the stage has no commit.
+    """
+    status = info.raw
+    if status is None:
+        return None
+    wanted, message = candidates(info, names)
+    if info.kind == "gate":
+        last = stage == "third" or (stage == "second" and status.drawn == 0)
+        step = "commit-last" if last else "commit-rating"
+        coming = (f"rating-{stage}.toml", *(("verdicts.toml",) if last else ()))
+    else:
+        step = "commit-answers" if stage == "own" else "commit-final"
+        coming = (f"answers-{stage}.toml",)
+    if changed_after_commit(info, states_of, names):
+        return None
+    return _listed(root, info, wanted[step], states_of, coming), message[step]
+
+
+def rate_label(info: ReviewDir, stage: str) -> str:
+    """The words of the one action of a stage that a person does: ``Rate the survivors
+    (stage 2 of 3)`` for a gate, ``Code the rejected runs (own answers)`` for a coding.
+
+    The number of the stages is told only when the status knows it: the seal says whether a
+    third stage follows, and the status reads that after the blind rating, so the blind stage
+    is named without a total.
+    """
+    if info.kind != "gate":
+        return f"Code the rejected runs ({stage} answers)"
+    number = vocab.GATE_STAGES.index(stage) + 1
+    drawn = info.raw.drawn if info.raw is not None else None
+    total = "" if drawn is None else f" of {3 if drawn else 2}"
+    return f"Rate the survivors (stage {number}{total})"
 
 
 _GATE_START = ("gate.toml", "BRIEF-first.md", "BRIEF-second.md")

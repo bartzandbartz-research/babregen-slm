@@ -26,7 +26,10 @@ depends_on = [
     "babregen_slm.ui.web.render",
     "babregen_slm.ui.web.start",
 ]
-evaluations = ["tests/test_regen_eval_ui_review.py"]
+evaluations = [
+    "tests/test_regen_eval_ui_review.py",
+    "tests/test_ui_review_submit.py",
+]
 unit_tests = []
 
 [[intent]]
@@ -60,7 +63,9 @@ invariant = """
 A review page is served only if its bytes equal what the engine rebuilds for that stage. A file that somebody
 placed there, a page that differs by one byte, a page of a stage that is not reached, and a page of a directory
 of another version are not served. A served page is byte for byte the file, with a policy for this route
-alone that allows exactly its own inline style and script by their hashes and nothing else."""
+alone that allows exactly its own inline style and script by their hashes, and the form of the page to post
+to the address that served it, and nothing else. Only the page of the stage that is open for answers is
+served."""
 reason = """
 The review pages and the control pages share one origin, so one injected script could forge answers and times.
 The order of the stages stays the only way to a proposal."""
@@ -72,6 +77,7 @@ evaluations = [
     "test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it",
     "test_a_coding_page_whose_records_changed_is_a_409_with_no_path_in_it",
     "test_a_directory_of_another_version_refuses_every_post_with_its_version_text",
+    "test_the_served_page_is_the_file_with_a_policy_of_hashes",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -79,7 +85,8 @@ decisions = ["interface-from-babregen"]
 id = "UIREV-3"
 scope = "post_intake, multipart.parse"
 invariant = """
-The answers come in by a file chooser: a multipart upload that the parser accepts only in one shape (a
+The answers come in by the form of the review page (UIREV-9) or, for a page that was opened as a file and can
+only download, by a file chooser: a multipart upload that the parser accepts only in one shape (a
 token, a file, a size limit, nothing else), with the same origin and token rules as every POST. The bytes
 go unchanged to a private temporary file below the job directory and from there through the existing
 intake, which decides and whose words the page shows. The interface adds no check of its own, and the
@@ -211,4 +218,40 @@ reason = """
 After the page was built the person went back to the directory, found the link there and opened
 it: three presses for one step (study of 2026-12-11)."""
 evaluations = ["test_the_job_that_built_a_page_opens_it_with_one_press"]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-9"
+scope = "submit_page, submit_sentence, rate_label, the one action of a stage"
+invariant = """
+The form of a served review page posts to the address of the page. One job takes the answers in, commits
+exactly the files that the commit button of that step would commit with the same message, and pushes to the
+upstream of the branch. The page that leads to the review page says so before it is opened, with the real file
+names, the branch and the upstream, in the highlighted block that holds the one link to the page; without an
+upstream it says that the push is offered afterwards. A refusal of the intake commits nothing and leads back
+to the page. A push that fails keeps the commit and offers Push again. Without an upstream no push is tried
+and the first push of the branch is the next control. The request needs the session cookie and the own origin
+and no token, the page hash of the file, the page of the open stage and the intake as the next step. Only the
+page files of the stages are served, and nothing below sealed/ or proposals/."""
+reason = """
+A person lost their way on the way of nineteen presses for one stage: the file went to a download folder, two
+buttons were highlighted after a commit, and the tab of the interface was replaced by the page. The owner
+decided that one submit may take in, commit and push, if the interface says so before the page is opened.
+The button of the page is babregen's and cannot say it."""
+evaluations = [
+    "test_a_submission_takes_the_answers_in_commits_the_files_and_pushes",
+    "test_line_ends_of_a_textarea_are_taken_as_the_file_that_babregen_wrote",
+    "test_the_upload_and_the_submission_write_the_rating_that_was_given",
+    "test_a_submission_that_is_not_the_page_or_not_the_interface_changes_nothing",
+    "test_the_other_forms_still_need_their_token",
+    "test_a_page_that_is_not_the_open_stage_takes_no_answers",
+    "test_answers_that_babregen_refuses_commit_nothing_and_lead_back_to_the_page",
+    "test_a_push_that_fails_keeps_the_commit_and_offers_to_push_again",
+    "test_without_an_upstream_the_commit_is_made_and_the_first_push_is_next",
+    "test_the_route_serves_no_other_file_than_the_page_of_the_open_stage",
+    "test_a_page_of_a_stage_that_is_not_open_is_not_served",
+    "test_the_page_that_leads_to_the_review_page_says_what_the_submission_does",
+    "test_without_an_upstream_the_sentence_says_that_the_push_is_offered_afterwards",
+    "test_the_rating_button_of_a_stage_is_one_press_that_builds_the_page",
+]
 decisions = ["interface-from-babregen"]

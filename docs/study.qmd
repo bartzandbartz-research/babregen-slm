@@ -305,10 +305,11 @@ If the preparation stops, for example because the proposer failed, the block rea
 "prepare the gate again". A step whose file exists is not repeated.
 
 Then follow the page of the gate directory, as in the trial: commit the seal, and for
-each page build it, open it, rate, download the answers, take the file in, and commit.
-Run the check of the gate at the end. In a published study, push after each commit with
-the button of the job page: the page of the gate records whether the seal was pushed
-before the first rating.
+each stage press "Rate the survivors", open the page, rate, and submit the answers there.
+The submission takes the answers in, commits the rating, and pushes to the upstream of the
+branch. The block that leads to the page says this before you open it, with the file names
+and the branch. Run the check of the gate at the end. Push the seal with the button of the job
+page before the first rating: the page of the gate records whether the seal was pushed.
 
 ## The coding {#sec-run-coding}
 
@@ -323,10 +324,10 @@ cd ~/regen-study/babregen-examples/mathregen
 uv run babregen-slm web --approve
 ```
 
-Start the interface again and follow the page of the coding directory: build the own
-page, answer, take the file in, commit, run the proposing agent and the checking agent
-with their buttons, build the final page, answer, take the file in, commit, and run the
-check of the coding.
+Start the interface again and follow the page of the coding directory: press "Code the
+rejected runs", answer on the page, and submit, which takes the answers in and commits
+them. Then run the proposing agent and the checking agent with their buttons, rate the
+final page and submit it, and run the check of the coding.
 
 If no run was rejected, the study has no coding, and the block goes on to the report. The
 path of the coding can then be walked once as a practice, on the control

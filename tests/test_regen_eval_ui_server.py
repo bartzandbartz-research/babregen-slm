@@ -282,3 +282,51 @@ def test_a_wrong_form_token_says_to_go_back_not_to_reload(client):
     assert reply.status == 403
     text = reply.body.split('<p class="error">')[1].split("</p>")[0]
     assert "back" in text.lower(), text
+
+
+SUBMIT = "/review/gate-0123456789/gate-blind.html"
+FORM = {"answers": "x", "page_sha256": "0" * 64}
+
+
+@pytest.mark.parametrize(
+    ("what", "kw", "status"),
+    [
+        ("cookie and own origin", {}, "past the gate"),
+        ("no session", {"cookie": False}, 403),
+        ("no origin", {"origin": False}, 403),
+        ("another origin", {"headers": {"Origin": "http://evil.example"}}, 403),
+        ("another site", {"headers": {"Sec-Fetch-Site": "cross-site"}}, 403),
+        ("the same site only", {"headers": {"Sec-Fetch-Site": "same-site"}}, 403),
+        (
+            "a browser that says same-origin",
+            {"headers": {"Sec-Fetch-Site": "same-origin"}},
+            "past the gate",
+        ),
+    ],
+)
+def test_the_form_of_a_review_page_needs_the_cookie_and_the_own_origin_and_no_token(
+    client, what, kw, status
+):
+    """The page of a review is served byte for byte and cannot carry the token of the session,
+    so its form is guarded by the cookie and the origin alone. A request that passes the gate
+    reaches the page function (here: no such directory, which is a 400 or 404, never a 403 for
+    the token); every other refusal is a 403."""
+    reply = client.post(SUBMIT, FORM, token=False, **kw)
+    if status == "past the gate":
+        assert reply.status in (400, 404), (what, reply.status)
+    else:
+        assert reply.status == status, (what, reply.status)
+
+
+def test_every_other_post_still_needs_the_form_token(client):
+    """Only the form of a review page goes without the token: the same request to another
+    address of the review routes is refused for the token."""
+    for path in (
+        "/review/gate-0123456789/page",
+        "/review/gate-0123456789/commit",
+        "/review/gate-0123456789/push",
+        "/project",
+    ):
+        reply = client.post(path, FORM, token=False)
+        assert reply.status == 403, (path, reply.status)
+    assert "form token" in client.post("/project", {}, token=False).body

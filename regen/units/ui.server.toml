@@ -12,6 +12,7 @@ public = [
     "AlreadyRunning",
     "Handler",
     "POLICY",
+    "SUBMIT_PATH",
     "TIMEOUT",
     "UPLOAD_PATH",
     "UiServer",
@@ -137,3 +138,20 @@ note = ""
 [[consumers]]
 ref = "src/babregen_slm/cli.py"
 kind = "code"
+
+[[intent]]
+id = "UISRV-4"
+scope = "SUBMIT_PATH, Handler._submit"
+invariant = """
+The form of a review page, which the interface serves byte for byte, posts without the token of the
+session, which the page cannot carry. This one POST needs the session cookie, an Origin header that is
+exactly the own origin, and, if the browser sends Sec-Fetch-Site, the value same-origin; every other POST
+still needs the form token. Its body is bounded as an upload is."""
+reason = """
+A page whose bytes are hashed cannot hold a token. The cookie is SameSite=Lax and the origin is checked, so
+a page of another site can neither send the cookie nor make the browser send the own origin."""
+evaluations = [
+    "test_the_form_of_a_review_page_needs_the_cookie_and_the_own_origin_and_no_token",
+    "test_every_other_post_still_needs_the_form_token",
+]
+decisions = ["interface-from-babregen"]

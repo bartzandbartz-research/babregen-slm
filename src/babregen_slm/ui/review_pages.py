@@ -15,8 +15,15 @@ be reached before its stage. It is served unchanged, byte for byte, with a conte
 policy for this route alone that allows exactly its own inline style and script by their
 hashes. The answers a person gives on the page live in the storage of the browser for the
 origin of this server, which is why the port is fixed for a project; nothing of the interface
-reads or writes that storage, and no answer travels to the server by script: the person
-downloads the answers file and gives it, unchanged, to the intake.
+reads or writes that storage, and no answer travels to the server by script.
+
+The form of the page posts to the address of the page itself (`submit_page`). One job takes
+the answers in, commits the files of the stage with the message of the commit button, and
+pushes to the upstream of the branch. The page of the directory says so, with the real file
+names and branch, before the person opens the page, because the button of the page is the
+words of the review engine and cannot say it. The upload of a downloaded file and the commit
+button of the page of the directory stay for a page that was opened as a file, which can only
+download.
 """
 
 from __future__ import annotations
@@ -27,8 +34,9 @@ import os
 import re
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from html.parser import HTMLParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
@@ -36,8 +44,8 @@ from babregen._tools import ConfigurationError
 from babregen.review import coding, gate
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui import agents, commit, html, reviews, sections, status
-from babregen_slm.ui.jobs import Busy, Job, Outcome
+from babregen_slm.ui import agents, commit, guide, html, reviews, sections, status
+from babregen_slm.ui.jobs import Busy, Job, JobStore, Outcome
 from babregen_slm.ui.project import load, plain
 from babregen_slm.ui.web import (
     App,
@@ -105,8 +113,19 @@ def page_policy(page: bytes) -> str:
     """The content security policy of a review page, from the bytes that are served.
 
     It allows the inline style and the inline script of that page by their SHA-256 hashes and
-    nothing else: no resource, no connection, no form, no frame, no base address. The JSON
-    data block of the page is data, not script, and needs no entry.
+    nothing else: no resource, no connection (there is no ``connect-src``, so ``default-src
+    'none'`` holds for ``fetch``), no frame, no base address. The one form of the page may post
+    to the address that served it (``form-action 'self'``), which is how a submission reaches
+    `submit_page`.
+
+    The rules of the browser that this relies on (CSP level 3 and the HTML standard):
+    a ``<script>`` or ``<style>`` element without a ``src`` or ``href`` is allowed by a hash
+    source if the SHA-256 of its text, with line ends as the parser makes them, is in the
+    list; the JSON data block ``<script type="application/json">`` is a data block, which is
+    never executed, so no check applies to it and it needs no entry; an inline attribute
+    ``style="..."`` would need ``'unsafe-hashes'`` and is not allowed here, and the engine
+    writes none (a test pins that); the script sets ``hidden`` and ``disabled`` and reads
+    and writes the storage and the form, none of which a policy of this kind governs.
     """
     parser = _Inline()
     parser.feed(page.decode("utf-8"))
@@ -115,7 +134,7 @@ def page_policy(page: bytes) -> str:
     scripts = " ".join(_hash(t) for t in parser.scripts) or "'none'"
     return (
         f"default-src 'none'; style-src {styles}; script-src {scripts}; "
-        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
 
 
@@ -180,12 +199,67 @@ def _commit_section(request: Request, info: status.ReviewDir) -> str:
     return sections.commit_block(request, plan, f"/review/{info.id}/commit", root)
 
 
-def _upload_section(request: Request, spec: RegenSpec, info: status.ReviewDir) -> str:
-    stage = reviews.next_stage(spec, info)
-    name = f"{info.kind}-{stage}.html"
-    opened = html.link(
-        f"/review/{info.id}/{name}", f"Open the {stage} page", new_tab=True
+def _names(files: list[str]) -> str:
+    """The names of files below the project for a sentence: the file names with the serial
+    comma, and the files below ``sealed/`` only as a count, as the commit page does."""
+    shown = [
+        PurePosixPath(f).name for f in files if "sealed" not in PurePosixPath(f).parts
+    ]
+    held = len(files) - len(shown)
+    if held:
+        shown.append(f"{held} files below sealed/")
+    if len(shown) < 3:
+        return " and ".join(shown)
+    return ", ".join(shown[:-1]) + ", and " + shown[-1]
+
+
+def submit_sentence(
+    app: App, info: status.ReviewDir, stage: str, root: Path | None = None
+) -> str:
+    """What a submission of the page of `stage` does, in plain words, with the real file names,
+    branch and upstream: the sentence that the interface says before the page is opened,
+    because the button of the page says "Submit the answers" and no more.
+
+    ``""`` if the commit that follows is refused (a committed file changed) or git cannot say
+    on which branch it would be made.
+    """
+    root = root or app.project.root
+    states, names = _states(app, info)
+    got = reviews.submit_files(root, info, stage, states, names)
+    repo = commit.repository(root)
+    if got is None or not got[0] or not repo.branch:
+        return ""
+    files = _names(got[0])
+    head = f"Submitting the answers on that page takes them in, commits {files} on {repo.branch}"
+    if repo.upstream:
+        return f"{head} and pushes to {repo.upstream}."
+    return (
+        f"{head}. The branch has no upstream, so nothing is pushed by the submission: "
+        "the push is offered afterwards."
     )
+
+
+SERVED_NOTE = (
+    "The answers you give on the page are kept by your browser for this address, which "
+    "includes the port. That is why the port of a project is fixed: a page opened from "
+    "another address, or from a file, does not see them. Nothing is sent to the server "
+    "while you answer."
+)
+"""What the block that leads to a review page says of the answers while they are given."""
+
+
+def _lead(title: str, body: str) -> str:
+    """The highlighted block of a page: its heading, who acts, and `body`."""
+    return (
+        f'<div class="lead"><h2>Next: {html.esc(title[:1].lower() + title[1:])}</h2>'
+        f'<p class="note">{html.esc(guide.WHO["browser"])}</p>{body}</div>'
+    )
+
+
+def _upload_details(request: Request, info: status.ReviewDir) -> str:
+    """The way without the form of the page, for a page that was opened as a file: the file
+    that its download button saved goes to the intake, and a commit follows by its own button.
+    """
     file = html.Html(
         '<label class="text">The downloaded answers file, unchanged'
         '<input type="file" name="answers" required></label>'
@@ -196,14 +270,48 @@ def _upload_section(request: Request, spec: RegenSpec, info: status.ReviewDir) -
         '<p><button type="submit">Take the answers in</button></p></form>'
     )
     return (
-        f"<p>{opened}. It opens in its own tab.</p>"
-        '<p class="note">The answers you give on the page are kept by your browser for this '
-        "address, which includes the port. That is why the port of a project is fixed: a page "
-        "opened from another address, or from a file, does not see them. Nothing is sent to the "
-        "server while you answer. When you are done, press the download button of the page and "
-        "choose the downloaded file here; the interface passes exactly its bytes to the intake, "
-        "which checks them.</p>"
-        f"{_clock(info.kind)}{form}"
+        "<details><summary>Without the interface: download and take in a file</summary>"
+        "<p>A page that is opened as a file cannot submit, it can only download. Press the "
+        "download button of that page, choose the downloaded file here, and take it in. "
+        "Nothing is committed or pushed by this button: the commit and the push follow by "
+        "their own buttons on this page.</p>"
+        f"{form}</details>"
+    )
+
+
+def _rate_section(
+    request: Request, spec: RegenSpec, info: status.ReviewDir, st: gate.ReviewStatus
+) -> str:
+    """The one action of a stage that a person does, as the one highlighted block of the page.
+
+    Before the page is built it is a button that builds the page and leads to it. After, it is
+    the link to the page that the interface serves, in a tab of its own, with the sentence that
+    says what a submission does. The upload of a downloaded file is below, closed.
+    """
+    stage = reviews.next_stage(spec, info)
+    if not stage:
+        return '<p class="error">The stage of this directory cannot be read.</p>'
+    label = reviews.rate_label(info, stage)
+    if st.next_step == "page":
+        return _lead(
+            label,
+            "<p>The button builds the page of this stage from the records, as a job, and "
+            "the result of the job leads to it.</p>"
+            + str(html.form(f"/review/{info.id}/page", request.token, "", label)),
+        )
+    opened = str(
+        html.link(f"/review/{info.id}/{info.kind}-{stage}.html", label, new_tab=True)
+    ).replace("<a ", '<a class="go" ', 1)
+    sentence = submit_sentence(request.app, info, stage)
+    return (
+        _lead(
+            label,
+            f"<p>{html.esc(sentence)}</p><p>{opened}</p>"
+            "<p>The page opens in a tab of its own, and this tab stays as it is.</p>"
+            f'<p class="note">{html.esc(SERVED_NOTE)}</p>',
+        )
+        + _clock(info.kind)
+        + _upload_details(request, info)
     )
 
 
@@ -296,8 +404,18 @@ def _facts(root: Path, info: status.ReviewDir) -> str:
     return f'<dl class="facts">{rows}</dl>'
 
 
+def _rates(st: gate.ReviewStatus) -> bool:
+    """Whether the page of the directory shows the block of a stage (`_rate_section`): the
+    page is to be built and nothing blocks it, or the answers are awaited."""
+    return st.next_step == "intake" or (st.next_step == "page" and not st.blocked)
+
+
 def _next_step(info: status.ReviewDir, st: gate.ReviewStatus) -> str:
-    """Who acts next and what they do, and the reason that the command that refuses gives."""
+    """Who acts next and what they do, and the reason that the command that refuses gives.
+    The block of a stage has its own heading and says who acts, so only the reason stays.
+    """
+    if _rates(st):
+        return f'<p class="error">{html.esc(st.blocked)}</p>' if st.blocked else ""
     step = reviews.WHO[info.kind].get(
         st.next_step, reviews.Step("person", st.next_step)
     )
@@ -325,15 +443,8 @@ def _buttons(
 ) -> str:
     """The buttons that the next step allows."""
     action, out = st.next_step, []
-    if action == "page" and not st.blocked:
-        stage = reviews.next_stage(spec, info)
-        out.append(
-            html.form(
-                f"/review/{info.id}/page", request.token, "", f"Build the {stage} page"
-            )
-        )
-    elif action == "intake":
-        out.append(_upload_section(request, spec, info))
+    if _rates(st):
+        out.append(_rate_section(request, spec, info, st))
     elif action in reviews.COMMIT_STEPS:
         out.append(_commit_section(request, info))
     elif action == "push-seal":
@@ -408,13 +519,18 @@ def directory_page(request: Request) -> Response:
 # --- serving a review page --------------------------------------------------------------------------
 
 
-def serve_page(request: Request) -> Response:
-    """``GET /review/<id>/<page>.html``: the review page, if it equals the rebuild.
+def _verified(
+    request: Request,
+) -> tuple[RegenSpec, status.ReviewDir, str, bytes] | Response:
+    """The page of the address, if it may be served and answered: the directory, its stage
+    and the bytes of the file.
 
-    The page is served byte for byte, with a policy for this route alone. A file that is not
-    the page that the records give, a page of a stage that is not reached, a directory of
-    another version, a directory whose records are damaged: nothing is served, and the reason
-    says why, without a path of this machine.
+    The name is one of the page files that the engine writes (the route allows no other). The
+    page is of the stage that is open for answers (`reviews.next_stage`): a page of an earlier
+    stage has its answers taken in, and a page of a later one does not exist before the rating
+    of the stage before it is taken in. The bytes are what the engine rebuilds for the stage,
+    so a file that somebody placed there is not served. Every refusal says why, without a
+    path of this machine.
     """
     got = _found(request)
     if isinstance(got, Response):
@@ -433,6 +549,12 @@ def serve_page(request: Request) -> Response:
         return problem(request, 409, "Not served", why)
     if not path.is_file():
         return problem(request, 404, "Not found", "This page is not built yet.")
+    if reviews.next_stage(spec, info) != stage:
+        return problem(
+            request, 404, "Not found",
+            "This page is not the one that is open for answers: its answers are taken in "
+            "already, or the stage before it is not taken in yet.",
+        )  # fmt: skip
     try:
         if kind == "gate":
             wanted = set(gate.rebuild_pages(spec, root / info.path, stage).values())
@@ -449,9 +571,163 @@ def serve_page(request: Request) -> Response:
             "served. It was changed after it was built, or a record that it is built from "
             "was. Nothing is lost with the file: your answers are kept by the browser, not "
             f"in it. Delete it in a terminal with: rm {rel} Then load the page of the "
-            f'directory again and press "Build the {stage} page".',
+            f'directory again and press "{reviews.rate_label(info, stage)}".',
         )  # fmt: skip
+    return spec, info, stage, data
+
+
+def serve_page(request: Request) -> Response:
+    """``GET /review/<id>/<page>.html``: the review page, if it is the open one and equals
+    the rebuild.
+
+    The page is served byte for byte, with a policy for this route alone (`page_policy`):
+    nothing is injected, so the hash that the answers carry stays the hash of the file.
+    """
+    got = _verified(request)
+    if isinstance(got, Response):
+        return got
+    data = got[3]
     return Response(200, data, "text/html; charset=utf-8", policy=page_policy(data))
+
+
+PAGE_HASH = re.compile(rb'<meta name="page-sha256" content="([0-9a-f]{64})">')
+"""The hash of a page as the engine writes it into the file."""
+
+STALE_PAGE = (
+    "These answers were given on a page that is not the page of this directory now: the "
+    "page hash they carry is not the hash of the page file. Nothing was taken in and "
+    "nothing was committed. Load the page again from the page of the directory."
+)
+"""What a submission with another page hash is told."""
+
+
+def submit_page(request: Request) -> Response:
+    """``POST /review/<id>/<page>.html``: the form of the page. One job takes the answers in,
+    commits the files of the stage and pushes.
+
+    The request is guarded by the server (`babregen_slm.ui.server.Handler._submit`): the
+    session cookie and the own origin, and no token, because the page is served unchanged.
+    Here the page must be the open one, the next step must be the intake, and the field
+    ``page_sha256`` must be the hash of the page file. The textarea sends its line ends as
+    CRLF, and the answers are taken as LF. The commit is the one that the button of the
+    directory page makes at that step, so a submission and an upload followed by the button
+    leave the same commit. A refusal of the intake commits nothing.
+    """
+    got = _verified(request)
+    if isinstance(got, Response):
+        return got
+    spec, info, stage, data = got
+    refusal = _step_guard(request, info, "intake")
+    if refusal is not None:
+        return refusal
+    found = PAGE_HASH.search(data)
+    if found is None or request.one("page_sha256").encode() != found.group(1):
+        return problem(request, 409, "Not taken in", STALE_PAGE)
+    answers = request.one("answers").replace("\r\n", "\n").encode("utf-8")
+    root, store = request.app.project.root, request.app.store
+    name = f"{info.kind}-{stage}.html"
+
+    def work(job: Job) -> Outcome:
+        target = _write_upload(store, job, answers)
+        try:
+            back = (
+                {
+                    "text": f"Back to the page: {reviews.rate_label(info, stage)}",
+                    "href": f"/review/{info.id}/{name}",
+                    "lead": SUBMIT_REFUSED,
+                },
+            )
+            taken = _intake(spec, root, info, target, back, SUBMIT_WAY)
+        finally:
+            target.unlink(missing_ok=True)  # on every path, also when intake raises
+        if taken.exit_class != "ok":
+            return taken
+        return _commit_and_push(request.app, spec, info, taken)
+
+    inputs = {"dir": info.path, "stage": stage, "bytes": len(answers)}
+    return start(
+        request, "review-submit", f"Submit answers into {info.path}", inputs, work,
+        True, True,
+    )  # fmt: skip
+
+
+SUBMIT_REFUSED = (
+    "Babregen refused these answers, and nothing was taken in or committed. The answers "
+    "are still in your browser, kept for this page by its hash. Go back to the page, "
+    "correct what the problems name, and submit again."
+)
+"""What the result of a refused submission says above the link back to the page."""
+
+SUBMIT_WAY = (
+    "Nothing was taken in and nothing was committed. The answers you gave are still in "
+    "your browser."
+)
+"""What a refused submission is followed by, after the faults of the engine."""
+
+
+def _commit_and_push(
+    app: App, spec: RegenSpec, info: status.ReviewDir, taken: Outcome
+) -> Outcome:
+    """The commit of the step that the intake reached, then the push to the upstream.
+
+    The commit is `reviews.commit_files` of the directory as it is now and the message of
+    its commit button, made by `commit.run_plan` with the digest of the plan that was just
+    made. With no upstream no push is tried: the page of the result offers the first push.
+    A push that fails leaves the commit, and the result offers to push again.
+    """
+    root = app.project.root
+    back = _back(info)
+
+    def stopped(summary: str, message: str, *, files: tuple[str, ...] = ()) -> Outcome:
+        return Outcome(
+            "failed", summary, message=f"{taken.message} {message}", files=files,
+            texts=taken.texts, next=back,
+        )  # fmt: skip
+
+    now = next((i for i in status.review_dirs(spec) if i.id == info.id), None)
+    if now is None:
+        return stopped("taken in, not committed", "The directory cannot be read now.")
+    states, names = _states(app, now)
+    picked = reviews.commit_files(root, now, states, names)
+    if picked is None or not picked[0]:
+        return stopped(
+            "taken in, not committed",
+            "There is nothing to commit for the next step. Look at the page of the "
+            "directory.",
+        )
+    try:
+        plan = commit.plan_files(root, picked[0], picked[1])
+        made = commit.run_plan(root, plan, plan.digest)
+    except ConfigurationError as exc:
+        return stopped(
+            "taken in, not committed",
+            f"The commit failed: {plain(exc, root)} The directory page has the commit "
+            "button for what was taken in.",
+        )
+    where = f"{made.message}"
+    done = replace(taken, files=made.files, next=back)
+    try:
+        pushing = commit.plan_push(root)
+    except ConfigurationError:
+        return replace(
+            done, summary=f"{taken.summary}, {made.summary}",
+            message=f"{taken.message} {where} The branch has no upstream, so nothing was "
+            "pushed.",
+        )  # fmt: skip
+    try:
+        sent = commit.run_push(root, pushing.head)
+    except ConfigurationError as exc:
+        return Outcome(
+            "failed", f"{made.summary}, the push failed",
+            message=f"{taken.message} {where} The push failed: {plain(exc, root)} The "
+            "commit stays.",
+            files=made.files, texts=taken.texts, next=back,
+        )  # fmt: skip
+    return replace(
+        done,
+        summary=f"{taken.summary}, {made.summary}, {sent.summary}",
+        message=f"{taken.message} {where} {sent.message}",
+    )
 
 
 # --- building a page, taking answers in, committing, pushing -----------------------------------------
@@ -486,10 +762,8 @@ def _guarded(
 
 
 OPEN_AND_ANSWER = (
-    "The page opens in a tab of its own, and this tab stays as it is. Answer there. "
-    "When every answer is saved, press the download button of the page. Then come "
-    "back to this tab, open the page of the directory and give the downloaded file, "
-    "unchanged, to the interface."
+    "The page opens in a tab of its own, and this tab stays as it is. Answer there, and "
+    "press Submit the answers at the end of the page."
 )
 """What the result of a built page says above the link that opens the page."""
 
@@ -516,21 +790,21 @@ def post_page(request: Request) -> Response:
             )
         rel = path.resolve().relative_to(root.resolve()).as_posix()
         name = Path(rel).name
-        opens = (
-            (
+        opens: tuple[dict[str, object], ...] = ()
+        if re.fullmatch(rf"{_PAGE}\.html", name):
+            now = next((i for i in status.review_dirs(spec) if i.id == info.id), info)
+            stage = name.removesuffix(".html").partition("-")[2]
+            opens = (
                 {
-                    "text": f"Open the page {name}",
+                    "text": reviews.rate_label(now, stage),
                     "href": f"/review/{info.id}/{name}",
-                    "lead": OPEN_AND_ANSWER,
+                    "lead": f"{OPEN_AND_ANSWER} {submit_sentence(request.app, now, stage)}",
                     "new_tab": True,
                 },
             )
-            if re.fullmatch(rf"{_PAGE}\.html", name)
-            else ()
-        )
         return Outcome(
             "ok", f"built {name}",
-            message=f"The page {rel} was built from the records. Open it, answer there and export the answers.",
+            message=f"The page {rel} was built from the records.",
             files=(rel,), next=(*opens, *_back(info)),
         )  # fmt: skip
 
@@ -544,8 +818,20 @@ def post_page(request: Request) -> Response:
     )
 
 
+def _write_upload(store: JobStore, job: Job, data: bytes) -> Path:
+    """The answers as a file of the directory of the job, exactly the bytes given, for the
+    intake of the engine to read. The caller removes it."""
+    target = store.directory / job.id / "upload.toml"
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(data)
+    return target
+
+
 def post_intake(request: Request) -> Response:
-    """``POST /review/<id>/intake``: hand the uploaded bytes, unchanged, to the intake."""
+    """``POST /review/<id>/intake``: hand the uploaded bytes, unchanged, to the intake. This
+    is the way for a page that was opened as a file; a submission of the served page is
+    `submit_page`."""
     got = _guarded(request, "intake")
     if isinstance(got, Response):
         return got
@@ -554,12 +840,9 @@ def post_intake(request: Request) -> Response:
     root, store = request.app.project.root, request.app.store
 
     def work(job: Job) -> Outcome:
-        target = store.directory / job.id / "upload.toml"
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(data)  # exactly the bytes that were sent
+        target = _write_upload(store, job, data)
         try:
-            return _intake(spec, root, info, target)
+            return _intake(spec, root, info, target, _back(info), INTAKE_WAY)
         finally:
             target.unlink(missing_ok=True)  # on every path, also when intake raises
 
@@ -583,11 +866,20 @@ INTAKE_WAY = (
 
 
 def _intake(
-    spec: RegenSpec, root: Path, info: status.ReviewDir, source: Path
+    spec: RegenSpec,
+    root: Path,
+    info: status.ReviewDir,
+    source: Path,
+    back: tuple[dict[str, str], ...],
+    way: str,
 ) -> Outcome:
-    """The intake of the engine on the uploaded file. Every message is the engine's own, with
-    the file it was given called "the uploaded file" and no path of this machine."""
-    back = ({"text": "Back to the directory", "href": f"/review/{info.id}/"},)
+    """The intake of the engine on the file `source`. Every message is the engine's own, with
+    the file it was given called "the uploaded file" and no path of this machine.
+
+    Args:
+        back: The way on of a refusal and of a success.
+        way: What a refusal says after the faults of the engine.
+    """
 
     def words(line: object) -> str:
         said = str(line).replace(str(source), "the uploaded file")
@@ -597,7 +889,7 @@ def _intake(
         return Outcome.problems(
             f"refused: {len(lines)} problems",
             [words(x) for x in lines],
-            message=INTAKE_WAY,
+            message=way,
             next=back,
         )
 
@@ -767,6 +1059,7 @@ ROUTES: tuple[Route, ...] = tuple(
     for method, pattern, handler in (
         ("GET", rf"/review/{_ID}/", directory_page),
         ("GET", rf"/review/{_ID}/{_PAGE}\.html", serve_page),
+        ("POST", rf"/review/{_ID}/{_PAGE}\.html", submit_page),
         ("POST", rf"/review/{_ID}/page", post_page),
         ("POST", rf"/review/{_ID}/intake", post_intake),
         ("POST", rf"/review/{_ID}/commit", post_commit),

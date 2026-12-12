@@ -71,7 +71,7 @@ GATE_NEXT = {
     "commit-seal": "commit seal.toml",
     "push-seal": "push the commit of seal.toml",
     "page": "build the next page",
-    "intake": "rate the page and take in the answers",
+    "intake": "rate the page and submit the answers",
     "commit-rating": "commit the rating",
     "commit-last": "commit the last rating, verdicts.toml and sealed/",
     "check": "run gate check",
@@ -90,7 +90,7 @@ directory: their reason names what is to do and refuses nothing."""
 
 CODING_NEXT = {
     "page": "build the next page",
-    "intake": "answer on the page and take in the answers",
+    "intake": "answer on the page and submit the answers",
     "commit-answers": "commit answers-own.toml",
     "propose": "nothing, unless an agent writes proposals: the coding is finished after the first stage",
     "check": "run coding check",

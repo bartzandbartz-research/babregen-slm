@@ -308,7 +308,8 @@ def test_a_page_that_is_not_served_names_a_way_out(tmp_path):
         built = flow.dir / "gate-blind.html"
         built.write_text(built.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         page = web.get(address).body
-        assert "Open the blind page" in page  # the page of the gate still sends there
+        # the page of the gate still sends there
+        assert f'href="{address}gate-blind.html"' in page
         served = web.get(f"{address}gate-blind.html")
         assert served.status == 409 and "it is not served" in served.body
         again = web.post(f"{address}page", {})

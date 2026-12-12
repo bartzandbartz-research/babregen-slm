@@ -7,7 +7,9 @@ Every request passes the same gate before a page function runs: the ``Host`` hea
 exactly ``127.0.0.1:<port>``; only ``GET /launch?token=...`` needs no session, and the launch
 token is valid once and sets the session cookie (``HttpOnly``, ``SameSite=Lax``, named
 with the port); every other request needs that cookie; a POST also needs the own ``Origin``,
-a form body of at most 64 KiB and the token of its session. The route table decides, and a
+a form body of at most 64 KiB and the token of its session; the one exception is the form of
+a review page, which the interface serves byte for byte and which cannot carry a token: it
+needs the cookie and the own origin alone (`SUBMIT_PATH`). The route table decides, and a
 path is never mapped to a file. Every response carries a content security policy,
 ``nosniff`` and ``no-store``; a silent connection is closed after 10 seconds; nothing is
 printed, because the launch address holds the token.
@@ -45,6 +47,7 @@ except ImportError:  # pragma: no cover - a system without fcntl
 __all__ = [
     "MAX_BODY",
     "POLICY",
+    "SUBMIT_PATH",
     "TIMEOUT",
     "UPLOAD_PATH",
     "AlreadyRunning",
@@ -61,6 +64,14 @@ POLICY = (
 
 UPLOAD_PATH = re.compile(r"/review/[a-z]+-[0-9a-f]{10}/intake")
 """The one route whose POST is an upload (``multipart/form-data``) and not a form."""
+
+SUBMIT_PATH = re.compile(
+    r"/review/(?:gate|coding)-[0-9a-f]{10}/"
+    r"(?:gate-(?:blind|second|third)|coding-(?:own|final))\.html"
+)
+"""The routes whose POST is the form of a review page. The page is served byte for byte, so
+its form cannot carry the token of the session: this POST is guarded by the session cookie and
+the own origin alone (`Handler._post_fields`)."""
 
 MAX_BODY = 64 * 1024
 """The largest body of a request, in bytes. A larger one is refused with 413."""
@@ -458,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return upload.token, {"answers": upload.data}
 
-    def _body(self) -> dict[str, list[str]] | None:
+    def _body(self, limit: int = MAX_BODY) -> dict[str, list[str]] | None:
         if "Transfer-Encoding" in self.headers:
             self._fail(411, "A request body needs a Content-Length.")
             return None
@@ -467,9 +478,9 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(411, "A request body needs a Content-Length.")
             return None
         size = int(length)
-        if size > MAX_BODY:
+        if size > limit:
             self._drain(size)
-            self._fail(413, f"The request is larger than {MAX_BODY} bytes.")
+            self._fail(413, f"The request is larger than {limit} bytes.")
             return None
         content_type = (
             self.headers.get("Content-Type", "").split(";")[0].strip().lower()
@@ -565,6 +576,23 @@ class Handler(BaseHTTPRequestHandler):
         )
         self._send(route.handler(request))
 
+    def _submit(self) -> dict[str, list[str]] | None:
+        """The fields of the form of a review page, or ``None`` after the refusal was sent.
+
+        The form carries no token: the page is served byte for byte, and the page hash is the
+        hash of those bytes. What guards the request is what a foreign page cannot have: the
+        session cookie (``HttpOnly``, ``SameSite=Lax``, so a browser sends it with a POST from
+        this origin only) and an ``Origin`` header that is exactly the own origin, which the
+        gate checked before this. A browser that tells the site of the request
+        (``Sec-Fetch-Site``) must tell ``same-origin``. The body is bounded as an upload is,
+        because the answers of a large gate are a file of that size.
+        """
+        site = self.headers.get_all("Sec-Fetch-Site")
+        if site is not None and site != ["same-origin"]:
+            self._fail(403, "The request does not come from this page.")
+            return None
+        return self._body(multipart.MAX_UPLOAD)
+
     def _post_fields(
         self, path: str, session: str
     ) -> tuple[dict[str, list[str]], dict[str, bytes]] | None:
@@ -575,6 +603,9 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(403, "The request does not come from this page.")
             return None
         files: dict[str, bytes] = {}
+        if SUBMIT_PATH.fullmatch(path):
+            posted = self._submit()
+            return None if posted is None else (posted, files)
         if UPLOAD_PATH.fullmatch(path):
             got = self._upload()
             if got is None:

@@ -309,7 +309,7 @@ def test_a_seal_that_cannot_be_pushed_does_not_end_the_gate(flow, web):
     page = web.get(address).body
     assert "Continue without a push" not in page
     assert "push the commit of seal.toml" not in page
-    assert "Build the blind page" in page
+    assert "Rate the survivors (stage 1" in page
     done = wait_job(web, press(web, address, "page", page))
     assert done.exit_class == "ok", done.summary
     assert "pushed = false" in (flow.dir / "gate-blind.html").read_text(
@@ -484,7 +484,7 @@ def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
         stages = []
         for stage in ("blind", "second", "third"):
             page = web.get(address).body
-            if f"Build the {stage} page" not in page:
+            if "Rate the survivors (stage" not in page:
                 break
             stages.append(stage)
             done = wait_job(web, press(web, address, "page", page))

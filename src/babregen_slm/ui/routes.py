@@ -359,9 +359,11 @@ def _review_rows(reviews: tuple[status.ReviewDir, ...]) -> html.Html:
 
 def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
     """The form that starts the long step of `action` with one press: the command line as
-    the step plans it now, and a button that sends its digest. Empty if the action is no
-    long step or cannot be planned: the page then links the form of the step, which says
-    why."""
+    the step plans it now, and a button that sends its digest; or the one button of an action
+    that posts (`guide.Action.post`). Empty if the action is no long step or cannot be
+    planned: the page then links the form of the step, which says why."""
+    if action.post:  # the build of a review page: one button, no plan to show
+        return str(html.form(action.post, request.token, "", action.label))
     if not action.href.startswith("/step/"):
         return ""
     name, _, query = action.href.removeprefix("/step/").partition("?")
@@ -791,7 +793,7 @@ def _back_to_study(app: App, job: Job) -> dict | None:
     }
 
 
-REVIEW_JOBS = ("review-intake", "review-commit")
+REVIEW_JOBS = ("review-intake", "review-commit", "review-submit")
 """The jobs of a gate or a coding after which the study may go on with another action."""
 
 STUDY_STEPS = (
@@ -1302,22 +1304,73 @@ PUSH_FIRST = (
 """What the page of a commit says above its push button while the upstream lacks it."""
 
 
+COMMIT_JOBS = ("commit", "review-commit", "review-submit")
+"""The jobs that make a commit and then lead to its push."""
+
+
+def _committed(job: Job) -> bool:
+    """Whether `job` made a commit: a commit job that ended ``ok``, or a submission that
+    committed and then failed to push (it lists the files of its commit)."""
+    if job.kind not in COMMIT_JOBS:
+        return False
+    return job.exit_class == "ok" or (
+        job.kind == "review-submit" and job.exit_class == "failed" and bool(job.files)
+    )
+
+
+PUSH_AGAIN = (
+    "The commit is made, and the push did not go through. The upstream does not hold the "
+    "commit yet. Press Push again: it is the next action. The study goes on when the "
+    "commit is on the upstream."
+)
+"""What the page of a submission whose push failed says above its button."""
+
+FIRST_PUSH = (
+    "The commit is made. The branch has no upstream, so nothing was pushed. The button "
+    "publishes the branch: it is the next action. The study goes on when the commit is "
+    "on the remote."
+)
+"""What the page of a submission on a branch without an upstream says above the first push."""
+
+
 def _push_lead(request: Request, job: Job) -> str:
-    """The block "Next: push this commit" for the page of a commit that the upstream
-    lacks, with the push button in it, so that one control of the page is the next one;
-    ``""`` if nothing is to push or the branch has no upstream."""
-    if job.kind not in ("commit", "review-commit") or job.exit_class != "ok":
+    """The block "Next: push this commit" for the page of a commit that the upstream lacks,
+    with the push button in it, so that one control of the page is the next one; ``""`` if
+    nothing is to push.
+
+    A submission of a review page that has no upstream gets the first push of its branch in
+    the block, because the commit and the push belong together there: its page names no
+    other control. For a commit button without an upstream the page keeps the push below.
+    """
+    if not _committed(job):
         return ""
+    root = request.app.project.root
+    submitted = job.kind == "review-submit"
     try:
-        if commit.plan_push(request.app.project.root).count == 0:
+        if commit.plan_push(root).count == 0:
             return ""
     except ConfigurationError:
-        return ""
+        if not submitted:
+            return ""
+        try:
+            commit.plan_first_push(root)
+        except ConfigurationError:
+            return ""  # no remote that the page could name: the study goes on
+        return (
+            '<div class="lead"><h2>Next: publish the branch</h2>'
+            f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
+            f"<p>{html.esc(FIRST_PUSH)}</p>"
+            + sections.push_block(request, f"/push/{job.id}")
+            + "</div>"
+        )
+    again = submitted and job.exit_class == "failed"
     return (
         '<div class="lead"><h2>Next: push this commit</h2>'
         f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
-        f"<p>{html.esc(PUSH_FIRST)}</p>"
-        + sections.push_block(request, f"/push/{job.id}")
+        f"<p>{html.esc(PUSH_AGAIN if again else PUSH_FIRST)}</p>"
+        + sections.push_block(
+            request, f"/push/{job.id}", "Push again" if again else "Push"
+        )
         + "</div>"
     )
 
@@ -1326,6 +1379,8 @@ def _commit_section(request: Request, job: Job, states: dict[str, str]) -> str:
     root = request.app.project.root
     if job.kind in ("commit", "review-commit") and job.exit_class == "ok":
         return "<h2>Push</h2>" + sections.push_block(request, f"/push/{job.id}")
+    if job.kind == "review-submit":
+        return ""  # its page leads to the push itself, or there is none to make
     if not job.files or commit.message_for(job) is None:
         return ""
     if all(states[f] == "clean" for f in job.files):
@@ -1509,15 +1564,17 @@ def job_page(request: Request) -> Response:
     ]
     back = None if job.running else _back_to_study(app, job)
     push = "" if job.running or not back else _push_lead(request, job)
+    lead = "" if job.running else _result_lead(app.store.result(job.id))
     if push:
         # the push comes before the next action of the study, and its button is the one
         # highlighted control of the page
         parts.append(push)
-    elif back and job.inputs.get("phase") != "preview":
-        # a preview has one control, its Start button: a link back above it led in a loop
+    elif back and not lead and job.inputs.get("phase") != "preview":
+        # a preview has one control, its Start button: a link back above it led in a loop;
+        # a result with a way of its own (the link back to a review page whose answers were
+        # refused) is the one highlighted control instead
         parts.append(_next_of_study(request))
-    if not job.running:
-        parts.append(_result_lead(app.store.result(job.id)))
+    parts.append(lead)
     shown = [
         (k, ", ".join(v) if isinstance(v, list) else str(v))
         for k, v in job.inputs.items()
@@ -1815,11 +1872,7 @@ def post_commit(request: Request) -> Response:
 def post_push(request: Request) -> Response:
     """``POST /push/<job-id>``: push the branch to its upstream; a job of its own."""
     job = request.app.store.get(request.groups[0])
-    if (
-        job is None
-        or job.kind not in ("commit", "review-commit")
-        or job.exit_class != "ok"
-    ):
+    if job is None or not _committed(job):
         return problem(
             request, 404, "Not found", "There is no commit job with this id."
         )

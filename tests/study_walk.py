@@ -60,7 +60,7 @@ from conftest import BAD_CALC, GOOD_CALC
 from fake_server import FakeServer, fenced
 from gate_project import page_facts
 from ui_client import Reply, running
-from ui_review_helpers import Browser, address_of, give, press, wait_job
+from ui_review_helpers import Browser, address_of, press, wait_job
 
 from babregen_slm.ui import agents, config
 
@@ -1058,6 +1058,24 @@ def prepare_by_press(web: Browser) -> Pressed:
     return Pressed(done.exit_class, done.summary, web.get(f"/jobs/{done.id}").body)
 
 
+def requests_since(web: Browser, asked: int) -> int:
+    """The requests that a person's browser made since `asked`: the test client reads the
+    token of the session before every POST, which a browser does not."""
+    return sum(1 for what, _ in web.seen[asked:] if what != "GET /step/check")
+
+
+def stage_number(stage: str) -> int:
+    return ("blind", "second", "third").index(stage) + 1
+
+
+def submit(web: Browser, address: str, page: str, answers: Path):
+    """What the form of a served review page posts: the answers as the textarea sends them
+    (CRLF) and the hash of the page. The form carries no token."""
+    digest = re.search(r'name="page_sha256" value="([0-9a-f]{64})"', page).group(1)
+    text = answers.read_text(encoding="utf-8").replace("\n", "\r\n")
+    return web.post(address, {"answers": text, "page_sha256": digest}, token=False)
+
+
 def browser_gate(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
     """Section "The gate in the browser": one press prepares the gate, the rest is on the
     page of the gate."""
@@ -1072,19 +1090,31 @@ def browser_gate(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
     assert "commit seal.toml" in text_of(page), text_of(page)[:800]
     done = wait_job(web, press(web, address, "commit", page))
     assert done.exit_class == "ok", done.summary
+    page = web.get(address).body  # the page of the directory: the first press is on it
     for stage in ("blind", "second", "third"):
-        page = web.get(address).body
-        if f"Build the {stage} page" not in page:
-            break
+        asked = len(web.seen) - (
+            stage == "blind"
+        )  # the page above is the first stage's
+        rate = f"Rate the survivors (stage {stage_number(stage)}"
+        assert rate in page, (stage, text_of(page)[:800])
         done = wait_job(web, press(web, address, "page", page))
         walk.say(f"gate page {stage}", f"{done.exit_class}: {done.summary}")
-        served = web.get(f"{address}gate-{stage}.html")
+        built = web.get(f"/jobs/{done.id}").body  # the redirect of the press
+        served_at = f"{address}gate-{stage}.html"
+        assert f'class="go" href="{served_at}"' in built
+        assert "Submitting the answers on that page takes them in, commits" in text_of(
+            built
+        )
+        served = web.get(served_at)
         assert served.status == 200, served.body[:300]
         answers = gate_download(root, stage, served.body, downloads)
-        done = wait_job(web, give(web, address, answers))
+        done = wait_job(web, submit(web, served_at, served.body, answers))
         walk.say(f"gate intake {stage}", f"{done.exit_class}: {done.summary}")
-        done = wait_job(web, press(web, address, "commit"))
         assert done.exit_class == "ok", (stage, done.summary)
+        page = web.get(
+            f"/jobs/{done.id}"
+        ).body  # the redirect: its block is the next press
+        walk.say(f"requests gate {stage}", requests_since(web, asked))
     assert "Nothing: the gate is complete." in web.get(address).body
     done = wait_job(web, web.post("/step/gate-check", {"dir": G}))
     walk.say("gate check", f"{done.exit_class}: {done.summary}")
@@ -1099,15 +1129,15 @@ def browser_coding(web: Browser, root: Path, downloads: Path, walk: Walk) -> Non
     walk.say("coding start", f"exit {code}\n{out}")
     address = address_of(web, "coding")
     page = web.get(address).body
-    assert "Build the own page" in page, text_of(page)[:600]
+    assert "Code the rejected runs (own answers)" in page, text_of(page)[:600]
     done = wait_job(web, press(web, address, "page", page))
     walk.say("coding page own", f"{done.exit_class}: {done.summary}")
-    served = web.get(f"{address}coding-own.html")
+    served_at = f"{address}coding-own.html"
+    served = web.get(served_at)
     assert served.status == 200
     answers = coding_download(root, "own", served.body, downloads)
-    done = wait_job(web, give(web, address, answers))
+    done = wait_job(web, submit(web, served_at, served.body, answers))
     walk.say("coding intake own", f"{done.exit_class}: {done.summary}")
-    done = wait_job(web, press(web, address, "commit"))
     assert done.exit_class == "ok", done.summary
     page = web.get(address).body
     assert "Run the proposing agent" in page, text_of(page)[:1500]
@@ -1119,15 +1149,15 @@ def browser_coding(web: Browser, root: Path, downloads: Path, walk: Walk) -> Non
     walk.say("agent BRIEF-CHECK.md", f"{done.exit_class}: {done.summary}")
     page = web.get(address).body
     walk.say("coding check of the proposals", text_of(page))
-    assert "Build the final page" in page, text_of(page)[:1500]
+    assert "Code the rejected runs (final answers)" in page, text_of(page)[:1500]
     done = wait_job(web, press(web, address, "page", page))
     walk.say("coding page final", f"{done.exit_class}: {done.summary}")
-    served = web.get(f"{address}coding-final.html")
+    served_at = f"{address}coding-final.html"
+    served = web.get(served_at)
     assert served.status == 200
     answers = coding_download(root, "final", served.body, downloads)
-    done = wait_job(web, give(web, address, answers))
+    done = wait_job(web, submit(web, served_at, served.body, answers))
     walk.say("coding intake final", f"{done.exit_class}: {done.summary}")
-    done = wait_job(web, press(web, address, "commit"))
     assert done.exit_class == "ok", done.summary
     done = wait_job(web, web.post("/step/coding-check", {"dir": C}))
     walk.say("coding check", f"{done.exit_class}: {done.summary}")

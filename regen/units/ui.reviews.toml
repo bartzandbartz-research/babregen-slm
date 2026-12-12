@@ -23,7 +23,9 @@ public = [
     "check_refusal",
     "commit_files",
     "next_stage",
+    "rate_label",
     "run_names",
+    "submit_files",
     "unit_label",
 ]
 depends_on = [
@@ -136,3 +138,8 @@ note = ""
 ref = "tests/test_ui_gate_prepare.py"
 kind = "test"
 note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/guide.py"
+kind = "code"
+note = "the action of the study for a stage names it with rate_label and next_stage"

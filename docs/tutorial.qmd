@@ -33,7 +33,7 @@ package see them now.
   tested here.
 - The ratings of the gate were placeholders that the script wrote, with fixed verdicts.
   No person rated a mutant, so the verdicts of that gate mean nothing. The path of the
-  files is tested: build, download, take in, commit, check.
+  files is tested: build, submit, take in, commit, check.
 - Every run was accepted, so the trial had no coding. The section on the coding is
   written from the guide of the interface and was not run.
 
@@ -409,14 +409,17 @@ only the buttons of the stage that is reached:
 
 1. Commit the seal, with its button. The branch `study` of the trial has no upstream, so
    there is no push step, and the blind page records that the seal was not pushed.
-2. Build the first page. It opens in its own tab. Rate each mutant on it, without a
-   proposal, and save each section.
-3. Press the download button of the review page. Go back to the page of the gate directory
-   and choose the downloaded file there.
-4. Commit the rating with its button.
-5. Do the same for the second page, which shows the proposals, and for the third page if
+2. Press "Rate the survivors". The job builds the first page, and its result links the page.
+   The block says what the submission does: it takes the answers in, commits the rating and
+   its page, and pushes if the branch has an upstream. Open the page. It opens in its own tab.
+   Rate each mutant on it, without a proposal, and save each section.
+3. Press "Submit the answers" at the end of the review page. That one press takes the
+   answers in, commits, and pushes. The result page shows the next action. If babregen
+   refuses the answers, nothing is committed, and the result links back to the page, where
+   your answers are still kept.
+4. Do the same for the second page, which shows the proposals, and for the third page if
    the gate drew a mutant for it.
-6. Run the check of the gate from the page.
+5. Run the check of the gate from the page.
 
 In the run for this page one mutant was drawn, so the gate had three pages, and the check
 ended with "reached complete: 0 problems". The gate left four commits: the seal, two
@@ -430,8 +433,8 @@ ratings are complete. It holds no field for a question then, and the model is no
 If every run was accepted, the trial has no coding, and the block goes on to the report.
 
 If a run was rejected, the block reads that the coding of these runs is started. The page
-of the coding directory then leads as the page of the gate did: build the first page,
-answer it, download, take the file in, and commit. The proposals come after the own
+of the coding directory then leads as the page of the gate did: press "Code the rejected runs",
+answer on the page, and submit. The submission takes the answers in and commits them. The proposals come after the own
 answers. A button of the page runs the agent that writes them, once its command is
 approved in a terminal:
 
@@ -441,8 +444,8 @@ uv run babregen-slm web --approve
 ```
 
 The command shows each agent command of `regen/agents.toml` and asks once. The browser
-cannot approve a command. Then build the final page, answer it, take the file in, and
-commit.
+cannot approve a command. Then press "Code the rejected runs (final answers)", answer on
+the page, and submit. The submission takes the answers in and commits them.
 
 ## The report {#sec-tut-report}
 

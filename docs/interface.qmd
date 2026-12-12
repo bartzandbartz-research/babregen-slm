@@ -632,9 +632,9 @@ from the result with one press. The page of a job that took answers in, or that 
 them, holds the block of the next action of the study.
 
 Both are rated in the same way. The interface serves the review page. The person answers
-on it in the browser, downloads the answers file, and gives that file to the page of the
-directory through a file chooser. Each commit of the evidence chain is a button with a
-fixed list of files. The steps of a gate before its seal have no button on its page. The
+on it in the browser and presses "Submit the answers" at its end. That one press takes the
+answers in, commits the files of the stage, and pushes to the upstream of the branch
+(@sec-ui-submit). The steps of a gate before its seal have no button on its page. The
 button "Prepare the gate" of the page "Study" takes them in one press.
 
 ### The gate is prepared by one press {#sec-ui-gate-prepare}
@@ -651,7 +651,8 @@ may start it.
 | rater | presses "Prepare the gate" on the page "Study" | interface |
 | babregen | starts the gate, runs the proposer for the first proposals, draws the assignment, runs the proposer for the second proposals, seals | the job of the button |
 | rater | commit `seal.toml`, then push it | interface |
-| rater | build the blind page, rate, take the answers in, commit | interface |
+| rater | presses "Rate the survivors", opens the blind page, rates, submits | interface |
+| babregen | takes the answers in, commits the rating, pushes | the job of the submission |
 | rater | the same for the second page and, if a mutant was drawn, the third | interface |
 | rater | `gate check` | interface |
 
@@ -683,19 +684,48 @@ upstream. The page of the gate offers it at the push step with the button "Conti
 a push": it creates the branch at the commit of the seal, switches to it, pushes nothing,
 and leaves the old branch as it is. The blind page then records that the seal was not pushed.
 
-### Answer, download, take in
+### Rate, submit, and what the submission does {#sec-ui-submit}
 
-A review page is built by a button and opens in its own tab. It is the same offline page that
-`gate page` and `coding page` write, byte for byte. The server sends it only if the file
-equals what the records give for that stage, so a page of a later stage cannot be opened
-early and a file that somebody placed in the directory is not served.
+The one action of a stage is "Rate the survivors (stage 1)" for a gate, and "Code the rejected
+runs (own answers)" for a coding. Before the page of the stage is built, the action is a
+button that builds it as a job. After that, the action is a link that opens the review page in
+a tab of its own, and the tab of the interface stays as it is. The page is the same offline
+page that `gate page` and `coding page` write, byte for byte. The server sends it only if the
+file equals what the records give for that stage, and only for the stage that is open for
+answers, so a page of a later stage cannot be opened early and a file that somebody placed in
+the directory is not served.
+
+The rule changed here: submitting takes the answers in, commits, and pushes, without a
+further press. The button of the page says "Submit the answers" and no more, because the
+interface sends the page unchanged, and its hash is the hash of the file. So the block that
+holds the link to the page says it before you open it. It names the real files, the branch and
+the upstream, for example:
+
+> Submitting the answers on that page takes them in, commits rating-blind.toml and
+> gate-blind.html on main and pushes to origin/main.
+
+A branch without an upstream gets another sentence: the commit is made, nothing is pushed by
+the submission, and the push is offered afterwards.
 
 The answers are kept by the browser while you work, for the address of the server. Nothing is
-sent to the server while you answer. When every section is saved, press the download button
-of the page, go back to the page of the directory and choose the downloaded file there. The
-interface passes exactly the bytes of that file to `gate intake` or `coding intake`, which
-checks them and decides as it does on the command line. The file that is written to the
-directory is equal to the download.
+sent to the server while you answer. When every section is saved, press "Submit the answers".
+The page posts its form to its own address. The interface then runs one job. It passes the
+answers, with the line ends that the browser sends changed to line feeds, to `gate intake` or
+`coding intake`, which checks them and decides as it does on the command line. If babregen
+refuses them, nothing is committed, the result names what babregen said, and its one
+highlighted link leads back to the page, where your answers are still kept by the hash of the
+page. If babregen takes them in, the job makes the commit that the commit button of the
+directory makes at that step, with the same files and the same message, and then pushes to
+the upstream. If the push fails, for example because the network is down, the commit stays,
+the result shows what git said, and its one highlighted control is "Push again". Without an
+upstream no push is tried, and the one highlighted control is the first push of the branch.
+After a successful push, the result page shows the next action of the study as its one
+highlighted control.
+
+If you cannot use the served page, for example because you opened the page as a file, the page
+can only download. The page of the directory keeps a closed section, "Without the interface:
+download and take in a file". It takes the downloaded file, unchanged, through a file chooser,
+and the commit and the push follow by their own buttons on the page of the directory.
 
 Three things follow from this:
 
@@ -704,13 +734,12 @@ Three things follow from this:
   chooser takes a download from either.
 - The times of the answers are compared with the commit times. The page of a directory warns
   if the clock of the browser differs from the clock of the server.
-- Each rating and each answers file is committed by its button before the next page can be
-  built. The list of files of such a commit is fixed: a rating goes with its page; the last
-  rating goes with `verdicts.toml`, the sealed files and the removal of `.gitignore`; the own
-  answers go with `coding.toml`, the briefs and the first page; the final answers go with the
-  final page and the proposals. The files of the start are named in every later list too. If
-  the seal or the own answers were committed in a terminal, which names one file only, the
-  next commit by a button takes the files that are still missing.
+- The list of files of a commit is fixed. A rating goes with its page. The last rating goes
+  with `verdicts.toml`, the sealed files, and the removal of `.gitignore`. The own answers go
+  with `coding.toml`, the briefs, and the first page. The final answers go with the final page
+  and the proposals. The files of the start are named in every later list too. If the seal or
+  the own answers were committed in a terminal, which names one file only, the next commit
+  takes the files that are still missing.
 
 A file of a gate or a coding is committed once. If a committed rating, answers file, page or
 record of the directory differs now, the page of the directory shows no next step. It names
@@ -791,12 +820,12 @@ Steps that are marked terminal are not buttons.
 | 6 | person | presses "Prepare the gate" on the page "Study" | a job: the gate is started, proposed twice, assigned and sealed |
 | 7 | person | reads the counts on the job page | `seal.toml` |
 | 8 | person | commits and pushes the seal | the blind page can be built |
-| 9 | person | builds each page, rates, downloads, takes the file in, commits | the ratings, at the end `verdicts.toml` |
+| 9 | person | presses "Rate the survivors", opens each page, rates, submits | the ratings, committed and pushed, at the end `verdicts.toml` |
 | 10 | person | opens `score` for a candidate, or `local` | a run directory, accepted or rejected |
 | 11 | person | commits the run, opens `coding start` and ticks a rejected run | the coding directory |
-| 12 | person | builds the first page, answers, takes the file in, commits | `answers-own.toml` |
+| 12 | person | presses "Code the rejected runs", answers on the page, submits | `answers-own.toml`, committed |
 | 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm web --approve` (once, before step 6 for `gate-propose`) | the agent commands are approved |
-| 14 | person | runs the proposing agent, then builds the final page, answers, takes the file in, commits | `answers-final.toml` |
+| 14 | person | runs the proposing agent, then rates the final page and submits | `answers-final.toml`, committed |
 | 15 | person | `gate check` and `coding check` | no problem |
 
 : One unit from the setup page to a finished gate and coding. {#tbl-ui-walk}
@@ -811,13 +840,23 @@ any page in the same browser and by any local process. These rules hold, and tes
   (`HttpOnly`, `SameSite=Lax`). Every other request needs that cookie. A request that
   changes something is a POST from the own origin with a token of the form, and its body
   holds at most 64 KiB. The one upload, an answers file, holds at most 1 MiB.
+- One POST goes without the token: the form of a review page. The page is sent byte for byte,
+  so it cannot carry a token. That request needs the session cookie and an `Origin` header
+  that is exactly the address of the server, and a browser that sends `Sec-Fetch-Site` must
+  say `same-origin`. A page on another port of `127.0.0.1` is the same site for the cookie but
+  has another origin, and the browser sets `Origin` itself, so such a page is refused with a
+  403. The request must also carry the hash of the page file, name the stage that is open and
+  find the intake as the next step, and its body holds at most 1 MiB, as the upload does.
+  What remains is a process of the same user that reads the cookie, as stated under Limits.
 - No address is mapped to the disk, and there is no file viewer. A request never carries a
   path or a command line; units, reports, runs and directories are chosen from lists that
   the server made.
 - Commands run as argument lists, never through a shell.
 - The pages of the interface carry one script file and no inline code, and every response
   has a content security policy. A review page gets a policy of its own that allows exactly
-  its own inline style and script.
+  its own inline style and script by their SHA-256 hashes, and a form that posts to its own
+  address, and nothing else: no connection, no frame, no resource. The page has no `style`
+  attribute, so the policy allows none.
 - The scripts of the interface never read or write the stored answers of a review page.
 - A commit names only files that the server derived from the step, and the server checks
   after the hooks that the commit holds exactly these files with the content that the page
@@ -839,4 +878,4 @@ any page in the same browser and by any local process. These rules hold, and tes
   read the files of the server anyway. On a machine that is shared with other users it is a
   risk, and the interface is not made for that case.
 - The stored answers of a review page belong to the browser. A changed port or a cleared
-  browser store hides answers that were begun and not downloaded.
+  browser store hides answers that were begun and not submitted.

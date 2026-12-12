@@ -246,12 +246,24 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     assert said["status after the machine part"] == ""
     for stage in ("blind", "second", "third"):
         assert said[f"gate page {stage}"] == f"ok: built gate-{stage}.html"
-        assert said[f"gate intake {stage}"] == f"ok: taken in: {stage}"
+        assert said[f"gate intake {stage}"].startswith(
+            f"ok: taken in: {stage}, committed "
+        )
+    # a stage of the gate is five requests: the press that builds the page, its result, the
+    # page, the submission and its result, which holds the next press. Before the change of
+    # 2026-12-12 it was six (the page of the directory, the press, the page, the upload, the
+    # page of the directory and the commit) and then the push by its own press.
+    assert [said[f"requests gate {s}"] for s in ("blind", "second", "third")] == [
+        "6",
+        "5",
+        "5",
+    ]  # the first stage starts on the page of the directory
     assert said["gate check"] == "ok: reached complete: 0 problems"
     assert said["agent BRIEF.md"] == "ok: the coding-propose agent ended"
     assert said["agent BRIEF-CHECK.md"] == "ok: the coding-check agent ended"
     assert "a proposal is present, the proposals pass" in said["coding check of the proposals"]  # fmt: skip
-    assert said["coding intake final"] == "ok: taken in: final"
+    assert said["coding intake final"].startswith("ok: taken in: final, committed ")
+    assert said["coding intake own"].startswith("ok: taken in: own, committed ")
     assert said["coding check"] == "ok: 0 problems"
     assert "every stage of the study is done" in said["study at the end"]
     assert "Write the report" in said["study at the end"]

@@ -35,6 +35,7 @@ from babregen_slm.ui import agents, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
+from babregen_slm.ui.reviews import next_stage, rate_label
 
 __all__ = ["LEADS", "NO_PLAN", "WHO", "Action", "decide", "next_action"]
 
@@ -174,6 +175,10 @@ class Action:
         lead (str): One of `LEADS`.
         also (tuple[tuple[str, str], ...]): More links, as text and address, for a state
             that has two ways on.
+        subject (str): What a stopped action is about.
+        post (str): The address that a button of the page posts to, with the token only, in the
+            place of the link: the build of a review page, which the page Study takes in one
+            press; ``""`` if the action has no such button.
     """
 
     state: str
@@ -187,6 +192,7 @@ class Action:
     also: tuple[tuple[str, str], ...] = ()
     subject: str = ""
     after: str = ""
+    post: str = ""
 
 
 def _step(name: str, **values: object) -> str:
@@ -911,8 +917,10 @@ def _review(
     study: str,
     root: Path,
     ui: UiConfig,
+    spec: RegenSpec,
 ) -> Action:
-    """The gate or the coding: its start, or the page of its directory."""
+    """The gate or the coding: its start, the rating of its stage, or the page of its
+    directory."""
     mine = next((r for r in reviews if r.path == f"{study}/{kind}"), None)
     step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
     if kind == "gate" and (mine is None or step in status.PREPARE_STEPS):
@@ -927,6 +935,27 @@ def _review(
             "an agent proposes. A control is no run and is not coded here.",
             "start the coding",
             _step("coding-start"),
+        )
+    st = mine.raw
+    stage_now = next_stage(spec, mine) if st is not None else ""
+    if stage_now and st.next_step in ("page", "intake") and not st.blocked:
+        label = rate_label(mine, stage_now)
+        building = st.next_step == "page"
+        return Action(
+            kind,
+            label[:1].lower() + label[1:],
+            "browser",
+            (
+                "The button builds the page of this stage from the records, and the result "
+                "leads to it. "
+                if building
+                else "The page of this stage is built and waits for the answers. "
+            )
+            + "The directory page says, before the page is opened, what submitting the "
+            "answers does.",
+            label,
+            f"/review/{mine.id}/",
+            post=f"/review/{mine.id}/page" if building else "",
         )
     return Action(
         kind,
@@ -1121,4 +1150,4 @@ def next_action(
             "/study/commit",
             also=(("check the records first", _step("check")),),
         )
-    return _review(upcoming.name, upcoming, reviews, study, root, ui)
+    return _review(upcoming.name, upcoming, reviews, study, root, ui, spec)
