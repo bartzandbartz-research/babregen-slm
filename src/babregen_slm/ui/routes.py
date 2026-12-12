@@ -679,6 +679,7 @@ def _back_to_study(app: App, job: Job) -> dict | None:
         "report",
         "home",
         "setup",
+        "settings",
         *REVIEW_JOBS,
     ):
         return None
@@ -1562,6 +1563,8 @@ def job_page(request: Request) -> Response:
             parts.append(f"<p>{html.esc(NOT_ENDED)}</p>")
             after.insert(0, again)
         if back:
+            # the link that names the next action takes the place of a bare one
+            after = [i for i in after if i.get("href") != back["href"]]
             after.insert(0, back)
         if not any(i.get("href") == "/overview" for i in after):
             after.append({"text": "Back to the overview", "href": "/overview"})

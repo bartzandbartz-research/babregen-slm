@@ -584,3 +584,21 @@ def test_the_line_of_steps_begins_with_the_setup_and_ends_with_the_report():
     written = routes.steps_html(ended, guide.Action("done", "t", "browser"), True)
     assert written.endswith('<li class="done">report &#10003;</li></ol>')
     assert 'class="here"' not in written
+
+
+def test_the_result_of_the_settings_holds_the_next_action_of_the_study(sub):
+    """After "Use these values" the page said "settings saved" and named no way on: the
+    person had to know that the study goes on with the canary (study of 2026-12-12)."""
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        saved = web.post("/settings", {"model": "m"})
+        body = web.get(saved.headers["location"]).body
+    main = body.split("</main>")[0]
+    assert '<ol class="steps">' in main and '<div class="lead' in main
+    assert "Next: score the control calc-positive (1 of 2)" in text_of(main)
+    # one link back to the study, the one that names the next action
+    assert main.split("<h2>Next</h2>")[1].count('href="/study"') == 1
+    assert "Back to the study. Next: score the control" in text_of(main)
