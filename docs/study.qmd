@@ -130,7 +130,12 @@ commit with the tag `my-study-v1`. In the test for this page the commit of the f
 held seven files.
 
 A study that others shall be able to check is pushed now, with the section "Publish the
-freeze" of the setup page. Its listing sets an upstream for the branch `study`. The
+freeze" of the setup page. The line `PUBLISH=git@example.org:…` of that section is a
+placeholder that does not answer. The owner of babregen-examples sets
+`PUBLISH=git@gitlab.git.nrw:thomas.bartz-beielstein/babregen-examples.git`, and another
+reader the address of a copy of the repository. `git ls-remote` then lists the numbers
+that are taken, and `ARCHIVE` and `PUBLISHED_TAG` get the next free one. The listing
+sets an upstream for the branch `study`. The
 interface offers a push after each of its commits from then on, and never forces one.
 Without that section nothing is pushed, and the interface says so and goes on.
 
