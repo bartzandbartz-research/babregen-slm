@@ -472,9 +472,7 @@ def _chain_html(request: Request, action: guide.Action) -> str:
         return note
     return (
         note
-        + "<details><summary>Run the remaining runs without a press for each</summary>"
-        f"<p>{html.esc(CHAIN_RULE)} The button starts the run that the block above "
-        "names, and every run after it.</p>"
+        + "<h2>All remaining runs with one press</h2>"
         + str(
             html.form(
                 "/study/chain",
@@ -483,7 +481,8 @@ def _chain_html(request: Request, action: guide.Action) -> str:
                 "Run the remaining runs one after the other",
             )
         )
-        + "</details>"
+        + f'<p class="note">{html.esc(CHAIN_RULE)} The button starts the run that the '
+        "block above names, and every run after it.</p>"
     )
 
 

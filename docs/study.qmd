@@ -205,8 +205,8 @@ repetition of `fibonacci` with seed 1, which clause (8) plans. Each run is one p
 button of the block, and the page of its result holds the button of the next run. In the
 trial a run took between 19 and 33 seconds.
 
-The runs can also follow one another. Below the block of a run, the folded line "Run the
-remaining runs without a press for each" holds the button "Run the remaining runs one
+The runs can also follow one another. Below the block of a run, the heading "All
+remaining runs with one press" holds the button "Run the remaining runs one
 after the other". It starts the run that the block names, and the server starts each
 next run when the one before has completed. The chain ends at the first run that does
 not complete, at anything the page would stop for, and when the server stops. It never

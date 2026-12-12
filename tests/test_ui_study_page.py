@@ -458,6 +458,10 @@ def test_the_page_offers_the_chain_only_before_a_run_and_one_press_turns_it_off(
         monkeypatch.setattr(routes, "_guide", lambda app, spec, ui: (run_action, (), 0))
         page = web.get("/study").body
         assert ">Run the remaining runs one after the other</button>" in page
+        # the button is in sight: a folded line below the block was not found by the
+        # person who pressed four runs one by one (study of 2026-12-12)
+        chain = page.split("<h2>All remaining runs with one press</h2>")[1]
+        assert "<details" not in chain.split("</form>")[0]
         assert "never starts a second try" in page
         monkeypatch.setattr(
             routes, "start_next", lambda app: "The model server is not ready."

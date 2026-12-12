@@ -503,8 +503,8 @@ figures as files of their own are written in a terminal, with the option `--figu
 ## The chain of runs {#sec-ui-chain}
 
 The runs of a study can follow one another without a press for each. The chain is off at
-every start of the server. Before a run of the plan, the page "Study" holds the folded
-line "Run the remaining runs without a press for each" with the button "Run the remaining
+every start of the server. Before a run of the plan, the page "Study" holds the
+heading "All remaining runs with one press" below the block, with the button "Run the remaining
 runs one after the other". The press starts the run that the block names. When a run has
 completed, accepted or rejected, the server starts the next run as the button of the
 block would: with the same plan, the same refusals and the same question to the model
