@@ -322,3 +322,87 @@ def test_while_a_gate_is_blinded_the_panel_takes_no_question(mocked, monkeypatch
     sent = mocked.post("/coach/explain", {"page": "/jobs"})
     assert sent.status == 303
     assert "The model was not asked: a gate is blinded" in answered(mocked, "/jobs")
+
+
+# --- the excerpts of the documentation (COA-5) ------------------------------------------
+
+
+def test_the_page_of_the_coach_shows_what_the_model_is_told_with_its_excerpts(mocked):
+    from html import escape
+
+    from babregen_slm.coach import SYSTEM_PROMPT, compose
+
+    body = mocked.get("/coach").body
+    assert "What the model is told" in body
+    assert escape(SYSTEM_PROMPT) in body  # the rules, as the model gets them
+    now = coach_pages.situation(mocked.server.app)
+    prompt, excerpts = compose(coach_pages.EXPLAIN, now)
+    assert excerpts
+    assert escape(prompt) in body  # the whole prompt, excerpts included
+    assert "[Excerpt 1] " in body and "Sources of the excerpts" in body
+    for chunk in excerpts:
+        assert f"<li>{escape(chunk.label)}</li>" in body
+
+
+def test_an_answer_lists_its_sources_and_the_excerpts_that_the_model_was_given(mocked):
+    sent = mocked.post("/coach/ask", {"question": "what does gate prepare do"})
+    result = mocked.get(sent.headers["location"]).body
+    assert "From:" in result and "babregen gate prepare --help" in result
+    assert "Excerpts of the documentation that the model was given" in result
+    assert "Mock Local SLM" in result
+    # the panel of a page: the answer carries its sources too
+    mocked.post("/coach/ask", {"question": "what does gate prepare do", "page": "/"})
+    panel = answered(mocked, "/")
+    assert "From:" in panel and "babregen gate prepare --help" in panel
+    assert "[Excerpt 1]" in panel  # the mock shows what it was given
+
+
+def test_the_text_of_the_model_is_shown_escaped_and_never_becomes_a_control(
+    mocked, monkeypatch
+):
+    from babregen_slm.coach import SlmCoach
+    from babregen_slm.lmstudio import ChatReply
+
+    class Evil:
+        def chat(self, model, system, user, **_):
+            return ChatReply("<script>alert(1)</script><button>go</button>", model, "m")
+
+    monkeypatch.setattr(
+        coach_pages, "coach_of", lambda project, mock=False: SlmCoach(Evil(), "m")
+    )
+    mocked.post("/coach/ask", {"question": "what does gate prepare do", "page": "/"})
+    panel = answered(mocked, "/")
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in panel
+    assert "<script>" not in panel and "<button>go" not in panel
+
+
+def test_while_a_step_runs_or_a_gate_is_blinded_no_excerpt_is_searched(
+    mocked, monkeypatch
+):
+    from babregen_slm import coach
+    from babregen_slm.coach import Situation
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the corpus was searched")
+
+    monkeypatch.setattr(coach, "search", forbidden)
+    # a step runs
+    mocked.server.app.store.runner._running = SimpleNamespace(job=None)
+    try:
+        assert "What the model is told" not in mocked.get("/coach").body
+        mocked.post("/coach/ask", {"question": "what is a gate?", "page": "/jobs"})
+        assert "The model was not asked: a step runs" in answered(mocked, "/jobs")
+    finally:
+        mocked.server.app.store.runner._running = None
+    # a gate is blinded
+    monkeypatch.setattr(
+        coach_pages,
+        "situation",
+        lambda app, request=None: Situation(title="rate", blinded=True),
+    )
+    assert "What the model is told" not in mocked.get("/coach").body
+    sent = mocked.post("/coach/diagnose", {"output": "PROV08"})
+    assert "a gate is blinded" in mocked.get(sent.headers["location"]).body
+    asked = mocked.post("/coach/ask", {"question": "what is a gate?"})
+    body = mocked.get(asked.headers["location"]).body
+    assert "a gate is blinded" in body and "Excerpts of the documentation" not in body

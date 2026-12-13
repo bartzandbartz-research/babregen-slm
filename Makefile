@@ -18,7 +18,7 @@ DEPLOY_URL     ?= https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/
 SHELL          := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help test test-fast lint format guard records syntax-check check-quarto doc doc-check doc-preview doc-publish verify verify-log build clean
+.PHONY: help test test-fast lint format guard records corpus syntax-check check-quarto doc doc-check doc-preview doc-publish verify verify-log build clean
 
 # How Python is run. The default is the environment of this project (uv sync). To work
 # against a checkout of babregen that is not released yet, name its source directory:
@@ -55,6 +55,10 @@ guard:  ## Fail if [project].dependencies names anything but babregen
 
 records:  ## Let babregen check the records of this package (regen/)
 	PYTHONPATH=$(PYPATH) $(PY) -m babregen --root . check --strict
+
+corpus:  ## Rebuild src/babregen_slm/data/corpus.json from the docs of both packages (BABREGEN_SRC is required)
+	@test -n "$(BABREGEN_SRC)" || { echo "FAILED: name the checkout of babregen: make corpus BABREGEN_SRC=../babregen/src"; exit 1; }
+	PYTHONPATH=$(PYPATH) $(PY) -m babregen_slm.corpus_build --babregen-src $(abspath $(BABREGEN_SRC))
 
 syntax-check:  ## Compile all Python source and test files to catch syntax errors
 	@echo "==> Bytecode syntax check (src/ and tests/)"

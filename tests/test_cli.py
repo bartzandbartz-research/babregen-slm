@@ -109,3 +109,13 @@ def test_the_interface_does_not_start_with_another_babregen_than_the_pin(
     assert main(["--root", str(git_repo), "start", "--check"]) == 2
     err = capsys.readouterr().err
     assert "pins babregen 0.0.1" in err and "uv run babregen-slm start" in err
+
+
+def test_the_coach_of_the_terminal_gives_excerpts_and_lists_their_sources(
+    git_repo, capsys
+):
+    argv = ["--root", str(git_repo), "ask", "what does gate prepare do", "--mock-model"]
+    assert main(argv) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("[mock / ") and "[Excerpt 1] " in out
+    assert "From:\n- babregen gate prepare --help" in out

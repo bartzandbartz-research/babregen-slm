@@ -151,3 +151,138 @@ def test_only_an_address_of_this_machine_is_an_endpoint(endpoint):
 def test_the_mock_client_asks_no_server():
     reply = LmStudioClient("http://127.0.0.1:9", mock=True).chat("m", "s", "hello")
     assert reply.source == "mock"
+
+
+# --- the excerpts of the documentation --------------------------------------------------
+
+
+def spy_search(monkeypatch):
+    """Replace the search of the corpus by a recorder that gives the real answer."""
+    from babregen_slm import coach, corpus
+
+    real = corpus.search
+    seen: list[tuple[str, str, int]] = []
+
+    def search(question, words, budget):
+        seen.append((question, words, budget))
+        return real(question, words, budget)
+
+    monkeypatch.setattr(coach, "search", search)
+    return seen
+
+
+def test_the_prompt_holds_the_situation_then_the_excerpts_with_sources_then_the_question():
+    from babregen_slm.coach import SYSTEM_PROMPT
+
+    client = Recorder()
+    SlmCoach(client, "m").ask("what does gate prepare do", NOW)
+    ((_, system, prompt),) = client.calls
+    assert system == SYSTEM_PROMPT and "I do not know" in system
+    assert "Name the page or the command" in system
+    at = [
+        prompt.index(mark)
+        for mark in (
+            "Study state:",
+            NOW.lines(),
+            "Excerpts of the documentation:\n[Excerpt 1] ",
+            "Question:\nwhat does gate prepare do",
+        )
+    ]
+    assert at == sorted(at) and prompt.endswith("what does gate prepare do")
+    assert "[Excerpt 1] babregen gate prepare --help" in prompt  # a source name
+
+
+def test_the_search_takes_the_question_and_the_words_of_the_next_action(monkeypatch):
+    seen = spy_search(monkeypatch)
+    SlmCoach(Recorder(), "m").ask("what does this step do?", NOW)
+    ((question, words, _),) = seen
+    assert question == "what does this step do?"
+    assert NOW.title in words and NOW.command in words
+
+
+def test_the_answer_lists_the_sources_that_the_search_found_not_those_of_the_model():
+    client = Recorder()
+    reply = SlmCoach(client, "m").ask("what does gate prepare do", NOW)
+    assert reply.content.startswith("a better wording\n\nFrom:\n- ")
+    labels = [c.label for c in reply.excerpts]
+    assert labels and reply.content.endswith("\n".join(f"- {x}" for x in labels))
+    assert "- babregen gate prepare --help" in reply.content
+    # a model that names an invented source changes nothing under "From:"
+    liar = Recorder()
+    liar.chat = lambda *a, **k: ChatReply("see page x.qmd\nFrom: nowhere", "m", "mock")
+    told = SlmCoach(liar, "m").ask("what does gate prepare do", NOW)
+    assert told.content.endswith("\n".join(f"- {x}" for x in labels))
+    assert "- nowhere" not in told.content and told.source == "mock"
+
+
+def test_a_question_without_a_match_says_so_and_names_no_source():
+    client = Recorder()
+    reply = SlmCoach(client, "m").ask("zxqv wvut", Situation())
+    assert "No page of the documentation matches the question." in client.calls[0][2]
+    assert "From: no page of the documentation matched" in reply.content
+
+
+def test_the_excerpts_are_cut_to_the_room_and_never_the_question_or_the_situation():
+    from babregen_slm import coach
+
+    client = Recorder()
+    big = Situation(title="x" * 3000, text="y" * 3000)
+    long = "what does gate prepare do " + "z" * 7000
+    SlmCoach(client, "m").ask(long, big)
+    ((_, system, prompt),) = client.calls
+    assert big.lines() in prompt and prompt.endswith(long)  # nothing of them was cut
+    assert len(system) + len(prompt) <= coach.PROMPT_CHARS
+    excerpts = prompt.split("Excerpts of the documentation:\n")[1].split(
+        "\n\nQuestion:"
+    )[0]
+    assert len(excerpts) <= coach.EXCERPT_CHARS
+    # a question so long that no room is left gets no excerpt, and still goes
+    huge = "gate prepare " * 3000
+    client2 = Recorder()
+    SlmCoach(client2, "m").ask(huge, big)
+    prompt2 = client2.calls[0][2]
+    assert prompt2.endswith(huge.strip()) and "[Excerpt " not in prompt2
+    assert "No page of the documentation matches" in prompt2
+
+
+def test_the_budget_is_counted_from_the_context_of_the_model():
+    from babregen_slm import coach
+
+    assert coach.CONTEXT_TOKENS == 8192 and coach.CHARS_PER_TOKEN == 3
+    reserved = coach.ANSWER_TOKENS + coach.TEMPLATE_TOKENS
+    assert coach.PROMPT_CHARS == (8192 - reserved) * 3 == 21504
+    assert coach.EXCERPT_CHARS < coach.PROMPT_CHARS // 3
+
+
+@pytest.mark.parametrize(
+    ("coach_model", "now"),
+    [
+        ("m", Situation(title="rate", blinded=True)),
+        ("m", Situation(title="t", busy=True)),
+        (None, NOW),
+    ],
+    ids=["a gate is blinded", "a step runs", "the plan names no model"],
+)
+def test_no_excerpt_is_searched_and_no_model_is_asked_when_the_coach_steps_back(
+    monkeypatch, coach_model, now
+):
+    from babregen_slm import coach
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the corpus was searched")
+
+    monkeypatch.setattr(coach, "search", forbidden)
+    client = Recorder()
+    reply = SlmCoach(client, coach_model).ask("what does gate prepare do", now)
+    assert client.calls == []
+    assert reply.source == "fallback" and "From:" not in reply.content
+
+
+def test_the_mock_model_shows_the_excerpts_it_was_given():
+    mock = LmStudioClient("http://127.0.0.1:9", mock=True)
+    reply = SlmCoach(mock, "m").ask("what does gate prepare do", NOW)
+    assert reply.source == "mock"
+    assert (
+        "Excerpts of the documentation in the prompt:\n  [Excerpt 1] " in reply.content
+    )
+    assert "From:\n- " in reply.content

@@ -19,7 +19,9 @@ present form. The design of the interface is ADR 0002 of babregen
 | `cli` | builds the parser, starts the interface or the coach | `lmstudio`, `preflight`, `start`, `ui` |
 | `start` | the command `start`: the checks, the environment, the examples, the approval of the agents, then the server | `preflight`, `ui` |
 | `ui` | the interface: its server, its pages and its jobs | `coach`, `lmstudio` |
-| `coach` | the coach: the situation, the fixed list of known failures, the draft of a deviation | `lmstudio` |
+| `coach` | the coach: the situation, the prompt with its excerpts, the fixed list of known failures, the draft of a deviation | `corpus`, `lmstudio` |
+| `corpus` | the search in the corpus of documentation, which is one file of package data | none |
+| `corpus_build` | writes that file at development time from the pages and the help text of both packages | `cli`, `corpus` |
 | `preflight` | the check of babregen at every start, the pin of the project and the setup hash | `lmstudio` |
 | `lmstudio` | the client of the model server on this machine | nothing |
 
@@ -131,8 +133,10 @@ gate are not enforced: a process of the same user can read the sealed files.
 
 ## The coach
 
-The coach is told the situation of the study, which is the text of the page "Study", and
-one text of the person. It opens no file. While a gate is blinded, command output is not
+The coach is told the situation of the study, which is the text of the page "Study", excerpts
+of the documentation of both packages, and one text of the person. The excerpts come from one
+file of package data that holds no study data ([the coach](coach.qmd#sec-coach-corpus)). The
+coach opens no file of a study. While a gate is blinded, command output is not
 passed to the model. While a long step runs, the model is not asked. In version 0.1.0 the
 blinding was a filter of file names and question words, which a hard link or a rephrased
 question passed. Since 0.2.0 it rests on what the coach is given.
@@ -166,6 +170,7 @@ interface, which must survive a rewrite of the implementation.
 | `make lint` | ruff, isort and black, checking only |
 | `make guard` | the check that babregen is the one runtime dependency |
 | `make records` | `babregen check --strict` on the records of this package |
+| `make corpus` | rebuilds the corpus of the coach from the pages of both packages (`BABREGEN_SRC` is required) |
 | `make doc`, `make doc-check` | the render of this site, and the check of its pages and links |
 | `make verify` | `guard`, a syntax check, `lint`, `records`, `test`, `doc` and `doc-check` |
 

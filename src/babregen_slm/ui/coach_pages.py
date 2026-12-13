@@ -4,11 +4,13 @@
 """The page of the coach: a question about the next action, or a failed command to explain.
 
 The coach is a small language model on this machine (`babregen_slm.coach`). It is told the
-next action of the study in the words of the page "Study" and what the person types into
-the form, and nothing else: no file is opened for it, and no log of a job is passed to it.
-While a gate of the project is blinded, the output that a person pastes is not passed to the
-model either; the fixed list of known failures answers alone. While a step runs the model is
-not asked, because the model server of a study serves one request at a time.
+next action of the study in the words of the page "Study", what the person types into the
+form, and excerpts of the documentation of babregen and babregen-slm from the corpus of the
+package (`babregen_slm.corpus`), and nothing else: no file of the project is opened for it,
+and no log of a job is passed to it. While a gate of the project is blinded, nothing that a
+person types is passed to the model, and no excerpt is searched; the fixed list of known
+failures answers alone. While a step runs the model is not asked either, because the model
+server of a study serves one request at a time.
 
 Every question is a job, so the list of jobs records what was asked and what was answered.
 The coach runs no command and writes no file of the project.
@@ -24,7 +26,13 @@ from babregen._tools import ConfigurationError
 from babregen.commands import add_deviation
 from babregen.spec import SpecError
 
-from babregen_slm.coach import Situation, SlmCoach
+from babregen_slm.coach import (
+    SYSTEM_PROMPT,
+    Answer,
+    Situation,
+    SlmCoach,
+    compose,
+)
 from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.ui import config, guide, html, state, status
 from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Outcome
@@ -168,6 +176,25 @@ def coach_of(project: Project, mock: bool = False) -> SlmCoach:
     return SlmCoach(client, _plan_model(project) or ("mock-model" if mock else None))
 
 
+def _texts(shown: str, reply) -> tuple[dict[str, str], ...]:
+    """The texts of an answer for the page of its job: the words of the person, the
+    answer, and the excerpts of the documentation that the model was given."""
+    texts = [
+        {"title": "You wrote", "text": shown},
+        {"title": "The coach", "text": reply.content},
+    ]
+    if isinstance(reply, Answer) and reply.excerpts:
+        texts.append(
+            {
+                "title": "Excerpts of the documentation that the model was given",
+                "text": "\n\n".join(
+                    f"{chunk.label}\n{chunk.text}" for chunk in reply.excerpts
+                ),
+            }
+        )
+    return tuple(texts)
+
+
 def _area(name: str, label: str) -> str:
     return (
         f'<p><label>{html.esc(label)}<br><textarea name="{name}" rows="6" cols="80" '
@@ -181,8 +208,10 @@ def coach_page(request: Request) -> Response:
     parts = [
         (
             '<p class="note">The coach is a small language model on this machine. It '
-            "explains; it runs no command and writes no file. It is told the lines below "
-            "and what you type, and it opens no file of the project.</p>"
+            "explains; it runs no command and writes no file. It is told the lines below, "
+            "excerpts of the documentation of babregen and babregen-slm, and what you "
+            "type. It opens no file of the project, and the excerpts come from a fixed "
+            "file of the package that holds no study data.</p>"
         ),
         f'<pre class="log">{html.esc(now.lines())}</pre>',
     ]
@@ -196,6 +225,7 @@ def coach_page(request: Request) -> Response:
             '<p class="note">A gate is blinded. Output that you paste is not passed to '
             "the model; the fixed list of known failures answers.</p>"
         )
+    parts += _told(now)
     parts.append("<h2>Ask about the next action</h2>")
     parts.append(
         html.form(
@@ -238,6 +268,32 @@ def coach_page(request: Request) -> Response:
     return render(request, "Coach", "".join(parts))
 
 
+def _told(now: Situation) -> list[str]:
+    """What the model is told when the button "Explain this step" is pressed: the system
+    text and the whole prompt, with the excerpts and their sources. A question of your
+    own gets excerpts of its own, which its answer shows. While a gate is blinded or a
+    step runs the model is not asked and no excerpt is searched, so none is shown."""
+    if now.blinded or now.busy:
+        return []
+    prompt, excerpts = compose(EXPLAIN, now)
+    found = (
+        "".join(f"<li>{html.esc(chunk.label)}</li>" for chunk in excerpts)
+        or "<li>no page of the documentation matches</li>"
+    )
+    return [
+        "<h2>What the model is told</h2>",
+        (
+            '<p class="note">This is the whole text for the button Explain this step: '
+            "the rules, then the lines above, the excerpts and the fixed question. A "
+            "question of your own gets excerpts of its own, and its answer lists "
+            "them.</p>"
+        ),
+        f'<pre class="log">{html.esc(SYSTEM_PROMPT)}</pre>',
+        f'<pre class="log">{html.esc(prompt)}</pre>',
+        f"<p>Sources of the excerpts:</p><ul>{found}</ul>",
+    ]
+
+
 def _text(request: Request, name: str) -> str:
     text = request.one(name).replace("\r\n", "\n").strip()
     if not text:
@@ -263,10 +319,7 @@ def _answer(request: Request, name: str, title: str) -> Response:
             f"answered by {asked}",
             message=f"Answered by {asked}. The coach explains; the checks of babregen "
             "decide.",
-            texts=(
-                {"title": "You wrote", "text": text},
-                {"title": "The coach", "text": reply.content},
-            ),
+            texts=_texts(text, reply),
             next=({"text": "Back to the coach", "href": "/coach"},),
         )
 
@@ -344,10 +397,7 @@ def _aside(request: Request, title: str, shown: str, ask) -> Response:
                     f"answered by {by}",
                     message=f"Answered by {by}. The coach explains; the checks of "
                     "babregen decide.",
-                    texts=(
-                        {"title": "You wrote", "text": shown},
-                        {"title": "The coach", "text": reply.content},
-                    ),
+                    texts=_texts(shown, reply),
                 )
             except Exception as exc:  # noqa: BLE001 - the panel says what failed
                 outcome = Outcome("failed", f"the coach did not answer: {exc}"[:300])
@@ -444,8 +494,8 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
         '<aside id="coach" class="coach"><h2>Coach</h2>',
         (
             '<p class="note">A small language model on this machine. It explains and '
-            "decides nothing. It is told the next action of the study and what you "
-            "type, and it opens no file.</p>"
+            "decides nothing. It is told the next action of the study, excerpts of the "
+            "documentation, and what you type. It opens no file.</p>"
         ),
     ]
     silent = ""

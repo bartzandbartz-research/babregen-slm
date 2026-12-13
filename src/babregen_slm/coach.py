@@ -4,15 +4,17 @@
 """The coach: a small local language model that explains the next action of a study.
 
 The coach runs no command, chooses no option and writes no file. It is told the
-`Situation` of the study, which is the text of the page "Study" of the interface, and one
-question or one piece of output that the person gives it. It answers from a fixed list of
-known failures (`TROUBLE_KB`) when the model cannot be asked.
+`Situation` of the study, which is the text of the page "Study" of the interface, excerpts
+of the documentation of babregen and babregen-slm (`babregen_slm.corpus`, a fixed file of
+package data that holds no study data), and one question or one piece of output that the
+person gives it. It answers from a fixed list of known failures (`TROUBLE_KB`) when the
+model cannot be asked.
 
 The blinding of a gate rests on what the coach is given, not on a filter of words. A
 `Situation` is built from the status functions of babregen, which open nothing below
 ``sealed/`` or ``proposals/``, and the coach opens no file. While a gate is blinded, or a
 step runs, command output is not passed to the model: `SlmCoach.diagnose` then answers from
-the fixed list alone.
+the fixed list alone. `SlmCoach.ask` then searches no excerpt either.
 """
 
 from __future__ import annotations
@@ -20,16 +22,31 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from babregen_slm.lmstudio import ChatReply, LmStudioClient, LmStudioError
+from babregen_slm.corpus import Chunk, search
+from babregen_slm.lmstudio import (
+    EXCERPT_MARK,
+    ChatReply,
+    LmStudioClient,
+    LmStudioError,
+)
 
 __all__ = [
+    "ANSWER_TOKENS",
+    "CHARS_PER_TOKEN",
+    "CONTEXT_TOKENS",
+    "EXCERPT_CHARS",
+    "FRAME",
+    "PROMPT_CHARS",
     "SYSTEM_PROMPT",
     "TROUBLE_KB",
+    "Answer",
     "DeviationDraft",
     "Situation",
     "SlmCoach",
     "TroubleRule",
+    "compose",
     "match_deterministic_kb",
+    "sources_line",
 ]
 
 SYSTEM_PROMPT = """\
@@ -39,10 +56,38 @@ command line tool babregen.
 Rules:
 1. You run no command and edit no file. The checks of babregen decide, not you.
 2. You know nothing of the sealed proposals of a gate and do not guess at them.
-3. Answer in under 180 words, concretely, and only from the study state and the known
-   failures that you are given. Do not invent options of a command.
-4. For an error, state the likely cause and the exact safe step that recovers from it.
+3. Answer in under 180 words, concretely, and only from the study state, the known
+   failures and the excerpts of the documentation that you are given. Do not invent
+   options of a command.
+4. If the excerpts do not answer the question, say "I do not know" and say what is
+   missing. Do not fill the gap from memory.
+5. Name the page or the command that you took the answer from.
+6. For an error, state the likely cause and the exact safe step that recovers from it.
 """
+
+CONTEXT_TOKENS = 8192
+"""The context of the model that the coach is made for, in tokens."""
+
+CHARS_PER_TOKEN = 3
+"""How many characters one token is assumed to hold. English prose has about four, and a
+command line, a path or a table has fewer, so three leaves a margin. No tokenizer is
+used: the budget is counted in characters."""
+
+ANSWER_TOKENS = 768
+"""The room kept free for the answer, in tokens: the ``max_tokens`` of the model call."""
+
+TEMPLATE_TOKENS = 256
+"""The room kept free for the chat template and the marks of the roles, in tokens."""
+
+PROMPT_CHARS = (CONTEXT_TOKENS - ANSWER_TOKENS - TEMPLATE_TOKENS) * CHARS_PER_TOKEN
+"""The characters of the system text and the prompt together: 21504."""
+
+EXCERPT_CHARS = 6000
+"""The most characters of the excerpts, about five chunks: more than that drowns a small
+model. Less is used if the situation and the question leave less room."""
+
+FRAME = 120
+"""The characters of the headings that `compose` adds around the parts of the prompt."""
 
 MAX_OUTPUT = 2500
 """How many characters of command output the model is given, counted from the end."""
@@ -94,6 +139,67 @@ class Situation:
                 "A gate is blinded: its proposals are sealed and unknown to you."
             )
         return "\n".join(out)
+
+
+@dataclass(frozen=True)
+class Answer(ChatReply):
+    """The reply of the coach to a question, with the excerpts that the model was given.
+
+    Attributes:
+        excerpts (tuple[Chunk, ...]): The chunks of the documentation in the
+            prompt. ``content`` ends with the list of their sources, made from these
+            and not from the text of the model.
+    """
+
+    excerpts: tuple[Chunk, ...] = ()
+
+
+def sources_line(excerpts: tuple[Chunk, ...]) -> str:
+    """The sources of the excerpts as the lines under an answer, each source once."""
+    labels = list(dict.fromkeys(chunk.label for chunk in excerpts))
+    if not labels:
+        return "From: no page of the documentation matched the question."
+    return "From:\n" + "\n".join(f"- {label}" for label in labels)
+
+
+def _excerpt_text(excerpts: tuple[Chunk, ...]) -> str:
+    if not excerpts:
+        return "No page of the documentation matches the question."
+    return "\n\n".join(
+        f"{EXCERPT_MARK}{n}] {chunk.label}\n{chunk.text}"
+        for n, chunk in enumerate(excerpts, 1)
+    )
+
+
+def compose(
+    question: str, situation: Situation, hits: list[TroubleRule] | None = None
+) -> tuple[str, tuple[Chunk, ...]]:
+    """The prompt of a question, and the excerpts in it: the situation, the known
+    failures that match, the excerpts, then the question.
+
+    The excerpts are cut to what is left of `PROMPT_CHARS` after the system text, the
+    situation, the known failures and the question, and to `EXCERPT_CHARS`. The question
+    and the situation are never cut. The search takes the question and the words of the
+    next action, so that "what does this step do?" finds the section of the step.
+
+    This searches the corpus. The caller must not call it while a gate is blinded or a
+    step runs.
+    """
+    hits = match_deterministic_kb(question) if hits is None else hits
+    head = f"Study state:\n{situation.lines()}{_known(hits, 2)}"
+    tail = f"Question:\n{question.strip()}"
+    room = PROMPT_CHARS - len(SYSTEM_PROMPT) - len(head) - len(tail) - FRAME
+    budget = min(EXCERPT_CHARS, room)
+    excerpts = search(question, _words(situation), budget) if budget > 0 else ()
+    prompt = (
+        f"{head}\n\nExcerpts of the documentation:\n{_excerpt_text(excerpts)}\n\n{tail}"
+    )
+    return prompt, excerpts
+
+
+def _words(situation: Situation) -> str:
+    """The words of the next action that the search adds to the question."""
+    return f"{situation.title} {situation.command}"
 
 
 @dataclass(frozen=True)
@@ -235,7 +341,16 @@ class SlmCoach:
         self.model = model
 
     def ask(self, question: str, situation: Situation) -> ChatReply:
-        """Answer a question of the person from the situation of the study."""
+        """Answer a question of the person from the situation of the study and from
+        excerpts of the documentation.
+
+        While a gate is blinded, a step runs, or the plan names no model, the corpus is
+        not searched and the model is not asked. An answer of the model ends with the
+        sources of the excerpts.
+
+        Returns:
+            ChatReply: An `Answer` if the model answered, else the fixed answer.
+        """
         hits = match_deterministic_kb(question)
         if situation.blinded:
             # the coach cannot know what a person copied into a question
@@ -244,11 +359,21 @@ class SlmCoach:
                 situation,
                 "a gate is blinded, so no question is passed to the model",
             )
-        prompt = (
-            f"Study state:\n{situation.lines()}{_known(hits, 2)}\n\n"
-            f"Question:\n{question.strip()}"
+        silent = self._unasked(hits, situation)
+        if silent is not None:
+            return silent
+        prompt, excerpts = compose(question, situation, hits)
+        reply = self._send(prompt, hits, situation)
+        if reply.source == "fallback":
+            return reply
+        return Answer(
+            f"{reply.content}\n\n{sources_line(excerpts)}",
+            reply.model,
+            reply.source,
+            reply.prompt_tokens,
+            reply.completion_tokens,
+            excerpts,
         )
-        return self._query(prompt, hits, situation)
 
     def diagnose(self, output: str, situation: Situation) -> ChatReply:
         """Explain a failed command from its output.
@@ -269,7 +394,8 @@ class SlmCoach:
             f"Output of the failed command (the end of it):\n```\n{tail}\n```\n\n"
             "State the cause and the exact safe step that recovers from it."
         )
-        return self._query(prompt, hits, situation)
+        silent = self._unasked(hits, situation)
+        return silent if silent is not None else self._send(prompt, hits, situation)
 
     def draft_deviation(
         self, clause: int, what_happened: str, next_id: str = "D1", polish: bool = True
@@ -307,17 +433,23 @@ class SlmCoach:
                 suggestion = ""
         return DeviationDraft(block, suggestion)
 
-    def _query(
-        self, prompt: str, hits: list[TroubleRule], situation: Situation
-    ) -> ChatReply:
+    def _unasked(
+        self, hits: list[TroubleRule], situation: Situation
+    ) -> ChatReply | None:
+        """The fixed answer if the model is not to be asked, else ``None``."""
         if not self.model:
             return _fallback(hits, situation, "the plan names no model")
         if situation.busy:
             return _fallback(
                 hits, situation, "a step runs, and the model server serves one request"
             )
+        return None
+
+    def _send(
+        self, prompt: str, hits: list[TroubleRule], situation: Situation
+    ) -> ChatReply:
         try:
-            return self.client.chat(self.model, SYSTEM_PROMPT, prompt)
+            return self.client.chat(self.model or "", SYSTEM_PROMPT, prompt)
         except LmStudioError as exc:
             return _fallback(hits, situation, str(exc))
 

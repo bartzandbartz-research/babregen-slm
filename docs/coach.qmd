@@ -12,8 +12,9 @@ holds the words of the person and is written only through babregen.
 
 ## What the coach is given
 
-The coach is told the situation of the study and one text of the person. The situation is
-what the page "Study" of the interface says:
+The coach is told the situation of the study and one text of the person. For a question it is
+also given excerpts of the documentation. The situation is what the page "Study" of the
+interface says:
 
 - the name of the project directory, the study directory, and the id of the protocol record,
 - the next action with its lead ("Next", "Stop" and so on), who acts, and the sentences of
@@ -29,6 +30,94 @@ function reads the status functions of babregen, which open nothing below `seale
 The text of the person is a question or the output of a command. Of an output the model is
 given the last 2500 characters.
 
+## The excerpts of the documentation {#sec-coach-corpus}
+
+For a question, the coach is also given excerpts of the documentation of babregen and
+babregen-slm. A small model that is told only the next action guesses at commands and pages.
+With excerpts it can answer from the text. It is told to say "I do not know" when the
+excerpts do not answer.
+
+The prompt of a question has four parts, in this order:
+
+1. The fixed rules of the coach: it explains, decides nothing, says "I do not know" when
+   the excerpts do not answer, and names the page or the command that it took the answer from.
+2. The situation of the study, as above, and the known failures that match.
+3. The excerpts, each with the name of its source.
+4. The question.
+
+The search takes the question and the words of the next action, which are its title and its
+command. The words of the next action weigh a quarter of a word of the question. So
+"What does this step do?" finds the section of the step, and a question that names a command
+finds the command.
+
+The answer ends with the sources of the excerpts, for example
+"From: babregen docs/commands.qmd, section gate". The list is made from the search and not
+from the text of the model, so a model cannot invent a source. The page of the job that
+holds the answer shows the excerpts too. The page "Coach" shows the whole text that the model
+is given for the button "Explain this step", with its excerpts and their sources. With
+`--mock-model` the mock answer lists the excerpts that it was given, so the path can be seen
+without a model.
+
+### The budget
+
+The model of the coach has a context of 8192 tokens. The coach counts in characters and uses
+no tokenizer. It assumes three characters per token, which is less than the four of English
+prose and leaves room for command lines, paths and tables. Of the 8192 tokens, 768 are kept
+for the answer and 256 for the template of the chat. What is left, 21504 characters, holds
+the rules, the situation, the known failures, the excerpts and the question. The excerpts
+get at most 6000 characters, about five chunks, and less if the situation and the question
+leave less room. The question and the situation are never cut. If there is no room, there
+are no excerpts.
+
+### Where the corpus comes from
+
+The corpus is one file of package data, `src/babregen_slm/data/corpus.json`. It is built at
+development time and shipped in the wheel. The running package loads this file and no other.
+Its sources, in this order, are:
+
+- `README.md`, `index.qmd` and `docs/*.qmd` of babregen-slm,
+- `README.md`, `docs/*.qmd` and `docs/tutorials/*.qmd` of babregen,
+- the `--help` text of every command and subcommand of both command lines, taken from
+  their argument parsers.
+
+A page is cut at its headings. A chunk is one section with the title of the page, the path of
+its headings, its source name and its text. A section of more than 1200 characters is split
+between paragraphs. The front matter, the options of the cells, the cells that the page hides,
+the lines of the divs and the shortcodes of Quarto are dropped. Code stays as text. The file
+records the versions of both packages and the SHA-256 of every source. It holds no time, so a
+rebuild without a change of a source gives the same bytes.
+
+The search is BM25 over the terms of the chunks, computed when the corpus is loaded, with
+the standard library only. A word is lowercased and kept whole, so `--figures`, `ui.toml` and
+`check --strict` are terms, and a word with a dash, a dot or a slash also gives its parts.
+The words of a heading count three times. A chunk whose heading or command name occurs in the
+question as a phrase, such as "gate prepare", gets a factor of 1.5.
+
+### What the corpus does not hold
+
+The corpus holds no path of a study and no content of a study. It is built from the sources
+above and from nothing else. It is loaded from the package. No function of the search
+takes a project root. The builder replaces a path below a home directory of the machine
+of the author by `<home>`. It replaces a path below the system directories for temporary files
+by `<tmp>`. It prints what it replaced and records the number for each
+source. A test asserts that the loaded corpus holds none of these.
+
+### How to rebuild the corpus
+
+After a change of a page of either package, or of a command line, rebuild the file and commit
+it:
+
+```bash
+make corpus BABREGEN_SRC=../babregen/src
+```
+
+`BABREGEN_SRC` names the checkout of babregen or its `src` directory, as it does for
+`make verify`. The target runs `python -m babregen_slm.corpus_build`. The test
+`test_the_corpus_is_up_to_date` rebuilds the part of babregen-slm from the pages of this
+repository and compares it with the file. It compares the part of babregen only when
+`BABREGEN_SRC` is set, as in `make verify-log BABREGEN_SRC=../babregen/src`. Otherwise it
+skips that part and says why.
+
 ## The fixed list of known failures
 
 The package holds a fixed list of twelve failures, each with a pattern, a cause and a fix:
@@ -43,12 +132,13 @@ Some entries still use the words of that tutorial.
 
 ## When the model is not asked
 
-The model is not asked in four cases:
+The model is not asked in four cases. In the first three the corpus is not searched either.
 
 - The plan names no model.
 - A long step runs. The model server of a study serves one request at a time, and a
   question would compete with the step.
-- A gate is blinded and the text is the output of a command (@sec-coach-blinding).
+- A gate is blinded and the text is a question or the output of a command
+  (@sec-coach-blinding).
 - The model server does not answer, or its answer is not usable.
 
 The answer then starts with the line "The model was not asked" and the reason. It names up

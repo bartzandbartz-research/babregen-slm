@@ -79,7 +79,7 @@ interface does that by a button. Babregen does it in a terminal.
 2. The browser gets in by a launch token that is valid once. Every later request needs the session cookie. Every POST needs the own `Origin` and a form token.
 3. The route table is fixed. Commands run as argument lists, never through a shell. No request carries a path or a command line.
 4. A command of `regen/agents.toml` runs only after a person approved it on the terminal of `babregen-slm start`. No page, flag, or variable approves.
-5. The coach is given the words of the page "Study" and what the person types. It opens no file. No page shows a file below `sealed/` or `proposals/`.
+5. The coach is given the words of the page "Study", what the person types, and excerpts of the documentation of both packages from a fixed file of the package. It opens no file of a study. No page shows a file below `sealed/` or `proposals/`.
 6. A record is written only through babregen and after a press that names it. A record that exists is never replaced.
 
 ## Documentation

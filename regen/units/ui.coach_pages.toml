@@ -4,9 +4,9 @@
 summary = """
 The coach in the interface: the panel beside every page, which explains the step or the failure
 of that page and takes one question, and the page that holds the form of a deviation. The coach
-is given the words of the page and what the person types, never a file. It is not asked while a
-step runs or a gate is blinded, and a deviation is appended by babregen with the words of the
-person."""
+is given the words of the page, what the person types and excerpts of a fixed corpus of
+documentation, never a file of a study. It is not asked while a step runs or a gate is blinded, and
+a deviation is appended by babregen with the words of the person."""
 pace = "medium"
 public = [
     "DEFAULT_ENDPOINT",
@@ -139,3 +139,21 @@ decisions = ["interface-from-babregen"]
 ref = "tests/test_regen_eval_ui_setup.py"
 kind = "test"
 note = "the situation of the coach is the action that the setup page shows"
+
+[[intent]]
+id = "COA-5"
+scope = "the excerpts of the documentation in the prompt of a question"
+invariant = """
+The excerpts come from the corpus of the package and from nothing else. The page of the coach shows
+the whole prompt with the excerpts and their sources, and the answer lists the sources of the
+search, not those of the model. The text of the model is shown escaped. While a step runs or a
+gate is blinded, no excerpt is searched."""
+reason = """
+The promise of the page is that the person sees everything the model is told. A source named by the
+model could be invented, and a search while a gate is blinded would work on what a person typed."""
+evaluations = [
+    "test_the_page_of_the_coach_shows_what_the_model_is_told_with_its_excerpts",
+    "test_an_answer_lists_its_sources_and_the_excerpts_that_the_model_was_given",
+    "test_the_text_of_the_model_is_shown_escaped_and_never_becomes_a_control",
+    "test_while_a_step_runs_or_a_gate_is_blinded_no_excerpt_is_searched",
+]

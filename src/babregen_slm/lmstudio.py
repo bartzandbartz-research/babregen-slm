@@ -18,6 +18,11 @@ import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 
+EXCERPT_MARK = "[Excerpt "
+"""The start of the line that names an excerpt of the documentation in a prompt of the
+coach. The mock model lists these lines, so that the path of the excerpts can be seen
+without a model."""
+
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -194,10 +199,13 @@ class LmStudioClient:
         """Send a bounded stateless chat completion request to LM Studio."""
         if self.mock:
             snippet = user.strip().splitlines()[0][:120] if user.strip() else ""
+            given = [ln for ln in user.splitlines() if ln.startswith(EXCERPT_MARK)]
+            told = "".join(f"\n  {ln}" for ln in given) or " none"
             return ChatReply(
                 content=(
                     f"[Mock Local SLM ({model})] A fixed text: no model server was asked.\n"
                     f"- The request began: {snippet}\n"
+                    f"- Excerpts of the documentation in the prompt:{told}\n"
                     "- The checks of babregen decide; this text explains and starts nothing."
                 ),
                 model=model,

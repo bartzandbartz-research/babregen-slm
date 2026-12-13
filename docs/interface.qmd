@@ -477,8 +477,8 @@ these values.
 ## The coach beside every page {#sec-ui-coach}
 
 The coach is a small language model on this machine. It explains and decides nothing. It is
-told the next action of the study and what the person types. It opens no file
-([the coach](coach.qmd)).
+told the next action of the study, excerpts of the documentation and what the person types.
+It opens no file of a study ([the coach](coach.qmd)).
 
 | state | what the panel shows |
 |:--|:--|
