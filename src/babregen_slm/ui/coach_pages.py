@@ -7,7 +7,7 @@ The coach is a small language model on this machine (`babregen_slm.coach`). It i
 next action of the study in the words of the page "Study", what the person types into the
 form, and excerpts of the documentation of babregen and babregen-slm from the corpus of the
 package (`babregen_slm.corpus`), and nothing else: no file of the project is opened for it,
-and no log of a job is passed to it. While a gate of the project is blinded, nothing that a
+and no log of a job is passed to it. While a gate or a coding of the project is blinded, nothing that a
 person types is passed to the model, and no excerpt is searched; the fixed list of known
 failures answers alone. While a step runs the model is not asked either, because the model
 server of a study serves one request at a time.
@@ -53,6 +53,7 @@ __all__ = [
     "MAX_TEXT",
     "ROUTES",
     "blinded",
+    "blinded_by",
     "coach_of",
     "local_model",
     "situation",
@@ -68,18 +69,35 @@ MAX_TEXT = 8000
 _OPEN_GATE = ("check", "none")
 """The next steps of a gate whose ratings are complete: it is no longer blinded."""
 
+_OPEN_CODING = ("commit-final", "none")
+"""The next steps of a coding whose final answers are taken in: it is no longer blinded.
+Before that, from the first page on, a coding is blinded: its own answers are not committed
+or its final answers are not taken in, and what the coach or pi says could steer them."""
 
-def blinded(reviews: tuple[status.ReviewDir, ...]) -> bool:
-    """Whether a gate of the project is not rated to its end.
 
-    A gate whose status cannot be made counts as blinded: what is not known is not
+def blinded_by(reviews: tuple[status.ReviewDir, ...]) -> tuple[str, ...]:
+    """What is blinded: ``gate`` and ``coding``, in that order, each if a directory of that
+    kind is not rated or answered to its end.
+
+    A directory whose status cannot be made counts as blinded: what is not known is not
     assumed to be open.
     """
-    return any(
-        review.kind == "gate"
-        and (review.raw is None or review.raw.next_step not in _OPEN_GATE)
+    shut = {
+        review.kind
         for review in reviews
-    )
+        if review.kind in ("gate", "coding")
+        and (
+            review.raw is None
+            or review.raw.next_step
+            not in (_OPEN_GATE if review.kind == "gate" else _OPEN_CODING)
+        )
+    }
+    return tuple(kind for kind in ("gate", "coding") if kind in shut)
+
+
+def blinded(reviews: tuple[status.ReviewDir, ...]) -> bool:
+    """Whether a gate or a coding of the project is not rated or answered to its end."""
+    return bool(blinded_by(reviews))
 
 
 def situation_of(
@@ -109,13 +127,15 @@ def situation_of(
             busy=busy,
         )
     if not ui.study_dir:
+        shut = blinded_by(
+            status.review_dirs(loaded.spec, studyfacts.find_results(root, ""))
+        )
         return Situation(
             project=project.name,
             protocol=ui.protocol,
             title="name the study directory on the setup page",
-            blinded=blinded(
-                status.review_dirs(loaded.spec, studyfacts.find_results(root, ""))
-            ),
+            blinded=bool(shut),
+            blinded_by=shut or ("gate",),
             busy=busy,
         )
     study = study or state.study_state(project)
@@ -128,6 +148,7 @@ def situation_of(
             busy=busy,
         )
     action = study.action
+    shut = blinded_by(study.reviews)
     return Situation(
         project=project.name,
         study=ui.study_dir,
@@ -137,7 +158,8 @@ def situation_of(
         who=guide.WHO[action.who],
         text=action.text,
         command=action.command,
-        blinded=blinded(study.reviews),
+        blinded=bool(shut),
+        blinded_by=shut or ("gate",),
         busy=busy,
     )
 
@@ -242,8 +264,8 @@ def coach_page(request: Request) -> Response:
         )
     if now.blinded:
         parts.append(
-            '<p class="note">A gate is blinded. Output that you paste is not passed to '
-            "the model; the fixed list of known failures answers.</p>"
+            f'<p class="note">{html.esc(now.what.capitalize())} is blinded. Output that you '
+            "paste is not passed to the model; the fixed list of known failures answers.</p>"
         )
     parts += _told(now)
     if request.app.proposals is not None:
@@ -293,7 +315,7 @@ def coach_page(request: Request) -> Response:
 def _told(now: Situation) -> list[str]:
     """What the model is told when the button "Explain this step" is pressed: the system
     text and the whole prompt, with the excerpts and their sources. A question of your
-    own gets excerpts of its own, which its answer shows. While a gate is blinded or a
+    own gets excerpts of its own, which its answer shows. While a gate or a coding is blinded or a
     step runs the model is not asked and no excerpt is searched, so none is shown."""
     if now.blinded or now.busy:
         return []
@@ -525,8 +547,8 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
         silent = "A step runs: the model is not asked. The fixed list of known failures answers."
     elif now.blinded:
         silent = (
-            "A gate is blinded: the model is not asked until the last rating is taken "
-            "in. The fixed list of known failures answers."
+            f"{now.what.capitalize()} is blinded: the model is not asked until its last "
+            "rating or its final answers are taken in. The fixed list of known failures answers."
         )
     if silent:
         parts.append(f'<p class="note">{html.esc(silent)}</p>')

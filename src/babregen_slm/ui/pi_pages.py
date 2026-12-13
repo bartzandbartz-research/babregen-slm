@@ -3,21 +3,27 @@
 
 """The coach proposes changes through pi, and a person applies them with one named click.
 
-pi (`babregen_slm.pi`) is an optional coding agent. A turn is a job: pi works in a git
-worktree of the project at ``HEAD`` below the state directory, never in the clone. After the
-turn the clone is compared with what it was before, and the tool events are checked. If all
-is well, the page of the coach shows the difference of the worktree and one button, named by
-the number of files it copies. The press copies exactly those files into the clone, commits
-nothing and removes the worktree.
+pi (`babregen_slm.pi`) is an optional coding agent. It is offered only where an operating
+system sandbox exists (macOS, ``sandbox-exec``, which Apple has deprecated and still ships)
+and only with a model server on this machine. A turn is a job. pi works in a plain copy of the
+project at ``HEAD`` below the state directory, never in the clone. The sandbox, and not pi,
+keeps it there: it may write only in four directories of the state directory, it may not
+read the data of the files of the clone, of the git directory with the state of this interface
+or of the approvals of agents, and it may connect only to the model server. After the turn the
+tool events are checked, the copy is read without any git command in it, and the clone is
+compared with what it was before. If all is well, the page of the coach shows the difference
+and one button, named by the number of files it copies. The press writes exactly the bytes
+that the page showed into the clone, commits nothing and removes the copy.
 
 pi never runs beside a step. While a gate or a coding is blinded, while a step or a chain
 runs, or while the records of the project do not load, the section is not offered, a request is
-refused, and a pi that runs is stopped when a step begins (`stop_for_work`, called by the job
-store for every job that is not a question or a turn).
+refused, and a pi that runs is stopped, and is gone before the step begins, when a step
+begins (`stop_for_work`, called by the job store for every job that is not a question or a
+turn).
 
-The text of the model is shown escaped. It never becomes a command, an argument, a path or a
-button: the command line of pi is built from the plan, and the files of a proposal are those
-that git finds in the worktree.
+The text of the model is shown escaped, with control characters and the signs of direction made
+visible. It never becomes a command, an argument, a path or a button: the command line of pi is
+built from the plan, and the files of a proposal are those that are found in the copy.
 """
 
 from __future__ import annotations
@@ -31,7 +37,7 @@ from babregen._tools import ConfigurationError
 import babregen_slm.pi as pi  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 import babregen_slm.proposal as proposal  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 from babregen_slm.coach import Situation
-from babregen_slm.ui import coach_pages, html
+from babregen_slm.ui import agents, coach_pages, html
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.web import (
     App,
@@ -50,6 +56,7 @@ __all__ = [
     "desk_of",
     "section",
     "stop_for_work",
+    "unavailable",
     "why_not",
 ]
 
@@ -63,14 +70,15 @@ _MADE = threading.Lock()
 
 
 class Desk:
-    """What the server knows of pi: the process of a turn, the worktree and what is to be
+    """What the server knows of pi: the process of a turn, the work tree and what is to be
     told. One per server.
 
     Attributes:
         lock: Held while a process is started or registered, and by `stop_for_work`.
-        session: The running pi, or ``None``.
+        session: The running pi, or ``None``. It is cleared only after the session has been
+            stopped, so that a ``None`` means that no pi of this server lives.
         running: Whether a turn is under way.
-        base: The commit of the worktree; ``""`` if there is no worktree.
+        base: The commit of the work tree; ``""`` if there is no work tree.
         notice: A sentence that the page shows in red: why pi was stopped, or what broke a rule.
         job: The id of the last turn.
     """
@@ -101,26 +109,47 @@ def _worktree(app: App) -> Path:
 
 
 def _cwd(app: App) -> Path:
-    """The working directory of pi: the project inside the worktree."""
+    """The working directory of pi: the project inside the work tree."""
     return _worktree(app) / app.project.prefix.rstrip("/")
+
+
+def unavailable(app: App) -> str:
+    """Why pi cannot be offered on this system or with this machine file, as a sentence;
+    ``""`` if it can. There is no sandbox (`babregen_slm.pi.sandbox`), the model server is
+    not on this machine, or the model of the plan has an identifier that pi cannot take.
+    """
+    if pi.sandbox() == "none":
+        return pi.NO_SANDBOX
+    model, endpoint, _ = coach_pages.local_model(app.project)
+    try:
+        pi.local_endpoint(endpoint)
+    except pi.Refused as exc:
+        return f"{exc}."
+    if model and pi.MODEL_ID.fullmatch(model) is None:
+        return (
+            f"The model of the plan has the identifier {model!r}, which pi cannot take: "
+            "pi reads a model as provider/id, so the identifier may hold letters, digits "
+            "and the signs . _ : - and no slash."
+        )
+    return ""
 
 
 def why_not(app: App, now: Situation) -> str:
     """Why pi may not run now, as a sentence; ``""`` if it may. This is the state in which
-    the coach steps back: a gate or a coding that is blinded, a step that runs, a chain, an
-    action in the server, or records that do not load (the gates are then unknown)."""
-    if now.lead == "Stop":
-        return "The records of the project do not load, so it is not known whether a gate is blinded."
-    if now.blinded:
-        return "A gate or a coding is blinded until its last rating is taken in."
-    if now.busy or app.chain is not None or app.store.current() is not None:
+    the coach steps back (`babregen_slm.coach.Situation.step_back`: records that do not load,
+    a gate or a coding that is blinded, a step that runs), and a chain or an action in the
+    server."""
+    if reason := now.step_back():
+        return reason
+    if app.chain is not None or app.store.current() is not None:
         return "A step or a chain runs. The model server serves one request at a time."
     return ""
 
 
 def stop_for_work(app: App, kind: str) -> None:
     """Stop pi because a step begins: called by the job store before a job of any kind but
-    a question or a turn exists, and by the press of a part. The worktree goes with it, since
+    a question or a turn exists, and by the press of a part. It returns only when no pi of
+    this server lives, whoever else is stopping it. The work tree goes with the turn, since
     the check of the turn cannot be completed."""
     desk = app.pi
     if desk is None:
@@ -129,12 +158,12 @@ def stop_for_work(app: App, kind: str) -> None:
         session = desk.session
     if session is None:
         return
-    why = f"A step began ({kind}). pi works only while no step runs and no gate is blinded."
+    why = f"A step began ({kind}). pi works only while no step runs and no gate or coding is blinded."
     session.stop(why)
 
 
 def _discard(app: App, desk: Desk) -> None:
-    pi.remove_worktree(app.project.root, _worktree(app))
+    proposal.remove_worktree(_worktree(app))
     desk.base = ""
 
 
@@ -156,7 +185,13 @@ def _log(turn: pi.Turn) -> dict:
     return {
         "title": "What pi did with its tools",
         "headers": ["tool", "paths"],
-        "rows": [[c.name, ", ".join(c.paths) or "none"] for c in turn.tools],
+        "rows": [
+            [
+                proposal.visible(c.name)[0],
+                proposal.visible(", ".join(c.paths))[0] or "none",
+            ]
+            for c in turn.tools
+        ],
     }
 
 
@@ -165,10 +200,9 @@ def _turn(
 ) -> None:
     """The work of a turn; it ends the job. The thread that runs it never raises."""
     root, worktree, cwd = app.project.root, _worktree(app), _cwd(app)
-    session: pi.Session | None = None
     try:
         outcome = _run(
-            app, desk, text, exe, model, endpoint, window, root, worktree, cwd
+            app, desk, job, text, exe, model, endpoint, window, root, worktree, cwd
         )
     except (pi.PiError, ConfigurationError, OSError, ValueError) as exc:
         outcome = Outcome("failed", f"pi did not run: {exc}"[:300], message=str(exc))
@@ -177,12 +211,16 @@ def _turn(
         outcome = Outcome("failed", f"crash: {type(exc).__name__}: {exc}"[:300])
         desk.notice = outcome.summary
     finally:
-        with desk.lock:
-            session, desk.session = desk.session, None
+        # pi is stopped first, and the desk forgets it only afterwards: whoever sees no
+        # session knows that no pi of this server lives.
+        session = desk.session
         if session is not None:
             session.stop("the turn is over")
+        with desk.lock:
+            desk.session = None
+        (_base(app) / "process.json").unlink(missing_ok=True)
         desk.running = False
-    app.store.finish(job, outcome)
+    app.store.finish(app.store.get(job.id) or job, outcome)
 
 
 def _fail(
@@ -193,7 +231,7 @@ def _fail(
     turn: pi.Turn,
     exit_class: str = "failed",
 ) -> Outcome:
-    """The end of a turn that leaves nothing to apply: the worktree is removed."""
+    """The end of a turn that leaves nothing to apply: the work tree is removed."""
     _discard(app, desk)
     desk.notice = notice
     return Outcome(
@@ -201,17 +239,43 @@ def _fail(
         summary,
         message=notice,
         tables=(_log(turn),) if turn.tools else (),
-        texts=({"title": "What pi said", "text": turn.text},) if turn.text else (),
+        texts=_said_texts(turn) if turn.text else (),
         next=({"text": "Back to the coach", "href": "/coach"},),
     )
 
 
-def _run(app, desk, text, exe, model, endpoint, window, root, worktree, cwd) -> Outcome:
-    agent, prompt, home = pi.prepare(_base(app), endpoint, model, window)
-    argv = pi.start_line(exe, agent, model, prompt)
+def _said_texts(turn: pi.Turn) -> tuple[dict[str, str], ...]:
+    shown, _ = proposal.visible(turn.text)
+    return ({"title": "What pi said", "text": shown},)
+
+
+def _hidden(app: App) -> list[Path]:
+    """The directories of the clone that pi must not read: its work tree at the top of the
+    repository, the project and the git directories."""
+    root = app.project.root
+    top = pi.run_git(root, "rev-parse", "--show-toplevel").stdout.decode().strip()
+    common = pi.run_git(root, "rev-parse", "--git-common-dir").stdout.decode().strip()
+    places = [Path(top), root, app.project.git_dir, root / common]
+    return list(dict.fromkeys(p.resolve() for p in places))
+
+
+def _run(
+    app, desk, job, text, exe, model, endpoint, window, root, worktree, cwd
+) -> Outcome:
+    if reason := unavailable(app):
+        raise ValueError(reason)
+    prepared = pi.prepare(_base(app), endpoint, model, window)
+    rules = pi.profile(
+        _base(app),
+        _hidden(app),
+        agents.approvals_path().parent,
+        pi.local_endpoint(endpoint)[1],
+    )
+    argv = pi.start_line(exe, prepared.agent, model, prepared.prompt, rules)
+    git_dir, prefix = app.project.git_dir, app.project.prefix
     with desk.lock:
         if not desk.base:
-            desk.base = pi.make_worktree(root, worktree)
+            desk.base = proposal.make_worktree(git_dir, prefix, worktree)
         cwd.mkdir(parents=True, exist_ok=True)
         with app.store.quiet() as held:
             if not held:
@@ -221,32 +285,52 @@ def _run(app, desk, text, exe, model, endpoint, window, root, worktree, cwd) -> 
             if reason := why_not(app, coach_pages.situation(app)):
                 raise ValueError(reason)
             before = pi.fingerprint(root)
-            with (_base(app) / "stderr.log").open("ab") as errors:
-                desk.session = pi.Session.start(
-                    app.store.runner.spawn, argv, cwd, pi.child_env(agent, home),
-                    errors, app.store.runner.release,
-                )  # fmt: skip
+            desk.session = pi.Session.start(
+                app.store.runner.spawn, argv, cwd,
+                pi.child_env(prepared.agent, prepared.home, prepared.tmp),
+                _base(app) / "stderr.log", app.store.runner.release,
+            )  # fmt: skip
+            pi.record_process(_base(app), desk.session.process)
+            app.store.record_process(job, desk.session.process.pid)
         session = desk.session
     turn = session.run_turn(text, TURN_SECONDS, cwd, worktree)
     session.stop("the turn is over")
-    after = pi.fingerprint(root)
+    (_base(app) / "process.json").unlink(missing_ok=True)
     if turn.end == "stopped":
         return _fail(
             app, desk, "stopped: " + turn.detail, turn.detail, turn, "interrupted"
         )
-    if moved := before.differs(after):
-        shown = ", ".join(moved[:12]) + (" and more" if len(moved) > 12 else "")
-        return _fail(
-            app, desk, "something outside the worktree changed during the turn",
-            f"Something outside the worktree changed during the turn: {shown}. "
-            "The session was stopped and nothing can be applied.", turn,
-        )  # fmt: skip
+    # The checks that need no git come first, then the copy is read, then git looks at the clone.
     broken = pi.tool_violations(turn.tools, cwd, worktree)
     if broken or turn.end == "violation":
         said = (broken or [turn.detail])[0]
         return _fail(
             app, desk, "a rule was broken during the turn",
             f"pi broke a rule: {said}. The session was stopped and nothing can be applied.", turn,
+        )  # fmt: skip
+    try:
+        found = proposal.collect(worktree, git_dir, desk.base, prefix)
+    except proposal.Violation as exc:
+        return _fail(
+            app, desk, "a rule was broken during the turn",
+            f"pi broke a rule: {proposal.visible(str(exc))[0]}. The session was stopped and nothing can be applied.", turn,
+        )  # fmt: skip
+    # git reads the configuration, the attributes and the hooks of the clone, so they are
+    # compared first, without git: a changed one is never given to a git command.
+    now = pi.guards(git_dir)
+    moved = sorted(
+        k
+        for k in now.keys() | {k for k in before.files if k.startswith(".git/")}
+        if before.files.get(k) != now.get(k)
+    )
+    if not moved:
+        moved = before.differs(pi.fingerprint(root))
+    if moved:
+        shown = ", ".join(moved[:12]) + (" and more" if len(moved) > 12 else "")
+        return _fail(
+            app, desk, "something outside the worktree changed during the turn",
+            f"Something outside the worktree changed during the turn: {proposal.visible(shown)[0]}. "
+            "The session was stopped and nothing can be applied.", turn,
         )  # fmt: skip
     if turn.end != "settled":
         return _fail(
@@ -257,20 +341,26 @@ def _run(app, desk, text, exe, model, endpoint, window, root, worktree, cwd) -> 
             turn,
         )
     desk.notice = ""
-    found = proposal.collect(worktree)
     return Outcome(
         "ok",
         f"pi proposes {_files(found.count)}",
         message=(
             f"pi changed {_files(found.count)} in its worktree. Nothing is in the project: "
             "the page of the coach shows the difference and the button that applies it."
+            + (" " + _SEEN if _said_texts(turn)[0]["text"] != turn.text else "")
         ),
         tables=(_log(turn),) if turn.tools else (),
-        texts=({"title": "What pi said", "text": turn.text},),
+        texts=_said_texts(turn),
         next=(
             {"text": "Review the proposal on the page of the coach", "href": "/coach"},
         ),
     )
+
+
+_SEEN = (
+    "Characters that cannot be seen or that change the direction of text were made "
+    "visible as \\uXXXX."
+)
 
 
 def _files(n: int) -> str:
@@ -278,7 +368,7 @@ def _files(n: int) -> str:
 
 
 def post_propose(request: Request) -> Response:
-    """``POST /coach/propose``: one turn of pi, as a job, in the worktree."""
+    """``POST /coach/propose``: one turn of pi, as a job, in the work tree."""
     app = request.app
     desk = desk_of(app)
     exe = pi.find()
@@ -287,6 +377,8 @@ def post_propose(request: Request) -> Response:
         return problem(
             request, 409, "Coach", "pi is not installed, or the plan names no model."
         )
+    if reason := unavailable(app):
+        return problem(request, 409, "Coach", reason + " pi is not started.")
     try:
         text = _text(request)
     except ValueError as exc:
@@ -297,17 +389,22 @@ def post_propose(request: Request) -> Response:
         if desk.running:
             return problem(request, 409, "Coach", "A turn of pi is under way.")
         desk.running = True
+    job = None
     try:
         first = re.sub(r"\s+", " ", text)[:80]
         job = app.store.create("pi", "proposal from pi", {"begins": first})
-    except BaseException:
+        desk.job = job.id
+        threading.Thread(
+            target=_turn, args=(app, desk, job, text, exe, model, endpoint, window),
+            daemon=True, name="pi-turn",
+        ).start()  # fmt: skip
+    except BaseException as exc:
         desk.running = False
+        if job is not None:
+            app.store.finish(
+                job, Outcome("failed", f"the turn could not start: {exc}"[:300])
+            )
         raise
-    desk.job = job.id
-    threading.Thread(
-        target=_turn, args=(app, desk, job, text, exe, model, endpoint, window),
-        daemon=True, name="pi-turn",
-    ).start()  # fmt: skip
     return Response(303, b"", location=f"/jobs/{job.id}")
 
 
@@ -315,18 +412,28 @@ def post_propose(request: Request) -> Response:
 
 
 def _current(app: App, desk: Desk) -> proposal.Proposal | None:
-    """What the worktree holds now; ``None`` if there is no worktree."""
+    """What the work tree holds now; ``None`` if there is no work tree, or it holds what pi
+    must not leave there (the work tree is then removed and the page says so)."""
     if not desk.base or not _worktree(app).is_dir():
         return None
     try:
-        return proposal.collect(_worktree(app))
+        return proposal.collect(
+            _worktree(app), app.project.git_dir, desk.base, app.project.prefix
+        )
+    except proposal.Violation as exc:
+        _discard(app, desk)
+        desk.notice = (
+            f"pi broke a rule: {proposal.visible(str(exc))[0]}. "
+            "The work tree was removed and nothing can be applied."
+        )
+        return None
     except pi.PiError:
         return None
 
 
 def post_apply(request: Request) -> Response:
-    """``POST /coach/apply``: copy the files of the proposal that the page showed into the
-    project. Nothing is copied unless every check passes, and nothing is committed."""
+    """``POST /coach/apply``: write the files of the proposal that the page showed into the
+    project. Nothing is written unless every check passes, and nothing is committed."""
     app = request.app
     desk = desk_of(app)
     if reason := why_not(app, coach_pages.situation(app)):
@@ -340,12 +447,7 @@ def post_apply(request: Request) -> Response:
         if found is None:
             raise ValueError("the worktree of the proposal is gone")
         reasons, done = proposal.apply(
-            found,
-            shown,
-            app.project.root,
-            app.project.prefix,
-            desk.base,
-            _worktree(app),
+            found, shown, app.project.root, app.project.prefix, app.project.git_dir
         )
         if reasons:
             return Outcome.problems(
@@ -396,7 +498,7 @@ def post_apply(request: Request) -> Response:
 
 
 def post_discard(request: Request) -> Response:
-    """``POST /coach/discard``: remove the worktree, so that the next turn starts from the
+    """``POST /coach/discard``: remove the work tree, so that the next turn starts from the
     ``HEAD`` of the project."""
     app = request.app
     desk = desk_of(app)
@@ -441,12 +543,16 @@ def section(request: Request, now: Situation) -> str:
 
     The one filled control of the page is the button of this section: "Ask for a proposal"
     while there is no proposal, "Apply ..." while there is one that may be applied. Every
-    other button of the section is outlined. Without pi, without a model in the plan, or
-    where pi may not run, there is no form at all.
+    other button of the section is outlined. Without a sandbox on this system, without pi,
+    without a model in the plan, with a model server that is not on this machine, or where
+    pi may not run, there is no form at all.
     """
     app = request.app
     desk = desk_of(app)
     parts = ["<h2>Let the coach propose changes</h2>"]
+    if pi.sandbox() == "none":
+        parts.append(f'<p class="note">{html.esc(pi.NO_SANDBOX)}</p>')
+        return "".join(parts)
     exe = pi.find()
     model = coach_pages.local_model(app.project)[0]
     if exe is None:
@@ -461,10 +567,15 @@ def section(request: Request, now: Situation) -> str:
             "regen/ui.toml, and the coach can ask pi for a proposal.</p>"
         )
         return "".join(parts)
+    if why := unavailable(app):
+        parts.append(f'<p class="note">{html.esc(why)} pi is not offered.</p>')
+        return "".join(parts)
     parts.append(
         '<p class="note">pi is a coding agent on this machine. It works in a copy of the '
-        "project at its last commit, never in the project itself. It reads, writes and "
-        "edits files and runs nothing. You read what it changed and decide.</p>"
+        "project at its last commit, never in the project itself, inside the sandbox of "
+        "macOS. It may write only in its own directories, it cannot read the files of the "
+        "project or the approvals, and it may connect only to the model server. It reads, "
+        "writes and edits files and runs nothing. You read what it changed and decide.</p>"
     )
     if desk.notice:
         parts.append(f'<p class="error">{html.esc(desk.notice)}</p>')
@@ -484,6 +595,8 @@ def section(request: Request, now: Situation) -> str:
         return "".join(parts)
     if found is not None:
         parts.append('<p class="note">pi has changed no file in its worktree.</p>')
+    if desk.notice and found is None:
+        parts.append(f'<p class="error">{html.esc(desk.notice)}</p>')
     parts.append(_ask(request, True, False))
     return "".join(parts)
 
@@ -494,32 +607,38 @@ def _said(app: App, desk: Desk) -> str:
     said = {t.get("title"): t.get("text", "") for t in (last or {}).get("texts", [])}
     if not said.get("What pi said"):
         return ""
-    return (
-        f'<h3>What pi said</h3><pre class="log">{html.esc(said["What pi said"])}</pre>'
-    )
+    return f'<h3>What pi said</h3><pre class="log">{html.esc(proposal.visible(said["What pi said"])[0])}</pre>'
 
 
 def _proposal(request: Request, found: proposal.Proposal) -> str:
     app = request.app
-    desk = desk_of(app)
+    prefix = app.project.prefix
     parts = []
     parts.append(
         f"<h3>{html.esc(_files(found.count).capitalize())} changed in the worktree</h3>"
     )
-    items = "".join(
-        f"<li>{html.esc(c.path)}: {html.esc(c.kind)}{' (binary, not shown)' if c.binary else ''}</li>"
-        for c in found.changes
-    )
-    parts.append(f"<ul>{items}</ul>")
-    shown = found.diff[: proposal.SHOWN_CHARS]
-    parts.append(f'<pre class="log">{html.esc(shown)}</pre>')
-    if len(found.diff) > len(shown):
+    seen = found.seen
+    items = []
+    for c in found.changes:
+        name, hid = proposal.visible(c.path)
+        seen = seen or hid
+        note = " (binary, not shown)" if c.binary else ""
+        items.append(f"<li>{html.esc(name)}: {html.esc(c.kind)}{note}</li>")
+    parts.append(f"<ul>{''.join(items)}</ul>")
+    if seen:
+        parts.append(f'<p class="note">{html.esc(_SEEN)}</p>')
+    own = [c.path[len(prefix) :] for c in found.changes if c.path.startswith(prefix)]
+    if steered := proposal.steering(own):
+        parts.append("<h3>These files change what later steps run or check</h3>")
         parts.append(
-            '<p class="note">The difference is cut here. The button applies all of it.</p>'
+            "<p>Read them with care, because they decide what a step runs or what a check "
+            "accepts.</p><ul>"
+            + "".join(f"<li>{html.esc(proposal.visible(p)[0])}</li>" for p in steered)
+            + "</ul>"
         )
-    reasons = proposal.refusals(
-        found, app.project.root, app.project.prefix, desk.base, _worktree(app)
-    )
+    if found.diff:
+        parts.append(f'<pre class="log">{html.esc(found.diff)}</pre>')
+    reasons = proposal.refusals(found, app.project.root, prefix, app.project.git_dir)
     many = found.count
     label = (
         "Apply this file to the project"
@@ -536,8 +655,8 @@ def _proposal(request: Request, found: proposal.Proposal) -> str:
             _lead(str(html.form("/coach/apply", request.token, digest, label)))
         )
         parts.append(
-            '<p class="note">The press copies these files and nothing else into the project. '
-            "It commits nothing.</p>"
+            '<p class="note">The press writes these files, with the bytes that you see here, '
+            "and nothing else into the project. It commits nothing.</p>"
         )
         ask = _ask(request, False, True)
     parts.append(

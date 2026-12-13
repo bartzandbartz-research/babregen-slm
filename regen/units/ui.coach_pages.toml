@@ -5,14 +5,15 @@ summary = """
 The coach in the interface: the panel beside every page, which explains the step or the failure
 of that page and takes one question, and the page that holds the form of a deviation. The coach
 is given the words of the page, what the person types and excerpts of a fixed corpus of
-documentation, never a file of a study. It is not asked while a step runs or a gate is blinded, and
-a deviation is appended by babregen with the words of the person."""
+documentation, never a file of a study. It is not asked while a step runs or a gate or a coding is
+blinded, and a deviation is appended by babregen with the words of the person."""
 pace = "medium"
 public = [
     "DEFAULT_ENDPOINT",
     "MAX_TEXT",
     "ROUTES",
     "blinded",
+    "blinded_by",
     "panel",
     "coach_of",
     "local_model",
@@ -27,7 +28,10 @@ depends_on = [
     "babregen_slm.ui.project",
     "babregen_slm.ui.web",
 ]
-evaluations = ["tests/test_regen_eval_ui_coach_pages.py"]
+evaluations = [
+    "tests/test_regen_eval_ui_coach_pages.py",
+    "tests/test_ui_coach_in_a_coding.py",
+]
 unit_tests = []
 
 # Intent: what must stay true for any implementation, and why. Ask "what would a
@@ -71,13 +75,16 @@ id = "COA-1"
 scope = "what the coach is given"
 invariant = """
 The coach is given the words of the page and what the person types, never a file. With a sealed
-proposal it shows and sends nothing of it. A gate is blinded until its ratings are complete, and
-while a gate is blinded or a step runs the panel takes no question."""
+proposal it shows and sends nothing of it. A gate is blinded until its ratings are complete, a
+coding until its final answers are taken in, and while a gate or a coding is blinded or a step
+runs the panel takes no question."""
 reason = """
 A model that reads a sealed proposal or answers during a blind rating can carry what the rater
 must not see."""
 evaluations = [
     "test_a_gate_is_blinded_until_its_ratings_are_complete",
+    "test_a_coding_is_blinded_until_its_final_answers_are_taken_in",
+    "test_the_coach_and_pi_step_back_during_a_coding_until_its_final_answers_are_taken_in",
     "test_with_a_sealed_proposal_the_coach_shows_and_sends_nothing_of_it",
     "test_while_a_step_runs_the_panel_takes_no_question",
     "test_while_a_gate_is_blinded_the_panel_takes_no_question",
@@ -171,5 +178,10 @@ note = ""
 
 [[consumers]]
 ref = "tests/test_ui_review_blindness.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_pi_unoffered.py"
 kind = "test"
 note = ""

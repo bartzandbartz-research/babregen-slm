@@ -286,3 +286,34 @@ def test_the_mock_model_shows_the_excerpts_it_was_given():
         "Excerpts of the documentation in the prompt:\n  [Excerpt 1] " in reply.content
     )
     assert "From:\n- " in reply.content
+
+
+def test_the_one_predicate_of_stepping_back_names_what_is_blinded():
+    """`Situation.step_back` is what the coach, the page and pi use."""
+    assert Situation().step_back() == ""
+    assert Situation(busy=True).step_back().startswith("A step runs")
+    assert Situation(lead="Stop").step_back().startswith("The records")
+    gate = Situation(blinded=True)
+    coding = Situation(blinded=True, blinded_by=("coding",))
+    both = Situation(blinded=True, blinded_by=("gate", "coding"))
+    assert gate.what == "a gate" and gate.step_back().startswith("A gate is blinded")
+    assert coding.step_back().startswith("A coding is blinded")
+    assert both.what == "a gate and a coding"
+    # the order of the reasons: unknown, blinded, busy
+    assert (
+        Situation(lead="Stop", blinded=True, busy=True)
+        .step_back()
+        .startswith("The records")
+    )
+    assert (
+        Situation(blinded=True, busy=True).step_back().startswith("A gate is blinded")
+    )
+
+
+def test_a_blinded_coding_passes_nothing_to_the_model():
+    client = LmStudioClient("http://127.0.0.1:1", mock=True)
+    coding = Situation(title="answer", blinded=True, blinded_by=("coding",))
+    asked = SlmCoach(client, "m").ask("what do I answer?", coding)
+    diagnosed = SlmCoach(client, "m").diagnose("secret output", coding)
+    for reply in (asked, diagnosed):
+        assert reply.source == "fallback" and "a coding is blinded" in reply.content

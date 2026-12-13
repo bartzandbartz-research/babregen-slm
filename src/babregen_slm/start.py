@@ -96,15 +96,19 @@ def _tool(console: Console, name: str, remedy: str) -> None:
 
 
 def _pi(console: Console) -> None:
-    """One line on pi, the optional coding agent: where it was found, or what its absence
-    means. pi is never started, not even to ask for its version."""
+    """One line on pi, the optional coding agent: where it was found and with which sandbox,
+    or what its absence means. pi is never started, not even to ask for its version."""
     found = pi.find()
     if found is None:
         console.out(
             "absent pi: not installed, so the coach explains but proposes no changes"
         )
+    elif (sandbox := pi.sandbox()) == "none":
+        console.out(
+            "absent pi: found, but no sandbox on this system: the coach proposes no changes"
+        )
     else:
-        console.out(f"ok pi: found at {found}")
+        console.out(f"ok pi: found at {found}, sandbox: {sandbox}")
 
 
 def _within_work_tree(root: Path) -> bool:

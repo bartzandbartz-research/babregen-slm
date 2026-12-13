@@ -18,7 +18,12 @@ public = [
     "UiServer",
     "create_server",
 ]
-depends_on = ["babregen_slm.ui", "babregen_slm.ui.jobs", "babregen_slm.ui.project"]
+depends_on = [
+    "babregen_slm.pi",
+    "babregen_slm.ui",
+    "babregen_slm.ui.jobs",
+    "babregen_slm.ui.project",
+]
 evaluations = [
     "tests/test_regen_eval_ui_server.py",
     "tests/test_regen_eval_ui_shutdown.py",

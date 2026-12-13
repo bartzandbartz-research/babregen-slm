@@ -98,11 +98,29 @@ def test_a_gate_is_blinded_until_its_ratings_are_complete():
         return SimpleNamespace(kind=kind, raw=raw)
 
     assert not coach_pages.blinded(())
-    assert not coach_pages.blinded((review("coding", "intake"),))
     for step in ("write-first", "assign", "seal", "page", "intake", "commit-last"):
         assert coach_pages.blinded((review("gate", step),)), step
     assert coach_pages.blinded((review("gate", None),))  # unreadable: not assumed open
     assert not coach_pages.blinded((review("gate", "check"), review("gate", "none")))
+
+
+def test_a_coding_is_blinded_until_its_final_answers_are_taken_in():
+    """The steps of `babregen.review.vocab.CODING_STEPS`: the coding is open only once the
+    final answers are taken in (``commit-final``) or committed (``none``)."""
+
+    def review(kind, step):
+        raw = None if step is None else SimpleNamespace(next_step=step)
+        return SimpleNamespace(kind=kind, raw=raw)
+
+    for step in ("page", "intake", "commit-answers", "propose", "check"):
+        assert coach_pages.blinded((review("coding", step),)), step
+    assert coach_pages.blinded((review("coding", None),))  # unreadable
+    for step in ("commit-final", "none"):
+        assert not coach_pages.blinded((review("coding", step),)), step
+    both = (review("gate", "seal"), review("coding", "page"))
+    assert coach_pages.blinded_by(both) == ("gate", "coding")
+    assert coach_pages.blinded_by((review("coding", "page"),)) == ("coding",)
+    assert coach_pages.blinded_by((review("gate", "check"),)) == ()
 
 
 def test_with_a_sealed_proposal_the_coach_shows_and_sends_nothing_of_it(tmp_path):

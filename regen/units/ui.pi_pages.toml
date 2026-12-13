@@ -3,11 +3,12 @@
 
 summary = """
 The coach proposes changes through pi, an optional coding agent, and a person applies them with
-one named click. A turn of pi is a job. pi works in a git worktree of the project at HEAD below
-the state directory, never in the clone, and never beside a step or while a gate or a coding is
-blinded. After the turn the clone is compared with what it was before and the tool events are
-checked. The page shows the difference and one button that copies exactly those files into the
-project and commits nothing."""
+one named click. pi is offered only inside an OS sandbox (macOS sandbox-exec) with a model server
+on this machine. A turn of pi is a job. pi works in a plain copy of the project at HEAD below the
+state directory, never in the clone, and never beside a step or while a gate or a coding is
+blinded. After the turn the tool events are checked, the copy is read without a git command in it,
+and the clone is compared with what it was before. The page shows the difference and one button
+that writes exactly the bytes it showed into the project and commits nothing."""
 pace = "medium"
 public = [
     "NPM_LINE",
@@ -17,12 +18,14 @@ public = [
     "desk_of",
     "section",
     "stop_for_work",
+    "unavailable",
     "why_not",
 ]
 depends_on = [
     "babregen_slm.coach",
     "babregen_slm.pi",
     "babregen_slm.proposal",
+    "babregen_slm.ui.agents",
     "babregen_slm.ui.coach_pages",
     "babregen_slm.ui.html",
     "babregen_slm.ui.jobs",
@@ -35,38 +38,53 @@ unit_tests = []
 id = "UIPI-1"
 scope = "where and when pi runs"
 invariant = """
-pi works in a git worktree of the project at HEAD below the state directory and never in the clone,
-with an agent directory of its own and a home of its own, never ~/.pi. It runs only while no gate
-or coding is blinded, no step or chain runs and the records load. A step or a press of a part that
-begins stops it first, the server leaves none behind, and the page says why."""
+pi works in a plain copy of the project at HEAD below the state directory and never in the clone,
+with an agent directory, a home and a temporary directory of its own that are made new for every
+turn, never ~/.pi. It runs only while no gate or coding is blinded, no step or chain runs and the
+records load. A step or a press of a part that begins stops it first and returns only when it is
+dead, the server leaves none behind, and the page says why."""
 reason = """
-Sealed proposals, job logs and results that are not committed are not in a worktree of HEAD. A pi
-that ran beside a blinded gate or a step could read what the rater must not see, or hold the model
-server that the step needs."""
+Sealed proposals, job logs and results that are not committed are not in a copy of HEAD. A pi
+that ran beside a blinded gate or coding or a step could read what the rater must not see, or
+hold the model server that the step needs. A press that began while pi lived could race it."""
 evaluations = [
     "test_pi_works_in_a_worktree_of_the_state_directory_and_never_in_the_clone",
     "test_a_step_that_begins_stops_the_running_pi_and_the_page_says_why",
     "test_the_press_of_a_part_stops_the_running_pi",
     "test_a_server_that_stops_leaves_no_pi_behind",
     "test_with_pi_but_without_a_model_in_the_plan_there_is_no_form",
+    "test_a_second_caller_of_stop_for_work_returns_only_when_pi_is_dead",
+    "test_a_gate_press_during_the_stop_window_starts_its_job_only_after_pi_is_dead",
+    "test_the_desk_forgets_the_session_only_after_it_was_stopped",
+    "test_a_settings_file_that_pi_left_is_gone_at_the_next_turn",
 ]
 decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIPI-2"
-scope = "the check after every turn"
+scope = "the second line of checks after every turn"
 invariant = """
-After a turn the clone is compared with what it was before, with the hash of every file that git
-status lists, and the tool events are checked. A change outside the worktree, a tool that is not
-read, write or edit, or a write outside the worktree ends the session, removes the worktree and
+The boundary is the sandbox. After a turn the tool events are checked, the copy is read, and the
+clone is compared with what it was before: first the configuration, the attributes and the hooks
+of the git directory without git, then git status with the hash of every file. A change outside the
+copy, a tool that is not read, write or edit, a write outside the copy, a git directory or file
+anywhere in the copy, or a path that cannot be judged ends the session, removes the copy and
 leaves nothing to apply. A turn that times out, exits or breaks the protocol leaves nothing to
-apply."""
+apply. The copy is read again on every request and checked there too."""
 reason = """
-pi has no sandbox and no confirmation. Its writes are limited by these checks, after the fact."""
+pi has no sandbox and no confirmation of its own. The sandbox forbids the writes before they
+happen, and these checks tell the person if the sandbox did not hold. They must not run what pi
+wrote: git never runs inside the copy, and git in the clone runs with no program of any
+configuration."""
 evaluations = [
-    "test_a_write_into_the_clone_by_an_absolute_path_stops_the_session_and_nothing_can_be_applied",
-    "test_a_write_that_no_event_announced_is_found_by_the_comparison_of_the_clone",
-    "test_a_hook_that_pi_writes_by_an_absolute_path_is_found",
+    "test_a_write_into_the_clone_by_an_absolute_path_is_refused_by_the_sandbox_and_the_event_stops_the_session",
+    "test_a_write_that_no_event_announced_is_refused_by_the_sandbox_and_nothing_changes",
+    "test_the_second_line_finds_a_write_into_the_clone_that_the_sandbox_did_not_stop",
+    "test_a_hook_or_a_configuration_that_got_written_is_found_before_git_looks_at_the_clone",
+    "test_a_hook_that_pi_writes_by_an_absolute_path_is_refused_and_found_when_it_gets_through",
+    "test_the_reviewers_sequence_runs_no_program_and_ends_the_session",
+    "test_a_pointer_to_the_real_git_directory_stages_nothing_in_the_clone",
+    "test_a_git_file_that_appears_in_the_worktree_after_the_turn_is_never_given_to_git",
     "test_an_event_for_the_shell_ends_the_session_and_nothing_can_be_applied",
     "test_a_turn_that_never_ends_is_stopped_at_its_limit_and_the_process_is_gone",
     "test_a_pi_that_exits_or_breaks_the_protocol_leaves_no_proposal",
@@ -78,14 +96,18 @@ decisions = ["interface-from-babregen"]
 id = "UIPI-3"
 scope = "the press that applies a proposal"
 invariant = """
-The press copies exactly the files that the page showed, new, changed and deleted, all or none,
-and commits nothing. It is refused for a path below regen/runs or regen/decisions, a path outside
-the project, a symbolic link, a target that changed in the clone since the worktree was made, a
-state in which pi may not run, and a difference that is not the one the page showed. The worktree
-is removed after the press and after a discard."""
+The press writes exactly the bytes that the page showed, new, changed and deleted, all or none,
+and commits nothing. The digest covers the bytes, the mode and the deletions, and the press
+writes the bytes that were hashed. It is refused for a path below regen/runs or regen/decisions
+or whose directory resolves there or into .git, a path with a git component, .gitattributes or
+.gitmodules, a path outside the project, a symbolic link, a file above the size limit, a file with
+a text name that is not text, a difference too long to be read on one page, a target that changed in
+the clone since the copy was made, a state in which pi may not run, and a difference that is not
+the one the page showed. The copy is removed after the press and after a discard."""
 reason = """
-The person decides what enters the project. Their own uncommitted edit is never overwritten, and
-the records of a study are written by babregen."""
+The person decides what enters the project, and decides on what they can read. Their own
+uncommitted edit is never overwritten, the records of a study are written by babregen, and a
+file that git or a later step reads and runs is named."""
 evaluations = [
     "test_the_press_copies_the_files_into_the_project_commits_nothing_and_removes_the_worktree",
     "test_a_press_with_another_hash_than_the_page_showed_copies_nothing",
@@ -97,6 +119,13 @@ evaluations = [
     "test_discard_removes_the_worktree_and_the_next_turn_starts_from_the_new_head",
     "test_the_button_names_the_number_of_files_and_the_singular_for_one",
     "test_a_second_turn_continues_from_the_files_of_the_proposal",
+    "test_a_long_difference_is_shown_whole_and_a_too_long_one_is_refused_without_a_button",
+    "test_control_and_direction_characters_are_shown_as_codes_once_with_a_note",
+    "test_the_files_that_steer_later_steps_are_listed_under_one_heading",
+    "test_a_proposal_that_touches_no_such_file_has_no_such_heading",
+    "test_git_files_are_refused_outright_and_the_button_is_gone",
+    "test_a_file_with_a_text_name_that_is_not_text_is_refused_on_the_page",
+    "test_a_file_above_the_size_limit_is_refused_on_the_page",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -104,12 +133,15 @@ decisions = ["interface-from-babregen"]
 id = "UIPI-4"
 scope = "the section of the page of the coach and the routes"
 invariant = """
-The section is offered only if pi is on PATH, the plan names a model and pi may run. The text of
-the model is shown escaped and never becomes a command, an argument, a path or a button. Every
-route passes the checks of the server. The one filled button of the page is Ask for a proposal
-while there is no proposal and the Apply button while there is one."""
+The section is offered only if the system has a sandbox, pi is on PATH, the plan names a model
+that pi can take, the model server is on this machine and pi may run. The text of the model is
+shown escaped, with control characters and signs of direction made visible, and never becomes a
+command, an argument, a path or a button. Every route passes the checks of the server. The one
+filled button of the page is Ask for a proposal while there is no proposal and the Apply button
+while there is one."""
 reason = """
-The text of a model is untrusted, and a page with two filled buttons hides the one that matters."""
+The text of a model is untrusted, and a page with two filled buttons hides the one that matters.
+Where the boundary cannot be kept, pi is not offered rather than offered without it."""
 evaluations = [
     "test_without_pi_the_section_says_how_to_install_it_and_has_no_form",
     "test_with_pi_and_a_model_the_section_has_one_text_field_and_one_filled_button",
@@ -118,6 +150,29 @@ evaluations = [
     "test_a_request_from_elsewhere_starts_no_pi_and_changes_nothing",
     "test_the_job_page_shows_the_text_of_the_model_escaped",
     "test_the_page_never_shows_a_path_of_the_disk",
+    "test_the_section_says_what_the_sandbox_enforces",
+    "test_a_model_server_that_is_not_on_this_machine_is_not_offered",
+    "test_a_model_with_a_slash_is_not_offered_and_says_why",
+    "test_pi_gets_the_address_of_the_server_and_the_profile_names_its_port",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIPI-5"
+scope = "a crash and the start of a turn"
+invariant = """
+The process id of pi is in the job record and in a record of its own while it runs. A server that
+starts stops a pi that an earlier server left, only if the process has the recorded start time and
+its command line names the state directory. A turn whose thread cannot start leaves the desk free
+and ends its job."""
+reason = """
+A pi that outlives its server holds the model server and the copy. A pid that is reused must
+never be killed, and a flag that stays set would refuse every later request."""
+evaluations = [
+    "test_the_pid_of_pi_is_in_the_job_record_while_it_runs",
+    "test_a_pi_that_an_earlier_server_left_is_stopped_when_the_next_server_starts",
+    "test_a_server_never_stops_a_process_that_is_not_the_recorded_pi",
+    "test_a_thread_that_cannot_start_leaves_the_desk_free_and_ends_the_job",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -149,4 +204,14 @@ note = ""
 [[consumers]]
 ref = "CHANGELOG.md"
 kind = "doc"
+note = ""
+
+[[consumers]]
+ref = "tests/test_pi.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_coach_in_a_coding.py"
+kind = "test"
 note = ""

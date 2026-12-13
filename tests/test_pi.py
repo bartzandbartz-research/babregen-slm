@@ -11,9 +11,12 @@ the guard was taken out.
 from __future__ import annotations
 
 import ast
+import inspect
 import json
 import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import fake_pi
@@ -24,6 +27,12 @@ from babregen_slm import pi
 from babregen_slm.ui.jobs import Busy, JobStore
 
 SOURCE = Path(pi.__file__)
+
+
+needs_sandbox = pytest.mark.skipif(
+    pi.sandbox() == "none",
+    reason="this system has no OS sandbox, so pi is not offered and no session starts",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -52,36 +61,63 @@ def runner(tmp_path):
     store.runner.stop()
 
 
-def start(runner, tmp_path, cwd, **behaviour):
-    """A session with the fake pi, started as the pages start it. Returns it and its log."""
+def rules(tmp_path, hidden=(), port=1234) -> str:
+    """The profile for the directory ``<tmp_path>/pi``, as the pages make it."""
+    return pi.profile(tmp_path / "pi", list(hidden), tmp_path / "approvals", port)
+
+
+def start(runner, tmp_path, cwd=None, hidden=(), **behaviour):
+    """A session with the fake pi, started as the pages start it: through `start_line`, so
+    inside the sandbox. Returns it and the log of its standard error."""
     log = tmp_path / "fake.log"
-    exe = fake_pi.install(tmp_path / "bin", log=str(log), **behaviour)
-    agent, prompt, home = pi.prepare(
-        tmp_path / "pi", "http://127.0.0.1:1234", "m-1", None
+    exe = fake_pi.install(tmp_path / "bin", log=True, **behaviour)
+    base = tmp_path / "pi"
+    made = pi.prepare(base, "http://127.0.0.1:1234", "m-1", None)
+    work = base / "worktree"
+    work.mkdir(exist_ok=True)
+    argv = pi.start_line(
+        str(exe), made.agent, "m-1", made.prompt, rules(tmp_path, hidden)
     )
-    argv = pi.start_line(str(exe), agent, "m-1", prompt)
     session = pi.Session.start(
         runner.spawn,
         argv,
-        cwd,
-        pi.child_env(agent, home),
-        subprocess.DEVNULL,
+        cwd or work,
+        pi.child_env(made.agent, made.home, made.tmp),
+        log,
         runner.release,
     )
     return session, log
 
 
 def seen(log: Path) -> list[dict]:
-    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+    if not log.exists():
+        return []
+    return [json.loads(x) for x in log.read_text().splitlines() if x.startswith("{")]
 
 
 # -- the start line
 
 
+@pytest.fixture(autouse=True)
+def _sandbox_of_the_tests(monkeypatch):
+    """The start line needs a sandbox. The tests of the line itself run on every system, so
+    that they are made with a stand-in for the answer of `sandbox`; the tests that start a
+    process are skipped where there is none (`needs_sandbox`), and they do not use this.
+    """
+    real = pi.sandbox()
+    monkeypatch.setattr(
+        pi, "sandbox", lambda: real if real != "none" else "sandbox-exec"
+    )
+
+
 def line(tmp_path, model="m-1", agent=None) -> list[str]:
     agent = agent or tmp_path / "pi" / "agent"
     return pi.start_line(
-        "/usr/bin/pi", agent, model, tmp_path / "pi" / "system-prompt.md"
+        "/usr/bin/pi",
+        agent,
+        model,
+        tmp_path / "pi" / "agent" / "system-prompt.md",
+        rules(tmp_path),
     )
 
 
@@ -105,7 +141,10 @@ def test_the_start_line_switches_off_everything_beyond_the_three_tools(tmp_path)
     assert argv[argv.index("--system-prompt") + 1].endswith("system-prompt.md")
 
 
-@pytest.mark.parametrize("model", ["-x", "--tools", "", "m\n--tools", "m\0"])
+@pytest.mark.parametrize(
+    "model",
+    ["-x", "--tools", "", "m\n--tools", "m\0", "lmstudio/m", "a b", "m;ls", "m$x"],
+)
 def test_a_model_that_would_be_read_as_an_option_is_refused(tmp_path, model):
     with pytest.raises(pi.Refused):
         line(tmp_path, model=model)
@@ -116,7 +155,7 @@ def test_a_path_that_is_not_absolute_or_begins_with_a_dash_is_refused(tmp_path, 
     with pytest.raises(pi.Refused):
         line(tmp_path, agent=path)
     with pytest.raises(pi.Refused):
-        pi.start_line("-pi", tmp_path, "m", tmp_path / "p")
+        pi.start_line("-pi", tmp_path, "m", tmp_path / "p", rules(tmp_path))
 
 
 def test_the_environment_of_pi_holds_its_own_home_and_nothing_secret(
@@ -124,7 +163,9 @@ def test_the_environment_of_pi_holds_its_own_home_and_nothing_secret(
 ):
     monkeypatch.setenv("OPENAI_API_KEY", "SECRETMARK")
     monkeypatch.setenv("PI_OFFLINE", "0")
-    env = pi.child_env(tmp_path / "agent", tmp_path / "home")
+    monkeypatch.setenv("TMPDIR", "/somewhere/else")
+    env = pi.child_env(tmp_path / "agent", tmp_path / "home", tmp_path / "tmp")
+    assert env["TMPDIR"] == str(tmp_path / "tmp")  # the one place that it may write to
     assert env["HOME"] == str(tmp_path / "home")
     assert env["PI_CODING_AGENT_DIR"] == str(tmp_path / "agent")
     assert "SECRETMARK" not in json.dumps(env) and "PI_OFFLINE" not in env
@@ -132,7 +173,8 @@ def test_the_environment_of_pi_holds_its_own_home_and_nothing_secret(
 
 def test_the_configuration_of_the_agent_is_written_below_the_state_directory(tmp_path):
     base = tmp_path / "state" / "pi"
-    agent, prompt, home = pi.prepare(base, "http://127.0.0.1:1234", "qwen-3", 16384)
+    made = pi.prepare(base, "http://127.0.0.1:1234", "qwen-3", 16384)
+    agent, prompt, home = made.agent, made.prompt, made.home
     models = json.loads((agent / "models.json").read_text())
     entry = models["providers"]["lmstudio"]
     assert entry["baseUrl"] == "http://127.0.0.1:1234/v1"
@@ -140,7 +182,7 @@ def test_the_configuration_of_the_agent_is_written_below_the_state_directory(tmp
     assert entry["models"] == [
         {"id": "qwen-3", "contextWindow": 16384, "maxTokens": 8192}
     ]
-    assert all(base in p.parents for p in (agent, prompt, home))
+    assert all(base in p.parents for p in (agent, prompt, home, made.tmp))
     assert "regen/runs/" in prompt.read_text()
 
 
@@ -208,72 +250,86 @@ def test_the_shell_command_of_pi_is_named_in_no_other_place_of_the_module():
     assert "'bash'" not in source
 
 
-def test_the_session_has_no_other_way_to_write_than_send():
+def test_the_session_has_no_other_way_to_write_to_pi_than_send():
+    """The two writes of the module are the one inside `send` and the one that keeps the
+    standard error of pi in a log file."""
     tree = ast.parse(SOURCE.read_text())
-    writers = [
-        node.lineno
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Attribute)
-        and node.attr in ("write", "writelines", "communicate")
-    ]
-    assert len(writers) == 1  # the write inside `send`
+    where = []
+    for function in ast.walk(tree):
+        if isinstance(function, ast.FunctionDef):
+            for node in ast.walk(function):
+                if isinstance(node, ast.Attribute) and node.attr in (
+                    "write",
+                    "writelines",
+                    "communicate",
+                ):
+                    where.append(function.name)
+    assert sorted(where) == ["_drain", "send"], where
 
 
 # -- a turn
 
 
-def test_a_normal_turn_collects_the_text_and_the_tool_events(tmp_path, repo, runner):
-    (repo / "work").mkdir()
-    session, log = start(runner, tmp_path, repo / "work", files={"new.txt": "hello\n"})
-    turn = session.run_turn("do it", 20, repo / "work", repo)
+@needs_sandbox
+def test_a_normal_turn_collects_the_text_and_the_tool_events(tmp_path, runner):
+    session, log = start(runner, tmp_path, files={"new.txt": "hello\n"})
+    work = tmp_path / "pi" / "worktree"
+    turn = session.run_turn("do it", 20, work, work)
     session.stop("the turn is over")
     assert turn.end == "settled" and turn.text == "I changed it. <b>done</b>"
     assert turn.tools == [pi.ToolCall("write", ("new.txt",))]
-    assert (repo / "work" / "new.txt").read_text() == "hello\n"
+    assert (work / "new.txt").read_text() == "hello\n"
     kinds = [x["received"] for x in seen(log) if "received" in x]
     assert kinds[:1] == ["prompt"] and "abort" in kinds
     assert {"input": "closed"} in seen(log)  # closing the input ends it
     assert session.process.poll() is not None
 
 
+@needs_sandbox
 def test_pi_gets_its_own_home_and_agent_directory_and_the_flags_of_the_line(
-    tmp_path, repo, runner
+    tmp_path, runner
 ):
-    session, log = start(runner, tmp_path, repo)
-    session.run_turn("x", 20, repo, repo)
+    session, log = start(runner, tmp_path)
+    work = tmp_path / "pi" / "worktree"
+    session.run_turn("x", 20, work, work)
     session.stop("done")
     first = seen(log)[0]
     assert first["home"] == str(tmp_path / "pi" / "home")
     assert first["agent"] == str(tmp_path / "pi" / "agent")
-    assert first["cwd"] == str(repo.resolve()) or first["cwd"] == str(repo)
+    assert Path(first["cwd"]).resolve() == work.resolve()
     assert first["argv"][first["argv"].index("--tools") + 1] == "read,write,edit"
     assert "HOME" in first["env"] and "PI_CODING_AGENT_DIR" in first["env"]
+    assert "TMPDIR" in first["env"]
     assert not [n for n in first["env"] if n.startswith(("OPENAI", "ANTHROPIC", "AWS"))]
 
 
-def test_a_tool_event_for_the_shell_ends_the_turn_as_a_violation(
-    tmp_path, repo, runner
-):
-    session, _ = start(runner, tmp_path, repo, mode="tool", tool="bash")
-    turn = session.run_turn("x", 20, repo, repo)
+@needs_sandbox
+def test_a_tool_event_for_the_shell_ends_the_turn_as_a_violation(tmp_path, runner):
+    session, _ = start(runner, tmp_path, mode="tool", tool="bash")
+    work = tmp_path / "pi" / "worktree"
+    turn = session.run_turn("x", 20, work, work)
     session.stop("done")
     assert turn.end == "violation" and "bash" in turn.detail
-    assert pi.tool_violations(turn.tools, repo, repo)
+    assert pi.tool_violations(turn.tools, work, work)
 
 
-def test_a_turn_that_never_ends_is_stopped_at_its_time_limit(tmp_path, repo, runner):
-    session, _ = start(runner, tmp_path, repo, mode="hang")
-    turn = session.run_turn("x", 0.6, repo, repo)
+@needs_sandbox
+def test_a_turn_that_never_ends_is_stopped_at_its_time_limit(tmp_path, runner):
+    session, _ = start(runner, tmp_path, mode="hang")
+    work = tmp_path / "pi" / "worktree"
+    turn = session.run_turn("x", 0.6, work, work)
     assert turn.end == "timeout" and "0.6 seconds" in turn.detail
     session.stop("the turn is over")
     assert session.process.poll() is not None
 
 
+@needs_sandbox
 def test_a_pi_that_ignores_the_end_of_its_input_and_the_terminate_signal_is_killed(
-    tmp_path, repo, runner
+    tmp_path, runner
 ):
-    session, _ = start(runner, tmp_path, repo, mode="stubborn")
-    turn = session.run_turn("x", 0.5, repo, repo)
+    session, _ = start(runner, tmp_path, mode="stubborn")
+    work = tmp_path / "pi" / "worktree"
+    turn = session.run_turn("x", 0.5, work, work)
     assert turn.end == "timeout"
     session.stop("the turn is over")
     assert session.process.returncode == -9  # SIGKILL
@@ -281,44 +337,102 @@ def test_a_pi_that_ignores_the_end_of_its_input_and_the_terminate_signal_is_kill
         os.killpg(session.process.pid, 0)
 
 
-def test_a_pi_that_exits_in_the_middle_of_a_turn_ends_the_turn(tmp_path, repo, runner):
-    session, _ = start(runner, tmp_path, repo, mode="exit")
-    turn = session.run_turn("x", 20, repo, repo)
-    session.stop("done")
-    assert turn.end == "exited" and "ended before" in turn.detail
-
-
-def test_a_line_that_is_no_json_ends_the_turn(tmp_path, repo, runner):
-    session, _ = start(runner, tmp_path, repo, mode="invalid")
-    turn = session.run_turn("x", 20, repo, repo)
-    session.stop("done")
-    assert turn.end == "invalid"
-
-
-def test_a_line_of_two_megabytes_ends_the_turn(tmp_path, repo, runner):
-    session, _ = start(runner, tmp_path, repo, mode="huge")
-    turn = session.run_turn("x", 20, repo, repo)
-    session.stop("done")
-    assert turn.end == "too long" and str(pi.MAX_LINE) in turn.detail
-
-
-def test_a_prompt_that_pi_refuses_ends_the_turn(tmp_path, repo, runner):
-    session, _ = start(runner, tmp_path, repo, mode="refuse")
-    turn = session.run_turn("x", 20, repo, repo)
-    session.stop("done")
-    assert turn.end == "refused" and "no model" in turn.detail
-
-
-def test_a_stop_from_another_thread_ends_the_turn_with_its_reason(
-    tmp_path, repo, runner
+@needs_sandbox
+@pytest.mark.parametrize(
+    ("mode", "end", "word"),
+    [
+        ("exit", "exited", "ended before"),
+        ("invalid", "invalid", ""),
+        ("huge", "too long", str(pi.MAX_LINE)),
+        ("refuse", "refused", "no model"),
+    ],
+)
+def test_a_pi_that_exits_or_breaks_the_protocol_ends_the_turn(
+    tmp_path, runner, mode, end, word
 ):
-    import threading
+    session, _ = start(runner, tmp_path, mode=mode)
+    work = tmp_path / "pi" / "worktree"
+    turn = session.run_turn("x", 20, work, work)
+    session.stop("done")
+    assert turn.end == end and word in turn.detail
 
-    session, _ = start(runner, tmp_path, repo, mode="hang")
+
+@needs_sandbox
+def test_a_stop_from_another_thread_ends_the_turn_with_its_reason(tmp_path, runner):
+    session, _ = start(runner, tmp_path, mode="hang")
+    work = tmp_path / "pi" / "worktree"
     threading.Timer(0.4, session.stop, args=("A step began.",)).start()
-    turn = session.run_turn("x", 20, repo, repo)
+    turn = session.run_turn("x", 20, work, work)
     assert turn.end == "stopped" and turn.detail == "A step began."
     assert session.process.poll() is not None
+
+
+# -- I2: a stop returns only when pi is dead, for every caller
+
+
+@needs_sandbox
+def test_a_second_caller_of_stop_returns_only_after_the_process_is_gone(
+    tmp_path, runner, monkeypatch
+):
+    """Seen to fail with the old ``_done`` flag: the second caller returned at once, while
+    the stubborn pi still lived."""
+    monkeypatch.setattr(pi, "GRACE_SECONDS", 1.0)
+    session, _ = start(runner, tmp_path, mode="stubborn")
+    work = tmp_path / "pi" / "worktree"
+    session.run_turn("x", 0.5, work, work)
+    pid = session.process.pid
+    first = threading.Thread(target=session.stop, args=("one",))
+    first.start()
+    time.sleep(0.3)  # the first stop is in its grace time: pi ignores the signals
+    assert not first.is_alive() or session.process.poll() is None
+    started = time.monotonic()
+    session.stop("two")  # the second caller
+    assert session.process.poll() is not None
+    with pytest.raises(ProcessLookupError):
+        os.killpg(pid, 0)
+    assert time.monotonic() - started > 0.2  # it waited for the first stop
+    first.join()
+
+
+@needs_sandbox
+def test_stop_waits_for_the_children_of_pi_too(tmp_path, runner):
+    session, _ = start(runner, tmp_path, mode="hang")
+    session.stop("done")
+    with pytest.raises(ProcessLookupError):
+        os.killpg(session.process.pid, 0)
+
+
+# -- L5, L1: the pipes of pi are bounded
+
+
+@needs_sandbox
+def test_the_lines_of_pi_wait_in_a_bounded_queue_and_pi_is_held_back(
+    tmp_path, runner, monkeypatch
+):
+    """Seen to fail with the unbounded queue: 5000 lines were queued without a reader."""
+    session, _ = start(runner, tmp_path, mode="flood", lines=5000)
+    send_prompt = threading.Thread(
+        target=lambda: pi.send(
+            session.process.stdin, {"id": "t", "type": "prompt", "message": "x"}
+        )
+    )
+    send_prompt.start()
+    time.sleep(1.5)  # nobody calls run_turn: nobody reads
+    assert session._lines.qsize() <= pi.QUEUE_LINES
+    session.stop("done")
+    send_prompt.join()
+    assert session.process.poll() is not None
+
+
+@needs_sandbox
+def test_the_standard_error_of_pi_is_kept_up_to_a_limit(tmp_path, runner, monkeypatch):
+    """Seen to fail without the cap: three megabytes were kept."""
+    monkeypatch.setattr(pi, "MAX_STDERR", 100_000)
+    session, log = start(runner, tmp_path, mode="noisy", megabytes=3)
+    work = tmp_path / "pi" / "worktree"
+    session.run_turn("x", 3, work, work)
+    session.stop("done")
+    assert 0 < log.stat().st_size <= 100_000
 
 
 # -- the tool events
@@ -335,6 +449,7 @@ def test_a_write_inside_the_worktree_is_no_violation(tmp_path):
         ("write", "x.txt"),
         ("edit", "sub/y.txt"),
         ("write", str(work / "demo" / "z")),
+        ("write", "~tilde-at-the-end"),
         ("read", "/etc/hosts"),
     )
     assert pi.tool_violations(ok, work / "demo", work) == []
@@ -342,14 +457,49 @@ def test_a_write_inside_the_worktree_is_no_violation(tmp_path):
 
 @pytest.mark.parametrize(
     "path",
-    ["/etc/hosts", "../../outside.txt", "../../../x", "~/x", "~", "sub/../../../x"],
+    [
+        "/etc/hosts",
+        "../../outside.txt",
+        "../../../x",
+        "~/x",
+        "~",
+        "sub/../../../x",
+        # the forms that pi turns into another path before it opens the file
+        "@/Users/x/.zshrc",
+        "@~/.zshrc",
+        "@@/etc/hosts",
+        "file:///etc/x",
+        "@file:///etc/x",
+        "file://localhost/etc/x",
+        "http://example.org/x",
+        "x\x00y",
+        "x\ny",
+        "x\x1b[31m",
+        "x\x7f",
+        "x\u0085y",
+        "../../../config",  # the worktree sits inside .git
+    ],
 )
-def test_a_write_or_edit_outside_the_worktree_is_a_violation(tmp_path, path):
+def test_a_write_or_edit_in_a_form_that_leaves_the_worktree_or_cannot_be_judged_is_a_violation(
+    tmp_path, path
+):
+    """Seen to fail with the old check, which did none of pi's normalisation: ``@/Users/x``,
+    ``@~/x`` and ``file:///etc/x`` were taken as paths inside the worktree."""
     work = tmp_path / "wt"
     (work / "demo").mkdir(parents=True)
     for tool in ("write", "edit"):
         found = pi.tool_violations(calls((tool, path)), work / "demo", work)
         assert found and "outside the worktree" in found[0], (tool, path)
+        assert "\x00" not in found[0] and "\x1b" not in found[0]  # shown visibly
+
+
+def test_the_normalisation_of_the_path_follows_the_code_of_pi():
+    """What ``normalizePath`` of ``dist/utils/paths.js`` does, in its order."""
+    assert pi._pi_path("@a/b") == "a/b"
+    assert pi._pi_path("@@a") == "@a"  # one prefix only: the rest is judged as it is
+    assert pi._pi_path("\u00a0\u2003x") == "  x"
+    assert pi._pi_path("file:///a%20b/c") == "/a b/c"
+    assert pi._pi_path("~/x") == "~/x"
 
 
 def test_a_write_through_a_link_that_leaves_the_worktree_is_a_violation(tmp_path):
@@ -368,54 +518,7 @@ def test_a_tool_that_is_not_one_of_the_three_and_a_write_without_a_path_are_viol
     assert pi.tool_violations([pi.ToolCall("write")], tmp_path, tmp_path)
 
 
-# -- the worktree and the fingerprint of the clone
-
-
-def test_the_worktree_holds_what_head_tracks_and_nothing_else(tmp_path, repo):
-    (repo / "ignored").mkdir()
-    (repo / "ignored" / "secret.txt").write_text("SEALEDMARK")
-    (repo / "sealed").mkdir()
-    (repo / "sealed" / "key.toml").write_text("SEALEDMARK")
-    (repo / "a.txt").write_text("edited, not committed\n")
-    work = tmp_path / "state" / "pi" / "worktree"
-    base = pi.make_worktree(repo, work)
-    assert base == git(repo, "rev-parse", "HEAD")
-    assert sorted(p.name for p in work.iterdir()) == [".git", ".gitignore", "a.txt"]
-    assert (work / "a.txt").read_text() == "one\n"
-    assert "worktree" in git(repo, "worktree", "list")
-
-
-def test_removing_the_worktree_leaves_no_trace_in_the_repository(tmp_path, repo):
-    work = tmp_path / "state" / "pi" / "worktree"
-    pi.make_worktree(repo, work)
-    pi.remove_worktree(repo, work)
-    assert not work.exists()
-    assert git(repo, "worktree", "list").count("\n") == 0
-    assert (
-        not list((repo / ".git" / "worktrees").glob("*"))
-        if (repo / ".git" / "worktrees").exists()
-        else True
-    )
-    pi.remove_worktree(repo, work)  # again: nothing to do
-
-
-def test_a_worktree_that_an_earlier_run_left_is_replaced_by_a_fresh_one(tmp_path, repo):
-    work = tmp_path / "state" / "pi" / "worktree"
-    pi.make_worktree(repo, work)
-    (work / "left-over.txt").write_text("x")
-    (repo / "b.txt").write_text("two\n")
-    git(repo, "add", ".")
-    git(repo, "commit", "-q", "-m", "second")
-    pi.make_worktree(repo, work)
-    assert not (work / "left-over.txt").exists() and (work / "b.txt").exists()
-
-
-def test_a_repository_without_a_commit_has_no_worktree(tmp_path):
-    root = tmp_path / "empty"
-    root.mkdir()
-    git(root, "init", "-q")
-    with pytest.raises(pi.PiError):
-        pi.make_worktree(root, tmp_path / "wt")
+# -- the fingerprint of the clone
 
 
 def test_the_fingerprint_sees_every_change_of_the_clone(tmp_path, repo):
@@ -434,7 +537,7 @@ def test_the_fingerprint_sees_every_change_of_the_clone(tmp_path, repo):
     assert "HEAD" in two.differs(pi.fingerprint(repo))
 
 
-def test_the_fingerprint_sees_a_hook_and_the_configuration_of_the_repository(
+def test_the_fingerprint_sees_a_hook_the_attributes_and_the_configuration(
     tmp_path, repo
 ):
     before = pi.fingerprint(repo)
@@ -444,34 +547,219 @@ def test_the_fingerprint_sees_a_hook_and_the_configuration_of_the_repository(
     now = pi.fingerprint(repo)
     git(repo, "config", "core.editor", "true")
     assert ".git/config" in now.differs(pi.fingerprint(repo))
+    again = pi.fingerprint(repo)
+    (repo / ".git" / "info" / "attributes").write_text("* filter=x\n")
+    assert again.differs(pi.fingerprint(repo)) == [".git/info/attributes"]
 
 
-def test_a_write_into_the_clone_by_an_absolute_path_changes_the_fingerprint(
-    tmp_path, repo, runner
-):
-    (repo / "work").mkdir()
-    before = pi.fingerprint(repo)
-    target = repo / "a.txt"
-    session, _ = start(
-        runner,
-        tmp_path,
-        repo / "work",
-        mode="write_abs",
-        abs_path=str(target),
-        silent=True,
+def test_the_guards_are_read_without_git(repo, monkeypatch):
+    """The comparison that comes before any git command looks at the clone."""
+    monkeypatch.setattr(
+        pi, "run_git", lambda *a, **k: pytest.fail("git must not run for the guards")
     )
-    turn = session.run_turn("x", 20, repo / "work", repo / "work")
-    session.stop("done")
-    assert turn.end == "settled" and turn.tools == []  # nothing was announced
-    assert before.differs(pi.fingerprint(repo)) == ["a.txt"]
+    found = pi.guards(repo / ".git")
+    assert ".git/config" in found and ".git/info/attributes" in found
+
+
+# -- B1: the start is one function, and it cannot make a line without the sandbox
+
+
+def test_the_line_begins_with_the_sandbox_and_the_profile_is_one_argument(tmp_path):
+    argv = line(tmp_path)
+    assert argv[:2] == [pi.SANDBOX_EXEC, "-p"] and argv[2].startswith("(version 1)\n")
+    assert argv[3] == "/usr/bin/pi" and argv.count("(version 1)\n") == 0
+    assert pi.SANDBOX_EXEC == "/usr/bin/sandbox-exec"
+
+
+def test_without_a_sandbox_no_line_is_made(tmp_path, monkeypatch):
+    monkeypatch.setattr(pi, "sandbox", lambda: "none")
+    with pytest.raises(pi.Refused, match="sandbox of macOS"):
+        line(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "rules_text", ["", "(version 1)\n(allow default)\n", "x\n(deny file-write*)"]
+)
+def test_a_text_that_is_no_profile_that_denies_writing_is_no_profile(
+    tmp_path, rules_text
+):
+    with pytest.raises(pi.Refused):
+        pi.start_line("/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", rules_text)
+
+
+def test_a_session_cannot_be_started_with_a_line_that_is_not_made_by_start_line(
+    tmp_path, runner
+):
+    spawned = []
+    plain = ["/bin/sh", "-c", "echo hi"]
+    for argv in (plain, [pi.SANDBOX_EXEC, "-p"], [pi.SANDBOX_EXEC, "-f", "x", "y"]):
+        with pytest.raises(pi.Refused):
+            pi.Session.start(
+                lambda *a: spawned.append(a), argv, tmp_path, {}, None, runner.release
+            )
+    assert spawned == []
+
+
+def test_nothing_switches_the_sandbox_off(monkeypatch):
+    """No parameter, no flag and no variable of the environment reaches `sandbox`,
+    `start_line` or `Session.start`; the only places that read the environment are the
+    two functions that make the environment of a child."""
+    tree = ast.parse(SOURCE.read_text())
+    readers = {
+        f.name
+        for f in ast.walk(tree)
+        if isinstance(f, ast.FunctionDef)
+        for n in ast.walk(f)
+        if isinstance(n, ast.Attribute) and n.attr in ("environ", "getenv")
+    }
+    assert readers == {"child_env", "_git_env"}
+    assert inspect.signature(pi.sandbox).parameters == {}
+    for name in ("PI_SANDBOX", "BABREGEN_SLM_NO_SANDBOX", "NO_SANDBOX"):
+        monkeypatch.setenv(name, "0")
+    real = pi.sandbox()
+    assert pi.sandbox() == real
+
+
+def test_the_pages_start_pi_through_start_line_only():
+    """One call of `start_line` and one of `Session.start` in the pages, and the second is
+    given the first's result."""
+    from babregen_slm.ui import pi_pages
+
+    tree = ast.parse(Path(pi_pages.__file__).read_text())
+    calls_found = {
+        ast.unparse(n.func)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+    }
+    starts = [
+        ast.unparse(n)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "pi.Session.start"
+    ]
+    assert len(starts) == 1 and "argv" in starts[0]
+    assigned = [
+        ast.unparse(n.value)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign)
+        and isinstance(n.targets[0], ast.Name)
+        and n.targets[0].id == "argv"
+    ]
+    assert len(assigned) == 1 and assigned[0].startswith("pi.start_line(")
+    assert "subprocess.Popen" not in calls_found
+
+
+# -- the endpoint and the model
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "url", "port"),
+    [
+        ("http://127.0.0.1:1234", "http://127.0.0.1:1234/v1", 1234),
+        ("http://localhost:1234/", "http://127.0.0.1:1234/v1", 1234),
+        ("http://localhost:1234/v1", "http://127.0.0.1:1234/v1", 1234),
+        ("localhost:4321", "http://127.0.0.1:4321/v1", 4321),
+        ("http://[::1]:1234", "http://[::1]:1234/v1", 1234),
+        ("http://LOCALHOST", "http://127.0.0.1:80/v1", 80),
+        ("https://127.0.0.1", "https://127.0.0.1:443/v1", 443),
+    ],
+)
+def test_a_model_server_on_this_machine_is_given_to_pi_as_an_address(
+    endpoint, url, port
+):
+    assert pi.local_endpoint(endpoint) == (url, port)
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "http://192.168.1.5:1234",
+        "http://example.org:1234",
+        "http://127.0.0.2:1234",
+        "http://localhost.evil.example:1234",
+        "ftp://localhost:21",
+        "http://127.0.0.1:99999",
+        "",
+    ],
+)
+def test_a_model_server_that_is_not_on_this_machine_is_refused(endpoint):
+    with pytest.raises(pi.Refused):
+        pi.local_endpoint(endpoint)
+
+
+def test_prepare_refuses_a_server_that_is_not_on_this_machine(tmp_path):
+    with pytest.raises(pi.Refused, match="not on this machine"):
+        pi.prepare(tmp_path / "pi", "http://10.0.0.5:1234", "m", None)
+    assert not (tmp_path / "pi" / "agent").exists()
+
+
+@pytest.mark.parametrize("model", ["org/model", "a b", "m\u00e9", "-m", "m/", "../m"])
+def test_a_model_with_a_slash_or_another_sign_pi_cannot_take_is_refused_with_a_sentence(
+    tmp_path, model
+):
+    with pytest.raises(pi.Refused, match="provider/id"):
+        pi.prepare(tmp_path / "pi", "http://127.0.0.1:1", model, None)
+    with pytest.raises(pi.Refused, match="provider/id"):
+        line(tmp_path, model=model)
+
+
+@pytest.mark.parametrize("model", ["qwen3-4b", "qwen2.5-coder:7b", "Llama_3.1", "m-1"])
+def test_a_plain_model_identifier_is_taken(tmp_path, model):
+    pi.prepare(tmp_path / "pi", "http://127.0.0.1:1", model, None)
+    assert model in line(tmp_path, model=model)
+
+
+# -- I4: fresh state for every turn
+
+
+def test_nothing_that_pi_left_reaches_the_next_turn(tmp_path):
+    """Seen to fail with ``mkdir(exist_ok=True)``: the ``settings.json`` was still there."""
+    base = tmp_path / "state" / "pi"
+    made = pi.prepare(base, "http://127.0.0.1:1234", "m", None)
+    (made.agent / "settings.json").write_text('{"left": true}')
+    (made.home / ".cache").mkdir()
+    (made.home / ".cache" / "x").write_text("x")
+    (made.tmp / "scratch").write_text("x")
+    (made.agent / "locked").mkdir()
+    (made.agent / "locked" / "f").write_text("x")
+    (made.agent / "locked").chmod(0)
+    again = pi.prepare(base, "http://127.0.0.1:1234", "m", None)
+    assert again == made
+    assert not (again.agent / "settings.json").exists()
+    assert list(again.home.iterdir()) == [] and list(again.tmp.iterdir()) == []
+    assert sorted(p.name for p in again.agent.iterdir()) == [
+        "models.json",
+        "system-prompt.md",
+    ]
+
+
+def test_a_directory_of_pi_that_is_a_link_is_removed_as_a_link_and_not_followed(
+    tmp_path,
+):
+    base = tmp_path / "state" / "pi"
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "precious").write_text("keep")
+    pi.prepare(base, "http://127.0.0.1:1234", "m", None)
+    (base / "home").rmdir()
+    (base / "home").symlink_to(other)
+    made = pi.prepare(base, "http://127.0.0.1:1234", "m", None)
+    assert not made.home.is_symlink() and (other / "precious").read_text() == "keep"
+
+
+def test_a_base_directory_that_is_a_link_is_refused(tmp_path):
+    (tmp_path / "real").mkdir()
+    (tmp_path / "pi").symlink_to(tmp_path / "real")
+    with pytest.raises(pi.Refused, match="is a link"):
+        pi.prepare(tmp_path / "pi", "http://127.0.0.1:1234", "m", None)
 
 
 # -- the registration with the runner
 
 
-def test_a_running_pi_is_stopped_with_the_runner_of_the_server(tmp_path, repo):
+@needs_sandbox
+def test_a_running_pi_is_stopped_with_the_runner_of_the_server(tmp_path):
     store = JobStore(tmp_path / "state")
-    session, _ = start(store.runner, tmp_path, repo, mode="hang")
+    session, _ = start(store.runner, tmp_path, mode="hang")
     assert session.process in store.runner._children and session.process.poll() is None
     store.runner.stop()
     assert session.process.wait(5) is not None
@@ -479,11 +767,74 @@ def test_a_running_pi_is_stopped_with_the_runner_of_the_server(tmp_path, repo):
         os.killpg(session.process.pid, 0)
     session.stop("cleanup")
     with pytest.raises(Busy):  # a stopping server starts no pi
-        start(store.runner, tmp_path, repo)
+        start(store.runner, tmp_path)
 
 
-def test_a_stopped_session_is_released_by_the_runner(tmp_path, repo, runner):
-    session, _ = start(runner, tmp_path, repo)
+@needs_sandbox
+def test_a_stopped_session_is_released_by_the_runner(tmp_path, runner):
+    session, _ = start(runner, tmp_path)
     session.stop("done")
     assert session.process not in runner._children
     session.stop("again")  # safe
+
+
+# -- I6: a pi that an earlier server left
+
+
+@needs_sandbox
+def test_a_pi_that_a_server_left_running_is_stopped_when_the_next_server_starts(
+    tmp_path, runner
+):
+    """The record is written when pi starts. A server that dies leaves pi and the record;
+    the next one finds the same process and stops it."""
+    session, _ = start(runner, tmp_path, mode="hang")
+    base = tmp_path / "pi"
+    pi.record_process(base, session.process)
+    pid = session.process.pid
+    assert json.loads((base / "process.json").read_text())["pid"] == pid
+    assert pi.recover(base) is True  # the new server
+    session.process.wait(5)
+    with pytest.raises(ProcessLookupError):
+        os.killpg(pid, 0)
+    assert not (base / "process.json").exists()
+    session.stop("cleanup")
+
+
+def test_a_record_of_a_process_that_is_not_pi_never_kills_it(tmp_path):
+    """Seen to fail without the check of the start time and the command line: a reused pid
+    would have been killed."""
+    base = tmp_path / "pi"
+    base.mkdir()
+    sleeper = subprocess.Popen(["sleep", "30"], start_new_session=True)
+    try:
+        for record in (
+            {
+                "pid": sleeper.pid,
+                "started": pi._ps(sleeper.pid, "lstart"),
+            },  # no state dir
+            {
+                "pid": sleeper.pid,
+                "started": "Mon Jan  1 00:00:00 2001",
+            },  # another start
+            {"pid": sleeper.pid, "started": ""},
+            {"pid": os.getpid(), "started": pi._ps(os.getpid(), "lstart")},
+            {"pid": 1, "started": "x"},
+            {"pid": "x"},
+        ):
+            (base / "process.json").write_text(
+                json.dumps({**record, "state": str(base)})
+            )
+            assert pi.recover(base) is False
+            assert sleeper.poll() is None
+            assert not (base / "process.json").exists()
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+
+
+def test_a_missing_or_broken_record_stops_nothing(tmp_path):
+    base = tmp_path / "pi"
+    base.mkdir()
+    assert pi.recover(base) is False
+    (base / "process.json").write_text("not json")
+    assert pi.recover(base) is False and not (base / "process.json").exists()

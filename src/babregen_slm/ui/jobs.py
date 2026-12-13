@@ -337,6 +337,17 @@ class JobStore:
         _write(directory / "job.toml", _dump(job))
         return job
 
+    def record_process(self, job: Job, pid: int) -> Job:
+        """Write the process id of the program that an in-process job started into its record,
+        as the record of a long job holds it, and return the record. The group of the process
+        has the same number: the program leads a group of its own (`Runner.spawn`). The
+        command line is not recorded, so that the start of a server stops nothing by this
+        record alone (the program has its own record, `babregen_slm.pi.record_process`).
+        """
+        recorded = replace(job, pid=pid)
+        _write(self.directory / job.id / "job.toml", _dump(recorded))
+        return recorded
+
     def _close(self, job: Job, outcome: Outcome) -> Job:
         finished = replace(
             job,

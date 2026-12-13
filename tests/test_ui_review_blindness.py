@@ -39,6 +39,8 @@ from ui_review_walk import (
     wait_job,
 )
 
+from babregen_slm import pi as pi_module
+
 pytestmark = pytest.mark.regen
 
 SEALED = ("FIRSTMARK", "SECONDMARK")
@@ -419,6 +421,10 @@ def test_the_chain_of_the_coding_shows_no_proposal_and_no_log_before_the_final_p
                 )
 
 
+@pytest.mark.skipif(
+    pi_module.sandbox() == "none",
+    reason="no OS sandbox on this system: pi is not offered",
+)
 def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_is_stopped(
     tmp_path, monkeypatch
 ):
@@ -426,11 +432,10 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
     and the page says why. Once the gate is blinded the section of the coach is not offered,
     a request to propose is refused and no pi is started, and a worktree made at that moment
     holds nothing below ``sealed/`` or ``proposals/``. The real pi is never started."""
-    from babregen_slm import pi
+    from babregen_slm import pi, proposal
     from babregen_slm.ui import coach_pages, pi_pages
 
-    log = tmp_path / "fake.log"
-    exe = fake_pi.install(tmp_path / "bin", mode="hang", log=str(log))
+    exe = fake_pi.install(tmp_path / "bin", mode="hang", log=True)
     monkeypatch.setattr(pi, "find", lambda: str(exe))
     monkeypatch.setattr(pi, "GRACE_SECONDS", 0.3)
     monkeypatch.setattr(
@@ -442,6 +447,7 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
     report = flow.mutation_report()
     with running(flow.root) as server:
         web = login(server)
+        log = server.app.project.state_dir / "pi" / "stderr.log"
         assert 'action="/coach/propose"' in web.get("/coach").body
         asked = web.post("/coach/propose", {"request": "add a file"})
         assert asked.status == 303
@@ -467,6 +473,7 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
         flow.write_first()
         # blinded: not offered, refused, nothing started
         lines = log.read_text().splitlines()
+        assert lines  # the fake wrote to its standard error
         page = web.get("/coach").body
         assert "Let the coach propose changes" in page
         assert (
@@ -485,11 +492,12 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
             (flow.dir / "sealed").glob("*")
         )
         work = tmp_path / "worktree-now"
-        pi.make_worktree(flow.root, work)
+        base = server.app.project
+        proposal.make_worktree(base.git_dir, base.prefix, work)
         assert not [p for p in work.rglob("*") if p.name in ("sealed", "proposals")]
         for path in work.rglob("*"):
             if path.is_file() and ".git" not in path.parts:
                 text = path.read_bytes().decode("utf-8", "replace")
                 assert not [m for m in SEALED if m in text], path
-        pi.remove_worktree(flow.root, work)
+        proposal.remove_worktree(work)
         server.app.store.runner.stop()

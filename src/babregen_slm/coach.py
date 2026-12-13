@@ -12,7 +12,7 @@ model cannot be asked.
 
 The blinding of a gate rests on what the coach is given, not on a filter of words. A
 `Situation` is built from the status functions of babregen, which open nothing below
-``sealed/`` or ``proposals/``, and the coach opens no file. While a gate is blinded, or a
+``sealed/`` or ``proposals/``, and the coach opens no file. While a gate or a coding is blinded, or a
 step runs, command output is not passed to the model: `SlmCoach.diagnose` then answers from
 the fixed list alone. `SlmCoach.ask` then searches no excerpt either.
 """
@@ -106,8 +106,11 @@ class Situation:
         who (str): Who does it, in the words of the page.
         text (str): Why, and what is expected.
         command (str): The command line of the action; ``""`` if it has none.
-        blinded (bool): Whether a gate of the project is not yet rated to its end.
+        blinded (bool): Whether a gate of the project is not yet rated to its end, or a
+            coding is not yet answered to its end (its final answers are not taken in).
         busy (bool): Whether a step runs, which may hold the model server.
+        blinded_by (tuple[str, ...]): What is blinded, ``gate`` and ``coding``; read only
+            if `blinded` is set.
     """
 
     project: str = ""
@@ -120,6 +123,27 @@ class Situation:
     command: str = ""
     blinded: bool = False
     busy: bool = False
+    blinded_by: tuple[str, ...] = ("gate",)
+
+    @property
+    def what(self) -> str:
+        """What is blinded, in words: ``a gate``, ``a coding`` or ``a gate and a coding``."""
+        return " and ".join(f"a {kind}" for kind in self.blinded_by)
+
+    def step_back(self) -> str:
+        """Why the coach and pi do not act now, as a sentence; ``""`` if they may.
+
+        This is the one place that says it: the coach answers from the fixed list alone, and
+        pi is not offered, while the records do not load (the blinding is then unknown), a
+        gate or a coding is blinded, or a step runs and holds the model server.
+        """
+        if self.lead == "Stop":
+            return "The records of the project do not load, so it is not known whether a gate or a coding is blinded."
+        if self.blinded:
+            return f"{self.what.capitalize()} is blinded until its last rating or its final answers are taken in."
+        if self.busy:
+            return "A step runs. The model server serves one request at a time."
+        return ""
 
     def lines(self) -> str:
         """The situation as the lines that the model reads."""
@@ -136,7 +160,8 @@ class Situation:
             out.append(f"Command of the page: {self.command}")
         if self.blinded:
             out.append(
-                "A gate is blinded: its proposals are sealed and unknown to you."
+                f"{self.what.capitalize()} is blinded: its proposals and answers are "
+                "sealed or unknown to you."
             )
         return "\n".join(out)
 
@@ -344,7 +369,7 @@ class SlmCoach:
         """Answer a question of the person from the situation of the study and from
         excerpts of the documentation.
 
-        While a gate is blinded, a step runs, or the plan names no model, the corpus is
+        While a gate or a coding is blinded, a step runs, or the plan names no model, the corpus is
         not searched and the model is not asked. An answer of the model ends with the
         sources of the excerpts.
 
@@ -357,7 +382,7 @@ class SlmCoach:
             return _fallback(
                 hits,
                 situation,
-                "a gate is blinded, so no question is passed to the model",
+                f"{situation.what} is blinded, so no question is passed to the model",
             )
         silent = self._unasked(hits, situation)
         if silent is not None:
@@ -378,7 +403,7 @@ class SlmCoach:
     def diagnose(self, output: str, situation: Situation) -> ChatReply:
         """Explain a failed command from its output.
 
-        While a gate is blinded the output is not passed to the model: the fixed list
+        While a gate or a coding is blinded the output is not passed to the model: the fixed list
         answers alone.
         """
         tail = output[-MAX_OUTPUT:]
@@ -387,7 +412,7 @@ class SlmCoach:
             return _fallback(
                 hits,
                 situation,
-                "a gate is blinded, so command output is not passed to the model",
+                f"{situation.what} is blinded, so command output is not passed to the model",
             )
         prompt = (
             f"Study state:\n{situation.lines()}{_known(hits, 3)}\n\n"

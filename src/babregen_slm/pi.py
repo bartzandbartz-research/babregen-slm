@@ -1,31 +1,29 @@
-# SPDX-FileCopyrightText: 2026 bartzbeielstein
-# SPDX-License-Identifier: AGPL-3.0-or-later
-
 """pi, an external coding agent, as the coach's way to propose changes to the files of a project.
 
 pi is a Node program that is not part of this package. It is optional, like the model server:
 without it every other page works. This module starts it, talks to it and checks what it did.
-It never starts it in the clone of the project. It works in a git worktree of the project at
-``HEAD`` inside the state directory, with its own agent directory, so that nothing of the
-sealed proposals of a gate, no job log and no uncommitted result is in what it sees.
 
-What this module enforces, and what it cannot:
+pi has no sandbox and no confirmation of its own, and the model that drives it is not trusted.
+The boundary is therefore made by the operating system and not by pi:
 
-* The start line is built by `start_line`, which lists the tools ``read``, ``write`` and
-  ``edit`` and no other, and switches off extensions, MCP servers, skills, prompt templates,
-  context files, project trust, the session file and the network.
-* One function writes to the standard input of pi, `send`. It accepts the message types
-  ``prompt`` and ``abort`` and raises for anything else.
-* After a turn the clone is compared with what it was before (`fingerprint`), and the tool
-  events of the turn are checked (`tool_violations`): a tool outside the three, or a write
-  outside the worktree, ends the session.
-* pi has no sandbox, no confirmation and a read tool that accepts an absolute path. Nothing
-  here prevents pi from reading any file that the user can read. These guards limit writing
-  and timing, not reading.
+* pi is started only inside an OS sandbox (`sandbox`, `profile`, `start_line`). On macOS that is
+  Apple's ``sandbox-exec``, a tool that Apple has deprecated and still ships. Where there is
+  none, pi is not offered at all, and no flag or variable starts it without. `Session.start`
+  refuses any command line that does not begin with the sandbox.
+* The profile denies every write except four directories below the state directory of the
+  project (the copy of the project that pi works in, its agent directory, its home and its
+  temporary directory) and two devices. It denies reading the data of the files of the clone
+  (its work tree and its git directory, with the sealed proposals of a gate, the job logs and
+  the state of the interface) and of the directory of the approvals, and denies the network
+  except the one port of the model server on this machine.
+* A second line of checks stays: the tool events of the turn (`tool_violations`) and a
+  comparison of the clone before and after the turn (`fingerprint`).
 
-The start line follows the documentation of pi 1.10.0. It was built and tested against a fake
-pi that speaks the same protocol (JSON lines over standard input and output), never against
-the real program.
+What the sandbox does not do: pi can still read files elsewhere on this machine, for example
+other projects and the dotfiles of the user. The profile was tested with stand-ins for pi (a
+fake that speaks its protocol and small probe programs), never with pi or Node.
+
+The start line follows the documentation of pi 1.10.0.
 """
 
 from __future__ import annotations
@@ -34,25 +32,33 @@ import hashlib
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
-from collections.abc import Callable, Mapping
+import unicodedata
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any
+from urllib.parse import unquote, urlsplit
 
 __all__ = [
     "ISOLATION",
     "MAX_LINE",
     "MESSAGE_TYPES",
+    "MODEL_ID",
+    "NO_SANDBOX",
     "PROVIDER",
+    "SANDBOX_EXEC",
     "SYSTEM_PROMPT",
     "TOOLS",
     "Fingerprint",
     "PiError",
+    "Prepared",
     "ProtocolError",
     "Refused",
     "Session",
@@ -61,20 +67,37 @@ __all__ = [
     "child_env",
     "find",
     "fingerprint",
-    "make_worktree",
+    "guards",
+    "local_endpoint",
     "prepare",
-    "remove_worktree",
+    "profile",
+    "record_process",
+    "recover",
     "run_git",
+    "sandbox",
     "send",
     "start_line",
     "tool_violations",
+    "wipe",
 ]
 
 EXECUTABLE = "pi"
 """The name of the program that is looked up on ``PATH``."""
 
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+"""The sandbox of macOS. pi is started as ``sandbox-exec -p <profile> pi ...`` and in no
+other way."""
+
+NO_SANDBOX = (
+    "Proposals through pi need the sandbox of macOS for now, and this system has none."
+)
+"""The sentence that says why pi is not offered where `sandbox` is ``"none"``."""
+
 PROVIDER = "lmstudio"
 """The provider of ``models.json`` that the start line names."""
+
+MODEL_ID = re.compile(r"[A-Za-z0-9._:-]+")
+"""The identifiers of a model that pi takes: it reads ``provider/id``, so a ``/`` is refused."""
 
 TOOLS = ("read", "write", "edit")
 """The tools that pi gets: it reads files and proposes changes to them, and runs nothing."""
@@ -104,12 +127,18 @@ MAX_LINE = 1 << 20
 MAX_TEXT = 200_000
 """The most characters of the answer of the model that a turn keeps."""
 
+MAX_STDERR = 1 << 20
+"""The most bytes of the standard error of pi that are kept in ``stderr.log``."""
+
+QUEUE_LINES = 256
+"""The most lines of pi that wait to be read; pi is held back by a full pipe beyond that."""
+
 SETTLE_SECONDS = 10.0
 """How long a turn waits for ``agent_settled`` after ``agent_end``."""
 
 GRACE_SECONDS = 1.0
-"""How long a stop waits after it closed the standard input, and again after the terminate
-signal, before the next signal."""
+"""How long a stop waits for the group of pi to end after it closed the standard input, and
+again after the terminate signal, before the next signal."""
 
 SYSTEM_PROMPT = """\
 You propose changes to the files of the project that you can see. You can read, write and
@@ -126,11 +155,15 @@ Rules:
 """
 """The fixed system prompt of pi."""
 
-_ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TERM")
+_ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TERM")
 """The variables of the environment of the server that pi inherits; nothing else is passed."""
 
 _PATH_KEYS = ("path", "file_path", "filePath", "file")
 """The names under which the arguments of a tool event carry the path of a file."""
+
+_LOCAL_HOSTS = {"localhost": "127.0.0.1", "127.0.0.1": "127.0.0.1", "::1": "[::1]"}
+"""The hosts that are this machine, and how ``models.json`` writes them: as an address, so
+that pi looks no name up."""
 
 
 class PiError(Exception):
@@ -150,10 +183,27 @@ def find() -> str | None:
     return shutil.which(EXECUTABLE)
 
 
+def sandbox() -> str:
+    """The sandbox of this system: ``"sandbox-exec"`` on macOS if the tool is there, else
+    ``"none"``. Nothing else switches pi between a sandbox and none."""
+    if sys.platform == "darwin" and os.access(SANDBOX_EXEC, os.X_OK):
+        return "sandbox-exec"
+    return "none"
+
+
 def _word(name: str, value: str) -> str:
     if not value or value.startswith("-") or any(c in value for c in "\0\r\n"):
         raise Refused(
             f"{name} {value!r} is empty, begins with a dash or holds a line end"
+        )
+    return value
+
+
+def _model(value: str) -> str:
+    if MODEL_ID.fullmatch(value) is None or value.startswith("-"):
+        raise Refused(
+            f"the model {value!r} cannot be given to pi: pi reads a model as provider/id, "
+            "so an identifier takes letters, digits and the signs . _ : - and no slash"
         )
     return value
 
@@ -165,50 +215,220 @@ def _path(name: str, value: Path) -> str:
     return _word(name, text)
 
 
+def local_endpoint(endpoint: str) -> tuple[str, int]:
+    """The base URL that pi gets, and the port, of a model server on this machine.
+
+    The host is written as an address (``127.0.0.1``), so that pi looks no name up and the
+    sandbox needs no rule for the resolver.
+
+    Raises:
+        Refused: If the endpoint is not this machine (``localhost``, ``127.0.0.1``, ``::1``)
+            or names no usable port.
+    """
+    text = endpoint if "://" in endpoint else f"http://{endpoint}"
+    try:
+        parts = urlsplit(text)
+        host, port = (parts.hostname or "").lower(), parts.port
+    except ValueError as exc:
+        raise Refused(f"the endpoint {endpoint!r} is not an address: {exc}") from exc
+    if parts.scheme not in ("http", "https") or host not in _LOCAL_HOSTS:
+        raise Refused(
+            f"the model server at {endpoint} is not on this machine, and pi works only "
+            "with a model server on localhost, 127.0.0.1 or ::1"
+        )
+    port = port or (443 if parts.scheme == "https" else 80)
+    path = parts.path.rstrip("/")
+    path = path if path.endswith("/v1") else path + "/v1"
+    return f"{parts.scheme}://{_LOCAL_HOSTS[host]}:{port}{path}", port
+
+
+def _quoted(path: Path | str) -> str:
+    """`path` as a string of the profile, in its resolved form (``/private/tmp``, not
+    ``/tmp``). A path that holds a quote, a backslash or a control character is refused, not
+    escaped."""
+    _plain_text(str(path))  # before the system is asked about it
+    resolved = os.path.realpath(path)
+    _plain_text(resolved)
+    return f'"{resolved}"'
+
+
+def _plain_text(text: str) -> None:
+    if not text.startswith("/") or any(
+        c in '"\\' or unicodedata.category(c) == "Cc" for c in text
+    ):
+        raise Refused(
+            f"the path {text!r} holds a quote, a backslash or a control character and "
+            "cannot be written into the profile of the sandbox"
+        )
+
+
+def profile(base: Path, hidden: Sequence[Path], approvals: Path, port: int) -> str:
+    """The profile of the sandbox of pi (``sandbox-exec -p``), made from resolved paths.
+
+    The rules, in the order in which they are written (a later rule wins):
+
+    1. everything is allowed, then every write is denied;
+    2. the data of every file below each of `hidden` is not readable (the work tree of the
+       clone, its git directory with the state of the interface);
+    3. the directory of the approvals is neither readable nor writable, also if it does not
+       exist yet;
+    4. every network access is denied, except a connection to `port` on this machine;
+    5. last, the writes to ``/dev/null`` and a device that every process opens, and reading
+       and writing below the four directories of pi: ``worktree``, ``agent``, ``home`` and
+       ``tmp`` of `base`.
+
+    Only the data of files is hidden, and not their metadata: a program that resolves a
+    path looks at every directory above it, and a Node program that cannot would not start.
+    Names in a hidden directory cannot be listed, and a file cannot be opened.
+
+    Args:
+        base: ``<state directory>/pi``.
+        hidden: The directories of the clone that pi must not read: its top-level work tree
+            and its git directories.
+        approvals: The directory of the file of the approvals of agents.
+        port: The port of the model server.
+
+    Raises:
+        Refused: If a path holds a quote, a backslash or a control character, or the
+            directory of the approvals overlaps a directory of pi.
+    """
+    for path in (base, approvals, *hidden):
+        _plain_text(str(path))
+    top = os.path.realpath(base)
+    allowed = [os.path.join(top, name) for name in ("worktree", "agent", "home", "tmp")]
+    secret = os.path.realpath(approvals)
+    for place in allowed:
+        if (
+            place == secret
+            or place.startswith(secret + os.sep)
+            or secret.startswith(place + os.sep)
+        ):
+            raise Refused("the directory of the approvals overlaps a directory of pi")
+    if not isinstance(port, int) or not 0 < port < 65536:
+        raise Refused(f"{port!r} is not a port")
+    lines = ["(version 1)", "(allow default)", "(deny file-write*)"]
+    lines += [f"(deny file-read-data (subpath {_quoted(path)}))" for path in hidden]
+    lines += [
+        f"(deny file-read* file-write* (subpath {_quoted(secret)}))",
+        "(deny network*)",
+        f'(allow network-outbound (remote ip "localhost:{port}"))',
+        '(allow file-write* (literal "/dev/null") (literal "/dev/dtracehelper"))',
+    ]
+    lines += [
+        f"(allow file-read-data file-write* (subpath {_quoted(place)}))"
+        for place in allowed
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def start_line(
-    executable: str, agent_dir: Path, model: str, system_prompt: Path
+    executable: str, agent_dir: Path, model: str, system_prompt: Path, rules: str
 ) -> list[str]:
-    """The argument list that starts pi in the mode of the protocol.
+    """The argument list that starts pi in the mode of the protocol, inside the sandbox.
+
+    This is the only function that makes the command line of pi, and its result always begins
+    with the sandbox: where there is none, it raises.
 
     Args:
         executable: The absolute path of ``pi`` (`find`).
         agent_dir: The agent directory below the state directory, never ``~/.pi``.
         model: The identifier of the model, as ``models.json`` of the agent directory names it.
         system_prompt: The file with the system prompt.
+        rules: The profile of the sandbox (`profile`).
 
     Raises:
-        Refused: If a path is not absolute, or a word is empty, begins with ``-`` or holds a
-            line end: it would be read as an option.
+        Refused: If there is no sandbox on this system, the profile is not one, a path is not
+            absolute, or a word is empty, begins with ``-``, holds a line end or is no model
+            identifier: it would be read as an option.
     """
+    if sandbox() == "none":
+        raise Refused(NO_SANDBOX)
+    if not rules.startswith("(version 1)\n") or "(deny file-write*)" not in rules:
+        raise Refused("the profile of the sandbox is not one that denies writing")
     tools = ",".join(TOOLS)
     if "bash" in tools.split(","):  # a defect of TOOLS must never reach pi
         raise Refused("the tools of pi never include the shell")
     return [
+        SANDBOX_EXEC, "-p", rules,
         _path("the executable", Path(executable)),
         "--agent-dir", _path("the agent directory", agent_dir),
         "--mode", "rpc",
         "--tools", tools,
         *ISOLATION,
         "--provider", PROVIDER,
-        "--model", _word("the model", model),
+        "--model", _model(model),
         "--system-prompt", _path("the system prompt", system_prompt),
     ]  # fmt: skip
 
 
-def child_env(agent_dir: Path, home: Path) -> dict[str, str]:
-    """The environment of pi: a few variables of the server, the agent directory and a home
-    directory of its own, so that nothing of the real home of the user is looked up."""
+def child_env(agent_dir: Path, home: Path, tmp: Path) -> dict[str, str]:
+    """The environment of pi: a few variables of the server, the agent directory, a home
+    directory and a temporary directory of its own, so that nothing of the real home of the
+    user is looked up and nothing is written outside the four directories of the sandbox.
+    """
     kept = {k: os.environ[k] for k in _ENV_KEPT if k in os.environ}
-    return {**kept, "HOME": str(home), "PI_CODING_AGENT_DIR": str(agent_dir)}
+    return {
+        **kept,
+        "HOME": str(home),
+        "PI_CODING_AGENT_DIR": str(agent_dir),
+        "TMPDIR": str(tmp),
+    }
+
+
+@dataclass(frozen=True)
+class Prepared:
+    """What `prepare` made below ``<state directory>/pi``.
+
+    Attributes:
+        agent (Path): The agent directory, with ``models.json`` and the system prompt.
+        prompt (Path): The file of the system prompt, in the agent directory.
+        home (Path): The home directory of pi.
+        tmp (Path): The temporary directory of pi.
+    """
+
+    agent: Path
+    prompt: Path
+    home: Path
+    tmp: Path
+
+
+def wipe(path: Path) -> None:
+    """Remove what lies at `path`: a link or a file as such, a directory with its content,
+    also if a program made parts of it unreadable.
+
+    Raises:
+        PiError: If something cannot be removed.
+    """
+    try:
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+            return
+        if not path.exists():
+            return
+        stack = [path]
+        while stack:  # a directory with no permission cannot be listed or emptied
+            directory = stack.pop()
+            os.chmod(directory, 0o700)
+            with os.scandir(directory) as entries:
+                stack += [
+                    Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)
+                ]
+        shutil.rmtree(path)
+    except OSError as exc:
+        raise PiError(f"{path} cannot be removed: {exc}") from exc
 
 
 def prepare(
     base: Path, endpoint: str, model: str, context_window: int | None
-) -> tuple[Path, Path, Path]:
-    """Make the agent directory and write what pi reads there.
+) -> Prepared:
+    """Make the agent directory, the home and the temporary directory new, and write what pi
+    reads there.
 
-    Writes ``models.json`` from the endpoint of the model server and the model of the plan,
-    and the system prompt. Nothing is written outside `base`.
+    The three directories are removed first and made again, so that nothing that pi left
+    (a ``settings.json``, a cache) reaches the next turn. Each is checked to be the expected
+    name below `base` and not a link. Writes ``models.json`` from the endpoint of the model
+    server and the model of the plan, and the system prompt. Nothing is written outside
+    `base`.
 
     Args:
         base: ``<state directory>/pi``.
@@ -216,20 +436,23 @@ def prepare(
         model: The model identifier of ``[plan.generator]``.
         context_window: The context length of the plan, or ``None`` for 32768.
 
-    Returns:
-        tuple[Path, Path, Path]: The agent directory, the file of the system prompt and the
-        home directory of pi.
-
     Raises:
-        Refused: If the model is not one plain word.
+        Refused: If the model is no identifier that pi takes, or the endpoint is not this
+            machine.
     """
-    _word("the model", model)
-    agent = base / "agent"
-    home = base / "home"
-    for directory in (agent, home):
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    url = endpoint.rstrip("/")
-    url = url if url.endswith("/v1") else url + "/v1"
+    _model(model)
+    url, _ = local_endpoint(endpoint)
+    if base.is_symlink():
+        raise Refused(f"{base} is a link")
+    base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    made = {}
+    for name in ("agent", "home", "tmp"):
+        directory = base / name
+        if directory.parent != base or directory.name != name:
+            raise Refused(f"{directory} is not the {name} directory of pi")
+        wipe(directory)
+        directory.mkdir(mode=0o700)
+        made[name] = directory
     models = {
         "providers": {
             PROVIDER: {
@@ -246,10 +469,12 @@ def prepare(
             }
         }
     }
-    (agent / "models.json").write_text(json.dumps(models, indent=2) + "\n", "utf-8")
-    prompt = base / "system-prompt.md"
+    (made["agent"] / "models.json").write_text(
+        json.dumps(models, indent=2) + "\n", "utf-8"
+    )
+    prompt = made["agent"] / "system-prompt.md"
     prompt.write_text(SYSTEM_PROMPT, encoding="utf-8")
-    return agent, prompt, home
+    return Prepared(made["agent"], prompt, made["home"], made["tmp"])
 
 
 def send(stream: IO[bytes], message: Mapping[str, Any]) -> None:
@@ -309,11 +534,47 @@ def _paths(args: object) -> tuple[str, ...]:
     return tuple(v for k in _PATH_KEYS if isinstance(v := args.get(k), str))
 
 
+_UNICODE_SPACES = re.compile("[  -   　]")
+"""The spaces that pi turns into a plain space (``UNICODE_SPACES`` of ``utils/paths.js``)."""
+
+
+def _pi_path(name: str) -> str:
+    """The path as pi's tools read it: ``normalizePath`` of ``dist/utils/paths.js`` with
+    ``normalizeUnicodeSpaces`` and ``stripAtPrefix``, in its order: Unicode spaces become a
+    space, one leading ``@`` goes, then ``~`` and ``~/`` name the home of pi and
+    ``file://`` is turned into the path of the URL. The home of pi is never inside the
+    worktree, so ``~`` is left as it is here and judged by the caller."""
+    text = _UNICODE_SPACES.sub(" ", name)
+    text = text.removeprefix("@")
+    if text == "~" or text.startswith("~/"):
+        return text
+    if text.startswith("file://"):
+        return unquote(urlsplit(text).path)
+    return text
+
+
+def _path_violation(name: str, cwd: Path, top: str) -> bool:
+    """Whether the tool path `name` leaves the worktree `top` or cannot be judged."""
+    if any(unicodedata.category(c) == "Cc" for c in name):
+        return True
+    text = _pi_path(name)
+    if "://" in name or "://" in text or text.startswith("@"):
+        return True
+    if text == "~" or text.startswith("~/"):
+        return True
+    where = os.path.realpath(os.path.join(cwd, text))
+    return where != top and not where.startswith(top + os.sep)
+
+
 def tool_violations(calls: list[ToolCall], cwd: Path, worktree: Path) -> list[str]:
     """What in the tool events breaks the rules: a tool that is not in `TOOLS`, a ``write`` or
-    ``edit`` that names no path or a path that resolves outside `worktree`.
+    ``edit`` that names no path, a path that resolves outside `worktree` after pi's own
+    normalisation (`_pi_path`), or a path that cannot be judged: one with a control
+    character, a ``://`` or a ``@`` that is left after the one that pi strips.
 
-    A ``read`` is logged and not judged: it may name any path, which nothing can prevent.
+    This is the second line. The sandbox forbids a write outside the worktree before it
+    happens. A ``read`` is logged and not judged: it may name any path that the sandbox
+    leaves readable.
 
     Args:
         calls: The events of the turn.
@@ -334,36 +595,50 @@ def tool_violations(calls: list[ToolCall], cwd: Path, worktree: Path) -> list[st
         if not call.paths:
             found.append(f"a {call.name} names no path that could be checked")
         for name in call.paths:
-            where = os.path.realpath(os.path.join(cwd, os.path.expanduser(name)))
-            if name.startswith("~") or (
-                where != top and not where.startswith(top + os.sep)
-            ):
-                found.append(f"a {call.name} names {name}, outside the worktree")
+            if _path_violation(name, cwd, top):
+                found.append(
+                    f"a {call.name} names {_plain(name)}, outside the worktree or in a form that cannot be judged"
+                )
     return found
+
+
+def _plain(name: str) -> str:
+    """`name` with every control character made visible, for a sentence."""
+    return "".join(
+        f"\\u{ord(c):04x}" if unicodedata.category(c) == "Cc" else c for c in name
+    )
 
 
 class Session:
     """One running pi: a child of the server that is talked to line by line.
 
     Start it with `Session.start`. `run_turn` sends one prompt and collects what comes back.
-    `stop` ends it and is safe to call from any thread and more than once.
+    `stop` ends it and is safe to call from any thread and more than once: every caller
+    returns only when pi and its process group are gone.
     """
 
     def __init__(
         self,
         process: subprocess.Popen[bytes],
         release: Callable[[subprocess.Popen[bytes]], None],
+        log: Path | None,
     ) -> None:
         self.process = process
         self.reason = ""
         self._release = release
-        self._lines: queue.Queue[bytes | None] = queue.Queue()
-        self._once = threading.Lock()
+        self._lines: queue.Queue[bytes | None] = queue.Queue(QUEUE_LINES)
+        self._note = threading.Lock()
+        self._stop = threading.Lock()
         self._done = False
+        self._closing = False
         self._reader = threading.Thread(
             target=self._read, daemon=True, name="pi-reader"
         )
+        self._errors = threading.Thread(
+            target=self._drain, args=(log,), daemon=True, name="pi-stderr"
+        )
         self._reader.start()
+        self._errors.start()
 
     @classmethod
     def start(
@@ -372,12 +647,37 @@ class Session:
         argv: list[str],
         cwd: Path,
         env: Mapping[str, str],
-        stderr: IO[bytes] | int,
+        log: Path | None,
         release: Callable[[subprocess.Popen[bytes]], None],
     ) -> Session:
         """Start `argv` through `spawn` (the one of the runner of the server, which registers
-        the child so that the server leaves none behind)."""
-        return cls(spawn(argv, cwd, env, stderr), release)
+        the child so that the server leaves none behind).
+
+        The standard error of pi is read by the session and kept in `log`, which never grows
+        beyond `MAX_STDERR` bytes; with no `log` it is dropped.
+
+        Raises:
+            Refused: If `argv` does not begin with the sandbox (`start_line` makes the
+                one that does), or there is no sandbox on this system.
+        """
+        if (
+            sandbox() == "none"
+            or argv[:2] != [SANDBOX_EXEC, "-p"]
+            or len(argv) < 4
+            or not argv[2].startswith("(version 1)\n")
+        ):
+            raise Refused("pi is started only inside the sandbox")
+        return cls(spawn(argv, cwd, env, subprocess.PIPE), release, log)
+
+    def _put(self, item: bytes | None) -> None:
+        """Queue a line; a full queue holds pi back until the turn reads, or the session
+        closes."""
+        while not self._closing:
+            try:
+                self._lines.put(item, timeout=0.2)
+                return
+            except queue.Full:
+                continue
 
     def _read(self) -> None:
         stream = self.process.stdout
@@ -385,11 +685,33 @@ class Session:
         try:
             while True:
                 line = stream.readline(MAX_LINE + 1)
-                self._lines.put(line or None)
+                self._put(line or None)
                 if not line or len(line) > MAX_LINE:
                     return
         except (OSError, ValueError):
-            self._lines.put(None)
+            self._put(None)
+
+    def _drain(self, log: Path | None) -> None:
+        """Read the standard error until it ends and keep the first `MAX_STDERR` bytes."""
+        stream = self.process.stderr
+        assert stream is not None
+        handle = None
+        kept = 0
+        try:
+            if log is not None:
+                handle = log.open("ab")
+                kept = handle.tell()
+            while chunk := stream.read(1 << 16):
+                if handle is not None and kept < MAX_STDERR:
+                    part = chunk[: MAX_STDERR - kept]
+                    handle.write(part)
+                    handle.flush()
+                    kept += len(part)
+        except (OSError, ValueError):
+            pass
+        finally:
+            if handle is not None:
+                handle.close()
 
     def _next(self, deadline: float) -> dict[str, Any] | None:
         """The next record, or ``None`` at the end of the output or after the deadline.
@@ -490,13 +812,23 @@ class Session:
                 return turn
 
     def stop(self, reason: str = "") -> None:
-        """End pi: abort the work, close its input, ask its group to end and kill it if it
-        does not. Safe to call again."""
-        with self._once:
+        """End pi: abort the work, close its input, wait for its process group to end, ask it
+        to end and kill it if it does not.
+
+        Safe to call from any thread and again: the first caller does the work and every
+        other caller waits for it, so that a caller that returns knows that pi is gone.
+        """
+        with self._note:
+            self.reason = self.reason or reason
+        with self._stop:
             if self._done:
                 return
-            self._done = True
-            self.reason = self.reason or reason
+            try:
+                self._end()
+            finally:
+                self._done = True
+
+    def _end(self) -> None:
         process = self.process
         group = process.pid
         try:
@@ -510,21 +842,33 @@ class Session:
                     process.stdin.close()
                 except (OSError, ValueError):
                     pass
-            for sig in (None, signal.SIGTERM):
-                if sig is not None:
-                    _signal_group(group, sig)
-                try:
-                    process.wait(GRACE_SECONDS)
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
-            _signal_group(group, signal.SIGKILL)  # what is left of the group
+            if not self._gone(group, GRACE_SECONDS):
+                _signal_group(group, signal.SIGTERM)
+                if not self._gone(group, GRACE_SECONDS):
+                    _signal_group(group, signal.SIGKILL)
+                    self._gone(group, max(5 * GRACE_SECONDS, 5.0))
             process.wait()
         finally:
+            self._closing = True
             self._release(process)
-            if process.stdout is not None:
-                process.stdout.close()
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    stream.close()
             self._reader.join(GRACE_SECONDS)
+            self._errors.join(GRACE_SECONDS)
+
+    def _gone(self, group: int, seconds: float) -> bool:
+        """Wait up to `seconds` until pi has ended and its process group has no member."""
+        end = time.monotonic() + seconds
+        while True:
+            self.process.poll()  # reaps the leader, so that it is no zombie of the group
+            try:
+                os.killpg(group, 0)
+            except (ProcessLookupError, PermissionError):
+                return True
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.02)
 
 
 def _signal_group(pid: int, sig: int) -> None:
@@ -534,24 +878,114 @@ def _signal_group(pid: int, sig: int) -> None:
         pass
 
 
-# --- git: the worktree and the check of the clone ---------------------------------------
+# --- a pi that an earlier server left ----------------------------------------------------
+
+
+def _ps(pid: int, field_name: str) -> str:
+    done = subprocess.run(
+        ["ps", "-ww", "-o", f"{field_name}=", "-p", str(pid)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return " ".join(done.stdout.split()) if done.returncode == 0 else ""
+
+
+def record_process(base: Path, process: subprocess.Popen[bytes]) -> None:
+    """Write ``<base>/process.json``: the pid, the group and the start time of pi, so that a
+    server that starts after a crash can stop it (`recover`)."""
+    record = {
+        "pid": process.pid,
+        "pgid": process.pid,
+        "started": _ps(process.pid, "lstart"),
+        "state": str(base),
+    }
+    (base / "process.json").write_text(json.dumps(record) + "\n", "utf-8")
+
+
+def recover(base: Path) -> bool:
+    """Stop a pi that an earlier server of this state directory left running.
+
+    The record ``<base>/process.json`` is trusted only if the process with that id still
+    started at the recorded time and its command line names `base`: a process that merely
+    reuses the number is never touched. The record is removed.
+
+    Returns:
+        bool: Whether a pi was stopped.
+    """
+    path = base / "process.json"
+    try:
+        record = json.loads(path.read_text("utf-8"))
+        pid, started = int(record["pid"]), str(record["started"])
+    except (OSError, ValueError, KeyError, TypeError):
+        path.unlink(missing_ok=True)
+        return False
+    path.unlink(missing_ok=True)
+    if pid <= 1 or not started:
+        return False
+    if _ps(pid, "lstart") != started or str(base) not in _ps(pid, "command"):
+        return False
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        _signal_group(pid, sig)
+        end = time.monotonic() + GRACE_SECONDS * 3
+        while time.monotonic() < end:
+            try:
+                os.killpg(pid, 0)
+            except (ProcessLookupError, PermissionError):
+                return True
+            time.sleep(0.05)
+    return True
+
+
+# --- git: the check of the clone ---------------------------------------------------------
+
+_GIT_HARDENED = (
+    "-c", "core.fsmonitor=false",
+    "-c", f"core.attributesFile={os.devnull}",
+    "-c", f"core.hooksPath={os.devnull}",
+    "-c", "diff.external=",
+    "-c", "protocol.allow=never",
+)  # fmt: skip
+"""The configuration that every git call of this feature gets on its command line, so that
+no program named in a configuration file, an attribute file or a hook runs."""
+
+_GIT_ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE")
+
+
+def _git_env() -> dict[str, str]:
+    """The environment of a git call: a few variables of the server and no ``GIT_*`` of it,
+    no configuration of the user or the system and no attributes of the system."""
+    kept = {k: os.environ[k] for k in _GIT_ENV_KEPT if k in os.environ}
+    return {
+        **kept,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_ATTR_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
+    }
 
 
 def run_git(
-    cwd: Path, *args: str, check: bool = True
+    cwd: Path,
+    *args: str,
+    check: bool = True,
+    git_dir: Path | None = None,
+    stdin: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
-    """``git`` with `args` in `cwd`, as an argument list, with its output as bytes.
+    """``git`` with `args`, as an argument list, with its output as bytes.
 
-    The hooks of the repository are off and no terminal is asked.
+    No program that a configuration, an attribute or a hook names runs: the call gets the
+    protections of `_GIT_HARDENED` and a cleaned environment (`_git_env`). With `git_dir` the
+    repository is that directory and is not looked for from `cwd`.
 
     Raises:
         PiError: If git cannot run, or `check` is set and it fails.
     """
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
+    where = ["--git-dir", str(git_dir)] if git_dir is not None else []
     try:
         done = subprocess.run(
-            ["git", "-c", f"core.hooksPath={os.devnull}", *args],
-            cwd=cwd, env=env, capture_output=True, check=False, timeout=120,
+            ["git", *_GIT_HARDENED, *where, *args],
+            cwd=cwd, env=_git_env(), input=stdin, capture_output=True, check=False,
+            timeout=120,
         )  # fmt: skip
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise PiError(f"git {args[0]} did not run: {exc}") from exc
@@ -559,38 +993,6 @@ def run_git(
         said = done.stderr.decode("utf-8", "replace").strip()
         raise PiError(f"git {args[0]} failed: {said or done.returncode}")
     return done
-
-
-def remove_worktree(root: Path, worktree: Path) -> None:
-    """Remove the worktree: ``git worktree remove --force``, then ``git worktree prune``. A
-    directory that git does not know any more is deleted too; it lies in the state directory.
-    """
-    run_git(root, "worktree", "remove", "--force", str(worktree), check=False)
-    if worktree.exists() or worktree.is_symlink():
-        if worktree.is_symlink() or worktree.is_file():
-            worktree.unlink()
-        else:
-            shutil.rmtree(worktree, ignore_errors=True)
-    run_git(root, "worktree", "prune", check=False)
-
-
-def make_worktree(root: Path, worktree: Path) -> str:
-    """A detached git worktree of the repository of `root` at its ``HEAD``, at `worktree`.
-
-    Only what ``HEAD`` tracks is in it: ignored and untracked files, among them the sealed
-    proposals of a gate, the logs of jobs and results that are not committed, are not. A
-    worktree that an earlier run left is removed first.
-
-    Returns:
-        str: The commit that the worktree was made from.
-
-    Raises:
-        PiError: If the repository has no commit or git fails.
-    """
-    remove_worktree(root, worktree)
-    worktree.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    run_git(root, "worktree", "add", "--detach", str(worktree), "HEAD")
-    return run_git(worktree, "rev-parse", "HEAD").stdout.decode().strip()
 
 
 @dataclass(frozen=True)
@@ -636,13 +1038,29 @@ def _digest(path: Path) -> str:
     return sha.hexdigest()
 
 
+def guards(git_dir: Path) -> dict[str, str]:
+    """A hash of every file of the git directory that makes git run a program: the
+    configuration, the attributes, the list of exclusions and the hooks. No git command is
+    run to read them, so this is the check to make before any git command looks at a clone
+    that pi may have touched."""
+    found = {}
+    for name in ("config", "info/exclude", "info/attributes"):
+        found[f".git/{name}"] = _digest(git_dir / name)
+    hooks = git_dir / "hooks"
+    if hooks.is_dir():
+        for hook in sorted(hooks.iterdir()):
+            found[f".git/hooks/{hook.name}"] = _digest(hook)
+    return found
+
+
 def fingerprint(root: Path) -> Fingerprint:
     """The `Fingerprint` of the clone that holds `root`.
 
     ``git status --porcelain=v1 -z`` lists what is changed or untracked. Each listed file
     is read and hashed, so that a file that is changed again between two looks differs. The
-    configuration of the repository and its hooks are part of it, because a hook is a program
-    that git runs.
+    configuration of the repository, its attributes and its hooks are part of it, because a
+    hook is a program that git runs. This is the second line behind the sandbox, and it runs
+    after the cheap checks that need no git.
 
     Raises:
         PiError: If git cannot say.
@@ -659,10 +1077,5 @@ def fingerprint(root: Path) -> Fingerprint:
     for entry in listed.decode("utf-8", "surrogateescape").split("\0"):
         if len(entry) > 3:
             files[entry[3:]] = f"{entry[:2]} {_digest(top / entry[3:])}"
-    for name in ("config", "info/exclude"):
-        files[f".git/{name}"] = _digest(git_dir / name)
-    hooks = git_dir / "hooks"
-    if hooks.is_dir():
-        for found in sorted(hooks.iterdir()):
-            files[f".git/hooks/{found.name}"] = _digest(found)
+    files.update(guards(git_dir))
     return Fingerprint(head, files)

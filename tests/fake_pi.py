@@ -15,10 +15,15 @@ interpreter of the tests. The behaviour is a dictionary:
   named ``tool``), ``hang`` (never ends the turn, ends when its input is closed),
   ``stubborn`` (never ends, ignores the end of its input and the terminate signal),
   ``exit`` (exits in the middle of the turn), ``invalid`` (a line that is no JSON),
-  ``huge`` (a line of 2 MB), ``refuse`` (answers the prompt with an error response).
+  ``huge`` (a line of 2 MB), ``refuse`` (answers the prompt with an error response),
+  ``flood`` (``lines`` records and then no end), ``noisy`` (``megabytes`` of standard error).
 * ``files``: path to content, written relative to the working directory.
-* ``log``: a file to which the fake appends what it saw (its arguments, the working
-  directory, the names of its environment, every type of message it received).
+* ``log``: whether the fake writes what it saw (its arguments, the working directory, the
+  names of its environment, every type of message it received) as JSON lines to its standard
+  error, which the session keeps in ``stderr.log``. It cannot open a file of its own: it runs
+  inside the sandbox, which allows writes only below four directories of the state directory.
+* ``denied``: a write that the sandbox refuses is logged as ``{"denied": path}`` and the
+  fake goes on, so that a test can see both the refusal and what the rest of the turn did.
 """
 
 import json
@@ -38,8 +43,8 @@ def say(record):
 
 def note(log, what):
     if log:
-        with open(log, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(what) + "\n")
+        sys.stderr.write(json.dumps(what) + "\n")
+        sys.stderr.flush()
 
 
 def write(rel, content):
@@ -80,6 +85,15 @@ def turn(b):
             time.sleep(0.1)
     if mode == "exit":
         os._exit(3)
+    if mode == "flood":  # many lines, and no end: nobody reads them in time
+        for n in range(b.get("lines", 5000)):
+            say({"type": "message_update", "assistantMessageEvent":
+                 {"type": "text_delta", "contentIndex": 0, "delta": "x"}})  # fmt: skip
+        time.sleep(60)
+    if mode == "noisy":  # a lot on the standard error
+        for _ in range(b.get("megabytes", 3)):
+            sys.stderr.write("e" * (1 << 20))
+        sys.stderr.flush()
     if mode == "invalid":
         sys.stdout.write("this is not json\n")
         sys.stdout.flush()
@@ -96,12 +110,18 @@ def turn(b):
     if mode == "write_abs":
         if not b.get("silent"):
             done = tool("write", path=b["abs_path"], content="x")
-        write(b["abs_path"], b.get("content", "changed by pi\n"))
+        try:
+            write(b["abs_path"], b.get("content", "changed by pi\n"))
+        except PermissionError:
+            note(b.get("log"), {"denied": b["abs_path"]})
         if not b.get("silent"):
             done()
     for rel, content in b.get("files", {}).items():
         done = tool("write", path=rel, content=content)
-        write(rel, content)
+        try:
+            write(rel, content)
+        except PermissionError:
+            note(b.get("log"), {"denied": rel})
         done()
     if mode == "outside_runs":
         rel = "regen/runs/study/run-1/result.toml"

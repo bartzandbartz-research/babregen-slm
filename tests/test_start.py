@@ -120,10 +120,31 @@ def test_one_line_says_where_pi_was_found_and_it_is_never_started(
     monkeypatch.setattr(
         start_module.shutil, "which", lambda n: str(exe) if n == "pi" else real(n)
     )
+    monkeypatch.setattr(start_module.pi, "sandbox", lambda: "sandbox-exec")
     person = Person()
     assert start(git_repo, console=person.console) == 0
-    assert f"ok pi: found at {exe}" in person.lines
+    assert f"ok pi: found at {exe}, sandbox: sandbox-exec" in person.lines
     assert not ran.exists()  # not even to ask for its version
+
+
+def test_pi_found_without_a_sandbox_is_said_to_propose_no_changes(
+    git_repo, served, monkeypatch, tmp_path
+):
+    exe = tmp_path / "pi"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    real = start_module.shutil.which
+    monkeypatch.setattr(
+        start_module.shutil, "which", lambda n: str(exe) if n == "pi" else real(n)
+    )
+    monkeypatch.setattr(start_module.pi, "sandbox", lambda: "none")
+    person = Person()
+    assert start(git_repo, console=person.console) == 0
+    assert (
+        "absent pi: found, but no sandbox on this system: the coach proposes no changes"
+        in person.lines
+    )
+    assert served
 
 
 def test_without_pi_one_line_says_that_the_coach_proposes_no_changes(

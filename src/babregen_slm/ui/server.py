@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from babregen._tools import ConfigurationError
 
+import babregen_slm.pi as pi  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 from babregen_slm.ui import (
     coach_pages,
     html,
@@ -205,6 +206,8 @@ class UiServer(ThreadingHTTPServer):
         self.lock = ServerLock(project.state_dir)
         self.lock.acquire()
         try:
+            # a pi that a server of this project left behind when it died is stopped first
+            pi.recover(project.state_dir / "pi")
             store = JobStore(
                 project.state_dir, lambda job: results.unseen(project.root, job)
             )

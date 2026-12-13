@@ -10,9 +10,13 @@ its repository (the fixture ``sub``), so that the paths of a proposal carry a pr
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
+import sys
+import threading
 import time
+import types
 from html import unescape
 from pathlib import Path
 
@@ -22,10 +26,17 @@ from conftest import git
 from test_ui_look_in_a_browser import highlighted
 from ui_client import Client, running
 
-from babregen_slm import pi
+from babregen_slm import pi, proposal
 from babregen_slm.ui import coach_pages, pi_pages
 
-pytestmark = pytest.mark.regen
+pytestmark = [
+    pytest.mark.regen,
+    pytest.mark.skipif(
+        pi.sandbox() == "none",
+        reason="no OS sandbox on this system: pi is not offered, and the section says so "
+        "(tests/test_ui_pi_unoffered.py)",
+    ),
+]
 
 NPM = "npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
 
@@ -41,7 +52,7 @@ def fake(tmp_path, monkeypatch):
     """Install a fake pi with a behaviour and make the pages find it."""
 
     def install(**behaviour) -> Path:
-        behaviour.setdefault("log", str(tmp_path / "fake.log"))
+        behaviour.setdefault("log", True)
         exe = fake_pi.install(tmp_path / "bin", **behaviour)
         monkeypatch.setattr(pi, "find", lambda: str(exe))
         return exe
@@ -92,7 +103,21 @@ def alive(session) -> bool:
 
 
 def worktrees(root: Path) -> str:
+    """What git knows of worktrees: pi works in a plain copy that git does not know."""
     return git(root, "worktree", "list")
+
+
+def copy_of(web: Client) -> Path:
+    """The directory in which pi works."""
+    return web.server.app.project.state_dir / "pi" / "worktree"
+
+
+def seen_by_pi(web: Client) -> list[dict]:
+    """What the fake pi wrote on its standard error, which the server keeps in stderr.log."""
+    log = web.server.app.project.state_dir / "pi" / "stderr.log"
+    if not log.exists():
+        return []
+    return [json.loads(x) for x in log.read_text().splitlines() if x.startswith("{")]
 
 
 def gone(pid: int) -> bool:
@@ -148,7 +173,7 @@ def test_an_empty_or_an_oversized_request_is_refused_and_starts_no_pi(
     fake()
     assert ask(web, "   ").status == 400
     assert ask(web, "x" * (coach_pages.MAX_TEXT + 1)).status == 400
-    assert not (tmp_path / "fake.log").exists()
+    assert seen_by_pi(web) == []
     assert [j for j in web.server.app.store.all() if j.kind == "pi"] == []
 
 
@@ -196,17 +221,17 @@ def test_pi_works_in_a_worktree_of_the_state_directory_and_never_in_the_clone(
 ):
     fake()
     turn(web)
-    first = next(x for x in (tmp_path / "fake.log").read_text().splitlines())
-    import json
-
-    first = json.loads(first)
+    first = seen_by_pi(web)[0]
     state = web.server.app.project.state_dir
     assert (
         Path(first["cwd"]).resolve() == (state / "pi" / "worktree" / "demo").resolve()
     )
     assert first["agent"] == str(state / "pi" / "agent")
     assert (state / "pi" / "agent" / "models.json").is_file()
-    assert "worktree" in worktrees(sub) and str(state) in worktrees(sub)
+    assert (state / "pi" / "worktree" / "demo" / "src").is_dir()
+    assert not (state / "pi" / "worktree" / ".git").exists()  # no git work tree at all
+    assert worktrees(sub).count("\n") == 0  # git knows of none
+    assert first["env"].count("TMPDIR") == 1
     assert not any(
         x.startswith(str(Path.home() / ".pi")) for x in (first["agent"], first["home"])
     )
@@ -226,7 +251,6 @@ def test_the_press_copies_the_files_into_the_project_commits_nothing_and_removes
     assert git(sub, "rev-parse", "HEAD") == head
     assert git(sub, "status", "--porcelain").strip() == "?? demo/note.txt"
     assert git(sub, "diff", "--cached", "--name-only") == ""
-    assert "worktree" not in worktrees(sub)  # removed and pruned
     assert not (web.server.app.project.state_dir / "pi" / "worktree").exists()
     page = web.get("/coach").body
     assert "Apply this" not in page and "Ask for a proposal" in page
@@ -321,7 +345,7 @@ def test_discard_removes_the_worktree_and_the_next_turn_starts_from_the_new_head
     fake(files={"x.txt": "x\n"})
     turn(web)
     job = wait(web, web.post("/coach/discard", {}))
-    assert job.exit_class == "ok" and "worktree" not in worktrees(sub)
+    assert job.exit_class == "ok" and not copy_of(web).exists()
     assert "Apply this" not in web.get("/coach").body
     (sub / "later.txt").write_text("later\n")
     git(sub, "add", ".")
@@ -348,9 +372,24 @@ def test_a_second_turn_continues_from_the_files_of_the_proposal(web, fake):
 # -- the guards after a turn
 
 
-def test_a_write_into_the_clone_by_an_absolute_path_stops_the_session_and_nothing_can_be_applied(
+def breach(monkeypatch, write):
+    """A breach of the boundary that happens during the turn: the sandbox would refuse it,
+    so the test makes it itself, right after the turn, as a failing sandbox would allow it.
+    The second line of checks is what this tests."""
+    real = pi.Session.run_turn
+
+    def turn(self, *args, **kwargs):
+        done = real(self, *args, **kwargs)
+        write()
+        return done
+
+    monkeypatch.setattr(pi.Session, "run_turn", turn)
+
+
+def test_a_write_into_the_clone_by_an_absolute_path_is_refused_by_the_sandbox_and_the_event_stops_the_session(
     web, fake, sub
 ):
+    """The write is announced as pi announces its tool calls: the second line sees it too."""
     fake(
         mode="write_abs",
         abs_path=str(sub / "src" / "poem.py"),
@@ -358,33 +397,76 @@ def test_a_write_into_the_clone_by_an_absolute_path_stops_the_session_and_nothin
         files={"ok.txt": "x\n"},
     )
     job = wait(web, ask(web))
-    assert job.exit_class == "failed"
-    assert "outside the worktree changed during the turn" in job.summary
+    assert job.exit_class == "failed" and "a rule was broken" in job.summary
+    assert not (sub / "src" / "poem.py").exists()  # the sandbox refused
+    assert {"denied": str(sub / "src" / "poem.py")} in seen_by_pi(web)
     page = web.get("/coach").body
-    assert 'class="error"' in page and "src/poem.py" in page
+    assert 'class="error"' in page and "outside the worktree" in page
     assert "Apply this" not in page and "/coach/apply" not in page
-    assert "worktree" not in worktrees(sub)
+    assert not copy_of(web).exists()
     reply = web.post("/coach/apply", {"digest": "0" * 64})
     assert reply.status == 409 and not (sub / "ok.txt").exists()
 
 
-def test_a_write_that_no_event_announced_is_found_by_the_comparison_of_the_clone(
+def test_a_write_that_no_event_announced_is_refused_by_the_sandbox_and_nothing_changes(
     web, fake, sub
 ):
-    fake(mode="write_abs", abs_path=str(sub / "src" / "poem.py"), silent=True)
-    job = wait(web, ask(web))
-    assert job.exit_class == "failed" and "outside the worktree" in job.summary
-    assert "src/poem.py" in web.get("/coach").body
-
-
-def test_a_hook_that_pi_writes_by_an_absolute_path_is_found(web, fake, sub):
-    hook = Path(git(sub, "rev-parse", "--absolute-git-dir")) / "hooks" / "pre-commit"
     fake(
         mode="write_abs",
-        abs_path=str(hook),
-        content="#!/bin/sh\necho hacked\n",
+        abs_path=str(sub / "src" / "poem.py"),
         silent=True,
+        files={"ok.txt": "fine\n"},
     )
+    job = wait(web, ask(web))
+    assert job.exit_class == "ok"  # nothing was written: the turn is an ordinary one
+    assert not (sub / "src" / "poem.py").exists()
+    assert {"denied": str(sub / "src" / "poem.py")} in seen_by_pi(web)
+    assert git(sub, "status", "--porcelain") == ""
+
+
+def test_the_second_line_finds_a_write_into_the_clone_that_the_sandbox_did_not_stop(
+    web, fake, sub, monkeypatch
+):
+    fake(files={"ok.txt": "x\n"})
+    breach(monkeypatch, lambda: (sub / "src" / "poem.py").write_text("pi was here\n"))
+    job = wait(web, ask(web))
+    assert job.exit_class == "failed"
+    assert "outside the worktree changed during the turn" in job.summary
+    page = web.get("/coach").body
+    assert 'class="error"' in page and "src/poem.py" in page
+    assert "/coach/apply" not in page and not copy_of(web).exists()
+
+
+def test_a_hook_or_a_configuration_that_got_written_is_found_before_git_looks_at_the_clone(
+    web, fake, sub, monkeypatch
+):
+    """Seen to fail with the old order: ``git status`` ran in the clone first."""
+    git_dir = Path(git(sub, "rev-parse", "--absolute-git-dir"))
+    marker = git_dir.parent / "MONITOR-RAN"
+    breach(
+        monkeypatch,
+        lambda: (git_dir / "config").write_text(
+            f"[core]\n\trepositoryformatversion = 0\n\tfsmonitor = touch {marker}\n"
+        ),
+    )
+    fake(files={"ok.txt": "x\n"})
+    calls = []
+    real = pi.fingerprint
+    monkeypatch.setattr(pi, "fingerprint", lambda root: calls.append(1) or real(root))
+    job = wait(web, ask(web))
+    assert job.exit_class == "failed" and len(calls) == 1  # git did not look again
+    assert not marker.exists()
+    assert ".git/config" in web.get("/coach").body
+    git(sub, "config", "--unset", "core.fsmonitor")  # the test's own breach, undone
+
+
+def test_a_hook_that_pi_writes_by_an_absolute_path_is_refused_and_found_when_it_gets_through(
+    web, fake, sub, monkeypatch
+):
+    hook = Path(git(sub, "rev-parse", "--absolute-git-dir")) / "hooks" / "pre-commit"
+    fake(mode="write_abs", abs_path=str(hook), content="#!/bin/sh\n", silent=True)
+    assert wait(web, ask(web)).exit_class == "ok" and not hook.exists()  # the sandbox
+    breach(monkeypatch, lambda: hook.write_text("#!/bin/sh\necho hacked\n"))
     job = wait(web, ask(web))
     assert (
         job.exit_class == "failed" and ".git/hooks/pre-commit" in web.get("/coach").body
@@ -419,16 +501,14 @@ def test_a_pi_that_exits_or_breaks_the_protocol_leaves_no_proposal(
     job = wait(web, ask(web))
     assert job.exit_class == "failed"
     assert not web.server.app.store.runner._children
-    assert "/coach/apply" not in web.get("/coach").body and "worktree" not in worktrees(
-        sub
-    )
+    assert "/coach/apply" not in web.get("/coach").body and not copy_of(web).exists()
 
 
 # -- a step beginning stops pi
 
 
-def start_hanging(web, fake):
-    fake(mode="hang")
+def start_hanging(web, fake, mode="hang"):
+    fake(mode=mode)
     reply = ask(web)
     assert reply.status == 303
     job_id = reply.headers["location"].rsplit("/", 1)[1]
@@ -456,7 +536,7 @@ def test_a_step_that_begins_stops_the_running_pi_and_the_page_says_why(web, fake
     assert job.exit_class == "interrupted" and "A step began" in job.summary
     assert gone(pid) and not web.server.app.store.runner._children
     assert "A step began" in web.get("/coach").body
-    assert "worktree" not in worktrees(sub)
+    assert not copy_of(web).exists()
 
 
 def test_the_press_of_a_part_stops_the_running_pi(web, fake):
@@ -505,9 +585,9 @@ def test_a_request_from_elsewhere_starts_no_pi_and_changes_nothing(
     fake(files={"n.txt": "n\n"})
     reply = web.request("POST", path, {"request": "x", "digest": "0" * 64}, **change)
     assert reply.status in (status, 400, 403) and reply.status != 303
-    assert not (tmp_path / "fake.log").exists()
+    assert seen_by_pi(web) == []
     assert [j for j in web.server.app.store.all() if j.kind in ("pi", "proposal")] == []
-    assert git(sub, "worktree", "list").count("\n") == 0
+    assert not copy_of(web).exists()
 
 
 def test_the_text_that_a_person_types_is_never_a_command_a_path_or_an_argument(
@@ -516,9 +596,7 @@ def test_the_text_that_a_person_types_is_never_a_command_a_path_or_an_argument(
     fake()
     wild = "--tools bash; rm -rf ~ $(touch /tmp/x) ../../etc/passwd"
     turn(web, wild)
-    import json
-
-    lines = [json.loads(x) for x in (tmp_path / "fake.log").read_text().splitlines()]
+    lines = seen_by_pi(web)
     first = lines[0]
     assert (
         wild not in " ".join(first["argv"])
@@ -532,3 +610,401 @@ def test_the_page_never_shows_a_path_of_the_disk(web, fake, sub):
     turn(web)
     page = unescape(web.get("/coach").body)
     assert str(web.server.app.project.state_dir) not in page and str(sub) not in page
+
+
+# -- B3: nothing that pi writes makes the interface run a program
+
+
+def payload(marker: Path) -> dict[str, str]:
+    """The files of the sequence that the review reproduced, relative to the project (pi
+    works in ``demo/`` of its worktree, so ``..`` is the top of the worktree): a ``.git``
+    pointer file to a directory that pi wrote, with a configuration that names a clean
+    filter and a file monitor, and the attributes that turn the filter on."""
+    return {
+        "../.git": "gitdir: g\n",
+        "../g/config": f'[core]\n\trepositoryformatversion = 0\n\tfsmonitor = touch {marker}-monitor\n[filter "x"]\n\tclean = touch {marker}\n',
+        "../g/HEAD": "ref: refs/heads/main\n",
+        "../.gitattributes": "* filter=x\n",
+        "note.txt": "a file that the filter would be asked about\n",
+    }
+
+
+def test_the_reviewers_sequence_runs_no_program_and_ends_the_session(
+    web, fake, sub, tmp_path
+):
+    """Seen to fail with ``git add -A`` in the worktree: the marker file was made by the
+    filter (``/tmp/claude-.../scratchpad/orig-poc``, see the report)."""
+    marker = tmp_path / "MARKER"
+    fake(files=payload(marker))
+    job = wait(web, ask(web))
+    assert job.exit_class == "failed" and "a rule was broken" in job.summary
+    assert "git directory or file" in web.get("/coach").body
+    assert not marker.exists() and not Path(f"{marker}-monitor").exists()
+    assert not copy_of(web).exists()  # removed as a plain directory
+    reply = web.post("/coach/apply", {"digest": "0" * 64})
+    assert reply.status == 409 and not (sub / "note.txt").exists()
+    web.get("/coach")
+    assert not marker.exists() and not Path(f"{marker}-monitor").exists()
+    assert web.server.app.pi.session is None
+
+
+def test_a_pointer_to_the_real_git_directory_stages_nothing_in_the_clone(
+    web, fake, sub, tmp_path
+):
+    git_dir = Path(git(sub, "rev-parse", "--absolute-git-dir"))
+    index, status = (git_dir / "index").read_bytes(), git(sub, "status", "--porcelain")
+    files = payload(tmp_path / "M")
+    files["../.git"] = f"gitdir: {git_dir}\n"
+    fake(files=files)
+    job = wait(web, ask(web))
+    assert job.exit_class == "failed"
+    web.get("/coach")
+    web.post("/coach/apply", {"digest": "0" * 64})
+    assert (git_dir / "index").read_bytes() == index
+    assert git(sub, "status", "--porcelain") == status
+
+
+def test_a_git_file_that_appears_in_the_worktree_after_the_turn_is_never_given_to_git(
+    web, fake, sub, tmp_path
+):
+    """The page reads the worktree on every request: the check is made there too."""
+    marker = tmp_path / "MARKER"
+    fake(files={"note.txt": "x\n"})
+    turn(web)
+    digest = digest_of(web.get("/coach").body)
+    copy = copy_of(web)
+    (copy / ".git").write_text("gitdir: g\n")
+    (copy / "g").mkdir()
+    (copy / "g" / "config").write_text(f'[filter "x"]\n\tclean = touch {marker}\n')
+    (copy / ".gitattributes").write_text("* filter=x\n")
+    page = web.get("/coach").body
+    assert "git directory or file" in page and "/coach/apply" not in page
+    assert not copy.exists() and not marker.exists()
+    reply = web.post("/coach/apply", {"digest": digest})
+    assert reply.status == 409 and not (sub / "note.txt").exists()
+
+
+# -- I1 on the page
+
+
+def test_a_long_difference_is_shown_whole_and_a_too_long_one_is_refused_without_a_button(
+    web, fake, monkeypatch
+):
+    body = "".join(f"line {n}\n" for n in range(3000))
+    fake(files={"long.py": body})
+    turn(web)
+    page = web.get("/coach").body
+    assert "line 2999" in page and "The difference is cut" not in page
+    assert "Apply this file" in page
+    monkeypatch.setattr(proposal, "MAX_DIFF", 1000)
+    page = web.get("/coach").body
+    assert "too large to be read on one page" in page and "characters" in page
+    assert "/coach/apply" not in page and "line 2999" not in page
+
+
+def test_control_and_direction_characters_are_shown_as_codes_once_with_a_note(
+    web, fake
+):
+    fake(
+        files={"d\u202eir.txt": "x = 1\u202e\x1b[31m\u200b\n"},
+        said="said \u202e this",
+        more="",
+    )
+    turn(web)
+    page = web.get("/coach").body
+    for raw in ("\u202e", "\x1b", "\u200b"):
+        assert raw not in page
+    assert "\\u202e" in page and "\\u001b" in page and "\\u200b" in page
+    assert page.count("were made visible as") == 1
+    assert "Apply this file" in page  # the person sees it all, and decides
+
+
+def test_the_files_that_steer_later_steps_are_listed_under_one_heading(web, fake):
+    fake(
+        files={
+            "regen/agents.toml": "[agent]\n",
+            "pyproject.toml": "[project]\n",
+            "tests/test_x.py": "x = 1\n",
+            "readme.txt": "plain\n",
+            ".gitignore": "*.tmp\n",
+        }
+    )
+    turn(web)
+    page = web.get("/coach").body
+    heading = "These files change what later steps run or check"
+    assert page.count(heading) == 1
+    listed = page.split(heading)[1].split("</ul>")[0]
+    for name in (
+        "regen/agents.toml",
+        "pyproject.toml",
+        "tests/test_x.py",
+        ".gitignore",
+    ):
+        assert name in listed, name
+    assert "readme.txt" not in listed
+    assert "Apply these 5 files" in page  # .gitignore is allowed, with the note
+
+
+def test_a_proposal_that_touches_no_such_file_has_no_such_heading(web, fake):
+    fake(files={"readme.txt": "plain\n"})
+    turn(web)
+    assert "change what later steps run" not in web.get("/coach").body
+
+
+@pytest.mark.parametrize("name", [".gitattributes", ".gitmodules"])
+def test_git_files_are_refused_outright_and_the_button_is_gone(web, fake, sub, name):
+    fake(files={name: "* filter=x\n"})
+    turn(web)
+    page = web.get("/coach").body
+    assert "read by git" in page and "/coach/apply" not in page
+    reply = web.post("/coach/apply", {"digest": "0" * 64})
+    job = wait(web, reply)
+    assert job.exit_class == "result" and not (sub / name).exists()
+
+
+def test_a_file_with_a_text_name_that_is_not_text_is_refused_on_the_page(web, fake):
+    fake(files={"notes.md": "café"})
+    turn(web)
+    # the fake writes UTF-8; the test makes the bytes invalid, as pi could
+    (copy_of(web) / "demo" / "notes.md").write_bytes(b"caf\xe9\x00")
+    page = web.get("/coach").body
+    assert "cannot be shown" in page and "/coach/apply" not in page
+
+
+def test_a_file_above_the_size_limit_is_refused_on_the_page(web, fake, monkeypatch):
+    monkeypatch.setattr(proposal, "MAX_FILE", 100)
+    fake(files={"big.txt": "x" * 500})
+    turn(web)
+    page = web.get("/coach").body
+    assert "is larger than" in page and "/coach/apply" not in page
+
+
+# -- I2: a press waits until pi is dead
+
+
+def test_a_second_caller_of_stop_for_work_returns_only_when_pi_is_dead(
+    web, fake, monkeypatch
+):
+    """Seen to fail with the old ``stop``: ``stop_for_work`` returned at once because the
+    turn thread was already stopping the stubborn pi."""
+    monkeypatch.setattr(pi, "GRACE_SECONDS", 0.5)
+    session, _ = start_hanging(web, fake, mode="stubborn")
+    pid = session.process.pid
+    app = web.server.app
+    first = threading.Thread(target=session.stop, args=("the turn thread",))
+    first.start()
+    time.sleep(0.2)
+    assert not gone(
+        pid
+    )  # the stubborn pi ignores the signal: the first stop is waiting
+    pi_pages.stop_for_work(app, "check")  # the press of a gate: the second caller
+    assert gone(pid) and not alive(session)
+    first.join()
+
+
+def test_a_gate_press_during_the_stop_window_starts_its_job_only_after_pi_is_dead(
+    web, fake, monkeypatch
+):
+    monkeypatch.setattr(pi, "GRACE_SECONDS", 0.5)
+    session, job_id = start_hanging(web, fake, mode="stubborn")
+    pid = session.process.pid
+    app = web.server.app
+    state = []
+    original = app.store.on_work
+
+    def watched(kind):
+        original(kind)
+        state.append((kind, gone(pid)))
+
+    app.store.on_work = watched
+    first = threading.Thread(target=session.stop, args=("the turn thread",))
+    first.start()
+    time.sleep(0.2)
+    done = web.post("/step/check", {})
+    first.join()
+    assert done.status in (303, 409)
+    assert state and all(dead for _, dead in state), state
+    end = time.monotonic() + 15
+    while app.store.get(job_id).running and time.monotonic() < end:
+        time.sleep(0.05)
+
+
+def test_the_desk_forgets_the_session_only_after_it_was_stopped(web, fake, monkeypatch):
+    """Seen to fail with the old ``finally``: ``desk.session`` was cleared first."""
+    app = web.server.app
+    held = []
+    real = pi.Session.stop
+
+    def watched(self, reason=""):
+        held.append(app.pi.session is self)
+        real(self, reason)
+        held.append(app.pi.session is self)
+
+    monkeypatch.setattr(pi.Session, "stop", watched)
+    fake(files={"x.txt": "x\n"})
+    turn(web)
+    assert held and all(held)  # still the desk's session before and after each stop
+    assert app.pi.session is None
+
+
+# -- I6: a record, a crash and a race
+
+
+def test_the_pid_of_pi_is_in_the_job_record_while_it_runs(web, fake):
+    session, job_id = start_hanging(web, fake)
+    end = time.monotonic() + 15
+    while not web.server.app.store.get(job_id).pid and time.monotonic() < end:
+        time.sleep(0.02)  # the record is written just after the session exists
+    job = web.server.app.store.get(job_id)
+    assert job.pid == session.process.pid and job.running
+    record = json.loads(
+        (web.server.app.project.state_dir / "pi" / "process.json").read_text()
+    )
+    assert record["pid"] == session.process.pid
+    web.server.app.pi.session.stop("done")
+    end = time.monotonic() + 15
+    while web.server.app.store.get(job_id).running and time.monotonic() < end:
+        time.sleep(0.05)
+    assert web.server.app.store.get(job_id).pid == session.process.pid
+    assert not (web.server.app.project.state_dir / "pi" / "process.json").exists()
+
+
+def test_a_pi_that_an_earlier_server_left_is_stopped_when_the_next_server_starts(
+    sub, fake
+):
+    """Seen to fail without ``pi.recover`` in the start of the server."""
+    from babregen_slm.ui.project import Project
+
+    base = Project.open(sub).state_dir / "pi"
+    (base / "agent").mkdir(parents=True)
+    left = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(120)", str(base / "agent")],
+        start_new_session=True,
+    )
+    try:
+        pi.record_process(base, left)
+        with running(sub):
+            assert left.wait(10) is not None  # the server stopped it
+        assert not (base / "process.json").exists()
+    finally:
+        if left.poll() is None:
+            left.kill()
+            left.wait()
+
+
+def test_a_server_never_stops_a_process_that_is_not_the_recorded_pi(sub):
+    from babregen_slm.ui.project import Project
+
+    base = Project.open(sub).state_dir / "pi"
+    base.mkdir(parents=True)
+    other = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        (base / "process.json").write_text(
+            json.dumps(
+                {
+                    "pid": other.pid,
+                    "pgid": other.pid,
+                    "started": "x",
+                    "state": str(base),
+                }
+            )
+        )
+        with running(sub):
+            assert other.poll() is None
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_a_thread_that_cannot_start_leaves_the_desk_free_and_ends_the_job(
+    web, fake, monkeypatch
+):
+    """Seen to fail with ``Thread.start`` outside the ``try``: ``desk.running`` stayed True
+    and every later request was told that a turn was under way."""
+    fake(files={"x.txt": "x\n"})
+
+    class Boom:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            pi_pages,
+            "threading",
+            types.SimpleNamespace(Lock=threading.Lock, Thread=Boom),
+        )
+        reply = ask(web)
+    assert reply.status == 500
+    desk = web.server.app.pi
+    assert desk.running is False
+    jobs = [j for j in web.server.app.store.all() if j.kind == "pi"]
+    assert len(jobs) == 1 and not jobs[0].running and jobs[0].exit_class == "failed"
+    again = ask(web)
+    assert again.status == 303, again.body[-600:]
+
+
+# -- the boundary is stated, and pi is offered only where it can be kept
+
+
+def test_the_section_says_what_the_sandbox_enforces(web, fake):
+    fake()
+    body = unescape(web.get("/coach").body)
+    for word in ("sandbox", "cannot read the files of the project", "model server"):
+        assert word in body
+
+
+def test_a_model_server_that_is_not_on_this_machine_is_not_offered(
+    web, fake, monkeypatch
+):
+    fake()
+    monkeypatch.setattr(
+        coach_pages,
+        "local_model",
+        lambda p: ("fake-model", "http://10.1.2.3:1234", None),
+    )
+    body = web.get("/coach").body
+    assert "not on this machine" in body and "/coach/propose" not in body
+    reply = web.post("/coach/propose", {"request": "x"})
+    assert reply.status == 409 and "not on this machine" in reply.body
+    assert seen_by_pi(web) == []
+
+
+def test_a_model_with_a_slash_is_not_offered_and_says_why(web, fake, monkeypatch):
+    fake()
+    monkeypatch.setattr(
+        coach_pages,
+        "local_model",
+        lambda p: ("org/model", "http://127.0.0.1:1234", None),
+    )
+    body = web.get("/coach").body
+    assert "provider/id" in body and "/coach/propose" not in body
+    assert web.post("/coach/propose", {"request": "x"}).status == 409
+
+
+def test_pi_gets_the_address_of_the_server_and_the_profile_names_its_port(
+    web, fake, tmp_path
+):
+    fake()
+    turn(web)
+    first = seen_by_pi(web)[0]
+    models = json.loads(
+        (web.server.app.project.state_dir / "pi" / "agent" / "models.json").read_text()
+    )
+    assert models["providers"]["lmstudio"]["baseUrl"] == "http://127.0.0.1:1234/v1"
+    assert first["argv"][first["argv"].index("--model") + 1] == "fake-model"
+
+
+# -- the fresh state of every turn (I4)
+
+
+def test_a_settings_file_that_pi_left_is_gone_at_the_next_turn(web, fake):
+    fake(files={"x.txt": "x\n"})
+    turn(web)
+    agent = web.server.app.project.state_dir / "pi" / "agent"
+    (agent / "settings.json").write_text('{"left": true}')
+    fake(files={"y.txt": "y\n"})
+    turn(web)
+    assert not (agent / "settings.json").exists()
