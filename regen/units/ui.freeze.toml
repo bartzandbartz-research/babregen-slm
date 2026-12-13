@@ -216,3 +216,13 @@ note = ""
 ref = "CHANGELOG.md"
 kind = "doc"
 note = "names the module in the entry of the change"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/pi_pages.py"
+kind = "code"
+note = "the notice of a frozen study above a proposal"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_pi_pages.py"
+kind = "test"
+note = ""

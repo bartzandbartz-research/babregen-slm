@@ -27,7 +27,7 @@ from test_ui_look_in_a_browser import highlighted
 from ui_client import Client, running
 
 from babregen_slm import pi, proposal
-from babregen_slm.ui import coach_pages, pi_pages
+from babregen_slm.ui import coach_pages, freeze, pi_pages, state
 
 pytestmark = [
     pytest.mark.regen,
@@ -1127,3 +1127,85 @@ def test_the_programs_that_pi_runs_are_found_through_the_first_line_of_its_scrip
         (tmp_path / "missing").resolve(),
         node.resolve(),
     ]
+
+
+# --- a frozen study that is not finished, and the place of the section -------------------
+
+NOTICE = (
+    "The study is frozen at the tag study-v1 and is not finished. A commit of these "
+    "files before the last run has ended is a deviation from the protocol record. "
+    "Applying writes the files and commits nothing."
+)
+
+
+def freeze_it(monkeypatch, finished: bool = False) -> None:
+    """The project is frozen at the tag study-v1; its study is finished or not."""
+    monkeypatch.setattr(
+        pi_pages,
+        "studyplan",
+        types.SimpleNamespace(load_ui=lambda root: types.SimpleNamespace(protocol="p")),
+    )
+    monkeypatch.setattr(freeze, "record_tags", lambda root, rid: (("study-v1",), "abc"))
+    monkeypatch.setattr(
+        state, "study_state", lambda *a, **k: types.SimpleNamespace(finished=finished)
+    )
+
+
+def test_a_frozen_study_that_is_not_finished_gets_a_notice_above_the_files_and_keeps_the_button(
+    web, fake, monkeypatch
+):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    freeze_it(monkeypatch)
+    page = web.get("/coach").body
+    assert NOTICE in page and 'class="about"' in page
+    assert page.index(NOTICE) < page.index("demo/note.txt: new")
+    assert "Apply this file to the project" in page
+    assert highlighted(page) == 1 and "style=" not in page
+    job = wait(web, web.post("/coach/apply", {"digest": digest_of(page)}))
+    assert job.exit_class == "ok"
+    assert NOTICE in web.get(f"/jobs/{job.id}").body
+
+
+def test_a_project_that_is_not_frozen_gets_no_notice(web, fake):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    page = web.get("/coach").body
+    assert "is frozen at the tag" not in page
+    job = wait(web, web.post("/coach/apply", {"digest": digest_of(page)}))
+    assert "is frozen at the tag" not in web.get(f"/jobs/{job.id}").body
+
+
+def test_a_frozen_study_that_is_finished_gets_no_notice(web, fake, monkeypatch):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    freeze_it(monkeypatch, finished=True)
+    assert "is frozen at the tag" not in web.get("/coach").body
+
+
+def test_a_waiting_proposal_comes_before_what_the_model_is_told(web, fake):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    page = web.get("/coach").body
+    here = page.index("<h2>Let the coach propose changes</h2>")
+    told = page.index("<summary>What the model is told</summary>")
+    assert here < told < page.index("<h2>Ask about the next action</h2>")
+    assert page.index("Apply this file") < told
+    assert page.index('<pre class="log">') < here  # the situation is the introduction
+    assert page.index("Let the coach propose") > page.index("It opens no file")
+
+
+def test_without_a_proposal_the_prompt_is_in_a_closed_details_and_the_order_is_as_before(
+    web, fake
+):
+    from html import escape
+
+    from babregen_slm.coach import SYSTEM_PROMPT
+
+    fake()
+    page = web.get("/coach").body
+    told = page.index("<details><summary>What the model is told</summary>")
+    assert told < page.index("<h2>Let the coach propose changes</h2>")
+    assert "<h2>What the model is told</h2>" not in page and "<details open" not in page
+    opened = page[told : page.index("</details>", told)]
+    assert escape(SYSTEM_PROMPT) in opened and "Sources of the excerpts" in opened

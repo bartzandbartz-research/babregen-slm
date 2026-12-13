@@ -16,6 +16,7 @@ public = [
     "TURN_SECONDS",
     "Desk",
     "desk_of",
+    "frozen_notice",
     "section",
     "stop_for_work",
     "unavailable",
@@ -27,8 +28,10 @@ depends_on = [
     "babregen_slm.proposal",
     "babregen_slm.ui.agents",
     "babregen_slm.ui.coach_pages",
+    "babregen_slm.ui.freeze",
     "babregen_slm.ui.html",
     "babregen_slm.ui.jobs",
+    "babregen_slm.ui.state",
     "babregen_slm.ui.web",
 ]
 evaluations = ["tests/test_regen_eval_ui_pi_pages.py"]
@@ -152,7 +155,9 @@ that pi can take, the model server is on this machine and pi may run. The text o
 shown escaped, with control characters and signs of direction made visible, and never becomes a
 command, an argument, a path or a button. Every route passes the checks of the server. The one
 filled button of the page is Ask for a proposal while there is no proposal and the Apply button
-while there is one."""
+while there is one. While a proposal waits or the notice of a turn is shown, the section comes
+first on the page, and a frozen study that is not finished gets a notice above the files and on
+the page of the press, which is no refusal."""
 reason = """
 The text of a model is untrusted, and a page with two filled buttons hides the one that matters.
 Where the boundary cannot be kept, pi is not offered rather than offered without it."""
@@ -168,6 +173,11 @@ evaluations = [
     "test_a_model_server_that_is_not_on_this_machine_is_not_offered",
     "test_a_model_with_a_slash_is_not_offered_and_says_why",
     "test_pi_gets_the_address_of_the_server_and_the_profile_names_its_port",
+    "test_a_frozen_study_that_is_not_finished_gets_a_notice_above_the_files_and_keeps_the_button",
+    "test_a_project_that_is_not_frozen_gets_no_notice",
+    "test_a_frozen_study_that_is_finished_gets_no_notice",
+    "test_a_waiting_proposal_comes_before_what_the_model_is_told",
+    "test_without_a_proposal_the_prompt_is_in_a_closed_details_and_the_order_is_as_before",
 ]
 decisions = ["interface-from-babregen"]
 

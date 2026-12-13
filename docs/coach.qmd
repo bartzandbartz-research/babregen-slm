@@ -56,8 +56,9 @@ finds the command.
 The answer ends with the sources of the excerpts, for example
 "From: babregen docs/commands.qmd, section gate". The list is made from the search and not
 from the text of the model, so a model cannot invent a source. The page of the job that
-holds the answer shows the excerpts too. The page "Coach" shows the whole text that the model
-is given for the button "Explain this step", with its excerpts and their sources. With
+holds the answer shows the excerpts too. The page "Coach" holds the whole text that the model
+is given for the button "Explain this step", with its excerpts and their sources, in a
+closed element "What the model is told" that you open to read it. With
 `--mock-model` the mock answer lists the excerpts that it was given, so the path can be seen
 without a model.
 
@@ -252,7 +253,17 @@ looks for the program on the `PATH` and never starts it, not even to ask for its
    keeps it in a record next to the copy. The page "Coach" shows that record: the
    difference of the copy against its commit, the list of the changed files, and one button:
    "Apply these N files to the project". A new file is shown as a difference too. A request
-   for the page reads the record. It walks no copy and discards nothing.
+   for the page reads the record. It walks no copy and discards nothing. While a proposal
+   waits, or the notice of a turn is shown, the section "Let the coach propose changes" is
+   the first section of the page after the short introduction, so the button needs no
+   scrolling. Without a proposal it stands after the closed element "What the model is
+   told". If the study is frozen and not finished, a notice above the list of the files
+   says: "The study is frozen at the tag ... and is not finished. A commit of these files
+   before the last run has ended is a deviation from the protocol record. Applying writes
+   the files and commits nothing." The protocol of a study says that no commit touches the
+   package outside `regen/runs/` until the last run has ended. The notice is no refusal.
+   The button stays, because you decide and may work on a deviation on purpose. The page
+   of the press repeats the notice.
 7. The press reads the copy again, compares its digest with the one that the page showed,
    and writes exactly those bytes into your project and nothing else. It commits nothing. You look at the files and commit them through the normal
    pages. A second button, "Discard the proposal", removes the copy without a change.

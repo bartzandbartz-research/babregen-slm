@@ -267,9 +267,12 @@ def coach_page(request: Request) -> Response:
             f'<p class="note">{html.esc(now.what.capitalize())} is blinded. Output that you '
             "paste is not passed to the model; the fixed list of known failures answers.</p>"
         )
-    parts += _told(now)
-    if request.app.proposals is not None:
-        parts.append(request.app.proposals(request, now))
+    told = _told(now)
+    if request.app.proposals is None:
+        parts += told
+    else:
+        offer, first = request.app.proposals(request, now)
+        parts += [offer, *told] if first else [*told, offer]
     parts.append("<h2>Ask about the next action</h2>")
     parts.append(
         html.form(
@@ -314,7 +317,8 @@ def coach_page(request: Request) -> Response:
 
 def _told(now: Situation) -> list[str]:
     """What the model is told when the button "Explain this step" is pressed: the system
-    text and the whole prompt, with the excerpts and their sources. A question of your
+    text and the whole prompt, with the excerpts and their sources, in a closed
+    ``<details>`` element so that the forms below it need no scrolling. A question of your
     own gets excerpts of its own, which its answer shows. While a gate or a coding is blinded or a
     step runs the model is not asked and no excerpt is searched, so none is shown."""
     if now.blinded or now.busy:
@@ -325,16 +329,16 @@ def _told(now: Situation) -> list[str]:
         or "<li>no page of the documentation matches</li>"
     )
     return [
-        "<h2>What the model is told</h2>",
         (
+            "<details><summary>What the model is told</summary>"
             '<p class="note">This is the whole text for the button Explain this step: '
             "the rules, then the lines above, the excerpts and the fixed question. A "
             "question of your own gets excerpts of its own, and its answer lists "
             "them.</p>"
-        ),
-        f'<pre class="log">{html.esc(SYSTEM_PROMPT)}</pre>',
-        f'<pre class="log">{html.esc(prompt)}</pre>',
-        f"<p>Sources of the excerpts:</p><ul>{found}</ul>",
+            f'<pre class="log">{html.esc(SYSTEM_PROMPT)}</pre>'
+            f'<pre class="log">{html.esc(prompt)}</pre>'
+            f"<p>Sources of the excerpts:</p><ul>{found}</ul></details>"
+        )
     ]
 
 

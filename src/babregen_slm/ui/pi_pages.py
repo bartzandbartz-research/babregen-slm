@@ -39,12 +39,13 @@ import shutil
 import threading
 from pathlib import Path
 
+from babregen import studyplan
 from babregen._tools import ConfigurationError
 
 import babregen_slm.pi as pi  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 import babregen_slm.proposal as proposal  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 from babregen_slm.coach import Situation
-from babregen_slm.ui import agents, coach_pages, html
+from babregen_slm.ui import agents, coach_pages, freeze, html, state
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.web import (
     App,
@@ -61,6 +62,7 @@ __all__ = [
     "TURN_SECONDS",
     "Desk",
     "desk_of",
+    "frozen_notice",
     "section",
     "stop_for_work",
     "unavailable",
@@ -538,13 +540,16 @@ def post_apply(request: Request) -> Response:
         )
         _discard(app, desk)
         desk.notice = ""
+        message = (
+            f"{_files(len(done))} copied from the proposal of pi into the project. Nothing "
+            "is committed: look at the files and commit them through the pages as usual."
+        )
+        if frozen := frozen_notice(app):
+            message += " " + frozen
         return Outcome(
             "ok",
             f"{_files(len(done))} applied",
-            message=(
-                f"{_files(len(done))} copied from the proposal of pi into the project. Nothing "
-                "is committed: look at the files and commit them through the pages as usual."
-            ),
+            message=message,
             files=tuple(pi.shown_name(p) for p in here),
             tables=(
                 {
@@ -613,8 +618,51 @@ def _ask(request: Request, filled: bool, held: bool) -> str:
     return note + (_lead(form) if filled else form)
 
 
-def section(request: Request, now: Situation) -> str:
-    """The section "Let the coach propose changes" of the page of the coach.
+def frozen_notice(app: App) -> str:
+    """The sentence that a frozen study that is not finished gets above a proposal.
+
+    The protocol of a study says that until the last run has ended no commit touches the
+    package outside ``regen/runs/``. A proposal is a notice and no refusal: the person
+    decides and may work on a deviation on purpose.
+
+    Returns:
+        str: The sentence as plain text; ``""`` if the project is not frozen (the tags of
+        `babregen_slm.ui.freeze.record_tags`, as for `babregen_slm.ui.routes`), the study is
+        finished (`babregen_slm.ui.state.StudyState.finished`), or ``regen/ui.toml`` does
+        not load.
+    """
+    root = app.project.root
+    try:
+        protocol = studyplan.load_ui(root).protocol
+        tags = freeze.record_tags(root, protocol)[0] if protocol else ()
+    except ConfigurationError:
+        return ""
+    if not tags:
+        return ""
+    study = state.study_state(app.project)
+    if study is not None and study.finished:
+        return ""
+    return (
+        f"The study is frozen at the tag {', '.join(tags)} and is not finished. A commit "
+        "of these files before the last run has ended is a deviation from the protocol "
+        "record. Applying writes the files and commits nothing."
+    )
+
+
+def _waits(app: App, desk: Desk) -> bool:
+    """Whether a proposal waits or a notice of a turn is shown: the section then comes
+    first on the page."""
+    if desk.notice:
+        return True
+    found = _stored(app) if desk.base and not desk.running else None
+    return bool(found and found.get("count"))
+
+
+def section(request: Request, now: Situation) -> tuple[str, bool]:
+    """The section "Let the coach propose changes" of the page of the coach, and whether it
+    comes first on the page, because a proposal waits or the notice of a turn is shown
+    (`babregen_slm.ui.coach_pages.coach_page` puts it before the text that the model is
+    told).
 
     The one filled control of the page is the button of this section: "Ask for a proposal"
     while there is no proposal, "Apply ..." while there is one that may be applied. Every
@@ -622,6 +670,11 @@ def section(request: Request, now: Situation) -> str:
     without a model in the plan, with a model server that is not on this machine, or where
     pi may not run, there is no form at all.
     """
+    app = request.app
+    return _section(request, now), _waits(app, desk_of(app))
+
+
+def _section(request: Request, now: Situation) -> str:
     app = request.app
     desk = desk_of(app)
     parts = ["<h2>Let the coach propose changes</h2>"]
@@ -687,7 +740,14 @@ def _proposal(request: Request, found: dict) -> str:
     """The proposal as the record of the turn holds it: the list, the files that steer, the
     difference, the reasons of a refusal and the button. Every name is made visible."""
     count = int(found.get("count", 0))
-    parts = [f"<h3>{html.esc(_files(count).capitalize())} changed in the worktree</h3>"]
+    parts = []
+    if frozen := frozen_notice(request.app):
+        parts.append(
+            f'<div class="about" id="study-frozen"><p>{html.esc(frozen)}</p></div>'
+        )
+    parts.append(
+        f"<h3>{html.esc(_files(count).capitalize())} changed in the worktree</h3>"
+    )
     seen = bool(found.get("seen"))
     items = []
     for item in found["files"]:

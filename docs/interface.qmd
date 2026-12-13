@@ -27,7 +27,7 @@ run of a step, with an address that still works after the server was restarted.
 | a job | `/jobs/<id>` | the result of one action |
 | a gate or coding directory | `/review/<id>/` | the stage of the directory and its next action |
 | a rating page or coding page | `/review/<id>/<page>.html` | the page that babregen wrote, served unchanged |
-| Coach | `/coach` | what the coach is told, and its three forms |
+| Coach | `/coach` | what the coach is told, its three forms, and the proposals of pi |
 
 : The pages of the interface. {#tbl-ui-pages}
 
@@ -495,7 +495,11 @@ It opens no file of a study ([the coach](coach.qmd)).
 : The states of the panel of the coach. {#tbl-ui-coach-panel}
 
 The link "Write down a deviation" at the foot of the panel opens the page `/coach`. That
-page shows the lines that the coach is told and has three forms. "Ask about the next
+page shows the lines that the coach is told. The whole text that the model is given is in a
+closed element "What the model is told". Where a proposal of pi waits, the section "Let the
+coach propose changes" comes first, before that element, and a frozen study that is not
+finished gets a notice above the files of the proposal ([the coach](coach.qmd)). The page
+has three forms. "Ask about the next
 action" takes a question. "Explain a failed command" takes the output of a command as the
 terminal printed it. "Write down a deviation" takes the number of a clause and the words of
 the person. Its button "Append the deviation to" with the name of the file appends one

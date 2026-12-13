@@ -67,7 +67,8 @@ class App:
         ended (Ended | None): How the last chain ended, for the page Study.
         proposals (Callable | None): The section of the page of the coach that offers
             proposals of changes: a function of the request and the situation that returns
-            HTML; ``None`` without it.
+            the HTML and whether the section comes first on the page, because a proposal
+            or a notice of pi waits; ``None`` without it.
         pi (Desk | None): What the server knows of pi (`babregen_slm.ui.pi_pages`); made on
             first use.
     """
@@ -79,7 +80,7 @@ class App:
     coach_job: str = ""
     chain: Chain | None = None
     ended: Ended | None = None
-    proposals: Callable[[Request, Situation], str] | None = None
+    proposals: Callable[[Request, Situation], tuple[str, bool]] | None = None
     pi: Desk | None = None
 
 
