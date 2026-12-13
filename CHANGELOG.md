@@ -36,6 +36,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A file larger than the cap is a problem without being read. Directories count toward `MAX_ENTRIES`, and `MAX_DEPTH` (64) limits the depth.
   - A request for the page "Coach" no longer walks the copy or discards anything. The proposal is made once when the turn ends and kept in `proposal.json` next to the copy (`proposal.describe`). A bad copy is discarded by the job or by a press.
   - A deeply nested JSON line from pi is an invalid line and no `RecursionError`. `pi.recover` compares resolved paths in both directions, so a state directory reached through a link is found in the command line.
+
+## [0.3.0] - 2026-12-13
+
+### Fixed
 - Two findings of a look in a browser. Before the freeze the row "protocol record" of the setup page names the record that the freeze writes (`my-study`, from `templates/study/protocol.toml`, state "by the freeze") and no longer the older record that `regen/ui.toml` names, which the row took first when its file existed (`detected._protocol` asks for the pending freeze first). After the freeze, a notice with the number of the commands of `regen/agents.toml` that wait for an approval and `agents.RESTART_SENTENCE` stays on the result page of the push, on the setup page, and on the page Study until all are approved (`freeze_pages.approval_notice`, new). It is a note and no control: Prepare, Calibrate, Run and Reproduce stay pressable, and the Gate and Coding parts keep their refusal.
 - The review of the interface (2026-12-13), fifteen findings:
   - One chain per part: `chain.press` tests and sets `App.chain` under a lock, so two simultaneous presses start one chain, and the second gets the refusal of a second press. The loop looks at "Stop after this step" at the top of every pass, also after waiting for another action, so a stop is never lost. A step that ends `ok` and leaves the state of the study as it was ends the chain as failed ("... ended without changing the study; the part stops here.") instead of running again.
