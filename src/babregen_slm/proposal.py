@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import stat
+import tempfile
 import unicodedata
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
@@ -108,8 +109,32 @@ _STEERING_NAMES = (
     ".pre-commit-config.yaml", "package.json", ".gitlab-ci.yml",
 )  # fmt: skip
 _STEERING_DIRECTORIES = (".github", ".vscode", ".idea")
-_TOOL_DIRECTORIES = (".venv", "node_modules", "__pycache__", ".tox", ".nox", ".direnv")
-"""The directories of tools, below which a proposal never writes, ignored or not."""
+_TOOL_DIRECTORIES = (
+    ".venv", "venv", "env", "node_modules", "__pycache__", ".tox", ".nox", ".direnv",
+    "site-packages", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".cache", "dist",
+    "build", ".eggs",
+)  # fmt: skip
+"""The directories of tools, below which a proposal never writes, ignored or not. A part of
+a path that ends in ``.egg-info`` is one too (`_is_tool`)."""
+
+_TEMPORARY = ".babregen-slm-"
+"""The start of the name of every temporary file of the press (`apply`). A proposal never
+names a path whose last part starts with it."""
+
+
+def _is_tool(part: str) -> bool:
+    """Whether a part of a path is the directory of a tool, in any case."""
+    folded = _fold(part)
+    return folded in _TOOL_DIRECTORIES or folded.endswith(".egg-info")
+
+
+def _runs_at_start(name: str) -> bool:
+    """Whether the file `name` is read by Python when it starts: ``*.pth``,
+    ``sitecustomize*`` and ``usercustomize*``."""
+    folded = _fold(name)
+    return folded.endswith(".pth") or folded.startswith(
+        ("sitecustomize", "usercustomize")
+    )
 
 
 class Violation(PiError):
@@ -849,7 +874,10 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
     ``regen/runs`` or ``regen/decisions``, one that resolves there, a name with a control,
     direction or zero-width character or a space at the edge of a part, a path below the
     directory of a tool (``.venv``, ``node_modules``, ``__pycache__``, ``.tox``, ``.nox``,
-    ``.direnv``), a path that the clone ignores, a link or a submodule, a file of the clone
+    ``.direnv``, ``venv``, ``env``, ``site-packages``, ``dist``, ``build``, the caches and
+    ``*.egg-info``, also where a link in the clone leads there), a file that Python reads at
+    start (``*.pth``, ``sitecustomize*``, ``usercustomize*``), a name that starts with
+    ``.babregen-slm-``, a path that the clone ignores, a link or a submodule, a file of the clone
     that would become a directory and the reverse, and a target that changed in the clone
     since the copy was made.
 
@@ -902,15 +930,30 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
         if name := _forbidden(rel):
             found.append(f"{shown} lies below {name}/, which a proposal never changes.")
             continue
-        if tool := next((p for p in pure.parts if _fold(p) in _TOOL_DIRECTORIES), None):
+        if tool := next((p for p in PurePosixPath(rel).parts if _is_tool(p)), None):
             found.append(
                 f"{shown} lies below {shown_name(tool)}/, a directory of a tool, which a proposal never changes."
+            )
+            continue
+        if _fold(pure.name).startswith(_TEMPORARY):
+            found.append(
+                f"{shown} is named like a temporary file of the press, which a proposal never changes."
+            )
+            continue
+        if _runs_at_start(pure.name):
+            found.append(
+                f"{shown} is read by Python when it starts, and runs code because of it. A proposal never changes it."
             )
             continue
         target = top / path
         resolved = target.parent.resolve()
         if project not in resolved.parents and resolved != project:
             found.append(f"{shown} resolves to a place outside the project.")
+            continue
+        if any(_is_tool(p) for p in resolved.relative_to(project).parts):
+            found.append(
+                f"{shown} resolves to a directory of a tool, which a proposal never changes."
+            )
             continue
         if any(resolved == g or g in resolved.parents for g in guarded) or _forbidden(
             resolved.relative_to(project).as_posix()
@@ -959,6 +1002,19 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
     return found
 
 
+def _mode_of(change: Change, before: tuple[bytes, int] | None, mask: int) -> int:
+    """The permission bits of a file that `apply` writes. A new file gets 0644 or 0755, as
+    the umask of the process allows. A changed file keeps the bits it has, except for the
+    executable ones, which follow the mode of the proposal: none for 100644, and for 100755
+    one for each class that may read. Never a setuid, setgid or sticky bit."""
+    if before is None:
+        return (0o755 if change.mode == _EXECUTABLE else 0o644) & ~mask
+    bits = before[1] & 0o666
+    if change.mode == _EXECUTABLE:
+        bits |= (bits & 0o444) >> 2
+    return bits
+
+
 def _restore(target: Path, content: bytes, mode: int) -> None:
     """Put the bytes and the mode that `target` had back."""
     target.write_bytes(content)
@@ -978,8 +1034,10 @@ def apply(
     The first phase decides: the root of the copy is still the one that was made, the digest
     is the one that the person saw, and `refusals` finds nothing, which includes that no
     file would become a directory and no directory a file. Then every new content is written
-    to a file next to its target, so that a full disk stops the work before any target is
-    touched. The second phase replaces and deletes the targets. If it fails, each file that
+    to a file next to its target, made by ``tempfile.mkstemp`` with a random name that starts
+    with ``.babregen-slm-`` (so that it is no path of the proposal and no file that exists),
+    so that a full disk stops the work before any target is touched. A changed file keeps its
+    permission bits, except that the executable bits follow the mode of the proposal. The second phase replaces and deletes the targets. If it fails, each file that
     was touched is put back in a try of its own, the directories that were made are removed,
     and a file that cannot be put back is reported.
 
@@ -1021,6 +1079,8 @@ def apply(
     made: list[Path] = []
     parts: dict[Path, Path] = {}
     touched: list[Path] = []
+    mask = os.umask(0)
+    os.umask(mask)
     done: list[str] = []
     try:
         for change in proposal.changes:
@@ -1031,15 +1091,17 @@ def apply(
                 if not (top / parent).exists():
                     (top / parent).mkdir()
                     made.append(top / parent)
-            part = target.with_name(f".{target.name}.proposal")
-            parts[target] = part
-            descriptor = os.open(
-                part,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                0o755 if change.mode == _EXECUTABLE else 0o644,
+            descriptor, name = tempfile.mkstemp(
+                dir=target.parent, prefix=_TEMPORARY, suffix=".tmp"
             )
+            part = Path(name)
+            parts[target] = part
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(proposal.data[change.path])
+                os.fchmod(
+                    handle.fileno(),
+                    _mode_of(change, saved[target], mask),
+                )
         for change in proposal.changes:
             target = top / change.path
             touched.append(target)

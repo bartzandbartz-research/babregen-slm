@@ -56,12 +56,9 @@ def test_without_a_sandbox_no_start_line_and_no_session_exist(tmp_path, monkeypa
     monkeypatch.setattr(pi, "sandbox", lambda: "none")
     with pytest.raises(pi.Refused, match="sandbox of macOS"):
         pi.start_line(
-            "/usr/bin/pi",
-            tmp_path,
-            "m",
-            tmp_path / "p",
-            "(version 1)\n(deny file-write*)\n",
-        )
+            "/usr/bin/pi", tmp_path, "m", tmp_path / "p",
+            tmp_path / "pi", [], tmp_path / "approvals", 1234,
+        )  # fmt: skip
     with pytest.raises(pi.Refused):
         pi.Session.start(
             lambda *a: None,

@@ -62,9 +62,24 @@ def runner(tmp_path):
     store.runner.stop()
 
 
+KEEP = [Path(sys.executable)]
+"""The interpreter of the fake pi: it may lie in a secret place of the real home (a Python
+that ``uv`` installed in ``~/.local/share``), and `keep` leaves it readable."""
+
+
 def rules(tmp_path, hidden=(), port=1234) -> str:
     """The profile for the directory ``<tmp_path>/pi``, as the pages make it."""
-    return pi.profile(tmp_path / "pi", list(hidden), tmp_path / "approvals", port)
+    return pi.profile(
+        tmp_path / "pi", list(hidden), tmp_path / "approvals", port, keep=KEEP
+    )
+
+
+def launch(tmp_path, executable, agent, model, prompt, hidden=()):
+    """`pi.start_line` with the arguments of the profile that `rules` writes."""
+    return pi.start_line(
+        executable, agent, model, prompt,
+        tmp_path / "pi", list(hidden), tmp_path / "approvals", 1234, keep=KEEP,
+    )  # fmt: skip
 
 
 def start(runner, tmp_path, cwd=None, hidden=(), **behaviour):
@@ -76,9 +91,7 @@ def start(runner, tmp_path, cwd=None, hidden=(), **behaviour):
     made = pi.prepare(base, "http://127.0.0.1:1234", "m-1", None)
     work = base / "worktree"
     work.mkdir(exist_ok=True)
-    argv = pi.start_line(
-        str(exe), made.agent, "m-1", made.prompt, rules(tmp_path, hidden)
-    )
+    argv = launch(tmp_path, str(exe), made.agent, "m-1", made.prompt, hidden)
     session = pi.Session.start(
         runner.spawn,
         argv,
@@ -111,14 +124,14 @@ def _sandbox_of_the_tests(monkeypatch):
     )
 
 
-def line(tmp_path, model="m-1", agent=None) -> list[str]:
+def line(tmp_path, model="m-1", agent=None) -> pi.StartLine:
     agent = agent or tmp_path / "pi" / "agent"
-    return pi.start_line(
+    return launch(
+        tmp_path,
         "/usr/bin/pi",
         agent,
         model,
         tmp_path / "pi" / "agent" / "system-prompt.md",
-        rules(tmp_path),
     )
 
 
@@ -156,7 +169,7 @@ def test_a_path_that_is_not_absolute_or_begins_with_a_dash_is_refused(tmp_path, 
     with pytest.raises(pi.Refused):
         line(tmp_path, agent=path)
     with pytest.raises(pi.Refused):
-        pi.start_line("-pi", tmp_path, "m", tmp_path / "p", rules(tmp_path))
+        launch(tmp_path, "-pi", tmp_path, "m", tmp_path / "p")
 
 
 def test_the_environment_of_pi_holds_its_own_home_and_nothing_secret(
@@ -567,7 +580,9 @@ def test_the_guards_are_read_without_git(repo, monkeypatch):
 
 def test_the_line_begins_with_the_sandbox_and_the_profile_is_one_argument(tmp_path):
     argv = line(tmp_path)
-    assert argv[:2] == [pi.SANDBOX_EXEC, "-p"] and argv[2].startswith("(version 1)\n")
+    assert list(argv[:2]) == [pi.SANDBOX_EXEC, "-p"] and argv[2].startswith(
+        "(version 1)\n"
+    )
     assert argv[3] == "/usr/bin/pi" and argv.count("(version 1)\n") == 0
     assert pi.SANDBOX_EXEC == "/usr/bin/sandbox-exec"
 
@@ -576,16 +591,6 @@ def test_without_a_sandbox_no_line_is_made(tmp_path, monkeypatch):
     monkeypatch.setattr(pi, "sandbox", lambda: "none")
     with pytest.raises(pi.Refused, match="sandbox of macOS"):
         line(tmp_path)
-
-
-@pytest.mark.parametrize(
-    "rules_text", ["", "(version 1)\n(allow default)\n", "x\n(deny file-write*)"]
-)
-def test_a_text_that_is_no_profile_that_denies_writing_is_no_profile(
-    tmp_path, rules_text
-):
-    with pytest.raises(pi.Refused):
-        pi.start_line("/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", rules_text)
 
 
 def test_a_session_cannot_be_started_with_a_line_that_is_not_made_by_start_line(
@@ -1010,53 +1015,11 @@ def test_recover_compares_the_resolved_paths_both_ways(tmp_path, through):
             process.wait()
 
 
-# -- the session checks the profile it is given
+# -- the session starts only a line that start_line made
 
 
-REQUIRED = [
-    "(deny file-write*)", "(deny file-read-data", "(deny file-read* file-write*",
-    "(deny network*)", "(allow network-outbound", "(deny signal)",
-    "(deny mach-lookup (global-name-prefix", "(deny process-exec",
-    "(deny file-write-unlink",
-]  # fmt: skip
-
-
-@pytest.mark.parametrize("prefix", REQUIRED)
-def test_a_profile_without_a_rule_that_the_design_relies_on_is_refused_by_both_functions(
-    tmp_path, runner, prefix
-):
-    """Seen to fail: only ``(deny file-write*)`` was looked for."""
-    kept = [x for x in rules(tmp_path).splitlines() if not x.startswith(prefix)]
-    weak = "\n".join(kept) + "\n"
-    assert len(kept) < len(rules(tmp_path).splitlines())
-    with pytest.raises(pi.Refused):
-        pi.start_line("/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", weak)
-    spawned = []
-    argv = [pi.SANDBOX_EXEC, "-p", weak, "/usr/bin/pi"]
-    with pytest.raises(pi.Refused):
-        pi.Session.start(
-            lambda *a: spawned.append(a), argv, tmp_path, {}, None, runner.release
-        )
-    assert spawned == []
-
-
-def test_a_profile_whose_guards_come_before_the_allowances_is_refused(tmp_path, runner):
-    lines = rules(tmp_path).splitlines()
-    guard = next(x for x in lines if x.startswith("(deny file-write-unlink"))
-    moved = [x for x in lines if x != guard]
-    moved.insert(3, guard)
-    with pytest.raises(pi.Refused):
-        pi.start_line(
-            "/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", "\n".join(moved) + "\n"
-        )
-
-
-def test_the_profile_that_the_pages_build_passes_the_check_of_the_session(
-    tmp_path, runner
-):
-    argv = pi.start_line(
-        "/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", rules(tmp_path)
-    )
+def test_a_line_that_start_line_made_is_started_by_the_session(tmp_path, runner):
+    argv = launch(tmp_path, "/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p")
     spawned = []
     with pytest.raises(StopIteration):
         pi.Session.start(
@@ -1075,3 +1038,44 @@ def test_the_path_of_the_user_secrets_is_the_home_of_the_account_and_not_the_one
 ):
     text = rules(tmp_path)
     assert f'{tmp_path / "pi" / "home"}/.ssh' not in text and '/.ssh"))' in text
+
+
+# -- the profile is made from arguments and never accepted as text
+
+
+APPENDED = [
+    "(allow file-write*)",
+    "(allow network*)",
+    "(allow signal)",
+    "(allow process-exec*)",
+    '(allow file-read-data (subpath "/"))',
+]
+
+
+@pytest.mark.parametrize("extra", APPENDED)
+def test_a_profile_with_an_appended_allow_cannot_start_a_session(
+    tmp_path, runner, extra
+):
+    """Seen to fail: `_check_rules` looked only for the required lines, so a profile with
+    one more allow passed."""
+    spawned = []
+    weak = rules(tmp_path) + extra + "\n"
+    for argv in (
+        [pi.SANDBOX_EXEC, "-p", weak, "/usr/bin/pi"],
+        (pi.SANDBOX_EXEC, "-p", weak, "/usr/bin/pi"),
+    ):
+        with pytest.raises(pi.Refused):
+            pi.Session.start(
+                lambda *a: spawned.append(a), argv, tmp_path, {}, None, runner.release
+            )
+    assert spawned == []
+
+
+def test_start_line_takes_the_arguments_of_the_profile_and_no_text_of_one(tmp_path):
+    import inspect
+
+    names = list(inspect.signature(pi.start_line).parameters)
+    assert "rules" not in names and "profile" not in names
+    argv = line(tmp_path)
+    assert argv[2] == rules(tmp_path)  # exactly what `profile` makes, nothing else
+    assert not hasattr(pi, "_check_rules")

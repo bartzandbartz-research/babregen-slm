@@ -122,6 +122,7 @@ class Place:
 
     def rules(self, port: int | None = None, **more) -> str:
         hidden = [self.top, self.root, self.git_dir]
+        more.setdefault("keep", [Path(sys.executable)])  # a Python below ~/.local/share
         return pi.profile(self.base, hidden, self.approvals, port or self.port, **more)
 
     def own(self, **more) -> str:
@@ -368,6 +369,7 @@ def test_the_profile_is_written_from_resolved_paths_and_the_allows_come_last(
         [alias / "outer", alias / "outer" / ".git"],
         alias / "home" / ".config" / "babregen",
         place.port,
+        keep=[Path(sys.executable)],
     )
     assert str(alias) not in text  # the link is resolved everywhere
     lines = text.splitlines()
@@ -504,7 +506,11 @@ def test_the_fake_pi_cannot_leave_the_four_directories_and_its_turn_goes_on(
         content="pi was here\n", silent=True, files={"ok.txt": "fine\n"},
     )  # fmt: skip
     made = pi.prepare(place.base, "http://127.0.0.1:1234", "m", None)
-    argv = pi.start_line(str(exe), made.agent, "m", made.prompt, place.rules())
+    argv = pi.start_line(
+        str(exe), made.agent, "m", made.prompt, place.base,
+        [place.top, place.root, place.git_dir], place.approvals, place.port,
+        keep=[Path(sys.executable)],
+    )  # fmt: skip
     log = tmp_path / "stderr.log"
     session = pi.Session.start(
         store.runner.spawn, argv, place.base / "worktree",
@@ -750,7 +756,13 @@ SECRETS = [
     "Library/Keychains/login.keychain-db", "Library/Cookies/c.binarycookies",
     "Library/Application Support/app/data", ".pypirc", ".npmrc", ".docker/config.json",
     ".kube/config", ".lmstudio/models/m.gguf", ".zsh_history", ".bash_history",
-    ".gitconfig", ".git-credentials",
+    ".gitconfig", ".git-credentials", ".zshrc", ".zprofile", ".zshenv", ".bash_profile",
+    ".bashrc", ".profile", ".cache/x/y", ".cargo/credentials.toml", ".pi/agent/auth.json",
+    ".azure/token", ".oci/config", ".vault-token", ".terraform.d/credentials.tfrc.json",
+    ".gem/credentials", ".m2/settings.xml", ".gradle/gradle.properties",
+    ".local/share/app/data", "Library/Mail/V10/box", "Library/Messages/chat.db",
+    "Library/Safari/History.db", "Library/Preferences/com.app.plist",
+    "Documents/letter.txt", "Desktop/note.txt", "Downloads/file.zip", "sciebo/data/x",
 ]  # fmt: skip
 
 
@@ -787,11 +799,18 @@ def test_the_real_home_of_the_user_is_the_default_and_not_the_home_of_pi(place):
     assert str(place.base / "home") not in text.split("(allow")[0]
 
 
-def test_a_pi_or_a_node_below_the_home_of_the_user_stays_readable(place, userhome):
-    exe = userhome / ".config" / "npm" / "bin" / "pi"
+@pytest.mark.parametrize(
+    ("installed", "sibling"),
+    [(".config/npm", ".config/other"), (".local/share/fnm", ".local/share/other"),
+     ("Documents/tools", "Documents/other"), (".cache/npm", ".cache/other")],
+)  # fmt: skip
+def test_a_pi_or_a_node_below_the_home_of_the_user_stays_readable(
+    place, userhome, installed, sibling
+):
+    exe = userhome / installed / "bin" / "pi"
     exe.parent.mkdir(parents=True)
     exe.write_text("#!/usr/bin/env node\n")
-    elsewhere = userhome / ".config" / "other" / "token"
+    elsewhere = userhome / sibling / "token"
     elsewhere.parent.mkdir(parents=True)
     elsewhere.write_text("SECRET\n")
     assert attempt(place.own(), "read", exe) == REFUSED
@@ -815,3 +834,21 @@ def test_the_denials_of_the_secrets_come_before_the_allowance_of_a_program_in_th
     )
     denied = [n for n, x in enumerate(lines) if x.startswith("(deny file-read-data")]
     assert max(denied) < kept
+
+
+def test_a_project_below_a_secret_place_keeps_the_four_directories_of_pi_open(tmp_path):
+    """A project under ``<home>/Documents``: the denial of the place covers the clone and the
+    four directories of pi, and the allowances for the four come last and win."""
+    house = tmp_path / "uh"
+    inside = Place(house / "Documents")
+    rules = inside.rules(home=house)
+    other = house / "Documents" / "letter.txt"
+    other.write_text("SECRET\n")
+    assert attempt(rules, "read", other) == REFUSED
+    assert attempt(rules, "read", inside.root / "src" / "a.py") == REFUSED
+    assert attempt(rules, "write", inside.base / "worktree" / "x") == WORKED
+    assert attempt(rules, "read", inside.base / "worktree" / "x") == WORKED
+    assert attempt(rules, "write", inside.base / "tmp" / "y") == WORKED
+    assert attempt(rules, "write", inside.base / "home" / "y") == WORKED
+    assert attempt(rules, "write", inside.base / "agent" / "y") == WORKED
+    assert attempt(rules, "write", other) == REFUSED

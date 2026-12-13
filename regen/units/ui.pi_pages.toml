@@ -143,6 +143,8 @@ evaluations = [
     "test_a_file_above_the_size_limit_is_refused_on_the_page",
     "test_an_executable_file_is_marked_in_the_list_and_listed_among_the_steering_files",
     "test_names_are_made_visible_in_the_list_the_notice_the_log_and_the_table",
+    "test_a_notice_that_cannot_be_computed_is_empty_and_never_fails_the_apply",
+    "test_the_notice_is_computed_before_the_files_are_written",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -151,7 +153,8 @@ id = "UIPI-4"
 scope = "the section of the page of the coach and the routes"
 invariant = """
 The section is offered only if the system has a sandbox, pi is on PATH, the plan names a model
-that pi can take, the model server is on this machine and pi may run. The text of the model is
+that pi can take, the model server is on this machine, the profile of the sandbox can be made
+for the paths of this machine and pi may run. A record of a proposal that is no record is removed. The text of the model is
 shown escaped, with control characters and signs of direction made visible, and never becomes a
 command, an argument, a path or a button. Every route passes the checks of the server. The one
 filled button of the page is Ask for a proposal while there is no proposal and the Apply button
@@ -178,6 +181,9 @@ evaluations = [
     "test_a_frozen_study_that_is_finished_gets_no_notice",
     "test_a_waiting_proposal_comes_before_what_the_model_is_told",
     "test_without_a_proposal_the_prompt_is_in_a_closed_details_and_the_order_is_as_before",
+    "test_a_record_of_the_proposal_that_is_not_one_is_no_proposal_and_is_removed",
+    "test_a_good_record_is_still_read",
+    "test_a_home_that_the_profile_refuses_is_reported_before_the_press",
 ]
 decisions = ["interface-from-babregen"]
 

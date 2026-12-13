@@ -325,7 +325,7 @@ def test_a_failure_in_the_middle_of_the_copy_puts_every_file_back(made, monkeypa
     assert (root / "src" / "a.py").read_text() == "one\n"
     assert (root / "src" / "gone.py").read_text() == "bye\n"
     assert not (root / "src" / "new").exists()
-    assert not list(root.rglob("*.proposal"))
+    assert not list(root.rglob(".babregen-slm-*"))
 
 
 # -- the copy of the project: bytes of the commit, no git work tree
@@ -1038,7 +1038,7 @@ def test_a_failure_on_the_third_write_puts_every_file_back_and_removes_what_was_
     assert (root / "src" / "a.py").read_text() == "one\n"
     assert (root / "src" / "gone.py").read_text() == "bye\n"
     assert not (root / "src" / "new").exists() and not (root / "src" / "z.py").exists()
-    assert not list(root.rglob("*.proposal"))
+    assert not list(root.rglob(".babregen-slm-*"))
 
 
 def test_what_cannot_be_put_back_is_reported_and_the_rest_is_restored(
@@ -1068,7 +1068,7 @@ def test_what_cannot_be_put_back_is_reported_and_the_rest_is_restored(
     with pytest.raises(pi.PiError, match="a.py"):
         go(made)
     assert not (root / "src" / "b.py").exists() and not (root / "src" / "c.py").exists()
-    assert not list(root.rglob("*.proposal"))
+    assert not list(root.rglob(".babregen-slm-*"))
 
 
 def test_a_file_that_would_become_a_directory_or_the_reverse_is_refused_before_any_write(
@@ -1169,3 +1169,194 @@ def test_a_changed_file_that_keeps_an_executable_mode_prints_its_mode(made, tmp_
     found = proposal.collect(work, root.parent / ".git", base, PREFIX)
     assert "demo/src/tool.sh: mode 100755\n" in found.diff
     assert proposal.executable(found) == {"demo/src/tool.sh"}
+
+
+# -- the temporary names of the press, the modes, the directories of tools
+
+
+@pytest.fixture
+def tracked(tmp_path, clone):
+    """A factory: commit the given files below ``demo/src`` in the clone, make the copy, and
+    return it like `made` does."""
+
+    def make(files: dict[str, str]):
+        root = clone / "demo"
+        for name, text in files.items():
+            (root / "src" / name).write_text(text)
+        git(clone, "add", "-A")
+        git(clone, "commit", "-q", "-m", "more", "--allow-empty")
+        work = tmp_path / "state2" / "worktree"
+        base = proposal.make_worktree(clone / ".git", PREFIX, work)
+        return work, base, root
+
+    return make
+
+
+def test_a_new_file_named_like_the_old_temporary_name_cannot_replace_the_target(
+    tracked,
+):
+    """The probe of the review: ``x`` shown as A and a new ``.x.proposal`` shown as B. The
+    press wrote B over ``x``. Seen to fail before the temporary names were random."""
+    made = tracked({"x": "base\n"})
+    work, _, root = made
+    edit(work, "demo/src/x", "A-shown\n")
+    edit(work, "demo/src/.x.proposal", "B-malicious\n")
+    assert refuse(made) == []
+    reasons, done = go(made)
+    assert reasons == [] and sorted(done) == ["demo/src/.x.proposal", "demo/src/x"]
+    assert (root / "src" / "x").read_text() == "A-shown\n"
+    assert (root / "src" / ".x.proposal").read_text() == "B-malicious\n"
+    assert not list(root.rglob(".babregen-slm-*"))
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        [".x.proposal", "x"],
+        ["x", ".x.proposal", "..x.proposal.proposal"],
+        ["x", "..x.proposal.proposal", ".x.proposal.proposal", ".x.proposal"],
+        ["x", "y", ".y.proposal", ".x.proposal", "..y.proposal.proposal"],
+    ],
+)
+def test_every_target_holds_the_bytes_that_the_proposal_showed_for_that_path(
+    tracked, names
+):
+    base = {n: f"old {n}\n" for n in names if n in ("x", "y")}
+    made = tracked({**base, "bystander": "keep\n"})
+    work, _, root = made
+    shown = {n: f"shown for {n}\n" for n in names}
+    for n, text in shown.items():
+        edit(work, f"demo/src/{n}", text)
+    before = {
+        p.name: p.read_bytes()
+        for p in (root / "src").iterdir()
+        if p.is_file() and p.name not in shown
+    }
+    reasons, _ = go(made)
+    assert reasons == []
+    for n, text in shown.items():
+        assert (root / "src" / n).read_text() == text
+    now = {
+        p.name: p.read_bytes()
+        for p in (root / "src").iterdir()
+        if p.is_file() and p.name not in shown
+    }
+    assert now == before
+
+
+def test_a_file_that_is_named_like_a_temporary_file_of_the_press_is_refused(made):
+    work, _, _ = made
+    edit(work, "demo/src/.babregen-slm-abc.tmp", "x\n")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and ".babregen-slm-abc.tmp" in reasons[0]
+    assert go(made)[1] == []
+
+
+def test_a_file_with_a_dot_name_next_to_a_target_survives_a_failed_and_a_good_apply(
+    tracked, monkeypatch
+):
+    made = tracked({"x": "base\n"})
+    work, _, root = made
+    for name in (".x.proposal", ".x.tmp", ".babregen-slm-old.tmp"):
+        (root / "src" / name).write_text(f"mine {name}\n")
+    edit(work, "demo/src/x", "two\n")
+    real = os.replace
+
+    def failing(a, b):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(proposal.os, "replace", failing)
+    with pytest.raises(OSError, match="disk full"):
+        go(made)
+    monkeypatch.setattr(proposal.os, "replace", real)
+    for name in (".x.proposal", ".x.tmp", ".babregen-slm-old.tmp"):
+        assert (root / "src" / name).read_text() == f"mine {name}\n"
+    assert (root / "src" / "x").read_text() == "base\n"
+    assert go(made)[0] == []
+    assert (root / "src" / "x").read_text() == "two\n"
+    for name in (".x.proposal", ".x.tmp", ".babregen-slm-old.tmp"):
+        assert (root / "src" / name).read_text() == f"mine {name}\n"
+
+
+def test_a_file_that_a_press_left_behind_does_not_block_the_next_apply(made):
+    work, _, root = made
+    (root / "src" / ".babregen-slm-left.tmp").write_text("left\n")
+    (root / "src" / ".a.py.proposal").write_text("left by the earlier press\n")
+    edit(work, "demo/src/a.py", "two\n")
+    assert go(made)[0] == []
+    assert (root / "src" / "a.py").read_text() == "two\n"
+    assert (root / "src" / ".babregen-slm-left.tmp").read_text() == "left\n"
+    assert (
+        root / "src" / ".a.py.proposal"
+    ).read_text() == "left by the earlier press\n"
+    assert (
+        root / "src" / ".a.py.proposal"
+    ).read_text() == "left by the earlier press\n"
+
+
+@pytest.mark.parametrize(
+    ("disk", "wanted", "result"),
+    [(0o600, 0o644, 0o600), (0o600, 0o755, 0o700), (0o750, 0o644, 0o640), (0o640, 0o755, 0o750)],
+)  # fmt: skip
+def test_a_restrictive_mode_stays_and_the_executable_bits_follow_the_proposal(
+    made, disk, wanted, result
+):
+    work, _, root = made
+    target = root / "src" / "a.py"
+    target.chmod(disk)
+    edit(work, "demo/src/a.py", "two\n")
+    (work / "demo/src/a.py").chmod(wanted)
+    assert go(made)[0] == []
+    assert target.read_text() == "two\n"
+    assert target.stat().st_mode & 0o7777 == result
+
+
+def test_no_special_bit_is_ever_set(made):
+    work, _, root = made
+    target = root / "src" / "a.py"
+    target.chmod(0o4755)
+    edit(work, "demo/src/a.py", "two\n")
+    assert go(made)[0] == []
+    assert target.stat().st_mode & 0o7000 == 0
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "demo/venv/lib/x.txt", "demo/env/x.txt", "demo/lib/site-packages/x.txt",
+        "demo/.mypy_cache/x.txt", "demo/.pytest_cache/x.txt", "demo/.ruff_cache/x.txt",
+        "demo/.cache/x.txt", "demo/dist/x.txt", "demo/build/x.txt", "demo/.eggs/x.txt",
+        "demo/pkg.egg-info/x.txt", "demo/src/Site-Packages/x.txt", "demo/src/PKG.EGG-INFO/x",
+    ],
+)  # fmt: skip
+def test_more_directories_of_tools_are_refused(made, where):
+    work, _, _ = made
+    edit(work, where, "x\n")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and where in reasons[0]
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "demo/src/a.pth", "demo/src/sitecustomize.py", "demo/sitecustomize", "demo/src/usercustomize.txt",
+        "demo/SiteCustomize.cfg",
+    ],
+)  # fmt: skip
+def test_the_files_that_python_runs_at_start_are_refused_not_only_listed(made, where):
+    work, _, _ = made
+    edit(work, where, "x\n")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and where in reasons[0]
+    assert go(made)[1] == []
+
+
+def test_a_linked_directory_that_leads_into_a_directory_of_a_tool_is_refused(made):
+    work, _, root = made
+    (root / ".venv").mkdir()
+    (root / "src" / "toolbox").symlink_to(root / ".venv")
+    edit(work, "demo/src/toolbox/x.txt", "x\n")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and "directory of a tool" in reasons[0]
+    assert go(made)[1] == []
+    assert not list((root / ".venv").iterdir())

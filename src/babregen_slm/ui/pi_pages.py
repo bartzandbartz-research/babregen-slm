@@ -125,7 +125,10 @@ def _cwd(app: App) -> Path:
 def unavailable(app: App) -> str:
     """Why pi cannot be offered on this system or with this machine file, as a sentence;
     ``""`` if it can. There is no sandbox (`babregen_slm.pi.sandbox`), the model server is
-    not on this machine, or the model of the plan has an identifier that pi cannot take.
+    not on this machine, the model of the plan has an identifier that pi cannot take, or the
+    profile of the sandbox cannot be made for the home of the user and the state directory
+    (`babregen_slm.pi.profile` refuses a path with a quote, a backslash or a control
+    character).
     """
     if pi.sandbox() == "none":
         return pi.NO_SANDBOX
@@ -140,6 +143,13 @@ def unavailable(app: App) -> str:
             "pi reads a model as provider/id, so the identifier may hold letters, digits "
             "and the signs . _ : - and no slash."
         )
+    try:  # the profile that the press would make, with the places of this machine
+        pi.profile(
+            _base(app), [app.project.root, app.project.git_dir],
+            agents.approvals_path().parent, pi.local_endpoint(endpoint)[1],
+        )  # fmt: skip
+    except pi.Refused as exc:
+        return f"The profile of the sandbox cannot be made: {exc}."
     return ""
 
 
@@ -185,14 +195,62 @@ def _discard(app: App, desk: Desk) -> None:
     desk.base = ""
 
 
+_MAX_RECORD = 4 << 20
+"""The most bytes of the record of a proposal that is read. The record is made by this
+server, and a longer one is no record of it."""
+
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+def _strings(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(x, str) for x in value)
+
+
+def _is_record(record: object) -> bool:
+    """Whether `record` has the shape that `babregen_slm.proposal.describe` makes."""
+    if not isinstance(record, dict):
+        return False
+    files = record.get("files")
+    return (
+        isinstance(record.get("count"), int)
+        and not isinstance(record.get("count"), bool)
+        and isinstance(files, list)
+        and all(
+            isinstance(f, dict)
+            and all(isinstance(f.get(k), str) for k in ("path", "kind", "mode"))
+            for f in files
+        )
+        and isinstance(record.get("diff"), str)
+        and _strings(record.get("reasons"))
+        and _strings(record.get("steering"))
+        and isinstance(record.get("digest"), str)
+        and _DIGEST.fullmatch(record["digest"]) is not None
+    )
+
+
 def _stored(app: App) -> dict | None:
-    """The record of the proposal; ``None`` if there is none or it is no record."""
+    """The record of the proposal; ``None`` if there is none. A record that cannot be read,
+    is too long (`_MAX_RECORD`), is nested beyond the parser or has not the shape that
+    `babregen_slm.proposal.describe` makes is no record: it is removed, so that the page is
+    a normal page."""
+    path = _record(app)
     try:
-        record = json.loads(_record(app).read_text("utf-8"))
-    except (OSError, ValueError):
+        with path.open("rb") as handle:
+            raw = handle.read(_MAX_RECORD + 1)
+    except FileNotFoundError:
         return None
-    ok = isinstance(record, dict) and isinstance(record.get("files"), list)
-    return record if ok else None
+    except OSError:
+        raw = b""
+    try:
+        if len(raw) > _MAX_RECORD:
+            raise ValueError("too long")
+        record = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
+        record = None
+    if _is_record(record):
+        return record
+    path.unlink(missing_ok=True)
+    return None
 
 
 def _text(request: Request) -> str:
@@ -316,14 +374,11 @@ def _run(
         raise ValueError(reason)
     _record(app).unlink(missing_ok=True)
     prepared = pi.prepare(_base(app), endpoint, model, window)
-    rules = pi.profile(
-        _base(app),
-        _hidden(app),
-        agents.approvals_path().parent,
-        pi.local_endpoint(endpoint)[1],
-        keep=_programs(exe),
-    )
-    argv = pi.start_line(exe, prepared.agent, model, prepared.prompt, rules)
+    argv = pi.start_line(
+        exe, prepared.agent, model, prepared.prompt,
+        _base(app), _hidden(app), agents.approvals_path().parent,
+        pi.local_endpoint(endpoint)[1], keep=_programs(exe),
+    )  # fmt: skip
     git_dir, prefix = app.project.git_dir, app.project.prefix
     with desk.lock:
         if not desk.base:
@@ -505,6 +560,9 @@ def post_apply(request: Request) -> Response:
         found = _current(app, desk)
         if found is None:
             raise ValueError(desk.notice or "the worktree of the proposal is gone")
+        frozen = frozen_notice(
+            app
+        )  # before the files are written: nothing after them may fail
         try:
             reasons, done = proposal.apply(
                 found, shown, app.project.root, app.project.prefix,
@@ -544,7 +602,7 @@ def post_apply(request: Request) -> Response:
             f"{_files(len(done))} copied from the proposal of pi into the project. Nothing "
             "is committed: look at the files and commit them through the pages as usual."
         )
-        if frozen := frozen_notice(app):
+        if frozen:
             message += " " + frozen
         return Outcome(
             "ok",
@@ -628,19 +686,19 @@ def frozen_notice(app: App) -> str:
     Returns:
         str: The sentence as plain text; ``""`` if the project is not frozen (the tags of
         `babregen_slm.ui.freeze.record_tags`, as for `babregen_slm.ui.routes`), the study is
-        finished (`babregen_slm.ui.state.StudyState.finished`), or ``regen/ui.toml`` does
-        not load.
+        finished (`babregen_slm.ui.state.StudyState.finished`), or ``regen/ui.toml`` or the
+        state of the study cannot be read (any exception: the notice is only a notice).
     """
     root = app.project.root
     try:
         protocol = studyplan.load_ui(root).protocol
         tags = freeze.record_tags(root, protocol)[0] if protocol else ()
-    except ConfigurationError:
-        return ""
-    if not tags:
-        return ""
-    study = state.study_state(app.project)
-    if study is not None and study.finished:
+        if not tags:
+            return ""
+        study = state.study_state(app.project)
+        if study is not None and study.finished:
+            return ""
+    except Exception:  # noqa: BLE001 - a notice is no reason to fail a page or a job
         return ""
     return (
         f"The study is frozen at the tag {', '.join(tags)} and is not finished. A commit "

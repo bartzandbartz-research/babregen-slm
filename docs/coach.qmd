@@ -217,6 +217,9 @@ The page "Coach" shows the form of the section only if all of these hold:
 - The model server in `machine.toml` is on this machine (`localhost`, `127.0.0.1`, or
   `::1`).
 - No gate and no coding is blinded, no step or chain runs, and the records load.
+- The profile of the sandbox can be made for your home directory and the state directory.
+  A path with a double quote, a backslash, or a control character cannot be written into
+  it, so the section says that pi is not offered instead of failing at the press.
 
 Otherwise the section says which one fails. The README of pi gives the line that installs
 it:
@@ -298,10 +301,18 @@ denies:
 - the reading of the secret places of your real home directory, by path: `.ssh`, `.aws`,
   `.gnupg`, `.config`, `.netrc`, `Library/Keychains`, `Library/Cookies`,
   `Library/Application Support`, `.pypirc`, `.npmrc`, `.docker`, `.kube`, `.lmstudio`,
-  `.zsh_history`, `.bash_history`, `.gitconfig`, and `.git-credentials`. This is the home of
-  the account that runs the interface and not the `HOME` of pi. pi needs none of them. If
-  pi or Node lies inside one of these places (an installation below `~/.config/npm`, for
-  example), the first directory below that place stays readable.
+  `.zsh_history`, `.bash_history`, `.gitconfig`, `.git-credentials`, the files `.zshrc`,
+  `.zprofile`, `.zshenv`, `.bash_profile`, `.bashrc`, and `.profile`, the directories
+  `.cache`, `.cargo`, `.pi`, `.azure`, `.oci`, `.terraform.d`, `.gem`, `.m2`, `.gradle`, and
+  `.local/share`, the file `.vault-token`, the data of `Library/Mail`, `Library/Messages`,
+  `Library/Safari`, and `Library/Preferences`, and the folders `Documents`, `Desktop`,
+  `Downloads`, and `sciebo`. This is the home of the account that runs the interface and not
+  the `HOME` of pi. pi needs none of them. If pi or Node lies inside one of these places (an
+  installation below `~/.config/npm` or `~/.local/share`, for example), the first directory
+  below that place stays readable. A project may lie below one of these places, for example
+  in `~/Documents`. The four directories of pi are allowed again by the rules that come
+  last, so they stay open. The parents of projects such as `~/workspace` are not on the
+  list, because the clone is hidden by its own rule.
 - the network, except a connection to the one port of the model server on this machine.
 - signals to any process but pi itself and its children. A `kill -9` of an unrelated process
   fails. The interface can still stop pi from outside.
@@ -374,9 +385,10 @@ The `process-exec` line lists all 35 programs. The last line names the four dire
 their full paths. Both are shortened here. A later rule wins, so the allowances of pi come
 after the denials that cover them. The guard of the four directories comes last, so it wins
 over the allowances. The allowances name `file-read-data` and not `file-read*`, because the
-system lets a rule for the specific operation win over the broader one. `Session.start` and
-`start_line` check that the profile holds every one of these rules, and in this order, so no
-caller can pass a weak profile.
+system lets a rule for the specific operation win over the broader one. `start_line` takes
+the arguments of the profile and writes the profile itself, and `Session.start` accepts only
+the line that `start_line` made. No caller can pass a profile as text, so no caller can pass
+a weak one or one with a rule added.
 
 ### The second line of checks
 
@@ -454,13 +466,24 @@ that a failure of the sandbox does not go unseen. The checks that need no git co
   changed since the copy was made, a project state in which pi may not run, and a difference
   that is not the one shown. It also refuses a path that your clone ignores (`git
   check-ignore` runs in the clone with its git directory and work tree named, never in the
-  copy), a path below `.venv/`, `node_modules/`, `__pycache__/`, `.tox/`, `.nox/`, or
-  `.direnv/` whether it is ignored or not, a file of the project that would become a
-  directory, and a directory that would become a file.
+  copy), a path below `.venv/`, `venv/`, `env/`, `node_modules/`, `__pycache__/`, `.tox/`,
+  `.nox/`, `.direnv/`, `site-packages/`, `.mypy_cache/`, `.pytest_cache/`, `.ruff_cache/`,
+  `.cache/`, `dist/`, `build/`, `.eggs/`, or a directory that ends in `.egg-info`, whether it
+  is ignored or not, also where a link in the clone leads into one of them, a file that
+  Python reads when it starts (`*.pth`, `sitecustomize*`, `usercustomize*`), a name that
+  starts with `.babregen-slm-`, a file of the project that would become a directory, and a
+  directory that would become a file.
 - The press works in two phases. The first phase checks everything and writes every new
-  content next to its target. The second phase replaces and deletes. If it fails, each file
-  that was touched is put back in a try of its own, the directories that were made are
-  removed, and a file that could not be put back is named in the error.
+  content next to its target, into a file that `tempfile.mkstemp` creates with a random name
+  that starts with `.babregen-slm-`. Such a name is no path of any proposal and no file that
+  exists, so the bytes that you saw for one path can never land on another. The second phase
+  replaces and deletes. If it fails, each file that was touched is put back in a try of its
+  own, the directories that were made are removed, and a file that could not be put back is
+  named in the error. The press removes only the temporary files that it created.
+- A changed file keeps the permission bits that it has on disk, so a file with mode `0600`
+  stays `0600`. Only the executable bits follow the proposal: none for `100644`, and for
+  `100755` one for each class that may read. No setuid, setgid, or sticky bit is ever set.
+  A new file gets `0644` or `0755`, as the umask allows.
 
 ### Stopping
 
@@ -485,6 +508,14 @@ your home directory. It does not hide everything else:
   resolves a path asks about every directory above it.
 - It can send an AppleEvent through a program that is not on the list.
 - It can signal its own children but not other processes.
+- A process that runs code inside the sandbox can read the arguments and the environment of
+  other processes of the same user (`sysctl kern.procargs2`). Four deny rules were tried,
+  and none of them blocked it. The three tools of pi (`read`, `write`, `edit`) cannot do
+  this. A program that a pi that is led astray managed to start could. The interface
+  therefore passes no secret in its own arguments or environment to a child. The
+  environment of pi holds only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TERM`, and the three
+  paths `HOME`, `TMPDIR`, and `PI_CODING_AGENT_DIR`. The arguments hold the profile, the
+  model, and paths.
 
 With the network denied, pi cannot send what it read to another machine itself. The text of
 the model is shown to you, and the model server runs on this machine, so a model that wrote

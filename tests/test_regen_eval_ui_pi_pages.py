@@ -1209,3 +1209,115 @@ def test_without_a_proposal_the_prompt_is_in_a_closed_details_and_the_order_is_a
     assert "<h2>What the model is told</h2>" not in page and "<details open" not in page
     opened = page[told : page.index("</details>", told)]
     assert escape(SYSTEM_PROMPT) in opened and "Sources of the excerpts" in opened
+
+
+# --- what a proposal that is applied, a record that is read and a home that is odd cannot do
+
+
+def test_a_notice_that_cannot_be_computed_is_empty_and_never_fails_the_apply(
+    web, fake, monkeypatch
+):
+    """Seen to fail: the notice was computed after the files were written, and an exception
+    of the study state marked the job failed although the files were applied."""
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    digest = digest_of(web.get("/coach").body)
+    freeze_it(monkeypatch)
+
+    def broken(*a, **k):
+        raise RuntimeError("the state of the study cannot be read")
+
+    monkeypatch.setattr(  # only the pages of pi see the broken state
+        pi_pages, "state", types.SimpleNamespace(study_state=broken)
+    )
+    job = wait(web, web.post("/coach/apply", {"digest": digest}))
+    assert job.exit_class == "ok", job.summary
+    assert (web.server.app.project.root / "note.txt").read_text() == "from pi\n"
+    assert pi_pages.frozen_notice(web.server.app) == ""
+    assert "is frozen at the tag" not in web.get("/coach").body
+
+
+def test_the_notice_is_computed_before_the_files_are_written(web, fake, monkeypatch):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    digest = digest_of(web.get("/coach").body)
+    order = []
+    real_apply = proposal.apply
+    monkeypatch.setattr(
+        pi_pages, "frozen_notice", lambda app: order.append("notice") or ""
+    )
+    monkeypatch.setattr(
+        proposal, "apply", lambda *a, **k: order.append("apply") or real_apply(*a, **k)
+    )
+    wait(web, web.post("/coach/apply", {"digest": digest}))
+    assert order == ["notice", "apply"]
+
+
+BAD_RECORDS = {
+    "not json": "{not json",
+    "a list": "[]",
+    "a number": "7",
+    "no files": '{"files": "x"}',
+    "count a string": json.dumps(
+        {"count": "1", "files": [], "diff": "", "reasons": [], "steering": [], "digest": "a" * 64}
+    ),
+    "a file a string": json.dumps(
+        {"count": 1, "files": ["x"], "diff": "", "reasons": [], "steering": [], "digest": "a" * 64}
+    ),
+    "a path a number": json.dumps(
+        {"count": 1, "files": [{"path": 1, "kind": "new", "mode": "100644"}], "diff": "",
+         "reasons": [], "steering": [], "digest": "a" * 64}
+    ),
+    "reasons not strings": json.dumps(
+        {"count": 1, "files": [], "diff": "", "reasons": [1], "steering": [], "digest": "a" * 64}
+    ),
+    "diff a list": json.dumps(
+        {"count": 1, "files": [], "diff": [], "reasons": [], "steering": [], "digest": "a" * 64}
+    ),
+    "digest not hex": json.dumps(
+        {"count": 1, "files": [], "diff": "", "reasons": [], "steering": [], "digest": "zz" * 32}
+    ),
+    "digest short": json.dumps(
+        {"count": 1, "files": [], "diff": "", "reasons": [], "steering": [], "digest": "ab"}
+    ),
+    "count a bool": json.dumps(
+        {"count": True, "files": [], "diff": "", "reasons": [], "steering": [], "digest": "a" * 64}
+    ),
+    "deeply nested": "[" * 200_000 + "]" * 200_000,
+    "oversized": json.dumps({"files": [], "diff": "x" * (6 << 20)}),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", list(BAD_RECORDS))
+def test_a_record_of_the_proposal_that_is_not_one_is_no_proposal_and_is_removed(
+    web, fake, name
+):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    record = web.server.app.project.state_dir / "pi" / "proposal.json"
+    record.write_text(BAD_RECORDS[name], "utf-8")
+    reply = web.get("/coach")
+    assert reply.status == 200
+    assert "Apply this file" not in reply.body and "Ask for a proposal" in reply.body
+    assert not record.exists()
+
+
+def test_a_good_record_is_still_read(web, fake):
+    fake(files={"note.txt": "from pi\n"})
+    turn(web)
+    record = web.server.app.project.state_dir / "pi" / "proposal.json"
+    assert record.is_file()
+    assert "Apply this file" in web.get("/coach").body and record.is_file()
+
+
+def test_a_home_that_the_profile_refuses_is_reported_before_the_press(
+    web, fake, monkeypatch
+):
+    """Seen to fail: the section offered pi and the press failed with the refusal."""
+    fake()
+    monkeypatch.setattr(pi, "_real_home", lambda: Path('/Users/a"b'))
+    body = web.get("/coach").body
+    assert "pi is not offered" in body and "cannot be written into the profile" in body
+    assert "/coach/propose" not in body and "Ask for a proposal" not in body
+    assert web.post("/coach/propose", {"request": "x"}).status == 409
+    assert [j for j in web.server.app.store.all() if j.kind == "pi"] == []

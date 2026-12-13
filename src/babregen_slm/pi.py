@@ -8,8 +8,9 @@ The boundary is therefore made by the operating system and not by pi:
 
 * pi is started only inside an OS sandbox (`sandbox`, `profile`, `start_line`). On macOS that is
   Apple's ``sandbox-exec``, a tool that Apple has deprecated and still ships. Where there is
-  none, pi is not offered at all, and no flag or variable starts it without. `Session.start`
-  refuses any command line that does not begin with the sandbox.
+  none, pi is not offered at all, and no flag or variable starts it without. `start_line`
+  takes the arguments of the profile and writes the profile itself, and `Session.start`
+  accepts only the `StartLine` that it made, so no caller can pass a profile as text.
 * The profile denies every write except four directories below the state directory of the
   project (the copy of the project that pi works in, its agent directory, its home and its
   temporary directory) and two devices, and it denies deleting, renaming or replacing those
@@ -27,7 +28,11 @@ The boundary is therefore made by the operating system and not by pi:
 
 What the sandbox does not do: pi can still read files elsewhere on this machine that are not
 denied, for example other projects and another clone of the same study, and it can read the
-names and sizes of the files of the project. The profile was tested with stand-ins for pi (a
+names and sizes of the files of the project. A process that runs code inside the sandbox can
+also read the arguments and the environment of other processes of the same user
+(``sysctl kern.procargs2``): four deny rules were tried and none blocked it. The three tools
+of pi cannot do this, and the interface passes no secret in its own arguments or environment
+to a child (`child_env` keeps five variables and three paths). The profile was tested with stand-ins for pi (a
 fake that speaks its protocol and small probe programs), never with pi or Node.
 
 The start line follows the documentation of pi 1.10.0.
@@ -53,7 +58,7 @@ import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, Self
 from urllib.parse import unquote, urlsplit
 
 __all__ = [
@@ -74,6 +79,7 @@ __all__ = [
     "ProtocolError",
     "Refused",
     "Session",
+    "StartLine",
     "ToolCall",
     "Turn",
     "child_env",
@@ -183,7 +189,11 @@ SECRET_PLACES = (
     ".ssh", ".aws", ".gnupg", ".config", ".netrc", "Library/Keychains",
     "Library/Cookies", "Library/Application Support", ".pypirc", ".npmrc", ".docker",
     ".kube", ".lmstudio", ".zsh_history", ".bash_history", ".gitconfig",
-    ".git-credentials",
+    ".git-credentials", ".zshrc", ".zprofile", ".zshenv", ".bash_profile", ".bashrc",
+    ".profile", ".cache", ".cargo", ".pi", ".azure", ".oci", ".vault-token",
+    ".terraform.d", ".gem", ".m2", ".gradle", ".local/share", "Library/Mail",
+    "Library/Messages", "Library/Safari", "Library/Preferences", "Documents", "Desktop",
+    "Downloads", "sciebo",
 )  # fmt: skip
 """The places below the home of the user whose data pi may not read, as the profile writes
 them. The agent directory of pi is in the state directory, and the model server is reached
@@ -455,101 +465,81 @@ def profile(
     return "\n".join(lines) + "\n"
 
 
-_REQUIRED = (
-    "(version 1)",
-    "(allow default)",
-    "(deny file-write*)",
-    "(deny file-read-data (subpath ",
-    "(deny file-read* file-write* (subpath ",
-    "(deny network*)",
-    '(allow network-outbound (remote ip "localhost:',
-    "(deny signal)",
-    *_MACH_DENIED,
-    "(deny process-exec ",
-    "(deny file-write-unlink file-write-create file-write-flags ",
-)
-"""The lines, or the beginnings of lines, that the design relies on and that a profile must
-hold. `Session.start` and `start_line` refuse a profile without one of them, so that no
-caller can pass a weak one."""
+_SEAL = object()
 
 
-def _check_rules(rules: str) -> None:
-    """Refuse a profile that lacks a rule of `_REQUIRED`, whose secret places do not include
-    ``.ssh``, or in which the guard of the four directories does not come after the writes
-    that it guards.
+class StartLine(tuple[str, ...]):
+    """The command line of pi inside the sandbox, as `start_line` makes it: an immutable
+    sequence of words. `Session.start` accepts nothing else, so that no caller can hand it a
+    profile as text. Made only by `start_line`."""
 
-    Raises:
-        Refused: Naming the rule that is missing or out of place.
-    """
-    lines = rules.splitlines()
-    for wanted in _REQUIRED:
-        if not any(x.startswith(wanted) for x in lines):
-            raise Refused(f"the profile of the sandbox has no line {wanted!r}")
-    if not any(
-        x.startswith("(deny file-read-data (subpath ") and x.endswith('/.ssh"))')
-        for x in lines
-    ):
-        raise Refused(
-            "the profile of the sandbox does not hide the secrets of the home"
-        )
+    __slots__ = ()
 
-    def first(prefix: str) -> int:
-        return next(n for n, x in enumerate(lines) if x.startswith(prefix))
-
-    if not (
-        first("(deny file-write*)")
-        < first("(allow file-read-data file-write* ")
-        < first("(deny file-write-unlink")
-    ):
-        raise Refused("the rules of the profile of the sandbox are not in their order")
+    def __new__(cls, words: Sequence[str], seal: object) -> Self:
+        if seal is not _SEAL:
+            raise Refused("a start line is made by start_line only")
+        return super().__new__(cls, words)
 
 
 def start_line(
-    executable: str, agent_dir: Path, model: str, system_prompt: Path, rules: str
-) -> list[str]:
-    """The argument list that starts pi in the mode of the protocol, inside the sandbox.
+    executable: str,
+    agent_dir: Path,
+    model: str,
+    system_prompt: Path,
+    base: Path,
+    hidden: Sequence[Path],
+    approvals: Path,
+    port: int,
+    home: Path | None = None,
+    keep: Sequence[Path] = (),
+) -> StartLine:
+    """The command line that starts pi in the mode of the protocol, inside the sandbox.
 
     This is the only function that makes the command line of pi, and its result always begins
-    with the sandbox: where there is none, it raises.
+    with the sandbox: where there is none, it raises. It makes the profile itself from the
+    arguments of `profile` and takes no profile as text, so that the profile is always the
+    one that `profile` writes.
 
     Args:
         executable: The absolute path of ``pi`` (`find`).
         agent_dir: The agent directory below the state directory, never ``~/.pi``.
         model: The identifier of the model, as ``models.json`` of the agent directory names it.
         system_prompt: The file with the system prompt.
-        rules: The profile of the sandbox (`profile`).
+        base, hidden, approvals, port, home, keep: The arguments of `profile`.
 
     Raises:
-        Refused: If there is no sandbox on this system, the profile is not one, a path is not
-            absolute, or a word is empty, begins with ``-``, holds a line end or is no model
-            identifier: it would be read as an option.
+        Refused: If there is no sandbox on this system, `profile` refuses an argument, a path
+            is not absolute, or a word is empty, begins with ``-``, holds a line end or is no
+            model identifier: it would be read as an option.
     """
     if sandbox() == "none":
         raise Refused(NO_SANDBOX)
-    if not rules.startswith("(version 1)\n"):
-        raise Refused("the profile of the sandbox is not one that denies writing")
-    _check_rules(rules)
+    rules = profile(base, hidden, approvals, port, home, keep)
     tools = ",".join(TOOLS)
     if "bash" in tools.split(","):  # a defect of TOOLS must never reach pi
         raise Refused("the tools of pi never include the shell")
-    return [
-        SANDBOX_EXEC, "-p", rules,
-        _path("the executable", Path(executable)),
-        "--agent-dir", _path("the agent directory", agent_dir),
-        "--mode", "rpc",
-        "--tools", tools,
-        *ISOLATION,
-        "--provider", PROVIDER,
-        "--model", _model(model),
-        "--system-prompt", _path("the system prompt", system_prompt),
-    ]  # fmt: skip
+    return StartLine(
+        [
+            SANDBOX_EXEC, "-p", rules,
+            _path("the executable", Path(executable)),
+            "--agent-dir", _path("the agent directory", agent_dir),
+            "--mode", "rpc",
+            "--tools", tools,
+            *ISOLATION,
+            "--provider", PROVIDER,
+            "--model", _model(model),
+            "--system-prompt", _path("the system prompt", system_prompt),
+        ],
+        _SEAL,
+    )  # fmt: skip
 
 
 def child_env(agent_dir: Path, home: Path, tmp: Path) -> dict[str, str]:
-    """The environment of pi: a few variables of the server, the agent directory, a home
-    directory and a temporary directory of its own, so that nothing of the real home of the
-    user is looked up and nothing is written outside the four directories of the sandbox.
-    """
+    """The environment of pi: a few variables of the server (`_ENV_KEPT`, none of them a
+    secret), the agent directory, a home directory and a temporary directory of its own, so
+    that nothing of the real home of the user is looked up and nothing is written outside the
+    four directories of the sandbox. No other variable of the server is passed, because a
+    process in the sandbox can read the environment of its siblings."""
     kept = {k: os.environ[k] for k in _ENV_KEPT if k in os.environ}
     return {
         **kept,
@@ -906,7 +896,7 @@ class Session:
     def start(
         cls,
         spawn: Callable[..., subprocess.Popen[bytes]],
-        argv: list[str],
+        argv: StartLine,
         cwd: Path,
         env: Mapping[str, str],
         log: Path | None,
@@ -919,18 +909,12 @@ class Session:
         beyond `MAX_STDERR` bytes; with no `log` it is dropped.
 
         Raises:
-            Refused: If `argv` does not begin with the sandbox (`start_line` makes the
-                one that does), or there is no sandbox on this system.
+            Refused: If `argv` is not what `start_line` made (a list, a tuple or a copy of
+                one that was changed is not), or there is no sandbox on this system.
         """
-        if (
-            sandbox() == "none"
-            or argv[:2] != [SANDBOX_EXEC, "-p"]
-            or len(argv) < 4
-            or not argv[2].startswith("(version 1)\n")
-        ):
+        if sandbox() == "none" or not isinstance(argv, StartLine):
             raise Refused("pi is started only inside the sandbox")
-        _check_rules(argv[2])
-        return cls(spawn(argv, cwd, env, subprocess.PIPE), release, log)
+        return cls(spawn(list(argv), cwd, env, subprocess.PIPE), release, log)
 
     def _put(self, item: bytes | None) -> None:
         """Queue a line; a full queue holds pi back until the turn reads, or the session
