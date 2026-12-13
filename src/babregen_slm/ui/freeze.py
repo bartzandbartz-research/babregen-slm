@@ -43,6 +43,7 @@ from babregen_slm.ui import commit
 from babregen_slm.ui.jobs import Outcome
 
 __all__ = [
+    "BACK_LEAD",
     "BRANCH",
     "CHECK_TIMEOUT",
     "COPIES",
@@ -81,6 +82,9 @@ COPIES = (
 )
 """The files that the tutorial copies, from the folder of the templates to their places.
 Only a file that exists in the folder is copied."""
+
+BACK_LEAD = "The freeze block of the setup page goes on from here."
+"""What the result of a press of the freeze block says beside its one link back."""
 
 CHECK_TIMEOUT = 600
 """Seconds that ``babregen check --strict`` may take."""
@@ -208,6 +212,14 @@ class Offer:
     commit: str = ""
     model: str = ""
     context: int = 0
+
+    @property
+    def pending(self) -> bool:
+        """Whether the freeze is still to be done in this project: it has templates, and no
+        tag is on the commit of the record. Then the freeze writes the protocol record,
+        the study directory and the plan, and the setup page names them as it will write
+        them."""
+        return self.state not in ("absent", "frozen")
 
 
 # --- the templates -----------------------------------------------------------------
@@ -782,26 +794,30 @@ def create_branch(root: Path, offered_head: str) -> Outcome:
     """``git switch -c study`` for a detached head, at the head that the page showed.
     Nothing else is written.
 
-    Raises:
-        ConfigurationError: If the head is not detached or not the one that the page
-            showed, or git refuses (the branch exists already).
+    A refusal ends as a failed `Outcome` whose link leads back to the freeze: the head is
+    not the detached head that the page showed, or git refuses (the branch exists already).
     """
+    back = ({"text": "Back to the freeze", "href": "/#freeze", "lead": BACK_LEAD},)
+
+    def refused(reason: str) -> Outcome:
+        return Outcome("failed", reason, message=reason, next=back)
+
     if not _detached(root) or _head(root) != offered_head:
-        raise ConfigurationError(
+        return refused(
             "The head is not the detached head that the page showed; reload the page."
         )
     done = commit.run_git(root, "switch", "-c", BRANCH)
     if done.returncode != 0:
-        raise ConfigurationError(
+        return refused(
             f"git switch -c {BRANCH} failed: {(done.stdout + done.stderr).strip()[-400:]}"
         )
     if (commit.git_text(root, "symbolic-ref", "--short", "HEAD") or "") != BRANCH:
-        raise ConfigurationError(f"{BRANCH} is not the current branch after the switch")
+        return refused(f"{BRANCH} is not the current branch after the switch")
     return Outcome(
         "ok", f"now on the branch {BRANCH}",
         message=f"git switch -c {BRANCH} made the branch at {offered_head[:12]}. "
         "Nothing else was written.",
-        next=({"text": "Back to the freeze", "href": "/#freeze"},),
+        next=back,
     )  # fmt: skip
 
 

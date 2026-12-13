@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Four findings of a look at the interface in a real browser.
+"""Findings of looks at the interface in a real browser.
+
+The first four are those of one look; the last twelve are those of the walk of the setup
+page, the freeze and the first part of the study on 2026-12-13 (see the section at the
+end of the file).
 
 A log of the test suite that ended with errors counted as a done setup, the buttons of the
 coach looked like the one highlighted control, a push to a remote that holds a branch with
@@ -12,24 +16,28 @@ coach named the Downloads folder as the default way of an answers file.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import time
 from html import unescape
 
+import freeze_project as fp
 import pytest
 from babregen import studyplan
 from babregen._tools import ConfigurationError
 from conftest import git
+from test_regen_eval_ui_freeze import rows
 from test_ui_review_submit import sealed
 from test_ui_study_page import PLAN, candidates, named
 from ui_client import Client, running
 from ui_review_walk import address_of
-from ui_study_help import STUDY, text_of
+from ui_study_help import STUDY, UNIT, text_of
 
-from babregen_slm import coach
+from babregen_slm import coach, lmstudio
 from babregen_slm.ui import commit, guide, html, routes
 
 TAILS = [
@@ -415,3 +423,325 @@ def test_the_help_for_a_failed_intake_names_the_submit_as_the_default():
     assert rule.cause.index("fallback") < rule.cause.index("Downloads")
     assert "without the interface" in said.lower()
     assert "Either multiple old" not in said
+
+
+# -- the walk of 2026-12-13: the setup page, the freeze and the first part of the study
+
+
+def a_model_file(tmp_path, monkeypatch) -> str:
+    """One model file below a home directory that the page lists; its SHA-256."""
+    place = tmp_path / "home" / ".lmstudio" / "models" / "maker" / "repo"
+    place.mkdir(parents=True)
+    (place / "model-q4.gguf").write_bytes(b"model bytes")
+    monkeypatch.setattr(
+        routes, "model_files", lambda: lmstudio.model_files(tmp_path / "home")
+    )
+    return hashlib.sha256(b"model bytes").hexdigest()
+
+
+def test_a_press_of_the_freeze_block_that_ends_ok_leads_back_to_the_setup_page(
+    git_repo, tmp_path, monkeypatch
+):
+    """The look: the result of "Create the branch study" and of the hash press held two
+    plain links and nothing else. A press that ends ok now leads back to the setup page,
+    which says what the press did; a press that fails stays on its page; the job stays in
+    History."""
+    fp.add_templates(git_repo)
+    first = git(git_repo, "rev-parse", "HEAD")
+    git(git_repo, "checkout", "-q", "--detach")
+    digest = a_model_file(tmp_path, monkeypatch)
+    with fp.browsing(git_repo) as web:
+        refused = web.post("/freeze/branch", {"head": "0" * 40})
+        stays = web.get(refused.headers["location"])
+        assert stays.status == 200 and "failed" in fp.text(stays.body)
+        assert "Last press" not in fp.text(web.get("/").body)
+
+        made = web.post("/freeze/branch", {"head": first})
+        led = web.get(made.headers["location"])
+        assert (led.status, led.headers["location"]) == (303, "/")
+        setup = web.get("/").body
+        assert "Last press: now on the branch study." in fp.text(setup)
+        chosen = re.search(r'name="file" value="([^"]+)"', setup).group(1)
+
+        hashed = web.post("/freeze/hash", {"file": chosen})
+        led = web.get(hashed.headers["location"])
+        assert (led.status, led.headers["location"]) == (303, "/")
+        said = fp.text(web.get("/").body)
+        assert (
+            "Last press: regen/runs/study/setup/model-sha256.txt written, "
+            f"hash {digest[:8]}…" in said
+        )
+        assert "now on the branch study" not in said  # the last press only
+
+        # the job is in History and can be opened there
+        listed = web.get("/jobs").body
+        address = hashed.headers["location"]
+        assert f'href="{address}?stay=1"' in listed
+        record = web.get(f"{address}?stay=1")
+        assert record.status == 200 and "written" in fp.text(record.body)
+
+        # the press of the freeze itself is no press of this kind
+        fp.job_of(web, fp.press(web))
+        assert "Last press" not in fp.text(web.get("/").body)
+
+
+def test_the_model_row_reads_the_hash_file_that_the_freeze_block_reads(
+    git_repo, tmp_path, monkeypatch
+):
+    """The look: the row said "not computed yet" and pointed to the setup step of the study
+    after the hash file was written, because the study was not named yet."""
+    fp.add_templates(git_repo)
+    a_model_file(tmp_path, monkeypatch)
+    with fp.browsing(git_repo) as web:
+        before = rows(web.get("/").body)["model file and hash"]
+        assert "not computed yet" in before[1]
+        assert "The block of the freeze below computes it" in before[3]
+        assert "setup step of the study" not in before[3]
+        fp.hash_the_model(git_repo)
+        after = rows(web.get("/").body)["model file and hash"]
+    assert fp.SHA in after[1] and "not computed yet" not in after[1]
+    assert after[3].startswith("ok")
+
+
+def test_files_of_the_setup_that_the_interface_wrote_are_no_wrong_alarm(git_repo):
+    """The look: the row "project" said "differs: a study is made from a committed tree"
+    with the hash file as the only change."""
+    fp.add_templates(git_repo)
+    fp.hash_the_model(git_repo)  # an untracked file of the setup
+    with fp.browsing(git_repo) as web:
+        row = rows(web.get("/").body)["project"]
+        assert "1 file of the setup is not committed yet" in row[1]
+        assert "it goes into the commit of the reproduction" in row[1]
+        assert row[3].startswith("ok") and "Commit what the steps wrote" not in row[3]
+        (git_repo / "notes.txt").write_text("a file of the person\n")
+        other = rows(web.get("/").body)["project"]
+        assert "2 files are not committed" in other[1]
+        assert (
+            other[3].startswith("differs") and "Commit what the steps wrote" in other[3]
+        )
+
+
+def test_the_log_of_the_tests_in_a_project_below_a_repository_is_no_alarm_either(sub):
+    named(sub)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "the study")
+    place = sub / STUDY / "setup"
+    place.mkdir(parents=True)
+    (place / "pytest.log").write_text(GOOD)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        row = rows(web.get("/").body)["project"]
+        assert row[3].startswith("ok") and "1 file of the setup" in row[1]
+        (place / "notes.txt").write_text("not a file of the setup\n")
+        assert rows(web.get("/").body)["project"][3].startswith("differs")
+
+
+def test_before_the_freeze_the_page_names_one_record_and_has_no_second_chooser(
+    git_repo,
+):
+    """The look: the table and the selector named the old record of the template while the
+    freeze block wrote my-study."""
+    old = studyplan.UiConfig().protocol
+    fp.add_templates(git_repo)
+    fp.hash_the_model(git_repo)
+    with fp.browsing(git_repo) as web:
+        page = web.get("/").body
+        shown = fp.text(fp.main_of(page))
+        assert "The protocol and the study directory" not in shown
+        assert 'name="protocol"' not in page and 'name="study"' not in page
+        assert old not in page
+        found = rows(page)
+        assert found["protocol record"][1] == fp.RECORD
+        assert found["protocol record"][3].startswith("by the freeze")
+        assert found["study directory"][1] == "regen/runs/study/"
+        assert found["study directory"][3].startswith("by the freeze")
+        assert found["plan"][3].startswith("by the freeze")
+        assert highlighted(page) == 1
+        fp.job_of(web, fp.press(web))
+        after = web.get("/").body
+        assert "The protocol and the study directory" in fp.text(fp.main_of(after))
+        assert rows(after)["protocol record"][1] == fp.RECORD
+        assert rows(after)["protocol record"][3].startswith("ok")
+        assert rows(after)["study directory"][1] == "regen/runs/study"
+        assert rows(after)["study directory"][3].startswith("ok")
+
+
+def test_the_result_of_the_freeze_shows_the_seven_parts_and_names_the_next_part(
+    git_repo,
+):
+    fp.add_templates(git_repo)
+    fp.hash_the_model(git_repo)
+    with fp.browsing(git_repo) as web:
+        done = fp.job_of(web, fp.press(web))
+    main = fp.main_of(done)
+    assert '<ol class="steps parts">' in main and '<ol class="steps">' not in main
+    assert "Back to the study. Next: Prepare" in fp.text(main)
+    assert highlighted(done) == 1
+
+
+def test_the_result_of_a_setup_file_shows_the_seven_parts(sub, monkeypatch):
+    study(sub)
+    monkeypatch.setattr(routes, "setup_test_command", command_of(GOOD))
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        job = wait_for(web, web.post("/study/setup", {"name": "pytest.log"}))
+        body = web.get(f"/jobs/{job.id}").body
+    main = body.split("</main>")[0]
+    assert '<ol class="steps parts">' in main and '<ol class="steps">' not in main
+    assert '<li class="here" aria-current="step">Calibrate' in main
+    assert "Back to the study. Next: Calibrate" in text_of(main)
+    assert highlighted(body) == 1
+
+
+def test_a_finished_part_is_named_and_a_part_that_stopped_names_its_step(
+    sub, monkeypatch
+):
+    study(sub)
+    monkeypatch.setattr(routes, "setup_test_command", command_of(GOOD))
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        first = web.get("/study").body
+        action = re.search(r'action="(/study/part)"', first)
+        fields = dict(
+            re.findall(
+                r'<input type="hidden" name="(part|seen)" value="([^"]*)"', first
+            )
+        )
+        assert action
+        web.post("/study/part", fields)
+        for _ in range(400):
+            if server.app.chain is None:
+                break
+            time.sleep(0.05)
+        said = text_of(web.get("/study").body)
+    assert "Last part: Prepare, finished." in said
+    assert "Last step:" not in said
+
+
+def test_the_details_hold_no_second_line_of_steps_and_keep_the_single_steps(sub):
+    named(sub)
+    candidates(sub)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+    assert '<ol class="steps parts">' in body
+    assert '<ol class="steps">' not in body
+    details = body.split("<details><summary>Details</summary>")[1]
+    assert "<h2>Run only this step</h2>" in details
+    assert "<h2>The stages of the study</h2>" in details
+    assert highlighted(body) == 1
+
+
+def test_the_controls_that_come_as_files_are_told_apart_from_those_of_the_package(sub):
+    module = sub / "src" / "samplepkg" / "core" / "calc.py"
+    module.write_text('"""Sums."""\n\n\ndef add(a, b):\n    return a + b\n')
+    controls = (
+        studyplan.Control("calc-positive", UNIT, "accepted", "module"),
+        studyplan.Control("calc-negative", UNIT, "rejected", "docstring"),
+        studyplan.Control("calc-by-hand", UNIT, "rejected"),
+    )
+    plan = dataclasses.replace(PLAN, controls=controls)
+    named(sub, plan)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "docs: say what the module is")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        said = text_of(web.get("/study").body)
+        assert (
+            "2 of the 3 controls are made from the package; the other 1 comes with the "
+            "project as files." in said
+        )
+    named(sub, dataclasses.replace(PLAN, controls=controls[:2]))
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        assert "All 2 controls are made from the package." in text_of(
+            web.get("/study").body
+        )
+
+
+def test_the_record_of_the_test_run_names_its_command(sub, monkeypatch):
+    """The look: the job record of the step that writes pytest.log had ``argv = []``."""
+    study(sub)
+    command = [sys.executable, "-c", "print('2 passed in 0.01s')"]
+    monkeypatch.setattr(routes, "setup_test_command", lambda root: command)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        job = wait_for(web, web.post("/study/setup", {"name": "pytest.log"}))
+        assert list(job.argv) == command
+        assert list(server.app.store.get(job.id).argv) == command  # job.toml holds it
+        shown = web.get(f"/jobs/{job.id}").body
+    assert "<h2>Command</h2>" in shown and shlex.join(command) in unescape(shown)
+    assert "<h2>Log</h2>" not in shown  # the server ran it: no log of a process
+
+
+def test_the_sentence_of_prepare_names_the_test_command(sub, monkeypatch):
+    real = shutil.which
+    study(sub)
+    (sub / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        monkeypatch.setattr(
+            shutil, "which", lambda name: "/bin/uv" if name == "uv" else real(name)
+        )
+        assert "runs the test suite with uv run pytest …" in text_of(
+            web.get("/study").body
+        )
+
+
+def test_the_block_of_the_hash_says_once_that_the_hash_is_not_computed(
+    git_repo, tmp_path, monkeypatch
+):
+    fp.add_templates(git_repo)
+    a_model_file(tmp_path, monkeypatch)
+    with fp.browsing(git_repo) as web:
+        page = web.get("/").body
+    shown = fp.text(fp.main_of(page))
+    assert shown.count("not computed yet") == 2  # the row of the table and the block
+    block = shown.split("Next: Freeze the study")[1]
+    assert block.count("not computed yet") == 1
+    assert (
+        "The freeze waits for the hash of its file, which is not computed yet." in block
+    )
+    assert "The freeze waits for the hash of its file: The hash" not in block
+
+
+def test_every_page_of_the_walk_has_exactly_one_highlighted_control(
+    git_repo, tmp_path, monkeypatch
+):
+    fp.add_templates(git_repo)
+    a_model_file(tmp_path, monkeypatch)
+    first = git(git_repo, "rev-parse", "HEAD")
+    git(git_repo, "checkout", "-q", "--detach")
+    seen = {}
+    with fp.browsing(git_repo) as web:
+        seen["detached"] = web.get("/").body
+        made = web.post("/freeze/branch", {"head": first})
+        seen["branch job"] = web.get(f"{made.headers['location']}?stay=1").body
+        seen["refused branch"] = web.get(
+            web.post("/freeze/branch", {"head": "0" * 40}).headers["location"]
+        ).body
+        seen["hash"] = web.get("/").body
+        chosen = re.search(r'name="file" value="([^"]+)"', seen["hash"]).group(1)
+        hashed = web.post("/freeze/hash", {"file": chosen})
+        seen["hash job"] = web.get(f"{hashed.headers['location']}?stay=1").body
+        seen["ready"] = web.get("/").body
+        seen["study before"] = web.get("/study").body
+        seen["freeze job"] = fp.job_of(web, fp.press(web))
+        seen["study after"] = web.get("/study").body
+        seen["setup after"] = web.get("/").body
+        seen["history"] = web.get("/jobs").body
+    for name, body in seen.items():
+        if name == "history":
+            assert highlighted(body) == 0, name
+            continue
+        assert highlighted(body) == 1, (name, highlighted(body))
+        assert 'style="' not in body, name
+        assert not re.search(r"<script(?![^>]*src=)", body), name

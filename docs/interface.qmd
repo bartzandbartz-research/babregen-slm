@@ -118,11 +118,10 @@ architecture record is written in an editor.
 A mutation report or a run is marked stale when the module or the evaluations it was made
 from have changed, and the setup page then proposes the rerun. The top bar links the pages
 "Setup", "Study" and "History", and marks the page that is open. The interface opens on
-"Setup". On "Study" and on the page of a result of the study, a line of steps stands
-above the block of the next action: the stages that are done, the stage that is open with
-its count, such as "controls 3 of 7", and the stages to come. The line stands in the
-details. It begins with "setup", the files of the setup that the plan names, and ends with
-"report", which is open once the study is complete and done once the report is written. The job of a run is named
+"Setup". On "Study" and on the page of a result of the study, the seven parts stand
+above the block of the next action: the parts that are done, the part that is open with its
+count, such as "Calibrate: 3 of 7", and the parts to come. The ten stages of the study are
+the table in the details, and they are no second line. The job of a run is named
 with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the job that runs and the number of files that are not committed. The number is what
 `git status` lists below the project, whoever wrote the files, and it is the same on every
 page. A page that does not need `regen/ui.toml` is still served when the file cannot be read.
@@ -236,7 +235,7 @@ the buttons of the coach, is outlined.
 In a study, the page of a commit that the upstream does not hold yet opens with the block
 "Next: push this commit", and the push button stands in that block. It is the one
 highlighted control of the page, so the push is not passed over for the next action of the
-study. The result of the push then shows the line of steps and the next action.
+study. The result of the push then shows the seven parts and the next action.
 
 A branch without an upstream gets the button "Publish the branch … as a new branch" in
 the place of the push button, if the project has exactly one remote. The page shows the

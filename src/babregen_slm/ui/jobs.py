@@ -301,8 +301,15 @@ class JobStore:
     def _dir(self, job_id: str) -> Path | None:
         return self.directory / job_id if JOB_ID.fullmatch(job_id) else None
 
-    def create(self, kind: str, title: str, inputs: Mapping[str, _Value]) -> Job:
-        """Start the record of a job: its directory and ``job.toml`` without an end."""
+    def create(
+        self,
+        kind: str,
+        title: str,
+        inputs: Mapping[str, _Value],
+        argv: Sequence[str] = (),
+    ) -> Job:
+        """Start the record of a job: its directory and ``job.toml`` without an end.
+        `argv` is the command that an in-process job runs, if it runs one."""
         now = datetime.now(UTC)
         job = Job(
             f"{now:%Y%m%dT%H%M%S}Z-{now.microsecond:06x}",
@@ -310,6 +317,7 @@ class JobStore:
             title,
             dict(inputs),
             stamp(now),
+            argv=tuple(argv),
         )
         directory = self.directory / job.id
         directory.mkdir(mode=0o700)
@@ -392,8 +400,12 @@ class JobStore:
         *,
         writes: bool = False,
         pass_job: bool = False,
+        argv: Sequence[str] = (),
     ) -> Job:
         """Run `work` as a job in this thread, under the project lock.
+
+        `argv` names the command that `work` runs, if it runs one, so that the record and
+        the page of the job say which command it was; the command itself is run by `work`.
 
         An action that `writes` is refused while a long job runs, because it could change
         a file that the long job reads and `local` needs a clean tree; an action that only
@@ -429,7 +441,7 @@ class JobStore:
                 long.job.id,
             )
         try:
-            job = self.create(kind, title, inputs)
+            job = self.create(kind, title, inputs, argv)
             self._current = job
             try:
                 outcome = work(job) if pass_job else work()

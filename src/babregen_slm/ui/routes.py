@@ -105,7 +105,12 @@ def _found_table(rows: tuple[detected.Finding, ...]) -> html.Html:
                 f"<details><summary>{html.esc(row.detail_title)}</summary>"
                 f'<pre class="log">{html.esc(row.detail)}</pre></details>'
             )
-        kind = {"ok": "ok", "missing": "interrupted", "differs": "result"}[row.state]
+        kind = {
+            "ok": "ok",
+            "missing": "interrupted",
+            "differs": "result",
+            detected.BY_THE_FREEZE: "running",
+        }[row.state]
         state = str(html.badge(row.state, kind))
         if row.why:
             state += f" {html.esc(row.why)}"
@@ -215,7 +220,8 @@ def setup_page(request: Request) -> Response:
         if running is not None and running.kind == "setup" and HASH_JOB in running.title
         else None
     )
-    rows = detected.findings(app, loaded, model_files(), computing)
+    offered = freeze_pages.offer(app)
+    rows = detected.findings(app, loaded, model_files(), computing, offered)
     note = (
         '<p class="note">The interface read these values from the project, from git and '
         "from the model server, and changed nothing. Confirm them. The last column says "
@@ -237,25 +243,26 @@ def setup_page(request: Request) -> Response:
         )
         return render(request, "Setup", "".join(blocks))
     form = str(_study_form(request, spec, ui))
-    freezing, is_lead = freeze_pages.block(
-        request, freeze_pages.offer(app), model_files()
+    freezing, is_lead = freeze_pages.block(request, offered, model_files())
+    freezing = freeze_pages.last_press(app) + freezing
+    # until the freeze is done, the freeze below writes the record and the study directory:
+    # a second place that chooses them would name another record
+    chooser = (
+        ""
+        if offered.pending
+        else f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
+        + form
     )
     if is_lead:
         blocks.append(freezing)
-        blocks.append(
-            f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
-            + form
-        )
+        blocks.append(chooser)
     elif ui.study:
         st = state.of_request(request)
         if st is not None:
             blocks.append(lead_html(request, st))
         blocks.append(freezing)
-        blocks.append(
-            f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
-            + form
-        )
-    else:
+        blocks.append(chooser)
+    elif chooser:
         blocks.append(
             '<div class="lead"><h2>Next: choose the protocol record and the study '
             f'directory</h2><p class="note">{CHOOSES}</p>'
@@ -263,6 +270,8 @@ def setup_page(request: Request) -> Response:
             "their reproduction under one protocol record. Both values are kept in "
             "regen/ui.toml, which is committed.</p>" + form + "</div>"
         )
+        blocks.append(freezing)
+    else:
         blocks.append(freezing)
     blocks.append(_modules_html(app, spec, ui))
     return render(request, "Setup", "".join(blocks))
@@ -546,14 +555,16 @@ def _inprocess(
     inputs,
     work,
     pass_job: bool = False,
+    argv: tuple[str, ...] | list[str] = (),
 ) -> chain.Step:
     """A step that runs in the thread of the chain, as a job of its own. With `pass_job`
-    the work gets the record of the job, to find the directory of the job."""
+    the work gets the record of the job, to find the directory of the job. `argv` is the
+    command that the work runs, if it runs one."""
 
     def run() -> Job:
         return app.store.run(
             kind, title, {**inputs, **_in_chain(st, key)}, work, writes=True,
-            pass_job=pass_job,
+            pass_job=pass_job, argv=argv,
         )  # fmt: skip
 
     return chain.Step(key, title, run)
@@ -580,10 +591,10 @@ def _setup_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
                 "setup",
             )
         chosen = files[0]
-    inputs, work = _setup_work(root, app.store.directory, ui, name, chosen)
+    inputs, work, command = _setup_work(root, app.store.directory, ui, name, chosen)
     return _inprocess(
         app, st, "model" if chosen else "pytest", "setup", f"write {name}", inputs, work,
-        pass_job=True,
+        pass_job=True, argv=command,
     )  # fmt: skip
 
 
@@ -894,7 +905,11 @@ def _ended_html(app: App, st: state.StudyState) -> str:
             said += (
                 f"<p>{html.link('/study/commit', 'Open the page of the commit')}</p>"
             )
-    if ended.last:
+    if ended.last and not ended.sentence:
+        # the part is complete: the part matters, not its last step
+        name = parts.PARTS[ended.part].name
+        said += f'<p class="note">Last part: {html.esc(name)}, finished.</p>'
+    elif ended.last:
         said += f'<p class="note">Last step: {html.esc(ended.last)}</p>'
     return said
 
@@ -938,6 +953,7 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     began = index >= part.fresh or bool(m and int(m.group(0)) > 0)
     label = f"Continue: {part.name}" if began else part.name
     title = label if began else f"Next: {label}"
+    root = request.app.project.root
     note = _ended_html(request.app, st)
     tests = _tests_note(request.app, st)
     if tests:
@@ -949,7 +965,7 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     )
     return (
         f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
-        f"<p>{html.esc(st.sentence)}</p>"
+        f"<p>{html.esc(parts.sentence(st.part, **st.words, tests=_tests_words(root)))}</p>"
         + str(html.form("/study/part", request.token, fields, label))
         + "</div>"
     )
@@ -985,49 +1001,6 @@ def lead_html(request: Request, st: state.StudyState) -> str:
         _start_form(request, st.action, st.spec, st.ui),
         str(app.project.root),
     )
-
-
-def steps_html(
-    stages: tuple[status.Stage, ...],
-    action: guide.Action | None = None,
-    reported: bool = False,
-) -> str:
-    """The study as one line of steps: done, here, to come. The line begins with the
-    files of the setup and ends with the report, which are no stages of the study
-    directory but steps that the block of `action` asks for. The stage that is next
-    shows its count, as "3 of 7". `reported` says that the report is written."""
-    state = action.state if action is not None else ""
-    at = next((i for i, s in enumerate(stages) if s.next), len(stages))
-    here = '<li class="here" aria-current="step">{}</li>'
-    done = '<li class="done">{} &#10003;</li>'
-    items = []
-    if action is not None:
-        items.append((here if state == "setup" else done).format("setup"))
-        if state == "setup":
-            at = -1  # the files of the setup come before every stage
-    for i, stage in enumerate(stages):
-        if i < at:
-            items.append(f'<li class="done">{html.esc(stage.name)} &#10003;</li>')
-        elif i == at:
-            count = re.search(r"[0-9]+ of [0-9]+", stage.holds)
-            said = f" {count.group(0)}" if count else ""
-            items.append(
-                f'<li class="here" aria-current="step">{html.esc(stage.name)}'
-                f"{html.esc(said)}</li>"
-            )
-        else:
-            items.append(f"<li>{html.esc(stage.name)}</li>")
-    if action is not None:
-        if state not in ("done", "gaps"):
-            items.append("<li>report</li>")
-        else:
-            items.append((done if reported else here).format("report"))
-    return f'<ol class="steps">{"".join(items)}</ol>'
-
-
-def _reported(app: App, ui: studyplan.UiConfig) -> bool:
-    """Whether the report of the study is written."""
-    return (app.project.root / ui.study_dir / "REPORT.md").is_file()
 
 
 NO_STUDY = (
@@ -1097,7 +1070,6 @@ def study_page(request: Request) -> Response:
         + _parts_html(st)
         + lead
         + "<details><summary>Details</summary>"
-        + steps_html(st.stages, action, _reported(app, ui))
         + single
         + plan
         + "<h2>The stages of the study</h2>"
@@ -1112,14 +1084,13 @@ def study_page(request: Request) -> Response:
 
 
 def _next_of_study(request: Request) -> str:
-    """The block of the next action of the study, for the page of a result: the one control
-    of the study, which is never a step that a running chain takes."""
+    """The block of the next action of the study, for the page of a result: the seven parts
+    and the one control of the study, which is never a step that a running chain takes.
+    """
     st = state.of_request(request)
     if st is None:
         return ""
-    return steps_html(st.stages, st.action, _reported(request.app, st.ui)) + lead_html(
-        request, st
-    )
+    return _parts_html(st) + lead_html(request, st)
 
 
 def _back_to_study(request: Request, job: Job) -> dict | None:
@@ -1140,10 +1111,12 @@ def _back_to_study(request: Request, job: Job) -> dict | None:
     st = state.of_request(request)
     if st is None:
         return None
-    return {
-        "text": f"Back to the study. {st.action.lead}: {st.action.title}",
-        "href": "/study",
-    }
+    # the press of the study is the part, so the link names the part, not the step
+    if st.part >= 0 and not st.finished:
+        said = f"Next: {parts.PARTS[st.part].name}"
+    else:
+        said = f"{st.action.lead}: {st.action.title}"
+    return {"text": f"Back to the study. {said}", "href": "/study"}
 
 
 REVIEW_JOBS = ("review-intake", "review-commit", "review-submit")
@@ -1346,6 +1319,12 @@ def setup_test_command(root: Path) -> list[str]:
     return [sys.executable, "-m", "pytest", *TEST_FLAGS]
 
 
+def _tests_words(root: Path) -> str:
+    """The command of the test suite in a few words, for the sentence of the part Prepare:
+    ``uv run pytest …``."""
+    return shlex.join(setup_test_command(root)[:3]) + " …"
+
+
 def _tests_where(root: Path) -> str:
     """One sentence that names how the tests run."""
     if uses_uv(root):
@@ -1482,14 +1461,24 @@ def post_study_setup(request: Request) -> Response:
                 request, 400, SETUP_TITLE,
                 "Choose one of the model files that the page lists.",
             )  # fmt: skip
-    inputs, work = _setup_work(root, app.store.directory, ui, name, chosen)
-    return start(request, "setup", f"write {name}", inputs, work, True, pass_job=True)
+    inputs, work, command = _setup_work(root, app.store.directory, ui, name, chosen)
+    return start(
+        request,
+        "setup",
+        f"write {name}",
+        inputs,
+        work,
+        True,
+        pass_job=True,
+        argv=command,
+    )
 
 
 def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
-    """The inputs and the work of the job that writes the file `name` of the setup: the
-    hash of the model file `model`, or the log of the test suite. The work gets the record
-    of its job, whose directory below `jobs` holds the log until it is known to pass."""
+    """The inputs, the work and the command of the job that writes the file `name` of the
+    setup: the hash of the model file `model` (no command), or the log of the test suite
+    (the argument list of `setup_test_command`). The work gets the record of its job, whose
+    directory below `jobs` holds the log until it is known to pass."""
     target = root / ui.study_dir / "setup" / name
     rel = f"{ui.study_dir}/setup/{name}"
     back = ({"text": "Back to the study", "href": "/study"},)
@@ -1504,14 +1493,16 @@ def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
                 file_sha256(model), model, target, rel, planned, back, retry
             )
 
-        return {"file": model.name}, hash_it
+        return {"file": model.name}, hash_it, []
+
+    command = setup_test_command(root)
 
     def run(job: Job) -> Outcome:
         scratch = jobs / job.id / name
         try:
             with scratch.open("wb") as stream:
                 done = subprocess.run(
-                    setup_test_command(root), cwd=root, stdin=subprocess.DEVNULL,
+                    command, cwd=root, stdin=subprocess.DEVNULL,
                     stdout=stream, stderr=subprocess.STDOUT, timeout=SETUP_TIMEOUT,
                     check=False,
                 )  # fmt: skip
@@ -1549,7 +1540,7 @@ def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
             next=back,
         )
 
-    return {}, run
+    return {}, run, command
 
 
 def study_commit_page(request: Request) -> Response:
@@ -1686,7 +1677,10 @@ def post_study_candidates(request: Request) -> Response:
 
 def _job_row(job: Job) -> list[object]:
     return [
-        html.link(f"/jobs/{job.id}", job.id),
+        html.link(
+            f"/jobs/{job.id}" + ("?stay=1" if freeze_pages.leads_back(job) else ""),
+            job.id,
+        ),
         job.kind,
         job.title,
         job.started,
@@ -1887,6 +1881,8 @@ def _process_section(request: Request, job: Job) -> str:
     blocks = [
         f'<h2>Command</h2><pre class="log">{html.esc(shlex.join(job.argv))}</pre>'
     ]
+    if not (request.app.store.directory / job.id / "stdout.log").exists():
+        return blocks[0]  # a job of the server itself: it kept no log of the process
     hidden = job.kind in HIDDEN_LOG_KINDS and not _log_may_show(request, job)
     if hidden:
         # the output of an agent can hold its proposal: the state and the exit are all there is
@@ -2003,6 +1999,8 @@ def job_page(request: Request) -> Response:
     job = app.store.get(request.groups[0])
     if job is None:
         return problem(request, 404, "Not found", "There is no such job.")
+    if freeze_pages.leads_back(job) and "stay" not in request.query:
+        return redirect("/")  # the setup page says what the press did
     facts = [
         ("job", job.id),
         ("kind", job.kind),

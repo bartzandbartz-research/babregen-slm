@@ -95,9 +95,7 @@ def test_the_page_shows_the_whole_record_and_one_press_that_names_what_it_does(p
     assert "temperature = 0.7" in _html.unescape(page)
     assert highlighted(page) == ["button Freeze the study as t"]
     assert re.search(r"<details open>\s*<summary>[^<]*decision", page)
-    block = page.split('id="freeze"', 1)[1].split(
-        "The protocol and the study directory"
-    )[0]
+    block = page.split('id="freeze"', 1)[1].split("</main>")[0]
     assert "style=" not in block and "<script" not in block and "onclick" not in block
 
 

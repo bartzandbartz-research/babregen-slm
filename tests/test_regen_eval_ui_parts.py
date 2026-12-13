@@ -58,7 +58,8 @@ def test_after_the_freeze_the_page_has_the_parts_and_one_press_that_says_what_it
         assert block.count("<button") == 1 and block.count("<form") == 1
         said = text_of(block)
         assert "Next: Prepare" in said
-        assert "Prepare: runs the test suite and writes pytest.log" in said
+        assert "Prepare: runs the test suite with " in said
+        assert " … and writes pytest.log" in said
         assert "hashes the model file" in said and "compares the hash" in said
         assert 'name="part" value="0"' in block
         # the single step stays reachable inside the details, and is not highlighted

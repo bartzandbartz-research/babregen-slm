@@ -423,6 +423,27 @@ def study_stages(
             else "rescore after the last run"
         )
     stopped = bool(facts.wrong)
+    # "none needed" is a fact only after the work that shows it: every unit of the plan has
+    # its mutation report, and every planned run has ended
+    units = plan.units if plan and plan.units else ()
+    analysed = sum(1 for u in units if u in facts.mutated)
+    analysed_all = analysed == len(units) if units else bool(part["mutation"])
+    ended_all = completed >= planned if planned else bool(runs)
+    if analysed_all:
+        gate_none = "none needed: no mutant survived"
+    elif analysed:
+        gate_none = (
+            f"not known yet: {analysed} of {_some(len(units), 'unit')} have a mutation "
+            "report"
+        )
+    else:
+        gate_none = "not known yet: the mutation analysis has not run"
+    if ended_all:
+        coding_none = "none needed: no run was rejected"
+    elif completed:
+        coding_none = f"not known yet: {completed} of {planned} runs have ended"
+    else:
+        coding_none = "not known yet: no run has ended"
     stages = [
         Stage(
             "controls", controls,
@@ -448,11 +469,8 @@ def study_stages(
             f"not committed: {_some(changed, 'file')}" if changed else "nothing to commit",
             "commit the machine part" if changed and facts.closed else "", "/study/commit",
         ),
-        reviewed("gate", survivors, ("survivor", ""), "none needed: no mutant survived"),
-        reviewed(
-            "coding", len(facts.rejected), ("rejected run", ""),
-            "none needed: no run was rejected",
-        ),
+        reviewed("gate", survivors, ("survivor", ""), gate_none),
+        reviewed("coding", len(facts.rejected), ("rejected run", ""), coding_none),
     ]  # fmt: skip
     if facts.begun:
         # the reproduction has begun: what is left of the machine part is its end

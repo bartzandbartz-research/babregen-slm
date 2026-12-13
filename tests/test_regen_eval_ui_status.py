@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import re
 import shutil
@@ -977,3 +978,32 @@ def test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps(sub):
     assert "next: run the mutation analysis" not in named
     assert 'colspan="7"' in bare  # the line of a unit spans the row
     assert '<span class="badge running">here</span>' in stages
+
+
+def test_a_stage_says_none_needed_only_after_the_work_that_shows_it(sub):
+    """The look: gate "none needed: no mutant survived" and coding "none needed: no run was
+    rejected" stood in a study without a mutation report and without a run."""
+    unit = "samplepkg.core.calc"
+    plan = studyplan.StudyPlan(units=(unit,), seeds=(1, 2), mutate_timeout=10)
+
+    def holds():
+        found = studyfacts.find_results(sub, STUDY)
+        stages = status.study_stages(found, STUDY, (), 0, plan, sub)
+        return {s.name: s.holds for s in stages}
+
+    first = holds()
+    assert first["gate"] == "not known yet: the mutation analysis has not run"
+    assert first["coding"] == "not known yet: no run has ended"
+    fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=0)
+    second = holds()
+    assert second["gate"] == "none needed: no mutant survived"
+    assert second["coding"] == "not known yet: no run has ended"
+    run(sub, "core.calc-seed1-try1", 1, protocol="why-add", accepted=True)
+    third = holds()
+    assert third["coding"] == "not known yet: 1 of 2 runs have ended"
+    run(sub, "core.calc-seed2-try1", 2, protocol="why-add", accepted=True)
+    assert holds()["coding"] == "none needed: no run was rejected"
+    two = dataclasses.replace(plan, units=(unit, "samplepkg.core.other"))
+    found = studyfacts.find_results(sub, STUDY)
+    unit_missing = status.study_stages(found, STUDY, (), 0, two, sub)
+    assert unit_missing[6].holds == "not known yet: 1 of 2 units have a mutation report"

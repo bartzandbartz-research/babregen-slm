@@ -74,7 +74,8 @@ def test_prepare_writes_both_setup_files_with_one_press_and_ends_at_calibrate(
         assert (place / "model-sha256.txt").read_text() == f"{MODEL_SHA}  q.gguf\n"
         assert heading(web) == "Next: Calibrate"
         assert "Prepare &#10003;" in web.get("/study").body
-        assert "Last step: write model-sha256.txt" in text
+        assert "Last part: Prepare, finished." in text
+        assert "Last step:" not in text
         assert [k for k, _ in jobs(web)] == ["setup", "setup"]
         first = web.server.app.store.all()[-1]
         assert first.inputs["part"] == 1 and first.inputs["step"] == "pytest"
@@ -104,6 +105,8 @@ def test_a_hash_that_differs_from_the_plan_stops_prepare_after_the_log(
         assert (study / A / "setup" / "pytest.log").is_file()
         assert not (study / A / "setup" / "model-sha256.txt").exists()
         assert "ended failed (the hash of the file differs from the plan)" in text
+        assert "Last part:" not in text  # a part that stopped names its step
+        assert "Last step: write model-sha256.txt" in text
         assert heading(web) == "Continue: Prepare"
 
 
@@ -116,7 +119,7 @@ def test_calibrate_scores_the_controls_runs_the_mutation_and_the_canary_in_order
         assert kinds == ["score", "mutate", "local"], jobs(web)
         assert heading(web) == "Next: Run"
         assert "Calibrate &#10003;" in web.get("/study").body
-        assert "Last step: Canary" in text
+        assert "Last part: Calibrate, finished." in text
         assert (study / A / "controls" / "calc-positive").is_dir()
 
 
@@ -161,7 +164,7 @@ def test_stop_after_this_step_ends_a_chain_and_a_restart_offers_the_part_again(s
             text = done(web)
             assert "Run &#10003;" in web.get("/study").body
             assert [k for k, _ in jobs(web)[before:]] == ["local"]
-            assert "Run 2 of 2" in text
+            assert "Last part: Run, finished." in text
             assert heading(web) == "Next: Reproduce"
 
 
@@ -186,7 +189,7 @@ def test_reproduce_scores_again_commits_once_and_pushes_from_one_press(reproduci
         )
         assert "Reproduce &#10003;" in web.get("/study").body
         assert heading(web) == "Stop: prepare the gate"  # the agents are not approved
-        assert "Last step: Push to origin/study" in text
+        assert "Last part: Reproduce, finished." in text
 
 
 def test_a_strict_check_with_a_finding_stops_reproduce_before_the_commit(reproducing):

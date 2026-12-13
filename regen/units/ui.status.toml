@@ -234,7 +234,9 @@ commit is offered only then, and the gate and the coding only after it. A unit i
 with the survivors of its newest report, and a unit with more than one report is named. A run
 directory without a record is named as no result. Only a rejected run asks for a coding.
 The stage of a gate that is not started is still the next stage after the commit of the
-machine part, and its link is the step "Prepare the gate". A complete gate that holds fewer survivors than the study says so. A coding
+machine part, and its link is the step "Prepare the gate". A complete gate that holds fewer survivors than the study says so. The gate and the coding say
+"none needed" only when the facts are there: every unit of the plan has its mutation report, and
+every planned run has ended; before that they say "not known yet" and what is missing. A coding
 without a proposal has the label "finished", not "blocked". study_gaps names what a study
 lacks that no stage can still bring (a record that cannot be read, runs without a completed
 canary, a control against its expectation, results that the plan names), and the page Study
@@ -269,6 +271,7 @@ evaluations = [
     "test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part",
     "test_the_machine_part_of_a_study_is_committed_with_one_button",
     "test_with_a_study_its_table_and_not_the_unit_row_orders_the_steps",
+    "test_a_stage_says_none_needed_only_after_the_work_that_shows_it",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -300,11 +303,6 @@ note = "finds the results of the fixture study"
 [[consumers]]
 ref = "src/babregen_slm/ui/coach_pages.py"
 kind = "code"
-
-[[consumers]]
-ref = "tests/test_ui_study_page.py"
-kind = "test"
-note = "the stages that the line of steps of the page Study shows"
 
 [[consumers]]
 ref = "tests/test_ui_gate_prepare.py"

@@ -9,6 +9,7 @@ with an argument list. A step whose result is there and equal is skipped, so a r
 changes nothing, and a press after a failure goes on."""
 pace = "slow"
 public = [
+    "BACK_LEAD",
     "BRANCH",
     "CHECK_TIMEOUT",
     "COPIES",

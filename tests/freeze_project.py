@@ -180,9 +180,10 @@ def press(web: Client, digest: str | None = None, **more: str) -> Reply:
 
 
 def job_of(web: Client, reply: Reply) -> str:
-    """The page of the job that a press started."""
+    """The page of the job that a press started, as History shows it (``?stay=1``): a press
+    of the freeze block that ended ok leads back to the setup page otherwise."""
     assert reply.status == 303, (reply.status, text(reply.body)[:300])
-    return web.get(reply.headers["location"]).body
+    return web.get(reply.headers["location"] + "?stay=1").body
 
 
 def strict_check(root: Path) -> tuple[int, str]:

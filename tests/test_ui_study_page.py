@@ -88,9 +88,10 @@ def test_the_launch_lands_on_the_setup_page_whether_or_not_a_study_is_named(sub)
         assert Client(server).login().headers["location"] == "/"
 
 
-def test_the_stages_stand_above_the_action_as_a_line_of_steps(sub):
+def test_the_parts_stand_above_the_action_and_on_the_page_of_a_result(sub):
     """The stages stood in a table below the block, and nothing on the page of a job said
-    how far the study was."""
+    how far the study was. The line is the seven parts, on the study page and on the page
+    of a result alike; the ten stages are the table of the details."""
     from study_walk import press_the_block, wait_job
 
     named(sub)
@@ -102,13 +103,12 @@ def test_the_stages_stand_above_the_action_as_a_line_of_steps(sub):
         done = wait_job(web, press_the_block(web, first))
         result = web.get(f"/jobs/{done.id}").body
     for body in (first, result):
-        steps_ = body.split('<ol class="steps">')[-1].split("</ol>")[0]
-        assert '<li class="here" aria-current="step">controls' in steps_
-        assert steps_.count("<li") >= 6 and "runs" in steps_
-    # on the page Study the line stands in the details, behind the parts
+        strip = body.split('<ol class="steps parts">')[-1].split("</ol>")[0]
+        assert '<li class="here" aria-current="step">Calibrate' in strip
+        assert strip.count("<li") == 7 and "Report" in strip
+        assert '<ol class="steps">' not in body  # the ten stages are no second line
     assert first.index('<ol class="steps parts">') < first.index("<details>")
-    assert first.index("<details>") < first.index('<ol class="steps">')
-    assert "1 of 2" in result.split('<ol class="steps">')[-1].split("</ol>")[0]
+    assert "1 of 2" in result.split('<ol class="steps parts">')[-1].split("</ol>")[0]
 
 
 def test_the_results_of_the_study_fold_away_below_the_action(sub):
@@ -472,33 +472,6 @@ def test_the_list_of_what_the_interface_did_is_called_history(sub):
     assert "<h1>History</h1>" in body and ">Jobs<" not in body
 
 
-def test_the_line_of_steps_begins_with_the_setup_and_ends_with_the_report():
-    """The line began at the controls and ended at the coding, so the files of the
-    setup and the report, which the block asks for, had no place in it."""
-    from babregen_slm.ui import status
-
-    stages = (status.Stage("controls", "0 of 2", next=True), status.Stage("runs", ""))
-
-    def line(state, reported=False):
-        action = guide.Action(state, "t", "browser")
-        return routes.steps_html(stages, action, reported)
-
-    assert line("setup").startswith(
-        '<ol class="steps"><li class="here" aria-current="step">setup</li><li>controls'
-    )
-    assert line("setup").count('class="here"') == 1
-    going = line("controls")
-    assert going.startswith('<ol class="steps"><li class="done">setup &#10003;</li>')
-    assert '<li class="here" aria-current="step">controls 0 of 2</li>' in going
-    assert going.endswith("<li>report</li></ol>")
-    ended = (status.Stage("controls", "2 of 2"), status.Stage("runs", ""))
-    last = routes.steps_html(ended, guide.Action("done", "t", "browser"), False)
-    assert last.endswith('<li class="here" aria-current="step">report</li></ol>')
-    written = routes.steps_html(ended, guide.Action("done", "t", "browser"), True)
-    assert written.endswith('<li class="done">report &#10003;</li></ol>')
-    assert 'class="here"' not in written
-
-
 def test_the_result_of_a_setup_file_holds_the_next_action_of_the_study(
     sub, monkeypatch
 ):
@@ -519,11 +492,11 @@ def test_the_result_of_a_setup_file_holds_the_next_action_of_the_study(
         saved = web.post("/study/setup", {"name": "pytest.log"})
         body = web.get(saved.headers["location"]).body
     main = body.split("</main>")[0]
-    assert '<ol class="steps">' in main and '<div class="lead' in main
-    assert "Next: score the control calc-positive (1 of 2)" in text_of(main)
-    # one link back to the study, the one that names the next action
+    assert '<ol class="steps parts">' in main and '<div class="lead' in main
+    assert "Next: Calibrate" in text_of(main)
+    # one link back to the study, the one that names the next part
     assert main.split("<h2>Next</h2>")[1].count('href="/study"') == 1
-    assert "Back to the study. Next: score the control" in text_of(main)
+    assert "Back to the study. Next: Calibrate" in text_of(main)
 
 
 # -- the report button (study of 2026-12-12)

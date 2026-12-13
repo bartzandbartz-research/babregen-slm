@@ -50,8 +50,8 @@ PARTS = (
             ("pytest", "run the tests and write pytest.log"),
             ("model", "hash the model file and write model-sha256.txt"),
         ),
-        "runs the test suite and writes pytest.log, hashes the model file and writes "
-        "model-sha256.txt, and compares the hash with the hash of the plan. Nothing is "
+        "runs the test suite with {tests} and writes pytest.log, hashes the model file and "
+        "writes model-sha256.txt, and compares the hash with the hash of the plan. Nothing is "
         "committed: the files go into the commit of the reproduction.",
     ),
     Part(
@@ -195,7 +195,8 @@ def step_of(state: str, missing: tuple[str, ...] = ()) -> str:
 def sentence(index: int, **fields: object) -> str:
     """What the press of the part `index` does, as one sentence that begins with the name
     of the part. `fields` fill the counts and the names that the sentence holds: ``controls``,
-    ``units``, ``runs``, ``files``, ``branch`` and ``upstream``."""
+    ``units``, ``runs``, ``files``, ``branch``, ``upstream`` and ``tests`` (the command of the
+    test suite, for the part Prepare)."""
     part = PARTS[index]
     says = part.says
     if not fields.get("upstream"):

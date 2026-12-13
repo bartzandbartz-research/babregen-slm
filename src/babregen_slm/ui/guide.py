@@ -489,6 +489,21 @@ def _control(
         missing = missing_candidates(root, study, plan, facts.controls)
         made = [c for c in missing if c.source]
         if made:
+            packaged = sum(1 for c in plan.controls if c.source)
+            total = len(plan.controls)
+            rest = total - packaged
+            if rest:
+                where = (
+                    f"{packaged} of the {total} controls are made from the package; the "
+                    f"other {rest} {'comes' if rest == 1 else 'come'} with the project "
+                    "as files. "
+                )
+            else:
+                where = (
+                    f"All {total} controls are made from the package. "
+                    if total > 1
+                    else "The control is made from the package. "
+                )
             return Action(
                 "candidate",
                 (
@@ -497,7 +512,7 @@ def _control(
                     else f"make the {len(made)} candidates of controls that are missing"
                 ),
                 "browser",
-                "The plan says what these files are made from: "
+                f"{where}The plan says what the missing files are made from: "
                 + ", ".join(
                     f"{candidate_file(study, c)} ({source_words(c)})" for c in made
                 )

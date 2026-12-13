@@ -68,11 +68,6 @@ class StudyState:
     finished: bool = False
 
     @property
-    def sentence(self) -> str:
-        """What the press of the current part does."""
-        return parts.sentence(self.part, **self.words) if self.part >= 0 else ""
-
-    @property
     def count(self) -> str:
         """``17 of 41`` for the stage that is next, ``""`` if the stage holds none."""
         here = next((s for s in self.stages if s.next), None)

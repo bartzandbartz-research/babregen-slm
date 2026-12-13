@@ -22,6 +22,7 @@ from pathlib import Path
 
 from babregen._tools import ConfigurationError
 
+from babregen_slm.preflight import setup_hash
 from babregen_slm.ui import commit, config, detected, freeze, guide, html
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.web import App, Request, Response, Route, problem, start
@@ -32,6 +33,8 @@ __all__ = [
     "TUTORIAL",
     "block",
     "hash_press",
+    "last_press",
+    "leads_back",
     "offer",
     "press",
     "push_lead",
@@ -49,6 +52,31 @@ TUTORIAL = (
 HASH_TITLE = "write model-sha256.txt"
 """The title of the job that hashes the model file: the setup page names a running job by
 this file."""
+
+
+def leads_back(job: Job) -> bool:
+    """Whether `job` is a press of the freeze block that ended ``ok``: the page of its
+    result has nothing to say that the setup page does not, so the browser goes back there
+    (`last_press` says what the press did). A press that failed stays on its page."""
+    if job.exit_class != "ok":
+        return False
+    return job.kind == "freeze-branch" or (
+        job.kind == "setup" and job.inputs.get("press") == "freeze"
+    )
+
+
+def last_press(app: App) -> str:
+    """The line of the setup page on what the last press of the freeze block did; ``""`` if
+    the newest job is no such press (`leads_back`)."""
+    jobs = app.store.all()
+    if not jobs or not leads_back(jobs[0]):
+        return ""
+    job = jobs[0]
+    said = job.summary
+    if job.kind == "setup":
+        digest = setup_hash(app.project.root, f"regen/runs/{freeze.STUDY}")
+        said += f", hash {digest[:8]}\u2026" if digest else ""
+    return f'<p class="note" id="last-press">Last press: {html.esc(said)}.</p>'
 
 
 def offer(app: App) -> freeze.Offer:
@@ -213,11 +241,11 @@ def block(
     if state == "hash":
         inner = (
             f"<p>The model server has {html.esc(found.model)} loaded, with the context "
-            f"length {found.context}. The freeze waits for the hash of its file: "
-            f"{html.esc(why)} The press reads the whole file, which takes a while for a "
-            f"file of many gigabytes, and writes its SHA-256 and its name to "
-            f"{html.esc(freeze.STUDY)}/setup/model-sha256.txt in "
-            "regen/runs/. It writes nothing else. Choose the file of the loaded model.</p>"
+            f"length {found.context}. The freeze waits for the hash of its file, which "
+            "is not computed yet. The press reads the whole file, which takes a while "
+            "for a file of many gigabytes, and writes its SHA-256 and its name to "
+            f"regen/runs/{html.esc(freeze.STUDY)}/setup/model-sha256.txt. It writes "
+            "nothing else. Choose the file of the loaded model.</p>"
             + _hash_form(request, files)
         )
         return _wrap(inner, True), True
@@ -299,9 +327,11 @@ def hash_press(
             "Choose one of the model files that the page lists.",
         )
     rel = f"regen/runs/{freeze.STUDY}/setup/model-sha256.txt"
-    back = ({"text": "Back to the freeze", "href": "/#freeze"},)
+    back = (
+        {"text": "Back to the freeze", "href": "/#freeze", "lead": freeze.BACK_LEAD},
+    )
     return start(
-        request, "setup", HASH_TITLE, {"file": path.name},
+        request, "setup", HASH_TITLE, {"file": path.name, "press": "freeze"},
         lambda: freeze.write_model_hash(
             digest_of(path), path, root / rel, rel, "", back, back
         ),

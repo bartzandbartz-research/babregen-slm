@@ -40,6 +40,7 @@ __all__ = [
     "render",
     "start",
     "state_badge",
+    "uncommitted",
     "unreadable",
 ]
 
@@ -142,18 +143,26 @@ class Route:
     handler: Handler
 
 
-def not_committed(app: App) -> str:
-    """How many files of the project git reports as new, changed or removed: the one
-    counter "not committed" of every page. It counts what ``git status`` lists below the
-    project, whoever wrote it, so it agrees with the row of the study and with a terminal.
-    """
+def uncommitted(app: App) -> list[tuple[str, str]] | None:
+    """The files of the project that git reports as new, changed or removed, each as the
+    two letters of its state and its path in the repository (with the prefix of the
+    project); ``None`` if git cannot say."""
     done = _git.run(
         app.project.root, "status", "--porcelain=v1", "-z", "--untracked-files=all",
         "--no-renames", "--", ".",
     )  # fmt: skip
     if done.returncode != 0:
-        return "unknown"
-    return str(sum(1 for entry in done.stdout.split("\0") if len(entry) > 3))
+        return None
+    return [(e[:2], e[3:]) for e in done.stdout.split("\0") if len(e) > 3]
+
+
+def not_committed(app: App) -> str:
+    """How many files of the project git reports as new, changed or removed: the one
+    counter "not committed" of every page. It counts what ``git status`` lists below the
+    project, whoever wrote it, so it agrees with the row of the study and with a terminal.
+    """
+    found = uncommitted(app)
+    return "unknown" if found is None else str(len(found))
 
 
 def bar(app: App) -> list[tuple[str, object]]:
@@ -278,12 +287,14 @@ def start(
     work: Callable[..., Outcome],
     writes: bool = False,
     pass_job: bool = False,
+    argv: tuple[str, ...] | list[str] = (),
 ) -> Response:
     """Run `work` as a job and redirect to its page; a busy project answers 409. With
-    `pass_job` the function gets the job record, to find the directory of the job."""
+    `pass_job` the function gets the job record, to find the directory of the job. `argv`
+    is the command that `work` runs, if it runs one, for the record of the job."""
     try:
         job = request.app.store.run(
-            kind, title, inputs, work, writes=writes, pass_job=pass_job
+            kind, title, inputs, work, writes=writes, pass_job=pass_job, argv=argv
         )
     except Busy as exc:
         return busy(request, exc)

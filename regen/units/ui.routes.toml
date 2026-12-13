@@ -8,7 +8,7 @@ its stages, the pages of a step and of a job, the files of the setup, and the co
 part of a study. There is no page of settings and no overview: the generator of a run is the plan,
 and the setup page is the first page."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STUDY_MESSAGE", "advance", "job_title", "steps_html", "model_files", "resolve", "server_ready", "setup_test_command", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STUDY_MESSAGE", "advance", "job_title", "model_files", "resolve", "server_ready", "setup_test_command", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",

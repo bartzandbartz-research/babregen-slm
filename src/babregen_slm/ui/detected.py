@@ -38,11 +38,15 @@ from babregen_slm.preflight import (
 from babregen_slm.ui import commit, config, freeze, guide
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Loaded, plain, project_modules
-from babregen_slm.ui.web import App, not_committed
+from babregen_slm.ui.web import App, uncommitted
 
-__all__ = ["STATES", "Finding", "findings", "read_machine", "read_ui"]
+__all__ = ["BY_THE_FREEZE", "STATES", "Finding", "findings", "read_machine", "read_ui"]
 
-STATES = ("ok", "missing", "differs")
+BY_THE_FREEZE = "by the freeze"
+"""The state of a value that is not there yet and that the block of the freeze below writes:
+neither missing nor wrong."""
+
+STATES = ("ok", "missing", "differs", BY_THE_FREEZE)
 """The states of a value."""
 
 ASK_TIMEOUT = 3.0
@@ -116,22 +120,44 @@ def _babregen(root: Path) -> Finding:
     return Finding("babregen", value, source, "ok")
 
 
-def _project(app: App, repo: commit.Repository) -> Finding:
+def _written_by_setup(
+    app: App, ui: studyplan.UiConfig, changed: list[tuple[str, str]]
+) -> int:
+    """How many files are not committed, if every one of them is a file of the setup of the
+    study (the hash of the model file, the log of the tests) that is new: the files that
+    the interface writes before the commit of the reproduction. ``0`` if there is any other
+    change. `changed` is `uncommitted`."""
+    study = ui.study_dir if ui.study else f"regen/runs/{freeze.STUDY}"
+    own = {f"{app.project.prefix}{study}/setup/{n}" for n in studyplan.SETUP_FILES}
+    if changed and all(state == "??" and path in own for state, path in changed):
+        return len(changed)
+    return 0
+
+
+def _project(app: App, repo: commit.Repository, ui: studyplan.UiConfig) -> Finding:
     root, source = app.project.root, "git"
     if not repo.branch:
         return Finding("project", str(root), source, "missing", repo.problem)
-    changed = not_committed(app)
+    changed = uncommitted(app)
     upstream = f"upstream {repo.upstream}" if repo.upstream else "no upstream"
     head = f"{root}\nbranch {repo.branch}"
-    if changed == "0":
-        value = f"{head}, the working tree is clean, {upstream}"
-        return Finding("project", value, source, "ok")
-    if not changed.isdigit():
+    if changed is None:
         value = f"{head}, {upstream}"
         return Finding(
             "project", value, source, "missing", "git cannot say what is not committed."
         )
-    count = _some(int(changed), "file is", "files are")
+    if not changed:
+        value = f"{head}, the working tree is clean, {upstream}"
+        return Finding("project", value, source, "ok")
+    if setup := _written_by_setup(app, ui, changed):
+        files = _some(setup, "file of the setup is", "files of the setup are")
+        goes = "it goes" if setup == 1 else "they go"
+        value = (
+            f"{head}, {files} not committed yet ({goes} into the commit of the "
+            f"reproduction), {upstream}"
+        )
+        return Finding("project", value, source, "ok")
+    count = _some(len(changed), "file is", "files are")
     value = f"{head}, {count} not committed, {upstream}"
     why = "A study is made from a committed tree. Commit what the steps wrote."
     return Finding("project", value, source, "differs", why)
@@ -180,7 +206,12 @@ def _package(root: Path, loaded: Loaded) -> Finding:
     )
 
 
-def _protocol(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
+def _protocol(
+    root: Path,
+    ui: studyplan.UiConfig,
+    problem: str,
+    freezing: freeze.Offer | None = None,
+) -> Finding:
     if problem:
         return Finding(
             "protocol record", "unknown", "regen/ui.toml", "missing", problem
@@ -189,6 +220,15 @@ def _protocol(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
     source = f"regen/ui.toml, {rel}"
     if (root / rel).is_file():
         return Finding("protocol record", ui.protocol, source, "ok")
+    if freezing is not None and freezing.pending and freezing.template is not None:
+        made = freezing.template.id
+        return Finding(
+            "protocol record",
+            made,
+            "templates/study/protocol.toml",
+            BY_THE_FREEZE,
+            f"The freeze below writes regen/decisions/{made}.toml.",
+        )
     link = (
         ("Freeze the study", guide.FREEZE_HREF)
         if guide.freeze_action(root) is not None
@@ -204,10 +244,28 @@ def _protocol(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
     )
 
 
-def _study(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
+def _study(
+    root: Path,
+    ui: studyplan.UiConfig,
+    problem: str,
+    freezing: freeze.Offer | None = None,
+) -> Finding:
     source = "regen/ui.toml"
     if problem:
         return Finding("study directory", "unknown", source, "missing", problem)
+    if (
+        freezing is not None
+        and freezing.pending
+        and freezing.template is not None
+        and not (ui.study and (root / ui.study_dir).is_dir())
+    ):
+        return Finding(
+            "study directory",
+            f"regen/runs/{freeze.STUDY}/",
+            "templates/study/plan.toml",
+            BY_THE_FREEZE,
+            "The freeze below names it in regen/ui.toml.",
+        )
     if not ui.study:
         return Finding(
             "study directory",
@@ -227,11 +285,26 @@ def _study(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
     )
 
 
-def _plan(ui: studyplan.UiConfig, problem: str) -> Finding:
+def _plan(
+    ui: studyplan.UiConfig, problem: str, freezing: freeze.Offer | None = None
+) -> Finding:
     source = "regen/ui.toml"
     if problem:
         return Finding("plan", "unknown", source, "missing", problem)
     plan = ui.plan
+    if (
+        plan is None
+        and freezing is not None
+        and freezing.pending
+        and freezing.template is not None
+    ):
+        return Finding(
+            "plan",
+            "the plan of templates/study/plan.toml",
+            "templates/study/plan.toml",
+            BY_THE_FREEZE,
+            "The freeze below writes it into regen/ui.toml.",
+        )
     if plan is None:
         return Finding("plan", "none", source, "missing", guide.NO_PLAN)
     value = (
@@ -287,15 +360,19 @@ def _model_file(
     ui: studyplan.UiConfig,
     files: tuple[Path, ...],
     computing: Job | None,
+    freezing: freeze.Offer | None = None,
 ) -> Finding:
     source = "~/.lmstudio/models, regen/ui.toml, the setup of the study"
+    # the study directory of the file: the one that the plan names, or the one that the
+    # freeze writes, as the block of the freeze reads it
+    study = ui.study_dir if ui.study else f"regen/runs/{freeze.STUDY}"
     made = ui.plan.generator if ui.plan is not None else None
     named = ", ".join(f"{p.parent.name}/{p.name}" for p in files)
     lines = [f"files: {named or 'none'}"]
     lines.append(
         f"the plan names {made.model_sha256 if made and made.model_sha256 else 'no hash'}"
     )
-    wrote = setup_hash(root, ui.study_dir) if ui.study else ""
+    wrote = setup_hash(root, study)
     if wrote:
         lines.append(f"the setup wrote {wrote}")
     elif computing is not None:
@@ -303,7 +380,7 @@ def _model_file(
     else:
         lines.append("hash of the file: not computed yet")
     value = "\n".join(lines)
-    if setup_hash_gap(root, ui.study_dir, ui.plan):
+    if setup_hash_gap(root, study, ui.plan):
         why = (
             "The hash that the setup wrote is not the hash of the plan. The page "
             "Study says what to do."
@@ -323,20 +400,30 @@ def _model_file(
             "The setup step is computing the hash now.",
             link=("Open the job", f"/jobs/{computing.id}"),
         )
-    why = (
-        "The setup step of the study computes the hash. It reads the whole file, "
-        "which takes a while, so this page does not."
-    )
-    link = ("Open the setup of the study", guide.SETUP_HREF) if ui.study else None
+    reads = "It reads the whole file, which takes a while, so this page does not."
+    if freezing is not None and freezing.pending:
+        link = ("Go to the freeze", guide.FREEZE_HREF)
+        why = f"The block of the freeze below computes it. {reads}"
+    else:
+        link = ("Open the setup of the study", guide.SETUP_HREF) if ui.study else None
+        why = f"The setup step of the study computes the hash. {reads}"
     return Finding("model file and hash", value, source, "missing", why, link=link)
 
 
-def _freeze(root: Path, ui: studyplan.UiConfig, problem: str) -> Finding:
+def _freeze(
+    root: Path,
+    ui: studyplan.UiConfig,
+    problem: str,
+    freezing: freeze.Offer | None = None,
+) -> Finding:
     name, source = "freeze tag", "git tag, the commit that added the record"
     if problem:
         return Finding(name, "unknown", "regen/ui.toml", "missing", problem)
     rel = f"regen/decisions/{ui.protocol}.toml"
     tags, at = freeze.record_tags(root, ui.protocol)
+    if not tags and freezing is not None and freezing.pending and freezing.template:
+        # the record that the freeze writes, as long as the freeze is to be done
+        rel = f"regen/decisions/{freezing.template.id}.toml"
     if tags:
         value = "\n".join([*tags, f"at the commit {at[:10]}, which added {rel}"])
         return Finding(name, value, source, "ok")
@@ -359,6 +446,7 @@ def findings(
     loaded: Loaded,
     files: tuple[Path, ...] = (),
     computing: Job | None = None,
+    freezing: freeze.Offer | None = None,
 ) -> tuple[Finding, ...]:
     """The rows of the table "What the interface found", in the order of a study.
 
@@ -367,6 +455,10 @@ def findings(
         loaded: The records of the project, or the reason that they did not load.
         files: The model files of this machine (`babregen_slm.lmstudio.model_files`).
         computing: The job that computes the hash of a model file, if one runs.
+        freezing: What the block of the freeze offers (`babregen_slm.ui.freeze.look`). While
+            the freeze is still to be done, the rows of the protocol record, the study
+            directory and the plan say that the freeze writes them, and the hash of the
+            model file is read where the freeze reads it.
 
     Returns:
         tuple[Finding, ...]: One row for each value; the model server is asked once.
@@ -377,13 +469,13 @@ def findings(
     repo = commit.repository(root)
     return (
         _babregen(root),
-        _project(app, repo),
+        _project(app, repo, ui),
         _person(repo),
         _package(root, loaded),
-        _protocol(root, ui, ui_problem),
-        _study(root, ui, ui_problem),
-        _plan(ui, ui_problem),
+        _protocol(root, ui, ui_problem, freezing),
+        _study(root, ui, ui_problem, freezing),
+        _plan(ui, ui_problem, freezing),
         _server(ui, machine, machine_problem),
-        _model_file(root, ui, files, computing),
-        _freeze(root, ui, ui_problem),
+        _model_file(root, ui, files, computing, freezing),
+        _freeze(root, ui, ui_problem, freezing),
     )
