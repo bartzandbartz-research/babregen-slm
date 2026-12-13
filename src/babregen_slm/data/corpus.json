@@ -2,7 +2,7 @@
  "format": 1,
  "packages": {
   "babregen": "0.15.0",
-  "babregen-slm": "0.3.0"
+  "babregen-slm": "0.4.0"
  },
  "scrubbed": {
   "babregen docs/tutorials/full-workflow-terminal.qmd": 2,
