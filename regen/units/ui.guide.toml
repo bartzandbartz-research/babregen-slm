@@ -316,7 +316,7 @@ After a stop the page named no way on, although the completed runs can be reprod
 report lists the missing ones (study of 2026-12-11). The owner decided that the runs end only
 once a deviation names the run."""
 evaluations = ["test_a_deviation_that_names_the_stopped_run_lets_the_runs_end_there"]
-decisions = ["chain-of-runs"]
+decisions = ["part-by-press"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/detected.py"

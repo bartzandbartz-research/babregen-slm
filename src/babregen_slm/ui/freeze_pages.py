@@ -20,6 +20,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from babregen import studyplan
 from babregen._tools import ConfigurationError
 
 from babregen_slm.preflight import setup_hash
@@ -32,6 +33,7 @@ __all__ = [
     "ROUTES",
     "TUTORIAL",
     "approval_lead",
+    "approval_notice",
     "block",
     "hash_press",
     "last_press",
@@ -368,6 +370,13 @@ def _remote_of(root: Path) -> tuple[str, dict[str, str]] | None:
     return plan.remote, {"head": plan.head}
 
 
+def _restart() -> str:
+    """`agents.RESTART_SENTENCE`, escaped, with the command in ``code``."""
+    return html.esc(agents.RESTART_SENTENCE).replace(
+        agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
+    )
+
+
 def approval_lead(request: Request, job: Job) -> str:
     """The block "Approve the agents" of the result of a freeze: the press copied
     ``regen/agents.toml`` from the template, and the interface that runs asked for no
@@ -382,13 +391,32 @@ def approval_lead(request: Request, job: Job) -> str:
     if not waiting:
         return ""
     roles = ", ".join(a.role for a in waiting)
-    sentence = html.esc(agents.RESTART_SENTENCE).replace(
-        agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
-    )
     return (
         '<div class="lead"><h2>Next: approve the agents</h2>'
         f"<p>The commands of regen/agents.toml wait for your approval: {html.esc(roles)}. "
-        f"{sentence}</p></div>"
+        f"{_restart()}</p></div>"
+    )
+
+
+def approval_notice(root: Path) -> str:
+    """The notice that stays on the pages of a frozen study while commands of
+    ``regen/agents.toml`` wait for an approval: one sentence with their number and
+    `agents.RESTART_SENTENCE`, a note and no control. Prepare, Calibrate, Run and Reproduce
+    need no agent, so the notice stops nothing. ``""`` if the study is not frozen, no
+    command waits, or ``regen/agents.toml`` or ``regen/ui.toml`` does not load."""
+    try:
+        protocol = studyplan.load_ui(root).protocol
+        if not protocol or not freeze.record_tags(root, protocol)[0]:
+            return ""
+        waiting = len(agents.unapproved(root))
+    except ConfigurationError:
+        return ""
+    if not waiting:
+        return ""
+    waits = "One command waits" if waiting == 1 else f"{waiting} commands wait"
+    return (
+        f'<div class="about" id="agents-waiting"><p>{waits} for your approval in '
+        f"regen/agents.toml. {_restart()}</p></div>"
     )
 
 

@@ -231,6 +231,7 @@ def setup_page(request: Request) -> Response:
     )
     blocks = [
         note,
+        freeze_pages.approval_notice(root),
         "<h2>What the interface found</h2>",
         str(_found_table(rows)),
     ]
@@ -1227,6 +1228,7 @@ def study_page(request: Request) -> Response:
     body = (
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '
         f"{html.esc(ui.protocol)}.</p>"
+        + freeze_pages.approval_notice(app.project.root)
         + _parts_html(st)
         + lead
         + "<details><summary>Details</summary>"
@@ -2204,6 +2206,8 @@ def job_page(request: Request) -> Response:
         # refused) is the one highlighted control instead
         blocks.append(_next_of_study(request))
     blocks.append(freeze_pages.approval_lead(request, job))
+    if job.kind == "push" and not job.running:
+        blocks.append(freeze_pages.approval_notice(root))
     blocks.append(lead)
     shown = [
         (k, ", ".join(v) if isinstance(v, list) else str(v))

@@ -10,7 +10,9 @@ that it was called.
 
 from __future__ import annotations
 
+import re
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,7 +21,16 @@ from babregen import make_sample_repo
 from babregen._tools import ConfigurationError
 from babregen.spec import toml_string
 from conftest import git
-from freeze_project import add_templates, browsing, hash_the_model, job_of, press, text
+from freeze_project import (
+    add_templates,
+    browsing,
+    hash_the_model,
+    highlighted,
+    job_of,
+    main_of,
+    press,
+    text,
+)
 
 from babregen_slm import start as start_module
 from babregen_slm import ui
@@ -402,6 +413,105 @@ def test_the_result_of_a_freeze_that_copied_agents_says_how_to_approve_them(
         "Stop the interface with Ctrl-C and run babregen-slm start again: it asks you "
         "to approve the agents of regen/agents.toml on the terminal."
     )
+
+
+def templates_with_agents(root: Path, *, count: int = 1) -> None:
+    """The templates of the study with `count` commands in agents.toml, committed."""
+    add_templates(root, commit=False)
+    argv = [sys.executable, "-c", "pass"]
+    roles = ["gate-propose", "coding-propose"][:count]
+    entries = "".join(
+        f'\n[[agent]]\nrole = "{role}"\nargv = ['
+        + ", ".join(toml_string(a) for a in argv)
+        + "]\ntimeout_s = 60\n"
+        for role in roles
+    )
+    (root / "templates" / "study" / "agents.toml").write_text(
+        "format = 1\n" + entries, encoding="utf-8"
+    )
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "the templates of the study")
+    hash_the_model(root)
+
+
+def notice(count: int) -> str:
+    waits = "One command waits" if count == 1 else f"{count} commands wait"
+    return f"{waits} for your approval in regen/agents.toml. {agents.RESTART_SENTENCE}"
+
+
+def three_pages(web, done: str) -> dict[str, str]:
+    """The push result, the setup page and the Study page after a freeze."""
+    action = re.search(r'action="(/push/[^"]+)"', done).group(1)
+    fields = dict(re.findall(r'name="(head|url|first)" value="([^"]*)"', done))
+    pushed = web.post(action, fields).headers["location"]
+    return {
+        "push result": web.get(pushed + "?stay=1").body,
+        "setup page": web.get("/").body,
+        "study page": web.get("/study").body,
+    }
+
+
+@pytest.fixture
+def bare(git_repo, tmp_path):
+    folder = tmp_path / "upstream.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(folder)], check=True)
+    git(git_repo, "remote", "add", "origin", str(folder))
+    return folder
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_the_notice_of_the_agents_stays_on_the_pages_after_the_freeze_until_they_are_approved(
+    git_repo, bare, config_home, count
+):
+    templates_with_agents(git_repo, count=count)
+    with browsing(git_repo) as web:
+        done = job_of(web, press(web))
+        assert "Next: approve the agents" in done
+        waiting = three_pages(web, done)
+        for name, page in waiting.items():
+            assert text(main_of(page)).count(notice(count)) == 1, name
+            assert len(highlighted(page)) == 1, (name, highlighted(page))
+            assert 'style="' not in page and "<script>" not in page, name
+            # a notice and no second filled control, no stop
+            assert 'class="lead stop"' not in page, name
+        assert "Prepare" in text(waiting["study page"])
+        given = agents.approve(
+            git_repo, ask=lambda q: "y", out=lambda s: None, is_terminal=lambda: True
+        )
+        assert given == count
+        for name, page in {
+            "setup page": web.get("/").body,
+            "study page": web.get("/study").body,
+        }.items():
+            assert agents.RESTART_SENTENCE not in text(page), name
+            assert "wait for your approval" not in text(page), name
+            assert "waits for your approval" not in text(page), name
+            assert len(highlighted(page)) == 1, name
+
+
+def test_no_notice_before_the_freeze_without_agents_and_with_a_broken_file(
+    git_repo, bare, config_home
+):
+    templates_with_agents(git_repo)
+    with browsing(git_repo) as web:
+        before = web.get("/").body
+        assert agents.RESTART_SENTENCE not in text(before)  # nothing is frozen yet
+        done = job_of(web, press(web))
+        (git_repo / "regen" / "agents.toml").write_text(
+            "format = 7\n", encoding="utf-8"
+        )
+        for page in three_pages(web, done).values():
+            assert agents.RESTART_SENTENCE not in text(main_of(page))
+            assert len(highlighted(page)) == 1
+
+
+def test_no_notice_when_the_freeze_copied_no_agent(git_repo, bare, config_home):
+    add_templates(git_repo)
+    hash_the_model(git_repo)
+    with browsing(git_repo) as web:
+        done = job_of(web, press(web))
+        for page in three_pages(web, done).values():
+            assert "approval" not in text(main_of(page))
 
 
 def test_the_result_of_a_freeze_without_agents_has_no_such_block(git_repo, config_home):
