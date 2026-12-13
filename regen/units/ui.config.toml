@@ -6,8 +6,8 @@ The settings of one machine, machine.toml: the port of the server and the endpoi
 server for one clone on one machine; below the git directory; never committed. The generator of a
 run (model, hash, context length, template, reasoning) is the plan of regen/ui.toml and not a
 setting of a machine. The file is loaded strictly, by the reader of regen/ui.toml
-(babregen.studyplan, which holds the tracked file and the plan of a study), and written in one
-step."""
+(babregen.studyplan, which holds the tracked file and the plan of a study). The interface
+never writes it: a person does, in an editor."""
 pace = "slow"
 public = [
     "DEFAULT_ENDPOINT",
@@ -16,7 +16,6 @@ public = [
     "MachineConfig",
     "load_machine",
     "machine_path",
-    "write_machine",
 ]
 depends_on = [
 ]
@@ -46,23 +45,6 @@ evaluations = [
 ]
 decisions = ["interface-from-babregen"]
 
-[[intent]]
-id = "UICFG-2"
-scope = "write_machine"
-invariant = """
-What is written loads again to an equal value. A key that is not set is left out of
-machine.toml. machine.toml is readable by the user only, and no temporary file stays
-behind."""
-reason = """
-The interface reads back what it wrote, and the port decides the origin that holds the
-stored answers of a review page. machine.toml may hold the address of a model server, which
-is nobody else's business."""
-evaluations = [
-    "test_machine_toml_round_trips_and_is_private",
-    "test_unset_keys_are_left_out",
-]
-decisions = ["interface-from-babregen"]
-
 [[consumers]]
 ref = "src/babregen_slm/ui/__init__.py"
 kind = "code"
@@ -72,6 +54,11 @@ note = "loads both files before it serves"
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
 note = "the start page reads the files"
+
+[[consumers]]
+ref = "tests/machine_file.py"
+kind = "test"
+note = "writes the file for the tests, which the interface only reads"
 
 [[consumers]]
 ref = "tests/test_regen_eval_ui_config.py"
@@ -136,10 +123,6 @@ note = "the plan of the study and the endpoint of this machine"
 ref = "tests/test_regen_eval_ui_guide.py"
 kind = "test"
 note = "builds a plan and the endpoint"
-
-[[consumers]]
-ref = "src/babregen_slm/cli.py"
-kind = "code"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/coach_pages.py"

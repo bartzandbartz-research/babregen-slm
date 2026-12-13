@@ -151,6 +151,9 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
     gate = next((r for r in reviews if r.path == f"{study}/gate"), None)
     if part == 4 and gate is not None and gate.raw is not None:
         step = parts.GATE_STEPS.get(gate.raw.next_step, step)
+    coded = next((r for r in reviews if r.path == f"{study}/coding"), None)
+    if part == 5 and coded is not None and coded.raw is not None:
+        step = parts.coding_step(coded.raw.stage, coded.raw.next_step)
     if pushing:
         step = "push"
     elif part == len(parts.PARTS) - 1 and action.state == "done":

@@ -21,6 +21,7 @@ public = [
     "changed_after_commit",
     "changed_text",
     "check_refusal",
+    "coding_machine_next",
     "commit_files",
     "next_stage",
     "rate_label",

@@ -33,8 +33,8 @@ import hashlib
 import os
 import re
 import time
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
@@ -44,7 +44,15 @@ from babregen._tools import ConfigurationError
 from babregen.review import coding, gate
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui import agents, commit, guide, html, reviews, sections, status
+from babregen_slm.ui import (
+    agents,
+    commit,
+    guide,
+    html,
+    reviews,
+    state,
+    status,
+)
 from babregen_slm.ui.jobs import Busy, Job, JobStore, Outcome
 from babregen_slm.ui.project import load, plain
 from babregen_slm.ui.web import (
@@ -60,7 +68,15 @@ from babregen_slm.ui.web import (
     start,
 )
 
-__all__ = ["ROUTES", "commit_work", "page_policy", "page_work"]
+__all__ = [
+    "ROUTES",
+    "AgentCall",
+    "AgentRefused",
+    "commit_work",
+    "page_policy",
+    "page_work",
+    "prepare_agent",
+]
 
 _ID = r"((?:gate|coding)-[0-9a-f]{10})"
 _PAGE = r"((?:gate-(?:blind|second|third))|(?:coding-(?:own|final)))"
@@ -196,7 +212,7 @@ def _commit_section(request: Request, info: status.ReviewDir) -> str:
         plan = commit.plan_files(root, got[0], got[1])
     except ConfigurationError as exc:
         return f'<p class="error">{html.esc(plain(exc, root))}</p>'
-    return sections.commit_block(request, plan, f"/review/{info.id}/commit", root)
+    return commit.commit_block(request, plan, f"/review/{info.id}/commit", root)
 
 
 def _names(files: list[str]) -> str:
@@ -453,8 +469,8 @@ def _buttons(
     elif action in reviews.COMMIT_STEPS:
         first = _commit_section(request, info)
     elif action == "push-seal":
-        first = sections.push_block(request, f"/review/{info.id}/push")
-        others.append(sections.branch_block(request, f"/review/{info.id}/branch"))
+        first = commit.push_block(request, f"/review/{info.id}/push")
+        others.append(commit.branch_block(request, f"/review/{info.id}/branch"))
     if info.kind == "coding" and action in _BUTTONS and st.committed:
         others.append("<h2>Agent</h2>" + _agent_section(request, info))
     return first, "".join(others)
@@ -482,6 +498,32 @@ def _unread_upstream(root: Path, info: status.ReviewDir, st: gate.ReviewStatus) 
     if not name:
         return ""
     return f'<p class="error">{html.esc(UNREAD_UPSTREAM.format(name=name))}</p>'
+
+
+def _study_press(
+    request: Request, info: status.ReviewDir, st: gate.ReviewStatus
+) -> str:
+    """The highlighted control of a directory of the study that has no button of its own at
+    this step: the link to the page Study. At a step that the press of the part Coding takes
+    it says so, and the agent buttons below stay for a person who wants a single step. ``""``
+    for a directory outside the study and for a step with a control or a stage of its own.
+    """
+    now = state.of_request(request)
+    if _rates(st) or now is None or info.path != f"{now.ui.study_dir}/{info.kind}":
+        return ""
+    if reviews.coding_machine_next(request.app.project.root, info):
+        text = (
+            "The press of the page Study runs the proposing agent, the checking agent and "
+            "the check, and builds the page of the final answers."
+        )
+        title, label = "let the agents write the proposals", "Continue: Coding"
+    else:
+        text = (
+            "Nothing is left to do on this page. The page Study says what comes next."
+        )
+        title, label = "back to the study", "Back to the study"
+    go = str(html.link("/study", label)).replace("<a ", '<a class="go" ', 1)
+    return _lead(title, f"<p>{html.esc(text)} {go}</p>")
 
 
 def directory_page(request: Request) -> Response:
@@ -513,6 +555,7 @@ def directory_page(request: Request) -> Response:
         )
         return render(request, title, "".join(parts))
     first, others = _buttons(request, spec, info, st)
+    first = first or _study_press(request, info, st)
     said = _next_step(info, st) + _unread_upstream(root, info, st)
     # the control of the next action is the one highlighted control; the others are quiet
     parts.append(
@@ -980,7 +1023,7 @@ def post_commit(request: Request) -> Response:
     if isinstance(made, str):
         return problem(request, 409, "Not now", made)
     inputs, files, message = made
-    return sections.commit_job(
+    return commit.commit_job(
         request, f"Commit the files of {info.path}", inputs,
         lambda digest: commit.run_files(root, files, message, digest), "review-commit",
         _back(info),
@@ -992,7 +1035,7 @@ def post_push(request: Request) -> Response:
     got = _guarded(request, "push-seal")
     if isinstance(got, Response):
         return got
-    return sections.push_job(
+    return commit.push_job(
         request, f"Push for {got[1].path}", {"dir": got[1].path}, _back(got[1])
     )
 
@@ -1002,7 +1045,7 @@ def post_branch(request: Request) -> Response:
     got = _guarded(request, "push-seal")
     if isinstance(got, Response):
         return got
-    return sections.branch_job(
+    return commit.branch_job(
         request,
         f"Branch without an upstream for {got[1].path}",
         {"dir": got[1].path},
@@ -1010,34 +1053,64 @@ def post_branch(request: Request) -> Response:
     )
 
 
-def post_agent(request: Request) -> Response:
-    """``POST /review/<id>/agent``: run an approved agent command as a long job."""
-    got = _guarded(request)  # the reasons that fit an agent are given by agent_allowed
-    if isinstance(got, Response):
-        return got
-    _spec, info = got
-    root, role = request.app.project.root, request.one("role")
+@dataclass(frozen=True)
+class AgentRefused:
+    """Why an agent of a coding does not start: the status of the answer to a button, the
+    heading and the sentence."""
+
+    status: int
+    title: str
+    text: str
+
+
+@dataclass(frozen=True)
+class AgentCall:
+    """An approved agent command, ready to start as a job of the kind ``agent``, whose log is
+    hidden (`babregen_slm.ui.jobs.HIDDEN_LOG_KINDS`): its output can hold a proposal.
+
+    Attributes:
+        title (str): The line of the job in the lists.
+        inputs (dict[str, str]): The values behind the command line.
+        argv (list[str]): The program and its arguments, never a string for a shell.
+        timeout_s (int): The time limit of the command, in seconds.
+        collect (Callable[[int], Outcome]): The end of the job, which names no file and no
+            content of the output.
+    """
+
+    title: str
+    inputs: dict[str, str]
+    argv: list[str]
+    timeout_s: int
+    collect: Callable[[int], Outcome]
+
+
+def prepare_agent(
+    root: Path, info: status.ReviewDir, role: str
+) -> AgentCall | AgentRefused:
+    """The command of the agent `role` for the coding `info`, with every refusal of the
+    button: the role, the stage of the coding, a missing proposal to check, a command that is
+    not configured or not approved. The command line is fixed by ``regen/agents.toml`` and
+    the directory; no text of a person or a model reaches it."""
     if role not in agents.CODING_ROLES:
-        return problem(request, 400, "Agent", "There is no button for this role.")
+        return AgentRefused(400, "Agent", "There is no button for this role.")
     reason = reviews.agent_allowed(
         info, (root / info.path / "coding-final.html").exists()
     )
     if reason:
-        return problem(request, 409, "Not now", reason)
+        return AgentRefused(409, "Not now", reason)
     if role == "coding-check" and not (info.raw and info.raw.proposals):
-        return problem(request, 409, "Not now", "There is no proposal to check yet.")
+        return AgentRefused(409, "Not now", "There is no proposal to check yet.")
     try:
         agent = agents.find(root, role)
     except ConfigurationError as exc:
-        return problem(request, 400, "Agent", plain(exc, root))
+        return AgentRefused(400, "Agent", plain(exc, root))
     if agent is None:
-        return problem(request, 400, "Agent", f"No command is configured for {role}.")
+        return AgentRefused(400, "Agent", f"No command is configured for {role}.")
     state = agents.approval_state(root, agent)
     if state != "yes":
-        return problem(
-            request, 403, "Agent",
-            f"The command for {role} {agents.APPROVAL_WORDS[state]}",
-        )  # fmt: skip
+        return AgentRefused(
+            403, "Agent", f"The command for {role} {agents.APPROVAL_WORDS[state]}"
+        )
     brief = (
         f"{info.path}/{'BRIEF.md' if role == 'coding-propose' else 'BRIEF-CHECK.md'}"
     )
@@ -1051,7 +1124,7 @@ def post_agent(request: Request) -> Response:
             },
         )
     except ConfigurationError as exc:
-        return problem(request, 400, "Agent", str(exc))
+        return AgentRefused(400, "Agent", str(exc))
     # the approved program, started by the path that a terminal would start it by
     argv[0] = str(agents.program_as_found(root, agent.argv[0]))
 
@@ -1063,10 +1136,26 @@ def post_agent(request: Request) -> Response:
             next=({"text": "Back to the directory", "href": f"/review/{info.id}/"},),
         )
 
+    return AgentCall(
+        f"Run the {role} agent", {"dir": info.path, "role": role}, argv, agent.timeout_s,
+        collect,
+    )  # fmt: skip
+
+
+def post_agent(request: Request) -> Response:
+    """``POST /review/<id>/agent``: run an approved agent command as a long job."""
+    got = _guarded(request)  # the reasons that fit an agent are given by agent_allowed
+    if isinstance(got, Response):
+        return got
+    _spec, info = got
+    root = request.app.project.root
+    call = prepare_agent(root, info, request.one("role"))
+    if isinstance(call, AgentRefused):
+        return problem(request, call.status, call.title, call.text)
     try:
         job = request.app.store.runner.start(
-            "agent", f"Run the {role} agent", {"dir": info.path, "role": role},
-            argv, root, collect, timeout=agent.timeout_s, results=False,
+            "agent", call.title, call.inputs, call.argv, root, call.collect,
+            timeout=call.timeout_s, results=False,
         )  # fmt: skip
     except Busy as exc:
         return busy(request, exc)

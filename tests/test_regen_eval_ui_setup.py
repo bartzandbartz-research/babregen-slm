@@ -18,6 +18,7 @@ import pytest
 from babregen import studyplan
 from conftest import git
 from fake_server import FakeServer
+from machine_file import write_machine
 from ui_client import Client, running
 
 from babregen_slm import lmstudio
@@ -41,7 +42,7 @@ def plan(model: str = MODEL, length: int = 8192, sha: str = SHA) -> studyplan.Ui
 
 def endpoint_of(web: Client, url: str) -> None:
     state = web.server.app.project.state_dir
-    config.write_machine(state, config.MachineConfig(None, config.LocalOptions(url)))
+    write_machine(state, config.MachineConfig(None, config.LocalOptions(url)))
 
 
 def dead_endpoint() -> str:

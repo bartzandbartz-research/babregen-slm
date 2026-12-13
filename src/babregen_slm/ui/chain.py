@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from babregen_slm.ui import parts, state
 from babregen_slm.ui.jobs import Job
@@ -44,6 +44,9 @@ class Chain:
         title (str): What that step does, in words; ``""`` between two steps.
         stopping (bool): Whether the person asked to end the chain after the running step.
         last (str): The end of the step before, in one line; ``""`` before the first.
+        ran (list[str]): The keys of the steps that this chain has run, in order. A caller
+            that must not repeat a step whose file may stay absent (an agent that wrote
+            nothing) reads it.
     """
 
     part: int
@@ -51,6 +54,7 @@ class Chain:
     title: str = ""
     stopping: bool = False
     last: str = ""
+    ran: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,7 @@ def _loop(app: App, chain: Chain, advance: Advance) -> None:
             else:
                 chain.key, chain.title = got.key, got.title
                 job = got.run()
+                chain.ran.append(got.key)
                 chain.title = ""
                 chain.last = f"{job.title}, {job.summary or job.exit_class}."
                 if job.exit_class not in got.accept:

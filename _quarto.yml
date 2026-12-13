@@ -50,7 +50,7 @@ website:
         file: docs/study.qmd
       - text: "The interface"
         file: docs/interface.qmd
-      - text: "The coach and the drafts"
+      - text: "The coach"
         file: docs/coach.qmd
       - text: "Reference"
         file: docs/reference.qmd

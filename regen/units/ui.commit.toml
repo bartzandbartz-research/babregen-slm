@@ -16,7 +16,11 @@ public = [
     "Plan",
     "PushPlan",
     "Repository",
+    "branch_block",
+    "branch_job",
     "chain_conflict",
+    "commit_block",
+    "commit_job",
     "explain_refusal",
     "git_text",
     "message_for",
@@ -25,6 +29,8 @@ public = [
     "plan_files",
     "plan_first_push",
     "plan_push",
+    "push_block",
+    "push_job",
     "repository",
     "run_branch",
     "run_commit",
@@ -35,9 +41,13 @@ public = [
     "run_push",
 ]
 depends_on = [
+    "babregen_slm.ui",
     "babregen_slm.ui.jobs.Job",
     "babregen_slm.ui.jobs.Outcome",
     "babregen_slm.ui.project.below_project",
+    "babregen_slm.ui.web.Request",
+    "babregen_slm.ui.web.Response",
+    "babregen_slm.ui.web.start",
 ]
 evaluations = ["tests/test_regen_eval_ui_commit.py"]
 unit_tests = []
@@ -189,11 +199,6 @@ kind = "code"
 note = ""
 
 [[consumers]]
-ref = "src/babregen_slm/ui/sections.py"
-kind = "code"
-note = ""
-
-[[consumers]]
 ref = "tests/test_regen_eval_ui_review.py"
 kind = "test"
 note = ""
@@ -277,3 +282,8 @@ note = "the plan of the push"
 ref = "src/babregen_slm/ui/state.py"
 kind = "code"
 note = "the unpushed commits"
+
+[[consumers]]
+ref = "CHANGELOG.md"
+kind = "doc"
+note = "names the module that took over the blocks of the commit"

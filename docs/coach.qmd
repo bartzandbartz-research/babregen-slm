@@ -1,14 +1,14 @@
 ---
-title: "The coach and the drafts"
-subtitle: "What the model is given, when it is not asked, and how a draft becomes a record"
+title: "The coach"
+subtitle: "What the model is given, when it is not asked, and what it is not"
 ---
 
 The coach is a small language model on this machine. It explains the next action of a
 study and the output of a failed command. It runs no command, chooses no option and writes
 no file. The checks of babregen decide, not the coach.
 
-The drafts are four commands of the terminal that propose text for a record. A draft is
-printed. It becomes a record only through babregen and only after a yes.
+The one draft that the coach makes is the entry of a deviation, on the page "Coach". It
+holds the words of the person and is written only through babregen.
 
 ## What the coach is given
 
@@ -88,81 +88,18 @@ print the source and the model in brackets and then the answer. The source is `l
 for the model server, `mock` with `--mock-model` and `fallback` when the model was not
 asked.
 
-While the interface of the project runs, these commands and the drafts stop with one line
+While the interface of the project runs, these commands stop with one line
 that points to the page "Coach". Only the interface knows whether a step holds the model
 server.
 
-## The drafts
+## The draft of a deviation
 
-### draft-deviation
-
-```bash
-babregen-slm draft-deviation --clause 7 --text "Seed 4 of primes was run twice."
-```
-
-The command prints one `[[deviation]]` block for the file `deviations.toml` of a study,
-with an id, the number of the clause and the text. The text is the words of the person,
-with line breaks folded to spaces. If a model is set, it is asked for a neutral wording
-in one or two sentences.
-That wording is printed below the block as a comment and is never part of it, so no text of
-a model enters a record unseen. The command writes nothing. To write the block, use
-`babregen add-deviation` of babregen 0.13.0, or the form of the page of the coach, which
-calls it.
-
-### draft-intent
-
-```bash
-babregen-slm draft-intent fibonacci --goal "Exact integers for every n >= 0"
-babregen-slm draft-intent fibonacci --goal "Exact integers for every n >= 0" --dry-run
-babregen-slm draft-intent fibonacci --goal "Exact integers for every n >= 0" --write
-```
-
-The command drafts intent items for a unit. It parses the module of the unit and reads its
-unit record. The module is never imported. The model is asked for items from the goal, the
-public signatures and the existing ids. If the model server does not answer or gives no
-usable item, the items come from a fixed rule, and the first line says `fallback`. The
-command prints a remark for an invariant that is worded vaguely and then the items as TOML.
-
-Without an option nothing is written. With `--dry-run` babregen checks every item and
-writes nothing. With `--write` the command asks for a yes on the terminal and then appends
-the items through the writer of babregen (`babregen.write.add_intent`), which checks the
-unit, the id, the evaluations and the decisions as the command `babregen add-intent` does.
-Without a terminal a record is written only with `--yes`. A draft that the model worded is an exception: it is written only after a yes on a terminal, and `--yes` does not replace that yes, so that no text of a model enters a record unread.
-
-New intent items are refused once the study that `regen/ui.toml` names holds results. An
-item that is added after a run changes what the run was judged against. A changed record is
-a hypothesis for a new study with a new protocol record.
-
-### draft-decision
-
-```bash
-babregen-slm draft-decision exact-int-fib \
-  --title "Fibonacci numbers are exact integers" \
-  --driver "A float loses digits from n = 71 on." \
-  --decision "The unit computes with integers only." \
-  --approved-by "A. Person" --write
-```
-
-The command drafts the decision record `regen/decisions/<id>.toml`. The title, the driver,
-the decision and the approver come from the options. `--evidence` may be given more than
-once, and `--review-after` takes a date. The model may reword the driver and the decision.
-It may also add one rejected alternative and one assumption. The draft is therefore read
-before the yes.
-
-`--dry-run`, `--write` and `--yes` work as for `draft-intent`. The record is created
-through `babregen.write.new_decision`. A record that exists is never replaced: babregen
-refuses to create it again. With `--cite` babregen also cites the record in the list `decisions` of
-`regen/architecture.toml`.
-
-### suggest-evals
-
-```bash
-babregen-slm suggest-evals fibonacci
-```
-
-The command prints an outline of durable evaluations for the intent items of a unit: a
-test name for each item and what the test must verify. It writes nothing. A unit without
-intent items gets one line that says so.
+The form of the page "Coach" prints one `[[deviation]]` block for the file
+`deviations.toml` of a study, with an id, the number of the clause and the text. The text is
+the words of the person, with line breaks folded to spaces. If a model is set, it is asked
+for a neutral wording in one or two sentences. That wording is shown beside the block and is
+never part of it, so no text of a model enters a record unseen. To write the block, use
+`babregen add-deviation` of babregen 0.13.0, or the button of that page, which calls it.
 
 ## What a draft is not
 

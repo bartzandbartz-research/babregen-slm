@@ -69,6 +69,7 @@ __all__ = [
     "plan_defaults",
     "preview",
     "read_values",
+    "rejected_runs",
 ]
 
 MAX_TEXT = 20000
@@ -215,7 +216,7 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "checks": lambda c: [(i, f"{i}: {text}") for i, _level, text in CHECKS],
     "candidates": lambda c: _pairs(_candidates(c)),
     "mutation_reports": lambda c: _reports(c),
-    "rejected_runs": lambda c: _rejected(c),
+    "rejected_runs": lambda c: rejected_runs(c),
     "gate_dirs": lambda c: _dirs(c, "gate"),
     "coding_dirs": lambda c: _dirs(c, "coding"),
     "bases": lambda c: _bases(c.root),
@@ -1023,7 +1024,7 @@ def _reports(c: Context) -> list[tuple[str, str]]:
     return listed
 
 
-def _rejected(c: Context) -> list[tuple[str, str]]:
+def rejected_runs(c: Context) -> list[tuple[str, str]]:
     """The completed runs that were rejected, for ``coding start``; in a study its runs.
     A control is no run: the coding of a study, which babregen report reads, holds none.
     """

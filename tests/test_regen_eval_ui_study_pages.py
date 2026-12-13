@@ -17,6 +17,7 @@ from html import unescape
 import pytest
 from babregen import studyfacts, studyplan
 from conftest import git
+from machine_file import write_machine
 from ui_client import Client, running
 from ui_longhelp import fixture_report
 from ui_study_help import (
@@ -375,7 +376,7 @@ def test_a_run_does_not_start_against_a_server_that_is_not_ready(
     tries of the study, and nothing asked the server first (walk of 2026-12-11)."""
     monkeypatch.setattr(routes, "server_ready", SERVER_READY)
     machine = config.MachineConfig(None, config.LocalOptions("http://127.0.0.1:9"))
-    config.write_machine(Project.open(sub).state_dir, machine)
+    write_machine(Project.open(sub).state_dir, machine)
     made = studyplan.Generator("fake-model", "ab" * 32, 32768, "chatml", "off")
     studyplan.write_ui(
         sub,

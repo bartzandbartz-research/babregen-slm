@@ -467,7 +467,7 @@ and go with it.
 
 - [The interface](interface.qmd) describes every page, the rules of a study, and what
   protects the server.
-- [The coach](coach.qmd) describes what the model is given and the drafts of records.
+- [The coach](coach.qmd) describes what the model is given and when it is not asked.
 - [The reference](reference.qmd) lists every command and option.
 - [The runbook](study.qmd) leads through the full study with its protocol record and its
   41 runs, and names the steps that stay in a terminal.

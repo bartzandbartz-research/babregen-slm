@@ -14,10 +14,9 @@ asks a model server on this machine only.
 babregen decides and checks, in a terminal. Its commands validate the records, score a
 candidate, run the mutation analysis, hold the gate and the coding, and write the report.
 
-babregen-slm shows, guides and drafts. The interface runs the steps of babregen by a
+babregen-slm shows and guides. The interface runs the steps of babregen by a
 button and calls the same functions and commands, so a result is the same in both places.
-The coach explains. It runs no command, chooses no option and writes no file. A draft of a
-record is written only through babregen, which checks it as its own commands do.
+The coach explains. It runs no command, chooses no option and writes no file.
 
 The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
 of this package, as `babregen-slm start`. babregen 0.12.0 has no `ui` command.
@@ -43,8 +42,7 @@ The server opens the setup page in the browser and prints its address. Ctrl-C st
   model of a run, and a trial without a model.
 - [The interface](docs/interface.qmd): the guide of the pages, from the setup page to the
   gate and the coding.
-- [The coach and the drafts](docs/coach.qmd): what the model is given, when it is not
-  asked, and the drafts of records.
+- [The coach](docs/coach.qmd): what the model is given and when it is not asked.
 - [Reference](docs/reference.qmd): the command line, option by option, and the two files.
 - [Architecture](docs/architecture.qmd): the modules, what is called from babregen, the
   rules of the server, and the tests.

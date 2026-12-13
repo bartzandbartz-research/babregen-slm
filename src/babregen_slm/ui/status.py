@@ -46,7 +46,6 @@ __all__ = [
     "CODING_NEXT",
     "COLUMNS",
     "GATE_NEXT",
-    "MACHINE_PARTS",
     "PREPARE_STEPS",
     "STOP_CLASSES",
     "Cell",
@@ -277,10 +276,6 @@ def _counted(rows: list[list[str]], *words: str) -> str:
 STOP_CLASSES = ("internal", "egress", "model_mismatch")
 """The abort classes that are no reason for a second try but for a stop: the driver, the
 network isolation or the loaded model is not what the protocol says."""
-
-MACHINE_PARTS = ("controls", "mutation", "rescore")
-"""The directories of a study that the commands of its machine part fill, beside the run
-directories and the canaries, which lie directly below the study directory."""
 
 
 def study_stages(

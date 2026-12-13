@@ -6,7 +6,15 @@ The seven parts of a study as a fixed table: the name of each part, its steps, t
 that its press says (what it commits and pushes, with the real file count, the branch and the
 upstream), and which part a state of the guide belongs to."""
 pace = "medium"
-public = ["GATE_STEPS", "PARTS", "Part", "part_of", "sentence", "step_of"]
+public = [
+    "GATE_STEPS",
+    "PARTS",
+    "Part",
+    "coding_step",
+    "part_of",
+    "sentence",
+    "step_of",
+]
 depends_on = []
 evaluations = ["tests/test_regen_eval_ui_parts.py"]
 unit_tests = []

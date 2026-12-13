@@ -59,8 +59,9 @@ from babregen.review.runs import read_run
 from conftest import BAD_CALC, GOOD_CALC
 from fake_server import FakeServer, fenced
 from gate_project import page_facts
+from machine_file import write_machine
 from ui_client import Reply, running
-from ui_review_helpers import Browser, address_of, press, wait_job
+from ui_review_helpers import Browser, address_of, wait_job
 
 from babregen_slm.ui import agents, config, routes
 
@@ -215,6 +216,8 @@ def main():
         if brief.name == "BRIEF.md":
             target.write_text(dump("proposal", proposal(Path(row["path"]), name)), encoding="utf-8")
             print(f"{name}: wrote {target}")
+            print("R5AGENTLOG the cause of this run is a generator error")
+            print("R5AGENTERR the reason of this run is in the records", file=sys.stderr)
         else:
             digest = hashlib.sha256(target.read_bytes()).hexdigest()
             check = {
@@ -925,9 +928,7 @@ def point_at_the_model(web: Browser, endpoint: str) -> None:
     ``[plan.generator]`` of ``regen/ui.toml``, which the study froze. No page is visited.
     """
     state = web.server.app.project.state_dir
-    config.write_machine(
-        state, config.MachineConfig(None, config.LocalOptions(endpoint))
-    )
+    write_machine(state, config.MachineConfig(None, config.LocalOptions(endpoint)))
 
 
 def approve(root: Path) -> int:
@@ -1075,44 +1076,29 @@ def submit(web: Browser, address: str, page: str, answers: Path):
 
 
 def browser_coding(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
-    """Section "The coding in the browser": the start in the terminal, the rest on the page
-    of the coding, with the two agent buttons."""
+    """The coding by its part: one press starts it and builds the page of the own answers,
+    which stops it; the person submits them (the submission commits and pushes); a second
+    press lets the two agents write and check the proposals, checks every quotation and builds
+    the page of the final answers; the person submits those."""
     rejected = rejected_runs(root)
     assert rejected, "the script of the model rejects seed 2"
-    code, out = babregen(root, "coding", "start", C, *rejected)
-    walk.say("coding start", f"exit {code}\n{out}")
-    address = address_of(web, "coding")
-    page = web.get(address).body
-    assert "Code the rejected runs (own answers)" in page, text_of(page)[:600]
-    done = wait_job(web, press(web, address, "page", page))
-    walk.say("coding page own", f"{done.exit_class}: {done.summary}")
-    served_at = f"{address}coding-own.html"
-    served = web.get(served_at)
-    assert served.status == 200
-    answers = coding_download(root, "own", served.body, downloads)
-    done = wait_job(web, submit(web, served_at, served.body, answers))
-    walk.say("coding intake own", f"{done.exit_class}: {done.summary}")
-    assert done.exit_class == "ok", done.summary
-    page = web.get(address).body
-    assert "Run the proposing agent" in page, text_of(page)[:1500]
-    done = wait_job(web, web.post(f"{address}agent", {"role": "coding-propose"}), 120)
-    walk.say("agent BRIEF.md", f"{done.exit_class}: {done.summary}")
-    page = web.get(address).body
-    assert "Run the checking agent" in page, text_of(page)[:1500]
-    done = wait_job(web, web.post(f"{address}agent", {"role": "coding-check"}), 120)
-    walk.say("agent BRIEF-CHECK.md", f"{done.exit_class}: {done.summary}")
-    page = web.get(address).body
-    walk.say("coding check of the proposals", text_of(page))
-    assert "Code the rejected runs (final answers)" in page, text_of(page)[:1500]
-    done = wait_job(web, press(web, address, "page", page))
-    walk.say("coding page final", f"{done.exit_class}: {done.summary}")
-    served_at = f"{address}coding-final.html"
-    served = web.get(served_at)
-    assert served.status == 200
-    answers = coding_download(root, "final", served.body, downloads)
-    done = wait_job(web, submit(web, served_at, served.body, answers))
-    walk.say("coding intake final", f"{done.exit_class}: {done.summary}")
-    assert done.exit_class == "ok", done.summary
+    walk.say("posts before the coding", posts(web))
+    for stage, expect in (("own", "Next"), ("final", "Continue")):
+        title = press_part(web, walk, "Coding")
+        assert title == f"{expect}: Coding", title
+        address = address_of(web, "coding")
+        page = web.get("/study").body
+        said = text_of(page.split("<main>", 1)[1])
+        assert f"Code the rejected runs ({stage} answers)" in said, said[:1500]
+        assert "Submitting the answers on that page takes them in, commits" in said
+        served_at = f"{address}coding-{stage}.html"
+        served = web.get(served_at)
+        assert served.status == 200, served.body[:300]
+        answers = coding_download(root, stage, served.body, downloads)
+        done = wait_job(web, submit(web, served_at, served.body, answers))
+        walk.say(f"coding intake {stage}", f"{done.exit_class}: {done.summary}")
+        assert done.exit_class == "ok", (stage, done.summary)
+    walk.say("posts of the coding", posts(web))
     done = wait_job(web, web.post("/step/coding-check", {"dir": C}))
     walk.say("coding check", f"{done.exit_class}: {done.summary}")
 
@@ -1287,7 +1273,6 @@ def walk_browser(
             if snapshot is not None:
                 shutil.copytree(root.parent, snapshot, symlinks=True)
             browser_gate(web, root, downloads, walk)
-            walk.say("posts before the coding", posts(web))
             browser_coding(web, root, downloads, walk)
             page = web.get("/study").body
             walk.say("study at the end", text_of(page.split("<main>", 1)[1]))

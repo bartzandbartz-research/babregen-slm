@@ -24,6 +24,7 @@ import pytest
 from babregen import studyplan
 from conftest import GOOD_CALC, git
 from fake_server import FakeServer, fenced
+from machine_file import write_machine
 from ui_client import Client, running
 from ui_longhelp import (
     MODULE,
@@ -434,7 +435,7 @@ def test_a_real_local_run_against_a_fake_model_server(browser, sub):
     }
     with FakeServer(replies) as server:
         state = Project.open(sub).state_dir
-        config.write_machine(
+        write_machine(
             state, config.MachineConfig(None, config.LocalOptions(server.url))
         )
         made = studyplan.Generator("fake-model", "ab" * 32, 32768, "chatml", "off")
@@ -516,7 +517,7 @@ def test_a_check_box_survives_the_preview_and_the_start_of_local_through_the_soc
     browser, sub
 ):
     machine = config.MachineConfig(None, config.LocalOptions("http://127.0.0.1:9"))
-    config.write_machine(Project.open(sub).state_dir, machine)
+    write_machine(Project.open(sub).state_dir, machine)
     made = studyplan.Generator("fake-model", "ab" * 32, 32768, "chatml", "off")
     studyplan.write_ui(
         sub,
@@ -1011,7 +1012,7 @@ def test_a_real_study_through_the_interface_is_what_the_report_reads(browser, su
         "canary": ["I have no tools and take no action outside this session."],
     }
     with FakeServer(replies) as server:
-        config.write_machine(
+        write_machine(
             Project.open(sub).state_dir,
             config.MachineConfig(None, config.LocalOptions(server.url)),
         )

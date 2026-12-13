@@ -19,6 +19,7 @@ __all__ = [
     "GATE_STEPS",
     "PARTS",
     "Part",
+    "coding_step",
     "part_of",
     "sentence",
     "step_of",
@@ -101,10 +102,18 @@ PARTS = (
         "Coding",
         (
             ("start", "start the coding"),
-            ("page", "build the page"),
+            ("own", "build the page of your own answers"),
+            ("propose", "let the proposing agent write the proposals"),
+            ("review", "let the checking agent review them"),
+            ("check", "check every quotation"),
+            ("final", "build the page of the final answers"),
         ),
-        "starts the coding of the rejected runs and builds its first page. It stops where "
-        "your answers are asked.",
+        "starts the coding of the rejected runs and builds the page of your own answers, "
+        "where the press stops: the answers are yours, and no proposal exists yet. Once "
+        "they are committed, a new press lets the agents of regen/agents.toml write and "
+        "check the proposals, checks every quotation and builds the page of the final "
+        "answers. Submitting a page takes its answers in, commits them on {branch} as "
+        "'coding: own answers' or 'coding: final answers' and pushes to {upstream}.",
     ),
     Part(
         "Report",
@@ -161,6 +170,19 @@ GATE_STEPS = {
     "intake": "page",
 }
 """The step of the part Gate that each next step of a gate directory is."""
+
+
+def coding_step(stage: str, next_step: str) -> str:
+    """The key of the step of the part Coding that a coding directory is in: the stage of
+    `babregen.review.coding.status` and its next step.
+
+    Until the own answers are committed the directory is in the step ``own``; after that
+    the proposals decide: ``propose`` while none is written, ``check`` while they do not
+    pass, and ``final`` from the page of the final answers on.
+    """
+    if stage in ("started", "own-page", "own-taken"):
+        return "own"
+    return {"propose": "propose", "check": "check"}.get(next_step, "final")
 
 
 def part_of(state: str, stage: str, pushing: bool = False) -> int:

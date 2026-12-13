@@ -19,6 +19,7 @@ import pytest
 from babregen.review import dump
 from coding_project import RUN_NAME, valid_proposal, write_proposal
 from conftest import git
+from test_ui_whole_study import coding_part as coding_part
 from test_ui_whole_study import frozen as frozen
 from test_ui_whole_study import home as home
 from test_ui_whole_study import machine_part as machine_part
@@ -353,3 +354,64 @@ def test_the_chain_of_the_gate_shows_no_proposal_no_verdict_no_reason_and_no_log
                 if path.is_file()
             )
     assert not [m for m in marks if m in logs]
+
+
+def test_the_chain_of_the_coding_shows_no_proposal_and_no_log_before_the_final_page(
+    coding_part, tmp_path
+):
+    """The two presses of the part Coding. The proposer of the walk prints a marker on its
+    standard output and on its standard error and writes proposals and checks whose text
+    carries another. No answer of the interface, to a press or to any page, job or list that
+    the person opens, holds a marker of the log, and the marker of a proposal is in no answer
+    but the final page that babregen builds. Before the own answers are committed, no proposal
+    exists at all. On disk the log of an agent is in the two files of its job, which no page
+    shows, and nowhere else."""
+    from study_walk import Walk, coding_download, interface, press_part, submit
+
+    root = coding_part
+    logs, proposal = ("R5AGENTLOG", "R5AGENTERR"), "R5PROPOSAL"
+    with interface(root) as web:
+        walk, downloads = Walk(root), tmp_path / "downloads"
+        press_part(web, walk, "Coding")  # the start and the page of the own answers
+        address = address_of(web, "coding")
+        proposals = root / "regen/runs/study/coding/proposals"
+        assert not list(
+            proposals.glob("*")
+        )  # nothing is proposed before the own answers
+
+        def open_everything() -> None:
+            for route in ("/", "/study", "/jobs", address):
+                web.get(route)
+            for job in web.server.app.store.all():
+                web.get(f"/jobs/{job.id}")
+
+        open_everything()
+        for mark in (*logs, proposal):
+            assert web.everywhere(mark) == [], mark
+        served_at = f"{address}coding-own.html"
+        served = web.get(served_at)
+        own = coding_download(root, "own", served.body, downloads)
+        ok(wait_job(web, submit(web, served_at, served.body, own)))
+        press_part(web, walk, "Coding")  # the agents, the check, the final page
+        assert list(proposals.glob("*.toml"))  # the agents wrote there, and only there
+        open_everything()
+        for mark in logs:
+            assert web.everywhere(mark) == [], mark
+        assert web.everywhere(proposal) == []  # the final page is not opened yet
+        final = web.get(f"{address}coding-final.html")
+        assert proposal in final.body  # babregen puts the proposal on its page
+        assert web.everywhere(proposal) == [f"GET {address}coding-final.html"]
+        # the text of the job that the chain ran: counts and no content
+        for job in web.server.app.store.all():
+            if job.kind == "agent":
+                shown = web.get(f"/jobs/{job.id}").body
+                assert "is not shown here" in shown
+        state = Path(web.server.app.project.state_dir)
+        for path in sorted(state.rglob("*")):
+            if path.is_file():
+                text = path.read_bytes().decode("utf-8", "replace")
+                found = [m for m in (*logs, proposal) if m in text]
+                assert not found or path.name in ("stdout.log", "stderr.log"), (
+                    path,
+                    found,
+                )

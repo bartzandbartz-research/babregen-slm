@@ -506,8 +506,8 @@ test suite of the project prints, for `model-sha256.txt` the hash of a model fil
 that LM Studio holds, with its name. The hash is written only if it is the hash that
 the plan of the study names, or the setting Model SHA-256 with a plan that names none,
 the file is one of the list and never a typed path, and a file that is
-there is never written again. Nothing is committed. The block and the page also show the
-lines for a terminal, with a comment line for any other name, which no button writes.
+there is never written again. Nothing is committed. The page names any other file of the
+setup, which no button writes.
 
 The log of the test suite is written only if the suite passes. The test suite runs in the
 environment of the project: with `uv run pytest -q -p no:cacheprovider` in the project root
@@ -748,8 +748,8 @@ says so when one holds:
   to the model.
 
 The answer then comes without a model. It names the known failures of a fixed list that
-match the text, or else the next action of the page "Study". [The coach and the
-drafts](coach.qmd) describes the fixed list and the coach commands of a terminal.
+match the text, or else the next action of the page "Study". [The coach](coach.qmd)
+describes the fixed list and the coach commands of a terminal.
 
 ## The gate and the coding
 

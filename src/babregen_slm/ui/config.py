@@ -20,18 +20,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from babregen._tools import ConfigurationError
-from babregen.spec import toml_string
-from babregen.studyplan import FORMAT, read_strict, strict_keys, write_file
+from babregen.studyplan import read_strict, strict_keys
 
 __all__ = [
     "DEFAULT_ENDPOINT",
     "DEFAULT_PORT",
     "LocalOptions",
     "MachineConfig",
-    "dump_machine",
     "load_machine",
     "machine_path",
-    "write_machine",
 ]
 
 DEFAULT_PORT = 8765
@@ -155,20 +152,3 @@ def load_machine(state_dir: Path) -> MachineConfig:
         return MachineConfig(data.get("port"), LocalOptions(**local))
     except ValueError as exc:
         raise ConfigurationError(f"{path}: {exc}") from exc
-
-
-def dump_machine(config: MachineConfig) -> str:
-    """The text of ``machine.toml`` for `config`; keys that are not set are left out."""
-    lines = [f"format = {FORMAT}"]
-    if config.port is not None:
-        lines.append(f"port = {config.port}")
-    if config.local.endpoint is not None:
-        lines += ["", "[local]", f"endpoint = {toml_string(config.local.endpoint)}"]
-    return "\n".join(lines) + "\n"
-
-
-def write_machine(state_dir: Path, config: MachineConfig) -> Path:
-    """Write ``machine.toml`` in `state_dir`, readable by the user only; return its path."""
-    path = machine_path(state_dir)
-    write_file(path, dump_machine(config), 0o600)
-    return path

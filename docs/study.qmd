@@ -323,21 +323,27 @@ page before the first rating: the page of the gate records whether the seal was 
 
 ## The coding {#sec-run-coding}
 
-If a run was rejected, the block reads "start the coding of the rejected runs" and starts
-it with one button. The agents that write and check the proposals run only after their
-commands are approved. The approval of the section on the gate covers them too. If you
-skipped it, stop the server and approve the agent commands of `regen/agents.toml`, once, in
-a terminal:
+If a run was rejected, the part Coding is next and has two presses. The first press starts
+the coding of the rejected runs (`babregen coding start`) and builds the page of your own
+answers (`babregen coding page`). It commits nothing and stops there, because the own
+answers are yours and no proposal exists yet. Open the page, answer, and submit: the
+submission takes the answers in, commits `answers-own.toml` with the files of the start as
+`coding: own answers`, and pushes to the upstream of the branch. The block says this before
+you open the page, with the file names and the branch.
+
+The second press, "Continue: Coding", runs the proposing agent and the checking agent of
+`regen/agents.toml`, checks every quotation (`babregen coding check`) and builds the page of
+the final answers. It never starts before the own answers are committed, and it commits
+nothing. The output of the agents is not shown anywhere before the coding is complete,
+because it can hold a proposal; the job pages say so. Submit the final page, which commits
+`coding: final answers` and pushes. The agents run only after their commands are approved.
+The approval of the section on the gate covers them too. If you skipped it, stop the server
+and approve the agent commands of `regen/agents.toml`, once, in a terminal:
 
 ```bash
 cd ~/regen-study/babregen-examples/mathregen
 uv run babregen-slm start
 ```
-
-Start the interface again and follow the page of the coding directory: press "Code the
-rejected runs", answer on the page, and submit, which takes the answers in and commits
-them. Then run the proposing agent and the checking agent with their buttons, rate the
-final page and submit it, and run the check of the coding.
 
 If no run was rejected, the study has no coding, and the block goes on to the report. The
 path of the coding can then be walked once as a practice, on the control

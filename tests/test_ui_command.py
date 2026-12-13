@@ -11,6 +11,7 @@ import webbrowser
 
 import pytest
 from babregen._tools import ConfigurationError
+from machine_file import write_machine
 from ui_client import Client
 
 from babregen_slm import ui
@@ -31,7 +32,7 @@ def test_check_takes_the_port_from_the_option_or_from_machine_toml(git_repo, cap
         slm_main(["--root", str(git_repo), "start", "--check", "--port", "9001"]) == 0
     )
     assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:9001/"
-    config.write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
+    write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
     assert slm_main(["--root", str(git_repo), "start", "--check"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:9002/"
 

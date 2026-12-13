@@ -20,6 +20,7 @@ public = [
     "plan_defaults",
     "preview",
     "read_values",
+    "rejected_runs",
 ]
 depends_on = [
     "babregen_slm.preflight",

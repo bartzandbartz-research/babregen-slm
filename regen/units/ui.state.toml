@@ -45,6 +45,10 @@ ref = "src/babregen_slm/ui/coach_pages.py"
 kind = "code"
 
 [[consumers]]
+ref = "src/babregen_slm/ui/review_pages.py"
+kind = "code"
+
+[[consumers]]
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
 

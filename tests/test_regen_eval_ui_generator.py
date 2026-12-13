@@ -20,6 +20,7 @@ from html import unescape
 import pytest
 from babregen import studyplan
 from conftest import git
+from machine_file import write_machine
 from ui_client import Client, running
 from ui_longhelp import fixture_report
 from ui_study_help import STUDY, UNIT, run_toml
@@ -99,7 +100,7 @@ def test_the_argv_of_a_study_run_carries_the_generator_of_the_plan_with_an_empty
     alone, with a machine.toml that names nothing."""
     study_of(sub, PLAN)
     after_the_mutation_analysis(sub)
-    config.write_machine(Project.open(sub).state_dir, config.MachineConfig())
+    write_machine(Project.open(sub).state_dir, config.MachineConfig())
     with running(sub) as server:
         web = Client(server)
         web.login()
@@ -207,7 +208,7 @@ def test_without_the_table_generator_the_next_action_names_the_table_and_the_com
     bare = dataclasses.replace(PLAN, generator=None)
     study_of(sub, bare)
     after_the_mutation_analysis(sub)
-    config.write_machine(Project.open(sub).state_dir, config.MachineConfig())
+    write_machine(Project.open(sub).state_dir, config.MachineConfig())
     with running(sub) as server:
         web = Client(server)
         web.login()

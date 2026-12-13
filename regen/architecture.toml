@@ -35,14 +35,13 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 
 # cli builds the parser and starts the interface or the coach. ui is the interface: its
 # pages, its server and its jobs; ui.coach_pages is the one module of ui that asks the
-# coach. coach and authoring ask the model through lmstudio; preflight reads and reports.
+# coach. coach asks the model through lmstudio; preflight reads and reports.
 [allowed]
 "__init__" = []
 "__main__" = ["cli"]
-cli = ["__init__", "authoring", "lmstudio", "preflight", "start", "ui"]
+cli = ["__init__", "lmstudio", "preflight", "start", "ui"]
 lmstudio = []
 coach = ["lmstudio"]
-authoring = ["lmstudio"]
 preflight = ["lmstudio"]
 start = ["preflight", "ui"]
 ui = ["coach", "lmstudio", "preflight"]

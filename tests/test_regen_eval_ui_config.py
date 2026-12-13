@@ -3,18 +3,18 @@
 
 """Durable evaluations of the unit babregen_slm.ui.config (regen/units/ui.config.toml).
 
-The strict loading and writing of machine.toml: the port and the endpoint. They bind to the public contract and build
+The strict loading of machine.toml: the port and the endpoint. They bind to the public contract and build
 every file below a temporary directory.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import stat
 
 import pytest
 from babregen._tools import ConfigurationError
 from babregen.drivers import local as driver
+from machine_file import write_machine
 
 from babregen_slm.ui import config
 
@@ -24,19 +24,6 @@ pytestmark = pytest.mark.regen
 def test_a_missing_file_gives_the_defaults(tmp_path):
     assert config.load_machine(tmp_path) == config.MachineConfig()
     assert config.MachineConfig().effective_port == config.DEFAULT_PORT == 8765
-
-
-def test_machine_toml_round_trips_and_is_private(tmp_path):
-    chosen = config.MachineConfig(9000, config.LocalOptions("http://127.0.0.1:1234"))
-    path = config.write_machine(tmp_path, chosen)
-    assert config.load_machine(tmp_path) == chosen
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert not list(tmp_path.glob(".*.tmp"))
-
-
-def test_unset_keys_are_left_out(tmp_path):
-    config.write_machine(tmp_path, config.MachineConfig())
-    assert (tmp_path / "machine.toml").read_text() == "format = 1\n"
 
 
 @pytest.mark.parametrize(
@@ -125,7 +112,5 @@ def test_machine_toml_refuses_an_endpoint_that_local_refuses(endpoint, tmp_path)
 )
 def test_machine_toml_accepts_what_local_accepts(endpoint, tmp_path):
     driver._address(endpoint)
-    config.write_machine(
-        tmp_path, config.MachineConfig(None, config.LocalOptions(endpoint))
-    )
+    write_machine(tmp_path, config.MachineConfig(None, config.LocalOptions(endpoint)))
     assert config.load_machine(tmp_path).local.endpoint == endpoint

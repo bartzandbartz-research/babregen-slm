@@ -260,11 +260,6 @@ kind = "code"
 note = ""
 
 [[consumers]]
-ref = "src/babregen_slm/ui/sections.py"
-kind = "code"
-note = ""
-
-[[consumers]]
 ref = "tests/test_ui_job_ends.py"
 kind = "test"
 note = "tests how a long job of the interface ends without a result"

@@ -59,10 +59,6 @@ asks `Run them? [y/N]`, runs them and starts that project.
 | `start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]` | the interface: checks, environment, approval of the agents, then the study, its steps, the gate and the coding |
 | `ask QUESTION` | ask the coach about the next action of the study |
 | `diagnose [FILE]` | let the coach explain the output of a failed command |
-| `draft-deviation --clause N --text T [--id ID]` | print an entry of `deviations.toml` from your words |
-| `draft-intent UNIT --goal T [--notes T] [--write] [--dry-run] [--yes]` | draft intent items for a unit |
-| `draft-decision ID --title T --driver T --decision T --approved-by NAME [--write] [--dry-run] [--yes]` | draft a decision record |
-| `suggest-evals UNIT` | outline evaluations for a unit |
 
 `--root DIR` before the command names the project. A problem of the input is printed as
 `babregen-slm: <message>` with exit code 2. No command runs a step of a study: the
@@ -80,7 +76,7 @@ interface does that by a button, and babregen does it in a terminal.
 
 The Quarto site is built from `index.qmd` and `docs/*.qmd`: getting started
 (`docs/getting-started.qmd`), the guide of the interface (`docs/interface.qmd`), the coach
-and the drafts (`docs/coach.qmd`), the reference (`docs/reference.qmd`), the architecture
+(`docs/coach.qmd`), the reference (`docs/reference.qmd`), the architecture
 (`docs/architecture.qmd`), and hosting (`docs/releasing.qmd`). The target address is
 <https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/>.
 

@@ -29,6 +29,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
+from babregen.review import coding
 from babregen.spec import SpecError
 
 from babregen_slm.lmstudio import file_sha256
@@ -47,7 +48,6 @@ from babregen_slm.ui import (
     parts,
     review_pages,
     reviews,
-    sections,
     state,
     status,
     steps,
@@ -470,6 +470,9 @@ NOT_ANNOUNCED = (
 GATE = 4
 """The index of the part Gate."""
 
+CODING = 5
+"""The index of the part Coding."""
+
 GATE_KINDS = {"commit-seal": "gate-commit", "push-seal": "push", "page": "gate-page"}
 """The next steps of a gate that the chain takes after its preparation: the commit of the
 seal, its push and the build of the blind page. The rating that follows is the person's."""
@@ -494,6 +497,8 @@ def _kind(st: state.StudyState) -> str:
     last = len(parts.PARTS) - 1
     if st.part == GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
         return found
+    if st.part == CODING:
+        return "coding" if _coding_is_machine(st) else ""
     if st.pushing or (st.part == last and st.step == "push"):
         return "push"
     if st.part == last and st.step == "commit":
@@ -691,13 +696,150 @@ def _gate_commit_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt
     )  # fmt: skip
 
 
+def _page_step(
+    app: App, st: state.StudyState, info: status.ReviewDir, key: str
+) -> chain.Step:
+    """The build of the next page of the gate or the coding `info`, as the button of its
+    directory page does it."""
+    return _inprocess(
+        app, st, key, "review-page", f"Build a page of {info.path}",
+        {"dir": info.path}, review_pages.page_work(app, st.spec, info),
+    )  # fmt: skip
+
+
 def _gate_page_step(app: App, st: state.StudyState) -> chain.Step:
     info, _next = _gate_dir(st)
     assert info is not None
-    return _inprocess(
-        app, st, "page", "review-page", f"Build a page of {info.path}",
-        {"dir": info.path}, review_pages.page_work(app, st.spec, info),
+    return _page_step(app, st, info, "page")
+
+
+def _coding_dir(st: state.StudyState) -> status.ReviewDir | None:
+    """The directory of the coding of the study; ``None`` if it is not started."""
+    return next((r for r in st.reviews if r.path == f"{st.ui.study_dir}/coding"), None)
+
+
+def _checks_missing(root: Path, info: status.ReviewDir) -> bool:
+    """Whether a proposal of the coding has no file of the checking agent yet. It tests
+    that two files with fixed names exist and opens neither."""
+    base = root / info.path / "proposals"
+    return any(
+        (base / f"{n}.toml").is_file() and not (base / f"{n}.check.toml").is_file()
+        for n in reviews.run_names(root, info)
+    )
+
+
+def _coding_is_machine(st: state.StudyState) -> bool:
+    """Whether the next step of the coding is the machine's: the start, or what
+    `reviews.coding_machine_next` says of its directory."""
+    info = _coding_dir(st)
+    if info is None:
+        return st.action.state == "coding-start"
+    return reviews.coding_machine_next(st.spec.root, info)
+
+
+def _coding_start_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    """``coding start`` for every rejected run of the study, in the order of the study."""
+    step = steps.STEPS["coding-start"]
+    context = steps.Context(
+        app.project.root, st.spec, config.load_machine(app.project.state_dir),
+        st.ui.protocol, st.ui.study_dir, st.ui.plan,
     )  # fmt: skip
+    picked = sorted(rel for rel, _ in steps.rejected_runs(context))
+    if not picked:
+        return chain.Halt("Coding stopped: no run of the study was rejected.", True)
+    values = {"runs": picked}
+    if step.refuses and (reason := step.refuses(context, values)):
+        return chain.Halt(f"Coding stopped: {reason}", True, "coding-start")
+    return _inprocess(
+        app, st, "start", "coding-start", step.title, values,
+        lambda: step.run(context, values, "run"),
+    )  # fmt: skip
+
+
+def _coding_agent_step(
+    app: App, st: state.StudyState, info: status.ReviewDir, role: str, key: str
+) -> chain.Step | chain.Halt:
+    """The agent `role` as a job of the kind ``agent``, whose log is hidden: what the agent
+    prints can hold a proposal. The command line is the one of ``regen/agents.toml``,
+    approved on the terminal, and the brief that babregen wrote."""
+    root = app.project.root
+    call = review_pages.prepare_agent(root, info, role)
+    if isinstance(call, review_pages.AgentRefused):
+        return chain.Halt(f"Coding stopped: {call.text}", True, "coding")
+
+    def run() -> Job:
+        job = app.store.runner.start(
+            "agent", call.title, {**call.inputs, **_in_chain(st, key)}, call.argv, root,
+            call.collect, timeout=call.timeout_s, results=False,
+        )  # fmt: skip
+        return _wait_for(app, job)
+
+    return chain.Step(key, call.title, run)
+
+
+def _coding_check_step(
+    app: App, st: state.StudyState, info: status.ReviewDir
+) -> chain.Step | chain.Halt:
+    """``coding check``: every quotation of every proposal against its file. The job names
+    the number of problems and nothing else, because a problem can quote a proposal."""
+    root = app.project.root
+    if reason := reviews.check_refusal(root, info):
+        return chain.Halt(f"Coding stopped: {reason}", True, "coding")
+
+    def work() -> Outcome:
+        found = coding.check(root, root / info.path, None, notes=[])
+        return Outcome(
+            "result" if found else "ok", f"{len(found)} problems",
+            message="The check names no proposal and no quotation here. "
+            + (
+                "The directory page says what it found."
+                if found
+                else "Every quotation is in its file."
+            ),
+        )  # fmt: skip
+
+    return _inprocess(
+        app, st, "check", "coding-check", "Check every quotation", {"dir": info.path}, work
+    )  # fmt: skip
+
+
+def _coding_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    """The next machine step of the coding, in the order of the tutorial: start, the page of
+    the own answers; then, after their commit, the proposing agent, the checking agent, the
+    check, the page of the final answers. A step that this chain ran and that left the state
+    as it was ends the chain: no agent runs twice for want of a file."""
+    info = _coding_dir(st)
+    if info is None:
+        return _coding_start_step(app, st)
+    assert info.raw is not None
+    ran, root = app.chain.ran if app.chain else [], app.project.root
+    step = info.raw.next_step
+
+    def again(key: str, what: str) -> chain.Halt | None:
+        if key not in ran:
+            return None
+        return chain.Halt(
+            f"Coding stopped: {what} ran and the coding is where it was. The page of the "
+            "directory says what is missing.",
+            True,
+            "coding",
+        )
+
+    if step == "propose":
+        return again("propose", "the proposing agent") or _coding_agent_step(
+            app, st, info, "coding-propose", "propose"
+        )
+    if step == "check":
+        return again("check", "the check") or _coding_check_step(app, st, info)
+    if info.raw.stage != "ready":
+        return _page_step(app, st, info, "own")
+    if _checks_missing(root, info):
+        return again("review", "the checking agent") or _coding_agent_step(
+            app, st, info, "coding-check", "review"
+        )
+    if "check" not in ran:
+        return _coding_check_step(app, st, info)
+    return _page_step(app, st, info, "final")
 
 
 def _push_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
@@ -728,6 +870,7 @@ def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
             "report-commit": _report_commit_step,
             "gate-commit": _gate_commit_step,
             "gate-page": _gate_page_step,
+            "coding": _coding_step,
             "setup": _setup_step,
             "candidates": _candidates_step,
             "home": _home_step,
@@ -972,10 +1115,17 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
 
 
 def _rating_action(app: App, st: state.StudyState) -> guide.Action:
-    """The action of the study; at the rating of a gate its text says what the submission of
-    the page does, with the real file names, branch and upstream."""
-    mine, step = _gate_dir(st)
-    if st.part == GATE and step == "intake" and mine is not None:
+    """The action of the study; at the rating of a gate or the answering of a coding its text
+    says what the submission of the page does, with the real file names, branch and
+    upstream."""
+    if st.part == GATE:
+        mine, step = _gate_dir(st)
+    elif st.part == CODING:
+        mine = _coding_dir(st)
+        step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
+    else:
+        return st.action
+    if step == "intake" and mine is not None:
         said = review_pages.submit_sentence(
             app, mine, reviews.next_stage(st.spec, mine)
         )
@@ -1097,7 +1247,9 @@ def _back_to_study(request: Request, job: Job) -> dict | None:
     """The link of a result page back to the study, with the action that is next now."""
     if job.kind not in (
         *STUDY_STEPS,
+        "agent",
         "check",
+        "coding-check",
         "commit",
         "report",
         "home",
@@ -1572,7 +1724,7 @@ def study_commit_page(request: Request) -> Response:
     body = (
         f'<p class="note">{html.esc(STUDY_NOTE)}</p>'
         f"<p>{len(files)} files of {html.esc(study)} are new or changed.</p>"
-        + sections.commit_block(request, plan, "/study/commit", root)
+        + commit.commit_block(request, plan, "/study/commit", root)
     )
     return render(request, "Commit the machine part of the study", body)
 
@@ -1592,7 +1744,7 @@ def post_study_commit(request: Request) -> Response:
             "Commit the machine part of the study",
             "There is nothing to commit.",
         )
-    return sections.commit_job(
+    return commit.commit_job(
         request,
         "Commit the machine part of the study",
         {"study": study, "files": str(len(files))},
@@ -1776,7 +1928,7 @@ def _push_lead(request: Request, job: Job, again: bool = False) -> str:
             '<div class="lead"><h2>Next: publish the branch</h2>'
             f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
             f"<p>{html.esc(FIRST_PUSH)}</p>"
-            + sections.push_block(request, f"/push/{job.id}")
+            + commit.push_block(request, f"/push/{job.id}")
             + "</div>"
         )
     again = again or (submitted and job.exit_class == "failed")
@@ -1784,7 +1936,7 @@ def _push_lead(request: Request, job: Job, again: bool = False) -> str:
         '<div class="lead"><h2>Next: push this commit</h2>'
         f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
         f"<p>{html.esc(PUSH_AGAIN if again else PUSH_FIRST)}</p>"
-        + sections.push_block(
+        + commit.push_block(
             request, f"/push/{job.id}", "Push again" if again else "Push"
         )
         + "</div>"
@@ -1804,7 +1956,7 @@ def _push_again(request: Request, job: Job) -> str:
 def _commit_section(request: Request, job: Job, states: dict[str, str]) -> str:
     root = request.app.project.root
     if job.kind in ("commit", "review-commit") and job.exit_class == "ok":
-        return "<h2>Push</h2>" + sections.push_block(request, f"/push/{job.id}")
+        return "<h2>Push</h2>" + commit.push_block(request, f"/push/{job.id}")
     if job.kind == "review-submit":
         return ""  # its page leads to the push itself, or there is none to make
     if not job.files or commit.message_for(job) is None:
@@ -1828,7 +1980,7 @@ def _commit_section(request: Request, job: Job, states: dict[str, str]) -> str:
         plan = commit.plan_commit(root, job)
     except ConfigurationError as exc:
         return f'<h2>Commit</h2><p class="error">{html.esc(exc)}</p>'
-    return "<h2>Commit</h2>" + sections.commit_block(
+    return "<h2>Commit</h2>" + commit.commit_block(
         request, plan, f"/commit/{job.id}", root
     )
 
@@ -2320,7 +2472,7 @@ def post_commit(request: Request) -> Response:
         )
     if _of_study(root, job):
         return problem(request, 409, f"Commit the files of {job.id}", STUDY_RESULT)
-    return sections.commit_job(
+    return commit.commit_job(
         request,
         f"Commit the files of {job.id}",
         {"job": job.id},
@@ -2337,7 +2489,7 @@ def post_push(request: Request) -> Response:
         )
     if job.kind == "freeze":
         return freeze_pages.push_press(request, job)
-    return sections.push_job(request, f"Push after {job.id}", {"job": job.id})
+    return commit.push_job(request, f"Push after {job.id}", {"job": job.id})
 
 
 # --- static ----------------------------------------------------------------------

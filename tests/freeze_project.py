@@ -20,6 +20,7 @@ from pathlib import Path
 
 from conftest import git
 from fake_server import FakeServer
+from machine_file import write_machine
 from ui_client import Client, Reply, running
 
 from babregen_slm.ui import config
@@ -132,9 +133,7 @@ def browsing(root: Path, loaded: tuple[tuple[str, int], ...] = ((MODEL, 8192),))
         web = Client(server)
         web.login()
         state = server.app.project.state_dir
-        config.write_machine(
-            state, config.MachineConfig(None, config.LocalOptions(model.url))
-        )
+        write_machine(state, config.MachineConfig(None, config.LocalOptions(model.url)))
         yield web
 
 

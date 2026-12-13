@@ -7,18 +7,13 @@
                  [--example [DIR]]
     babregen-slm [--root DIR] ask QUESTION [--mock-model]
     babregen-slm [--root DIR] diagnose [FILE] [--mock-model]
-    babregen-slm [--root DIR] draft-deviation --clause N --text T [--id ID] [--mock-model]
-    babregen-slm [--root DIR] draft-intent UNIT --goal T [--notes T] [--write] [--dry-run]
-    babregen-slm [--root DIR] draft-decision ID --title T --driver T --decision T
-                 --approved-by NAME [--write] [--cite] [--dry-run]
-    babregen-slm [--root DIR] suggest-evals UNIT
 
 ``start`` is the one command for the graphical interface: it checks the tools and the
 project, prepares the environment, asks for the approval of the agents on the terminal and
-serves the pages of a study on this machine. The other commands are the coach and the drafts for a terminal. No command runs a step of a
-study; the interface does that by a button, and babregen does it in a terminal. A problem
-of the input is printed as ``babregen-slm: <message>`` with exit code 2, never as a
-traceback.
+serves the pages of a study on this machine. ``ask`` and ``diagnose`` are the coach for a
+terminal. No command runs a step of a study; the interface does that by a button, and
+babregen does it in a terminal. A problem of the input is printed as
+``babregen-slm: <message>`` with exit code 2, never as a traceback.
 """
 
 from __future__ import annotations
@@ -26,25 +21,13 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
-from datetime import date
 from pathlib import Path
 
 from babregen._tools import ConfigurationError, ExternalToolError
-from babregen.spec import SpecError, find_repo_root, load_spec
+from babregen.spec import SpecError, find_repo_root
 
 from babregen_slm import __version__
-from babregen_slm.authoring import (
-    DecisionDraft,
-    SchemaValidationError,
-    SlmAuthor,
-    critique_vague_invariant,
-    inspect_unit_ast,
-    render_decision_toml,
-    render_intent_toml,
-    write_decision,
-    write_intents,
-)
-from babregen_slm.lmstudio import LmStudioClient, NonLocalEndpointError
+from babregen_slm.lmstudio import NonLocalEndpointError
 from babregen_slm.preflight import UnsupportedBabregen, require_babregen
 from babregen_slm.start import DEFAULT_EXAMPLES, start
 
@@ -56,7 +39,6 @@ USER_ERRORS = (
     ConfigurationError,
     ExternalToolError,
     NonLocalEndpointError,
-    SchemaValidationError,
     UnsupportedBabregen,
     ValueError,
 )
@@ -117,25 +99,6 @@ def _project(args: argparse.Namespace):
     return project, coach_pages
 
 
-def _local(project):
-    """The generator of the plan (``None`` if it names none) and the endpoint of the
-    machine."""
-    from babregen import studyplan
-
-    from babregen_slm.ui import coach_pages, config
-
-    try:
-        local = config.load_machine(project.state_dir).local
-    except ConfigurationError:
-        local = config.LocalOptions()
-    try:
-        plan = studyplan.load_ui(project.root).plan
-    except ConfigurationError:
-        plan = None
-    made = plan.generator if plan is not None else None
-    return made, local.endpoint or coach_pages.DEFAULT_ENDPOINT
-
-
 def _ask(args: argparse.Namespace) -> int:
     project, pages = _project(args)
     reply = pages.coach_of(project, args.mock_model).ask(
@@ -165,116 +128,6 @@ def _diagnose(args: argparse.Namespace) -> int:
         text, pages.situation_of(project, busy=False)
     )
     print(f"[{reply.source} / {reply.model}]\n{reply.content}")
-    return 0
-
-
-def _draft_deviation(args: argparse.Namespace) -> int:
-    project, pages = _project(args)
-    draft = pages.coach_of(project, args.mock_model).draft_deviation(
-        args.clause, args.text, args.id
-    )
-    print("# Your words, as an entry of deviations.toml. Nothing was written.")
-    print(draft.block, end="")
-    if draft.suggestion:
-        print("\n# A wording that the model proposes. It is no part of the entry:")
-        print(f"# {draft.suggestion}")
-    return 0
-
-
-def _author(args: argparse.Namespace):
-    project, _ = _project(args)
-    made, endpoint = _local(project)
-    return project, SlmAuthor(
-        LmStudioClient(endpoint, mock=args.mock_model), made.model if made else None
-    )
-
-
-def _confirmed(args: argparse.Namespace, question: str, source: str) -> bool:
-    """Whether the person agrees to the write. A draft that a model worded is written only
-    after a yes on a terminal: ``--yes`` would write text that nobody has read."""
-    by_model = source == "lmstudio"
-    if args.yes and not by_model:
-        return True
-    if not sys.stdin.isatty():
-        raise ConfigurationError(
-            "a draft that the model worded is written only after a yes on a terminal"
-            if by_model
-            else "a record is written only after a yes on a terminal, or with --yes"
-        )
-    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
-
-
-def _draft_intent(args: argparse.Namespace) -> int:
-    project, author = _author(args)
-    inspection = inspect_unit_ast(project.root, args.unit)
-    items, source, model = author.suggest_intent_items(
-        args.unit, args.goal, inspection=inspection, extra_notes=args.notes or ""
-    )
-    print(f"# {len(items)} drafts of intent items [{source} / {model or 'no model'}].")
-    print("# A draft is a proposal: read it, and keep what you would defend.")
-    for item in items:
-        for remark in critique_vague_invariant(item.invariant):
-            print(f"# {item.id}: {remark}")
-    print(
-        render_intent_toml(items, existing_ids=inspection.existing_intent_ids), end=""
-    )
-    if not (args.write or args.dry_run):
-        return 0
-    spec = load_spec(project.root)
-    if not args.dry_run and not _confirmed(
-        args, f"Append {len(items)} items to the record of {args.unit}?", source
-    ):
-        print("Nothing was written.")
-        return 0
-    for done in write_intents(spec, args.unit, items, dry_run=args.dry_run):
-        where = done.path.relative_to(project.root).as_posix()
-        print(f"{'would append to' if args.dry_run else 'appended to'} {where}")
-    print("next: uv run babregen check --strict")
-    return 0
-
-
-def _draft_decision(args: argparse.Namespace) -> int:
-    project, author = _author(args)
-    draft, source, model = author.suggest_decision_draft(
-        args.id,
-        args.title,
-        args.driver,
-        args.decision,
-        approved_by=args.approved_by,
-        evidence=tuple(args.evidence or ()),
-        review_after=args.review_after or "",
-    )
-    if not isinstance(
-        draft, DecisionDraft
-    ):  # pragma: no cover - the author returns one
-        raise SchemaValidationError("the draft of the decision could not be made")
-    print(
-        f"# A draft of regen/decisions/{draft.decision_id}.toml [{source} / {model}]."
-    )
-    print(render_decision_toml(draft), end="")
-    if not (args.write or args.dry_run):
-        return 0
-    spec = load_spec(project.root)
-    if not args.dry_run and not _confirmed(
-        args, f"Create regen/decisions/{draft.decision_id}.toml?", source
-    ):
-        print("Nothing was written.")
-        return 0
-    done = write_decision(spec, draft, cite=args.cite, dry_run=args.dry_run)
-    where = done.path.relative_to(project.root).as_posix()
-    print(f"{'would create' if args.dry_run else 'created'} {where}")
-    if done.next:
-        print(f"next: {done.next}")
-    return 0
-
-
-def _suggest_evals(args: argparse.Namespace) -> int:
-    project, author = _author(args)
-    inspection = inspect_unit_ast(project.root, args.unit)
-    text, source, model = author.suggest_evaluations(
-        args.unit, inspection.existing_items, inspection=inspection
-    )
-    print(f"[{source} / {model or 'no model'}]\n{text}")
     return 0
 
 
@@ -351,56 +204,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     model(diagnose)
     diagnose.set_defaults(handler=_diagnose)
-
-    deviation = sub.add_parser(
-        "draft-deviation", help="print an entry of deviations.toml from your words"
-    )
-    deviation.add_argument("--clause", type=int, required=True)
-    deviation.add_argument("--text", required=True, help="what happened")
-    deviation.add_argument("--id", default="D1")
-    model(deviation)
-    deviation.set_defaults(handler=_draft_deviation)
-
-    def writes(command: argparse.ArgumentParser) -> None:
-        command.add_argument(
-            "--write", action="store_true", help="write through babregen, after a yes"
-        )
-        command.add_argument(
-            "--dry-run", action="store_true", help="let babregen check, write nothing"
-        )
-        command.add_argument(
-            "--yes",
-            action="store_true",
-            help="do not ask before writing (not for a draft that a model worded)",
-        )
-
-    intent = sub.add_parser("draft-intent", help="draft intent items for a unit")
-    intent.add_argument("unit")
-    intent.add_argument("--goal", required=True, help="what the unit must keep true")
-    intent.add_argument("--notes", help="edge cases and errors to cover")
-    writes(intent)
-    model(intent)
-    intent.set_defaults(handler=_draft_intent)
-
-    decision = sub.add_parser("draft-decision", help="draft a decision record")
-    decision.add_argument("id")
-    decision.add_argument("--title", required=True)
-    decision.add_argument("--driver", required=True)
-    decision.add_argument("--decision", required=True)
-    decision.add_argument("--approved-by", required=True)
-    decision.add_argument("--evidence", action="append")
-    decision.add_argument(
-        "--review-after", type=lambda s: date.fromisoformat(s).isoformat()
-    )
-    decision.add_argument("--cite", action="store_true")
-    writes(decision)
-    model(decision)
-    decision.set_defaults(handler=_draft_decision)
-
-    evals = sub.add_parser("suggest-evals", help="outline evaluations for a unit")
-    evals.add_argument("unit")
-    model(evals)
-    evals.set_defaults(handler=_suggest_evals)
     return parser
 
 

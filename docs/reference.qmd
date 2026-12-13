@@ -12,10 +12,6 @@ babregen-slm [--version] [--root DIR] COMMAND ...
 | [`start`](#sec-ref-start) | the interface: checks, environment, approval of the agents, then the study, its steps, the gate and the coding |
 | [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
 | [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
-| [`draft-deviation`](#sec-ref-deviation) | print an entry of `deviations.toml` from your words |
-| [`draft-intent`](#sec-ref-intent) | draft intent items for a unit |
-| [`draft-decision`](#sec-ref-decision) | draft a decision record |
-| [`suggest-evals`](#sec-ref-evals) | outline evaluations for a unit |
 
 : The commands of babregen-slm. {#tbl-ref-commands}
 
@@ -40,7 +36,7 @@ later. The check refuses a missing babregen and one that lacks the module
 
 : The exit codes. {#tbl-ref-exit}
 
-The option `--mock-model` of `start` and of the coach and draft commands answers with a fixed
+The option `--mock-model` of `start`, `ask` and `diagnose` answers with a fixed
 text and asks no model server.
 
 ## start {#sec-ref-start}

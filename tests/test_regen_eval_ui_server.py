@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from babregen._tools import ConfigurationError
+from machine_file import write_machine
 from ui_client import Client, running
 
 from babregen_slm.cli import main as slm_main
@@ -249,7 +250,7 @@ def test_a_port_that_differs_from_machine_toml_is_named(git_repo, capsys):
     """``--port`` against ``machine.toml``: the answers of a begun review page are kept by
     the browser for the address with the port of machine.toml. Right is one line that
     says so; found is nothing."""
-    config.write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
+    write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
     assert (
         slm_main(["--root", str(git_repo), "start", "--check", "--port", "9001"]) == 0
     )

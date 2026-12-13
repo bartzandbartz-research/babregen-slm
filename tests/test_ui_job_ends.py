@@ -27,6 +27,7 @@ from babregen import load_spec, studyplan
 from babregen.study import read_study
 from conftest import GOOD_CALC, git
 from fake_server import FakeServer, fenced
+from machine_file import write_machine
 from ui_client import Client, running
 from ui_longhelp import UNIT, finish, job_id, run_toml
 
@@ -64,7 +65,7 @@ def study(sub, endpoint: str) -> None:
     """The freeze of a study: the endpoint of the machine, the protocol, the directory and
     the plan with its generator."""
     local = config.LocalOptions(endpoint)
-    config.write_machine(Project.open(sub).state_dir, config.MachineConfig(None, local))
+    write_machine(Project.open(sub).state_dir, config.MachineConfig(None, local))
     made = studyplan.Generator("fake-model", "ab" * 32, 32768, "qwen4", "off")
     studyplan.write_ui(
         sub,

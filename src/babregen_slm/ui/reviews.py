@@ -44,6 +44,7 @@ __all__ = [
     "changed_after_commit",
     "changed_text",
     "check_refusal",
+    "coding_machine_next",
     "commit_files",
     "next_stage",
     "rate_label",
@@ -462,6 +463,26 @@ def agent_allowed(info: ReviewDir, final_page_exists: bool) -> str:
             status.blocked
         )  # a run changed since the start, or the like: not the agent's business
     return ""
+
+
+def coding_machine_next(root: Path, info: ReviewDir) -> bool:
+    """Whether the next step of the coding `info` is a machine's: the build of a page that
+    nothing blocks, an agent once the own answers are committed (`agent_allowed`), or the check
+    of the proposals. The answers, their intake and their commits are the person's."""
+    status = info.raw
+    if (
+        info.kind != "coding"
+        or status is None
+        or status.stage in ("other-version", "complete")
+    ):
+        return False
+    if status.next_step == "page":
+        return not status.blocked
+    if status.next_step == "propose":
+        return not agent_allowed(
+            info, (root / info.path / "coding-final.html").exists()
+        )
+    return status.next_step == "check" and bool(status.committed)
 
 
 def run_names(root: Path, info: ReviewDir) -> tuple[str, ...]:

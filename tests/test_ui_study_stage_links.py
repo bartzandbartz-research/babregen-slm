@@ -266,3 +266,7 @@ def test_nothing_rejected_and_no_survivor_ends_the_table_with_the_report(sub):
     assert table["gate"] == ("none needed: no mutant survived", "")
     assert table["coding"] == ("none needed: no run was rejected", "")
     assert "Write the report. It reads the study directory" in text_of(page)
+    # the part Coding is not needed, and the press that is offered is the report's
+    assert '<li class="done">Coding: not needed</li>' in page
+    assert '<li class="done">Gate: not needed</li>' in page
+    assert "<h2>Next: Report</h2>" in page

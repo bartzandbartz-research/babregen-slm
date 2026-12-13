@@ -13,6 +13,7 @@ a name below the name of the branch showed git's raw message only, and the help 
 coach named the Downloads folder as the default way of an answers file.
 """
 
+# ruff: noqa: PLC0414 - the fixtures of the whole study are imported to be found
 from __future__ import annotations
 
 import dataclasses
@@ -33,6 +34,11 @@ from conftest import git
 from test_regen_eval_ui_freeze import rows
 from test_ui_review_submit import sealed
 from test_ui_study_page import PLAN, candidates, named
+from test_ui_whole_study import coding_part as coding_part
+from test_ui_whole_study import frozen as frozen
+from test_ui_whole_study import home as home
+from test_ui_whole_study import walks as walks
+from test_ui_whole_study import with_upstream
 from ui_client import Client, running
 from ui_review_walk import address_of
 from ui_study_help import STUDY, UNIT, text_of
@@ -742,6 +748,62 @@ def test_every_page_of_the_walk_has_exactly_one_highlighted_control(
         if name == "history":
             assert highlighted(body) == 0, name
             continue
+        assert highlighted(body) == 1, (name, highlighted(body))
+        assert 'style="' not in body, name
+        assert not re.search(r"<script(?![^>]*src=)", body), name
+
+
+@pytest.mark.slow
+def test_every_page_of_the_coding_has_exactly_one_highlighted_control(
+    coding_part, tmp_path
+):
+    """The page Study, the directory of the coding and the pages of the jobs, at every state
+    of the part Coding: before it starts, at the own answers, at the press that goes on, at
+    the final answers, and after the last submission when the report is next. Each has one
+    filled button or link, no style attribute and no inline script."""
+    from study_walk import Walk, coding_download, interface, press_part, submit
+    from ui_review_walk import wait_job
+
+    root = coding_part
+    with_upstream(root, tmp_path)
+    seen: dict[str, str] = {}
+
+    def look(web, name: str, *routes_: str) -> None:
+        for route in routes_:
+            seen[f"{name}: {route}"] = web.get(route).body
+
+    def jobs_of(web, name: str, asked: int) -> None:
+        for job in web.server.app.store.all()[
+            : len(web.server.app.store.all()) - asked
+        ]:
+            look(web, f"{name}, {job.kind}", f"/jobs/{job.id}?stay=1")
+
+    def answer(web, stage: str) -> None:
+        address = address_of(web, "coding")
+        served_at = f"{address}coding-{stage}.html"
+        served = web.get(served_at)
+        answers = coding_download(root, stage, served.body, tmp_path / "downloads")
+        done = wait_job(web, submit(web, served_at, served.body, answers))
+        assert done.exit_class == "ok", done.summary
+        look(web, f"submitted {stage}", f"/jobs/{done.id}?stay=1")
+
+    with interface(root) as web:
+        asked = len(web.server.app.store.all())
+        look(web, "before", "/study", "/")
+        walk = Walk(root)
+        press_part(web, walk, "Coding")
+        address = address_of(web, "coding")
+        look(web, "own answers", "/study", address)
+        jobs_of(web, "own answers", asked)
+        answer(web, "own")
+        asked = len(web.server.app.store.all())
+        look(web, "own committed", "/study", address)
+        press_part(web, walk, "Coding")
+        look(web, "final answers", "/study", address)
+        jobs_of(web, "final answers", asked)
+        answer(web, "final")
+        look(web, "done", "/study", address)
+    for name, body in seen.items():
         assert highlighted(body) == 1, (name, highlighted(body))
         assert 'style="' not in body, name
         assert not re.search(r"<script(?![^>]*src=)", body), name
