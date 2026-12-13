@@ -8,15 +8,12 @@ The repository is private and the package is not on PyPI. The classifier
 
 ## Roles
 
-babregen is the core. It is a command line tool for studies of regenerative software, and it
+babregen is the core. It is a command line tool for studies of regenerative software. It
 decides and checks, in a terminal.
 
 babregen-slm is the add-on. The interface shows a study as pages in a browser and runs the
 steps of babregen by a button. The coach, a small language model on this machine, explains
 the next action. babregen-slm drives babregen and never replaces its checks.
-
-The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
-of this package as `babregen-slm start`.
 
 ## Install
 
@@ -36,56 +33,74 @@ PYTHONPATH=src:../babregen/src ../babregen/.venv/bin/python -m babregen_slm --ve
 
 ## Start
 
+The interface belongs to one project, a directory that holds `regen/architecture.toml`
+inside a git repository. Start it there:
+
 ```bash
-cd my-project          # the directory that holds regen/, inside a git repository
+cd my-project
 babregen-slm start
 ```
 
-One command. It checks git, uv, babregen and the project, one line each, and names the
-command that fixes what is missing. If the project has no `.venv`, it offers `uv sync` and
-asks `Run it now? [y/N]`. If `regen/agents.toml` has commands that are not approved, it shows
-each and asks for the approval on this terminal. Then it serves `127.0.0.1`, opens the setup
-page in the browser and prints its address. Ctrl-C stops it. `babregen-slm start --mock-model`
-is a trial without a model: the coach answers with a fixed text.
+This is the one command for the interface. It checks git, uv, babregen, and the project,
+one line each, and names the command that fixes what is missing. If the project has no
+`.venv`, it shows `uv sync` and asks `Run it now? [y/N]`. If `regen/agents.toml` has commands
+that are not approved, it shows each one and asks for the approval on this terminal. Then it
+serves `127.0.0.1`, opens the setup page in the browser, and prints its address. Ctrl-C stops
+it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version and create the environment of `mathregen`,
-asks `Run them? [y/N]`, runs them and starts that project.
+of babregen at the tag of the installed version, `babregen-v0.15.0` for babregen 0.15.0, and
+create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
+project.
+
+## A study in the browser
+
+The setup page shows what the interface found and freezes the study by presses. The page
+"Study" then shows seven parts: Prepare, Calibrate, Run, Reproduce, Gate, Coding, and Report.
+One press does a part. The sentence beside the press names what it runs and which commit
+and push it ends with. The rating of the gate and the answers of the coding are the steps of
+the person.
 
 ## Commands
 
 | command | what it does |
 |:--|:--|
-| `start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]` | the interface: checks, environment, approval of the agents, then the study, its steps, the gate and the coding |
+| `start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]` | the interface: the checks, the environment, the approval of the agents, then the pages of the study |
 | `ask QUESTION` | ask the coach about the next action of the study |
 | `diagnose [FILE]` | let the coach explain the output of a failed command |
 
 `--root DIR` before the command names the project. A problem of the input is printed as
-`babregen-slm: <message>` with exit code 2. No command runs a step of a study: the
-interface does that by a button, and babregen does it in a terminal.
+`babregen-slm: <message>` with exit code 2. No command runs a step of a study. The
+interface does that by a button. Babregen does it in a terminal.
 
 ## Safety rules
 
 1. The server binds `127.0.0.1` only and refuses a request whose `Host` is not its own address.
-2. The browser gets in by a launch token that is valid once. Every later request needs the session cookie, and every POST needs the own `Origin` and a form token.
-3. The route table is fixed, and commands run as argument lists, never through a shell. No request carries a path or a command line.
-4. The coach is given the words of the page "Study" and what the person types. It opens no file, and no page shows a file below `sealed/` or `proposals/`.
-5. A record is written only through babregen and after a yes. A record that exists is never replaced.
+2. The browser gets in by a launch token that is valid once. Every later request needs the session cookie. Every POST needs the own `Origin` and a form token.
+3. The route table is fixed. Commands run as argument lists, never through a shell. No request carries a path or a command line.
+4. A command of `regen/agents.toml` runs only after a person approved it on the terminal of `babregen-slm start`. No page, flag, or variable approves.
+5. The coach is given the words of the page "Study" and what the person types. It opens no file. No page shows a file below `sealed/` or `proposals/`.
+6. A record is written only through babregen and after a press that names it. A record that exists is never replaced.
 
 ## Documentation
 
 The Quarto site is built from `index.qmd` and `docs/*.qmd`: getting started
-(`docs/getting-started.qmd`), the guide of the interface (`docs/interface.qmd`), the coach
-(`docs/coach.qmd`), the reference (`docs/reference.qmd`), the architecture
-(`docs/architecture.qmd`), and hosting (`docs/releasing.qmd`). The target address is
+(`docs/getting-started.qmd`), the tutorial (`docs/tutorial.qmd`), the study of an own
+project (`docs/study.qmd`), the reference of the interface (`docs/interface.qmd`), the coach
+(`docs/coach.qmd`), the reference of the command line (`docs/reference.qmd`), the
+architecture (`docs/architecture.qmd`), and hosting (`docs/releasing.qmd`). The target address is
 <https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/>.
 
 ## Development
 
+`make verify` checks the dependency, the syntax, the lint, the records, the tests, the
+site, and its links. `make test-fast` runs the tests without the slow end-to-end ones.
+`make doc-preview` serves the site locally.
+
 ```bash
-make verify        # the dependency, syntax, lint, the records, the tests, the site and its links
-make test-fast     # the tests without the slow end-to-end ones
-make doc-preview   # serve the site locally
+make verify
+make test-fast
+make doc-preview
 ```
 
 Against a checkout of babregen that is not released yet:
@@ -94,7 +109,7 @@ Against a checkout of babregen that is not released yet:
 make verify BABREGEN_SRC=../babregen/src PY=../babregen/.venv/bin/python
 ```
 
-No test loads a model: a fake server and a mock client answer. See
+No test loads a model. A fake server and a mock client answer. See
 [CHANGELOG.md](CHANGELOG.md) for the history.
 
 ## Licence

@@ -32,6 +32,8 @@ The package `ui` has one module per concern.
 | `server` | the HTTP server on `127.0.0.1` and the rules that every request passes |
 | `routes` | the fixed table of the pages |
 | `detected` | the rows of the setup page: each value that the interface found, with its source and its state |
+| `freeze`, `freeze_pages` | the freeze of a study: what one press writes, and the block of the setup page with its presses |
+| `parts`, `chain`, `state` | the seven parts of a study with their steps, the chain that takes the steps of one part on the server, and the state of the study, made once for each request |
 | `web` | the request, the response and the frame of a page |
 | `html` | the markup of the pages |
 | `steps` | one entry per command of the interface: its form, and what it runs |
@@ -52,11 +54,11 @@ The package has one runtime dependency, `babregen>=0.15.0`. Everything else is t
 library, and `make guard` fails if the list of dependencies names anything else. Four parts
 of babregen are called and never copied:
 
-- the plan of a study, `babregen.studyplan`, which reads and writes `regen/ui.toml`;
+- the plan of a study, `babregen.studyplan`, which reads and writes `regen/ui.toml`,
 - the facts of a study directory, `babregen.studyfacts`, which finds the results and counts
-  them against the plan;
+  them against the plan,
 - the review engine, `babregen.review`, which builds the pages of the gate and the coding
-  and takes the answers in;
+  and takes the answers in,
 - the writers of records, `babregen.write`, which append an intent item or create a
   decision record.
 
@@ -71,10 +73,10 @@ a finished study as not started and offered to run it again. Since 0.2.0 one set
 functions states where a study stands, for the terminal and for the interface.
 
 `babregen_slm.preflight.require_babregen` runs at every start of the command line. It
-refuses a missing babregen and one that lacks the module `babregen.studyplan` or
-`babregen.studyfacts`. These modules exist from babregen 0.12.0 on, and the generator of a plan and the command
-`add-deviation`, which the interface uses too, from 0.13.0 on. A later babregen is
-accepted.
+refuses a missing babregen and one that lacks the module `babregen.studyplan`, the module
+`babregen.studyfacts`, the command `add-deviation`, or the sampling of the generator of a
+plan. The check looks at what babregen has and not at its number. These parts exist from
+babregen 0.15.0 on, and a newer babregen is accepted.
 
 ## The rules of the server
 
@@ -139,9 +141,7 @@ The model server is asked on this machine only. The client refuses an endpoint t
 `http://` on `localhost`, `127.0.0.1` or `::1`.
 
 No record is written by this package. The draft of a deviation on the page "Coach" is
-written by `babregen add-deviation`. The commands `draft-deviation`, `draft-intent`,
-`draft-decision` and `suggest-evals` of earlier versions do not exist, and the module
-`authoring` is removed.
+written by `babregen add-deviation`.
 
 The check of the home path in `preflight` only reads. Version 0.1.0 had a command
 `scrub-home` that could rewrite files that are bound to a hash. The command is removed.

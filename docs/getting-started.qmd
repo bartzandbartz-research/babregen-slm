@@ -1,28 +1,32 @@
 ---
 title: "Getting started"
-subtitle: "Install, the first start, the pages, the model of a run, and a trial without a model"
+subtitle: "The install, one command, what the terminal asks, and a first look at the setup page"
 ---
 
-This page leads from a checkout to the first page in the browser. A first study is walked in the
-[tutorial](tutorial.qmd), the guide of the pages is
-[The interface](interface.qmd), and the options of every command are in the
-[reference](reference.qmd).
+This page leads from a checkout to the first page in the browser. The
+[tutorial](tutorial.qmd) then walks the example study press by press.
+[A study of your own project](study.qmd) does the same for another project.
+[The interface](interface.qmd) is the reference of the pages. The
+[reference](reference.qmd) lists the options of every command.
 
 ## What is needed
 
 | requirement | why |
 |:--|:--|
 | Python 3.13 or newer | the package requires it |
-| babregen 0.15.0 or later | the one runtime dependency |
-| git | the interface keeps its jobs below the git directory, and the steps of the evidence chain are commits |
-| a model server on this machine | the step `local` asks it, and the coach does if a model is set |
+| babregen 0.15.0 or newer | the one runtime dependency, `babregen>=0.15.0` |
+| git | a study is a chain of commits. The interface keeps its state below the git directory |
+| uv | it creates the environment of the project and runs its test suite |
+| a model server on this machine | the freeze names the model that it has loaded. The canary, the runs, and the proposals ask it |
 
 : What the package needs. {#tbl-gs-needs}
 
-The interface runs on macOS and Linux. `babregen-slm start` checks that `git` and `uv` are found
-(@sec-gs-preflight).
+The interface runs on macOS and Linux. The model server of the examples is LM Studio. The
+interface reads the model files below `~/.lmstudio/models` and asks the server at
+`http://127.0.0.1:1234` unless the file `machine.toml` names another address
+([reference](reference.qmd#sec-ref-machine)).
 
-## Install
+## Install {#sec-gs-install}
 
 The package is private and not on PyPI. The classifier `Private :: Do Not Upload` in
 `pyproject.toml` guards against an upload. Clone the repository:
@@ -39,131 +43,114 @@ with the Python of the environment of babregen:
 PYTHONPATH=src:../babregen/src ../babregen/.venv/bin/python -m babregen_slm --version
 ```
 
-The same two values let the Makefile verify the checkout against a babregen that is not
-released yet:
+The package defines the command `babregen-slm`. The form `python -m babregen_slm` is the
+same command. The rest of this documentation writes `babregen-slm`. A project of your
+own takes the package into its environment, as [the page on a study](study.qmd#sec-run-install)
+shows.
+
+Every command checks the installed babregen first. The check looks at what babregen has
+and not at its number. If babregen is missing or lacks a part that this package calls, the
+command stops with one line and the exit code 2. These parts exist from babregen 0.15.0 on.
+A newer babregen is accepted.
+
+## One command {#sec-gs-start}
+
+The interface has one command, `babregen-slm start`. It belongs to one project: a directory
+that holds `regen/architecture.toml`, inside a git repository. A person without a project
+lets the command fetch the examples of babregen. Change to an empty directory first, because
+the examples are cloned into `./babregen-examples`:
 
 ```bash
-make verify BABREGEN_SRC=../babregen/src PY=../babregen/.venv/bin/python
+mkdir ~/regen-example
+cd ~/regen-example
+babregen-slm start --example
 ```
 
-Without these values the Makefile runs `uv run python`, the environment of this project.
-The package defines the command `babregen-slm`. The form `python -m babregen_slm` is the
-same command, and the rest of this documentation writes `babregen-slm`.
-
-A step of the interface runs babregen with the Python that runs the interface. If the
-project has a file `uv.lock` that pins another babregen than the one that runs,
-`babregen-slm start` does not start and says so: start it in the environment of the project,
-with `uv run babregen-slm start`. The [tutorial](tutorial.qmd) shows the install.
-
-Every start of the command line checks the installed babregen. If babregen is missing, or
-lacks a module that this package calls, every command stops with one line and the exit
-code 2. A babregen later than 0.15.0 is accepted.
-
-## The first start
-
-The interface belongs to one project: a directory that holds a `regen/` tree, inside a git
-repository. Start it there:
+A directory that exists is never overwritten. If `./babregen-examples` exists, the command
+stops and says so. `--example DIR` names another directory. Later starts name the project,
+with `--root` or from its directory:
 
 ```bash
-cd my-project
+cd ~/regen-example/babregen-examples/mathregen
 babregen-slm start
 ```
 
-`start` checks git, uv, babregen and the project, one line each, and offers `uv sync` if the
-project has no `.venv`. It asks for the approval of the agents of `regen/agents.toml` on the
-terminal. Then the server binds `127.0.0.1` and opens the setup page in the browser. The browser gets in
-by a launch token that is valid once. Ctrl-C stops the server, together with a long step
-that still runs. With `--no-browser` the server prints the address with the token and
-opens nothing. `babregen-slm start --check` loads the configuration, prints the address and
-serves nothing.
+## What the terminal asks {#sec-gs-preflight}
 
-A directory without `regen/architecture.toml` is no babregen project, and `start` says so. For
-a person without a project, `babregen-slm start --example` clones the examples of babregen at
-the tag of the installed version, creates the environment of `mathregen` and starts it; it
-shows the commands and asks `Run them? [y/N]` first.
+`start` prints one line for each check, in this order. Each line begins with `ok`, or the
+command ends with the exit code 2 and one sentence that names the remedy.
 
-## The pages
+1. `git` is on the `PATH`.
+2. `uv` is on the `PATH`.
+3. babregen is installed and has what this package calls.
+4. The root is a babregen project inside a git work tree.
 
-The bar at the top of every page links three pages. The coach is no entry of the bar: its
-panel stands beside every page, and the page `/coach` is reached from the panel.
+A model server that does not answer is no error here. The setup page shows it as a row.
 
-| page | address | what it holds |
-|:--|:--|:--|
-| Setup | `/` | every value that the interface found, with its source and its state, the one next action, the protocol record and the study directory, and the modules of the project |
-| Study | `/study` | the one next action of the study, the stages against the plan, every result |
-| History | `/jobs` | the actions that the interface took, each with its result |
-| Coach | `/coach`, from the panel | the form of a deviation, and a failed command to explain |
+The command changes the machine only after a `y` that a person types on a terminal. It asks
+up to three questions.
 
-: The three pages of the bar, and the page of the coach. {#tbl-gs-pages}
+- With `--example` it shows two commands and asks `Run them? [y/N]`. The first is
+  `git clone --branch babregen-v0.15.0` of the examples repository, where the tag is the
+  version of the installed babregen. The second is `uv sync` in `mathregen`.
+- If the project has `pyproject.toml` or `uv.lock` and no `.venv/bin/python`, it shows
+  `uv sync` and asks `Run it now? [y/N]`. Without that environment babregen would score
+  candidates with the interpreter that runs babregen and not with the one of the project.
+- If `regen/agents.toml` holds a command that is not approved, it shows the command in full
+  and asks `Approve this command for this project? [y/N]`. This is the only place where an
+  agent command is approved. No page, flag, or environment variable approves one.
 
-The setup page shows what the interface found, to confirm or to change at its source. It
-writes the protocol record and the study directory to `regen/ui.toml`, a tracked file of the
-project, and the result page offers the commit button for it. In a project that has the
-templates of a study in `templates/study/`, it also offers the freeze of the study: the block
-shows the whole protocol record first, and one press writes the record and the plan, checks the
-records, and makes the commit and the tag. Nothing is written before that press.
+After any other answer than `y` to one of the first two questions, the command ends with
+the exit code 2 and names the commands to run by hand. The same holds without a terminal. A
+command that is not approved does not stop the start. The pages then say that the agents
+wait for the approval.
 
-## The parts of a study
+If the project has a file `uv.lock` that pins another babregen than the one that runs,
+`start` does not go on and says so. Start the interface in the environment of the project
+then, with `uv run babregen-slm start`.
 
-After the freeze, the page "Study" shows a study as seven parts: Prepare, Calibrate, Run,
-Reproduce, Gate, Coding and Report. It offers one highlighted control, the press of the part
-that is next, and the text of the press names what it does, including the commit and the push
-that the part ends with. The server takes the steps of the part one after the other. A part
-stops where something fails or deviates, and where the next action is yours, such as a
-rating. Everything else stands in the closed block "Details".
+Then the server binds `127.0.0.1`, opens the setup page in the browser, and prints its
+address. Leave the terminal open. Ctrl-C stops the server, together with a long step that
+still runs.
 
-## The model of a run
+| option | effect |
+|:--|:--|
+| `--example [DIR]` | fetch the examples into `DIR`, by default `./babregen-examples`, and start `mathregen` |
+| `--port N` | the port for this run, by default the port of `machine.toml`, else 8765 |
+| `--no-browser` | open no browser and print the address with the launch token, which is valid once |
+| `--check` | run the checks, load the configuration, print the address, and serve nothing |
+| `--mock-model` | the coach answers with a fixed text and asks no model server |
 
-The interface has no page for the model. A run takes the model, its SHA-256, the context
-length, the template and the reasoning mode from the table `[plan.generator]` of
-`regen/ui.toml`, the tracked file that holds the plan of the study. The command
-`babregen plan FILE` writes the table. A project whose `regen/ui.toml` has no such table
-cannot start a run from the interface. The page "Study" then names the missing table and
-the command.
+: The options of `babregen-slm start`. {#tbl-gs-options}
 
-Before a run the interface compares the plan with the model server and with the setup of
-the study. It stops the run if the model server has another model loaded, or another context
-length, than the plan names. It stops the study if the hash in `model-sha256.txt` of the
-setup differs from the hash of the plan. The message names both values and both sources.
-Nothing asks you to compare a value by eye.
+The option `--mock-model` changes the coach only. The canary, the runs, and the proposals of
+the gate and the coding still need the model server.
 
-What belongs to one machine and not to a plan is the port of the server and the address of
-the model server. They are kept in `machine.toml` below the git directory and are never
-committed. Without the file the port is 8765 and the model server is
-`http://127.0.0.1:1234`. The file accepts an address on this machine and refuses every
-other one. The coach uses the model of the plan and the address of `machine.toml`.
-@sec-ref-machine lists the keys.
+## A first look at the setup page {#sec-gs-setup}
 
-## The checks of start {#sec-gs-preflight}
+The bar at the top of every page links three pages: Setup, Study, and History. The browser
+opens on the setup page, at `/`.
 
-`babregen-slm start` runs these checks in this order and prints one line for each: `git` and
-`uv` are on the `PATH`, babregen is installed and has the modules that this package calls,
-and the root is a babregen project (`regen/architecture.toml`) inside a git work tree. A
-check that fails ends the command with exit code 2 and one sentence that names the command to
-run or the directory to change to. A model server that does not answer is no error: the setup
-page shows it. The [reference](reference.qmd#sec-ref-start) lists the options.
+The table "What the interface found" has one row for each value that the interface
+detected: babregen, the project with its branch and its upstream, the person, the package
+under study, the protocol record, the study directory, the plan, the model server, the
+model file with its hash, and the freeze tag. The four columns are "what", "value", "comes
+from", and "state". The state is `ok`, `missing`, `differs`, or `by the freeze`. A state
+that is not `ok` comes with one sentence that says where the value is put right.
 
-## A trial without a model
+Below the table stands the block "Freeze the study", if the project has the templates of a
+study. In the example it is the one highlighted block of the page. Its control is the
+next press. The [tutorial](tutorial.qmd) goes on from here.
 
-```bash
-babregen-slm start --mock-model
-```
-
-With `--mock-model` the coach answers with a fixed text and asks no model server. The
-option changes the coach only: the step `local` still needs a model server. The coach
-commands of the terminal take the same option:
-
-```bash
-babregen-slm ask "What comes next?" --mock-model
-```
-
-Without the option and without a model in the plan, the coach still answers. It names
-the known failures that match the text, or the next action of the study as the page
-"Study" states it.
+The panel of the coach stands beside every page. The coach explains the next action and
+decides nothing ([the coach](coach.qmd)).
 
 ## Where to go on
 
-[The tutorial](tutorial.qmd) walks one small study from the clone to the report.
-[The runbook](study.qmd) leads through the full study of 41 runs.
-[The interface](interface.qmd) explains every page, the study and the two human steps.
-[The coach](coach.qmd) explains what the model is given and when it is not asked.
+- [The tutorial](tutorial.qmd) walks the example study on `mathregen` from the first press
+  to the report.
+- [A study of your own project](study.qmd) says what a project needs and what is committed
+  and pushed when.
+- [The interface](interface.qmd) describes every page, the guards of the server, and the
+  state directory.
+- [The coach](coach.qmd) explains what the model is given and when it is not asked.

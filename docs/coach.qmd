@@ -15,10 +15,10 @@ holds the words of the person and is written only through babregen.
 The coach is told the situation of the study and one text of the person. The situation is
 what the page "Study" of the interface says:
 
-- the name of the project directory, the study directory and the id of the protocol record;
+- the name of the project directory, the study directory, and the id of the protocol record,
 - the next action with its lead ("Next", "Stop" and so on), who acts, and the sentences of
-  the page on what is expected;
-- the command line of the action, if it has one;
+  the page on what is expected,
+- the command line of the action, if it has one,
 - one line that says that a gate is blinded, if one is.
 
 The page "Coach" shows these lines above its forms. The situation is built by the same
@@ -99,9 +99,11 @@ The form of the page "Coach" prints one `[[deviation]]` block for the file
 the words of the person, with line breaks folded to spaces. If a model is set, it is asked
 for a neutral wording in one or two sentences. That wording is shown beside the block and is
 never part of it, so no text of a model enters a record unseen. To write the block, use
-`babregen add-deviation` of babregen 0.13.0, or the button of that page, which calls it.
+the button of that page, which calls `babregen add-deviation`, or the command itself in a
+terminal.
 
 ## What a draft is not
 
-A draft is a proposal. No draft is evidence, and no draft passes a check by being drafted.
-After a record was written, `babregen check --strict` judges it like any other record.
+The draft of a deviation is the only draft that this package makes. A draft is a proposal.
+It is no evidence, and it passes no check by being drafted. Records are written by babregen,
+and `babregen check --strict` judges them.

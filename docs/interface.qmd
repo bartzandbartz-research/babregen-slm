@@ -1,1016 +1,581 @@
 ---
 title: "The interface"
-subtitle: "A guide of the pages, from the setup page to the gate and the coding"
+subtitle: "The reference of the pages, the guards of the server, and the state directory"
 ---
 
-`babregen-slm start` puts the commands of babregen behind pages in a browser. It starts a small
-server on this machine, shows for every unit what is done and what comes next, and runs each
-step by a button. Records and source files are still written in an editor, and the pages
-link to the file and line. Every command of babregen works in a terminal as before. The
-interface calls the same functions and commands, so a result is the same in both places.
+`babregen-slm start` serves the pages of one project on this machine. The pages show where
+a study stands and run the steps of babregen by a button. Every command of babregen works
+in a terminal as before. The interface calls the same functions and commands, so a result
+is the same in both places.
 
-This page is a guide for a person who uses the interface. The options of the command are in
-the [reference](reference.qmd#sec-ref-start). The two human steps are explained in the
-documentation of babregen, on the page [The two human
-steps]({{< var babregen_docs_url >}}docs/review.html). The reasons for the design are in ADR
-0002 of the repository of babregen (`docs/adr/0002-browser-interface.md` there). The
-interface was the command `babregen ui` up to babregen 0.11.1 and is part of this package
-since 0.2.0.
+This page is the reference. The [tutorial](tutorial.qmd) walks the example study.
+[The page on a study of your own project](study.qmd) says what is committed and pushed
+when. The options of the command are in the [reference](reference.qmd#sec-ref-start). The
+two human steps are explained in the documentation of babregen, on the page
+[The two human steps]({{< var babregen_docs_url >}}docs/review.html).
 
-Two words are used with a fixed meaning. A step is one command with its form and its
-result page. A job is one run of a step, with an address that still works after the server
-was restarted.
+Two words have a fixed meaning. A step is one command with its result page. A job is one
+run of a step, with an address that still works after the server was restarted.
 
-## Start and stop
+## The pages {#sec-ui-pages}
 
-```bash
-cd my-project          # the directory that holds regen/, inside a git repository
-babregen-slm start
-```
+| page | address | what it holds |
+|:--|:--|:--|
+| Setup | `/` | the table of the detected values, the block of the freeze, and the tables of the project |
+| Study | `/study` | the seven parts, the one press of the part that is next, and the details |
+| History | `/jobs` | every action that the interface took, each with its result |
+| a job | `/jobs/<id>` | the result of one action |
+| a gate or coding directory | `/review/<id>/` | the stage of the directory and its next action |
+| a rating page or coding page | `/review/<id>/<page>.html` | the page that babregen wrote, served unchanged |
+| Coach | `/coach` | what the coach is told, and its three forms |
 
-The server binds `127.0.0.1` and opens the setup page in the browser. It prints its address;
-Ctrl-C stops it, together with a long step that still runs. The terminal names that step. A
-closed terminal stops both in the same way. The interface needs a git
-repository, because it keeps its jobs below the git directory and because the steps of the
-evidence chain are commits. It runs on macOS and Linux.
+: The pages of the interface. {#tbl-ui-pages}
 
-The browser gets in by a launch token that is valid once. The server writes a small file that
-only the user can read, and the browser is started with that file, not with the token. With
-`--no-browser` the server prints the address with the token instead, which is the way to use
-another browser. After the first request the browser holds a session cookie, and the token is
-worth nothing. If a browser has no session while the server runs (it was quit, or it is
-another browser), run `babregen-slm start` again in a terminal of the project. It starts no second
-server. The running one makes a new address, which is opened or printed. It keeps its long
-step.
+The bar at the top links Setup, Study, and History and marks the page that is open. It
+also shows the number of files that are not committed, as `git status` lists them below the
+project. The panel of the coach stands beside every page (@sec-ui-coach).
 
-The port is fixed for a project (8765 unless `machine.toml` or `--port` says otherwise).
-If another program listens on the port, `babregen-slm start` stops with the reason and the command
-that finds the program, and does not choose another port. A start with `--port` that differs
-from `machine.toml` says so.
-The reason is the review pages: the browser keeps the answers of a page for one address, and
-the port is part of the address. `babregen-slm start --check` loads the configuration, prints the
-address and serves nothing.
+A page has one highlighted control, which is filled. Every other button is outlined.
+
+## Start and stop {#sec-ui-start}
+
+`babregen-slm start` checks the tools and the project, prepares the environment, asks for
+the approval of the agents on the terminal, binds `127.0.0.1`, and opens the setup page
+([Getting started](getting-started.qmd#sec-gs-preflight)). Ctrl-C stops the server,
+together with a long step that still runs. A closed terminal stops both in the same way.
+The interface runs on macOS and Linux.
+
+The browser gets in by a launch token that is valid once. The server writes a small file
+that only the user can read. The browser is started with that file and not with the
+token. With `--no-browser` the server prints the address with the token. After the first
+request the browser holds a session cookie. The token is worth nothing.
+
+If a browser has no session while the server runs, run `babregen-slm start` again in a
+terminal of the project. It starts no second server. The running server makes a new launch
+address, which is opened or printed, and keeps its long step.
+
+The port is fixed for a project: 8765 unless `machine.toml` or `--port` names another. If
+another program listens on the port, the command stops with the reason and chooses no other
+port. The reason is the rating pages. The browser keeps the answers of a page for one
+address. The port is part of the address.
 
 ## The setup page {#sec-ui-setup}
 
-The setup page is the first page and the only one that a person must read before a study. It
-is served at `/`, and it reads and writes nothing until a person presses one of the buttons of
-the freeze (@sec-ui-freeze). It has four parts.
+The setup page is the first page. It reads the project, git, and the model server and
+writes nothing until a press.
 
-The first part is the table "What the interface found". It has one row for each value that
-the interface detected, in the order of a study: the version of babregen, the project with
-its git branch, whether the working tree is clean and its upstream, the person (`git config
-user.name`), the package under study with its modules, the protocol record, the study
-directory, the plan, the model server with the model it has loaded, the model file with its
-hash, and the freeze tag. A row has four columns. They give the name of the value in plain
-words, the value, where it comes from (a file below the project, a command, or "the model
-server"), and the state. The state is ok, missing or differs. A state that is not ok comes
-with one plain sentence that says what to do.
+### The table of the detected values
 
-A value that cannot be read is a row with the state "missing" and the reason, never an error
-page. A model server that is down is such a row too, with the link "Check again", which loads
-the page once more. The row of the model file shows the hash only if the setup of the study
-has written it to `<study>/setup/model-sha256.txt`. The page never computes a hash by itself,
-because reading a model file of many gigabytes takes a while. If the hash is not there, the
-row says "not computed yet" and links the setup step of the study. A file whose name starts
-with `mmproj-` is the projector of a vision model and is never listed as a model file. No
-page of the interface asks for the model, its hash, the context length, the template or the
-reasoning mode. They are the table `[plan.generator]` of `regen/ui.toml` and nothing else.
+The table "What the interface found" has one row for each value and four columns: "what",
+"value", "comes from", and "state".
 
-The second part is the one next action of the study, in the same block that the page "Study"
-shows first, with its one highlighted control. A person who opens the setup page always
-sees what to do next. Without a named study the block asks for the two values below.
+| what | comes from |
+|:--|:--|
+| babregen | the installed package and `uv.lock` |
+| project | git: the root, the branch, whether the working tree is clean, and the upstream |
+| person | `git config user.name` |
+| package under study | `regen/architecture.toml` |
+| protocol record | `regen/ui.toml` and `regen/decisions/` |
+| study directory | `regen/ui.toml` |
+| plan | `regen/ui.toml` |
+| model server | the model server, at the address of `machine.toml` or the default |
+| model file and hash | `~/.lmstudio/models`, `regen/ui.toml`, and the setup of the study |
+| freeze tag | the tags on the commit that added the record |
 
-The third part is the form with the protocol record and the study directory. These two are
-the only values that a person chooses on this page. The list of the protocol holds the
-decision records of the project, and the study directory is the name of one directory below
-`regen/runs/` (@sec-ui-study). It is prefilled with `study` if `regen/ui.toml` names none. The
-button "Save" writes both values to `regen/ui.toml`, a small file that belongs to the project
-and is committed. The result page offers the commit button for the file.
+: The rows of the table "What the interface found". {#tbl-ui-found}
 
-The fourth part is the tables that are not a step of the study: the steps without a unit, the
-files below `regen/runs/` that cannot be read, and every gate and coding directory with its
-stage and its next step, also those that were started in a terminal. The last item is the
-closed section "The modules of the project", with one table that has a line for every module
-of the package of `regen/architecture.toml` and of its subpackages. The columns are the
-steps in the order that the interface proposes: the unit record, `check`, the deletion test,
-the mutation report, the gate, the run and the coding. The first step that is not done
-decides the line and says what comes next, and the steps after it show "waits". A step is
-blocked only when a real precondition is missing. The cell then gives the reason in plain
-words, with a link that opens the file at the line in VS Code.
+The state is one of four words.
 
-The line under a unit that starts with "next:" always offers a way to take the step: a link
-to the step page, a link to the page of the gate or of the coding, a link into VS Code, or,
-for a step that is taken in a terminal, the command line. If the project names a study, its
-table orders the mutation analysis, the runs, the gate and the coding (@sec-ui-study), and
-the line under a unit is left out for these steps.
+| state | meaning |
+|:--|:--|
+| `ok` | the value is there and agrees |
+| `missing` | the value is not there or cannot be read. One sentence says what to do. |
+| `differs` | two sources disagree. One sentence names them. |
+| `by the freeze` | the value is not there yet. The block of the freeze writes it |
 
-If the project has the templates of a study, `templates/study/protocol.toml` and `plan.toml`,
-and the study is not frozen, the block of the freeze takes the place of the next action and
-has the one highlighted control. @sec-ui-freeze describes it. A project without the templates
-gets one sentence with a link to the section of the tutorial of babregen that freezes a study
-in a terminal.
+: The states of a detected value. {#tbl-ui-states}
 
-A repository without `regen/architecture.toml` still gets the setup page. The table says that
-the package is missing, and the page says how to print the example record, because the first
-architecture record is written in an editor.
+A value that cannot be read is a row and never an error page. A model server that is down
+is such a row, with the link "Check again". The page never computes the hash of a model
+file, because reading a file of many gigabytes takes a while. The row shows the hash that
+the setup of the study wrote, or says that it is not computed yet. A file whose name starts
+with `mmproj-` is the projector of a vision model and is never listed as a model file.
 
-A mutation report or a run is marked stale when the module or the evaluations it was made
-from have changed, and the setup page then proposes the rerun. The top bar links the pages
-"Setup", "Study" and "History", and marks the page that is open. The interface opens on
-"Setup". On "Study" and on the page of a result of the study, the seven parts stand
-above the block of the next action: the parts that are done, the part that is open with its
-count, such as "Calibrate: 3 of 7", and the parts to come. The ten stages of the study are
-the table in the details, and they are no second line. The job of a run is named
-with its place in the plan, "Run 12 of 41: unit, seed 3". The bar shows the job that runs and the number of files that are not committed. The number is what
-`git status` lists below the project, whoever wrote the files, and it is the same on every
-page. A page that does not need `regen/ui.toml` is still served when the file cannot be read.
-Every page of a job that has ended links back to the page "Study".
+Files of the setup that the interface wrote and that are not committed yet do not make the
+row "project" differ. The row says that they go into the commit of the reproduction.
 
-A run record that was edited by hand and no longer has the shape of a run is listed under
-"Files that cannot be read" and does not stop the page. In the row of a unit, a canary, a
-rescored copy, a control and a practice coding do not count as a run of the unit. An
-aborted run asks for the same seed again. A rejected run asks for a coding until one
-exists, also when a later run was accepted.
+### The block of the freeze {#sec-ui-freeze}
 
-## The freeze of a study {#sec-ui-freeze}
+If the project has `templates/study/protocol.toml` and `templates/study/plan.toml` and the
+study is not frozen, the block "Freeze the study" is the highlighted block of the page.
+Nothing is written before a press. Each press names what it writes.
 
-Before the first run of a study its protocol is frozen. The tutorial of babregen does this
-in a terminal with about ten listings. If the project has `templates/study/protocol.toml` and
-`templates/study/plan.toml`, the setup page does it with presses, and nothing is written
-before a press. Each press names what it writes.
+| press | what it runs |
+|:--|:--|
+| "Create the branch study" | `git switch -c study`, for a detached head, and nothing else |
+| "Hash the model file and write model-sha256.txt" | reads the chosen model file and writes its SHA-256 and its name to `regen/runs/study/setup/model-sha256.txt` |
+| "Freeze the study as" with the name of the person | the freeze, one job with fixed steps |
+| "Push the branch and the tag" with the tag and the remote | `git push` of the branch, then of the tag, never forced |
 
-The block of the freeze shows the whole record before any press: the id, the tag, the
-title, the driver, the full text of the decision with the model and the hash filled in, the
-person who approves, the assumptions and the evidence. The text of the decision stands in an
-open section, so that you can read what you approve. The block also shows the table
-`[plan.generator]` as it will be written into `regen/ui.toml`. The model is the one that the
-model server has loaded, the hash is the one that the setup of the study wrote to
-`regen/runs/study/setup/model-sha256.txt`, and every other value is the value of the
-template. The record and the plan therefore agree with the machine.
+: The presses of the freeze. {#tbl-ui-freeze}
 
-The values come from where the setup page finds them. The approver is `git config
-user.name`, and without a name the block is not offered and the row "person" says how to set
-it. The model must be the only model that the model server has loaded, with the context
-length of the template. If the hash is not computed, the block says that the freeze waits for
-it and offers the press "Hash the model file and write model-sha256.txt", which reads the
-file that you choose and writes its SHA-256 and its name to that file and nothing else. If
-the head is detached, as in a clone at a tag, the block offers the press "Create the branch
-study", which runs `git switch -c study` and writes nothing else.
+A press of the first two rows that ends well leads back to the setup page, which says in
+one line what the last press did. A press that fails stays on its page, with one link back
+to the freeze.
 
-The press "Freeze the study as NAME" is one job with fixed steps. Each step is babregen or git
-with an argument list, and no step takes a path or a value from the request.
+Before the press of the freeze the block shows the whole record: the id, the tag, the
+title, the driver, the approver, the date, the model, the hash, the branch, the
+assumptions, the evidence, and the full text of the decision in an open section. It also
+shows the table `[plan.generator]` as it will be written, and the files of the commit. The
+model is the one model that the model server has loaded, the hash is the one of
+`model-sha256.txt`. Every other value is the value of the template.
+
+The freeze is one job. Each step is babregen or git with an argument list.
 
 1. It copies the files of `templates/study/` that exist: `README.md`, `deviations.toml`,
-   `propose_gate.py` and `propose_coding.py` to `regen/runs/study/`, and `agents.toml` to
-   `regen/agents.toml`. A target that exists and differs stops the job and names the file, and
-   an identical target is skipped.
-2. It writes the record `regen/decisions/<id>.toml` with `babregen.new_decision`, and cites it
-   in `regen/architecture.toml` if the template says so. A record that exists is never
-   overwritten: if its text is the text on the page the step is skipped, and otherwise the job
-   stops.
-3. It writes `regen/ui.toml` with the writer of `babregen plan`, with the study directory
-   `study`.
-4. It runs `babregen check --strict`. An error or a warning stops the job before the commit,
-   and the result shows the lines of babregen.
-5. It makes one commit of exactly the files that it wrote, with the message `study: protocol
-   <id> and plan`, and sets the annotated tag of the template on that commit.
+   `propose_gate.py`, and `propose_coding.py` to `regen/runs/study/`, and `agents.toml` to
+   `regen/agents.toml`. An identical target is skipped.
+2. It writes the record `regen/decisions/<id>.toml` with `babregen new-decision` and cites
+   it in `regen/architecture.toml` if the template says so.
+3. It writes the plan into `regen/ui.toml` with `babregen plan`, with the study directory
+   `regen/runs/study/`.
+4. It runs `babregen check --strict`. An error or a warning stops the job before the
+   commit. The result shows the lines of babregen.
+5. It makes one commit of exactly these files, with the message
+   `study: protocol <id> and plan`, and sets the annotated tag of the template on it.
 
-Nothing is pushed by this press. A tag that exists already, a record that exists and
-differs, a tracked file that is changed outside these files, and a head that is no branch stop
-the job before it writes anything, with a sentence that names the cause. A step that fails
-leaves what the earlier steps wrote in the working tree, and the result names these files. The
-press is offered again, and a step whose result is there and equal is skipped. A press after a
-complete freeze changes nothing.
+The press pushes nothing. The request carries only a hash of what the page showed. If the
+state changed in between, the press is refused with 409 and nothing is written. A tag that
+exists elsewhere, a record or a file that exists and differs, a plan that differs, and a
+tracked file that is changed outside the files of the freeze stop the press before it
+writes anything. A step that fails leaves what the earlier steps wrote in the working tree.
+The result names these files. A repeated press skips what exists and is equal.
 
-The button carries only a hash of what the page showed: the text of the record, the text of
-the plan, the files with the hash of each copy, the branch, the tag and the approver. If the
-state changed in between, for example because another model was loaded, the press is refused
-with 409 and the page shows the new preview. No file below a review directory is read or
-named.
+The result page of the freeze has up to two blocks. "Next: push the branch and the tag"
+holds the press of the push. "Next: approve the agents" appears if `regen/agents.toml`
+holds a command that is not approved. It names the roles and says that the interface is
+stopped with Ctrl-C and `babregen-slm start` is run again (@sec-ui-agents).
 
-After the freeze the rows "protocol record" and "freeze tag" are ok. The tag is read from git:
-it is every tag that points at the commit that added `regen/decisions/<protocol>.toml`.
-`regen/ui.toml` has no key for it, so a study that was frozen in a terminal is found in the
-same way. The list of the protocol on the setup page shows the record of the plan.
+After the freeze the block is one sentence that names the record, the commit, and the tag.
 
-The result of the freeze offers, as its one highlighted control, "Push the branch and the tag
-NAME to REMOTE". It runs `git push` of the branch and `git push` of the tag, never forced. A
-branch without an upstream is published first, as the first push does, and the tag follows.
+### Below the block
 
-## A step
+While the freeze is still to be done, the page names one record, the one of the template.
+After the freeze, and in a project without templates, the section "The protocol and the
+study directory" holds a form with these two values and the button "Save". It writes
+`regen/ui.toml`, and only if a value changes. A project without templates gets one sentence
+with a link to the section of the tutorial of babregen that freezes a study in a terminal.
 
-Every cell of the table of the modules opens its step in a new tab. The tab has an address, so it can be
-kept open, reloaded and bookmarked. Pressing the button of a step makes a job and sends the
-browser to the page of that job, which is why a reload never runs a step twice.
+Then follow the links to the steps without a unit, the files below `regen/runs/` that
+cannot be read, the list of the gate and coding directories, and the closed section "The
+modules of the project", a table with one row for each module of the package.
 
-The form of a step starts with one or two sentences on what the step does. A step that
-writes also says where it writes for this project. `local` names the model, the
-template and the protocol that it will use. A field that needs an explanation carries one
-below its label.
+## The page "Study" {#sec-ui-study}
 
-`check`, `deletion-test`, `context`, `compact`, `measures`, `schema`, `explain` and `example`
-show their result as tables or text. The four commands that write a record (`new-unit`,
-`add-intent`, `add-consumer`, `new-decision`) first show the text that would be written and
-write only on a second press with the same fields. Every value of a form comes from a list
-that the server made, or is a number within a limit; no form takes a path or a command line.
+The page leads through a study. Its first line names the study directory and the protocol
+record. While the study is not frozen, the page leads to the block of the freeze.
 
-A result page lists the files that the step wrote, each with its hash, and offers one commit
-button for them. The page shows the files and the message before the press. The commit holds
-exactly these files and no other change of the working tree, it is made under your git
-identity, and hooks run as they always do. The push is a second button; it is never forced,
-and the page lists the commits it would send. After a refused push the interface does not
-pull, rebase or merge. That is left to you, because a rebase gives the commits of an evidence
-chain a new time. For two refusals the page adds one plain sentence to the words of git. If
-the remote holds a branch whose name begins with the name of yours and a slash, such as
-`study/v1` for the branch `study`, git cannot create `study` there, and the sentence names
-the other branch and says to rename your branch or the other one. If the account may not
-push, the sentence says so and names the repository of your own as the place to publish to.
-The commit is kept in both cases, and the page of the failed push has one control, "Push
-again".
+### The parts and the press {#sec-ui-chain}
 
-There is one highlighted control on a page, and it is filled. Every other button, such as
-the buttons of the coach, is outlined.
+The seven parts stand as a short list: the parts that are done, the part that is next with
+its count, such as "Run: 17 of 41", and the parts to come. A part that the study does not
+need reads "not needed".
 
-In a study, the page of a commit that the upstream does not hold yet opens with the block
-"Next: push this commit", and the push button stands in that block. It is the one
-highlighted control of the page, so the push is not passed over for the next action of the
-study. The result of the push then shows the seven parts and the next action.
-
-A branch without an upstream gets the button "Publish the branch … as a new branch" in
-the place of the push button, if the project has exactly one remote. The page shows the
-address that the remote pushes to and the commit. The press first asks the remote with
-`git ls-remote` whether it holds a branch of that name. A name that the remote holds is
-never written over, and nothing is pushed then. Otherwise the branch is published with
-`git push -u`, never forced, and that branch is its upstream from then on. With no
-remote, or with more than one, the page names the line for a terminal as before. The
-result of the freeze offers the push of the branch and of the tag (@sec-ui-freeze), and the
-button serves the commits that the interface makes on a branch that was never published.
-
-## Long steps
-
-`mutate`, `score`, `local` and, in a study, `rescore` can run for minutes or hours. The
-first press shows the exact command line, and the second starts it as a process of its own.
-On the page "Study" the block of the next action shows that command line itself and starts
-the step with one press: the button sends the digest of the command line that the page
-showed, and a start whose command line differs is refused. The page of a result of the
-study holds the block of the action that follows. A preview has one control, its "Start"
-button. A refusal leads back to the page "Study" if the project names a study. The page of
-a result links the commit of the machine part only after the reproduction, when that
-commit is possible. The page of the job refreshes
-itself and shows the elapsed time, the end of the log and a cancel button. For `mutate` it
-counts the mutants that are done.
-
-One long step runs per project. A second one is refused with a link to the one that runs, and
-a step that writes a file waits until it has ended; steps that only read stay available. The
-exit code 1 of a command is a result (survivors, a rejected candidate) and is shown as one.
-Exit code 2, a time limit and a crash are failures. A crash is a command that ended with a
-traceback: started with `python -m babregen`, it has the exit code 70, so it is never read as
-a result.
-
-The cancel button sends the interrupt signal, which is what Ctrl-C sends in a terminal. A
-run of `local` therefore ends as it does there, with `status = "aborted"` and the class
-`interrupted` in its `run.toml`, and the job says "cancelled by the person, recorded as
-aborted: interrupted". A command that does not end within 5 seconds gets the terminate
-signal, and 5 seconds later it is killed. Stopping the server stops a long job the same
-way.
-
-An aborted run fails its job, and the summary names the class of the abort, for example
-"aborted: network". The page of a job that was cancelled, interrupted or failed links the
-form of the same step, filled with the values of the job. Nothing that the command wrote
-is taken back.
-
-A command runs as a process of its own. If the server is killed, the command goes on, and
-at the next start the job shows the result that the command wrote, with the words "the
-command ended while no server ran". If the files do not tell how the command ended, the job
-says that its end was not seen.
-
-The commands write where they always write, below `regen/runs/`, or into the study
-directory if the project names one (@sec-ui-study). A repeated run of the same
-day gets the suffix `-r2`, `-r3` and never overwrites. After a restart of the server the
-setup page finds the reports and runs again, because it reads them from these files.
-
-`local` needs a model server on this machine. The interface has no page for its values. A run
-takes the model, its SHA-256, the context length, the template and the reasoning mode from the
-table `[plan.generator]` of `regen/ui.toml`, which the plan of the study holds and which
-`babregen plan FILE` writes. The command line of a run names all five values and the endpoint
-of the model server. `babregen local` has more options, the temperature, top-p, top-k, the
-scoring time limit and the attempts. The table `[plan.generator]` has no field for the first
-four, so a run takes the defaults of the command. The attempts come from the plan itself, from
-its key `attempts`.
-
-A project whose `regen/ui.toml` has no table `[plan.generator]` cannot start a run from the
-interface. The page "Study" says that the file lacks the table and names `babregen plan FILE`,
-the step `local` says the same instead of offering its button, and nothing falls back to
-another source. A table that leaves one of the five values open is refused in the same way,
-with the keys that are open.
-
-The interface compares the plan with the model server and with the setup. Before a run
-starts, it asks the model server which model is loaded. The run starts only if the server
-answers and has exactly the model of the plan loaded, with the context length of the plan.
-Otherwise nothing is started: no job and no run directory, so no try of a study is used, and
-the page names the difference. A server without a list of loaded models, which is any server
-other than LM Studio, is asked which models it offers, and its context length is not compared.
-The check and the start are two moments: a model that is unloaded between them is still found
-by `babregen local`, which aborts the run with the class `model_mismatch`.
-
-The setup of the study writes `setup/model-sha256.txt` with the hash of the model file. If that
-hash differs from `model_sha256` of the plan, the page "Study" stops with "the hash of the setup
-differs from the plan" and the step `local` starts nothing. The message names both values and
-both sources. The button of the page of the setup files writes the hash only if it equals the
-hash of the plan, and writes it if the plan names none. Nothing shows a value for you to compare
-by eye. The page shows a difference only if there is one.
-
-What stays with one machine is the endpoint of the model server and the port of the interface.
-They are kept in `machine.toml` below the git directory, a file that belongs to this clone and
-cannot be committed. No page writes it, and @sec-ref-machine lists its keys. The endpoint is
-`http://localhost:PORT`, `http://127.0.0.1:PORT` or `http://[::1]:PORT`, with nothing after the
-port, because the step `local` would refuse every other form, such as an address with `/v1`,
-when it runs. The file is refused when the server starts if it holds an unknown key or a bad
-value. A `machine.toml` of an earlier version that still holds `model`, `model_sha256`,
-`context_length`, `template` or `reasoning` in its table `[local]` is refused in the same way,
-with a message that names the file and the lines to delete. Nothing is read from those lines.
-If the file is damaged while the server runs, the step `local` says so and names the file, and
-the other steps do not read it and stay available.
-
-"Save and continue" and "Save" of the setup page write `regen/ui.toml` only if a value
-changes. The file is tracked, may be written by hand and is frozen with a study, so a save
-that changes nothing leaves it as it is.
-
-The form of the step `local` shows the command line before the run starts. Its template and
-reasoning mode are those of the plan.
-
-## A study {#sec-ui-study}
-
-A study is a directory below `regen/runs/` in which the steps of a protocol leave their
-files. [`babregen report`]({{< var babregen_docs_url >}}docs/commands.html#report) reads it. Without a setting, the steps of
-the interface write to places of their own, which the report does not read. The key `study`
-of `regen/ui.toml` names the study directory. The steps then write into its places.
-The key is set with the form of the setup page, like the key `protocol`, or in an
-editor. The file is committed:
-
-```toml
-format = 1
-protocol = "my-study"     # the decision record that fixes the protocol
-study = "study"           # the directory regen/runs/study
-```
-
-The value is the name of one directory directly below `regen/runs/`. A path is refused, and
-so are the names `mutate`, `gate`, `coding`, `context`, and `schemas`, which the interface
-uses without a study.
-
-| step | writes, with `study = "study"` | part of the report |
-|:--|:--|:--|
-| `score` | `regen/runs/study/controls/<candidate>/` | the controls |
-| `mutate` | `regen/runs/study/mutation/<unit>.toml` | the mutation analysis |
-| `local`, canary | `regen/runs/study/canary/` | the canary |
-| `local` | `regen/runs/study/<unit>-seed<seed>-try<k>/` | the runs |
-| `rescore` | `regen/runs/study/rescore/<run>/` | the reproduction |
-| `gate start` | `regen/runs/study/gate/` | the gate |
-| `coding start` | `regen/runs/study/coding/` | the coding |
-
-: Where the steps write when a study is set. {#tbl-ui-study}
-
-Eight rules hold in a study:
-
-- A control is named by its candidate, without `.py`. The report expects a control whose
-  name ends in `-positive` to be accepted and one that ends in `-negative` to be rejected.
-  The list of candidates also holds the Python files of
-  `regen/runs/study/controls/candidates/`, tracked or not, so that the candidate of a
-  control needs no commit.
-- A run names its seed. The form refuses a run without one. The first run of a unit and
-  a seed is `-try1`. After an aborted run, the same unit and seed give `-try2`.
-- A completed run is not repeated, whatever its verdict. The form refuses a unit and a
-  seed that have a completed run, because the report lists a second one as a deviation.
-  A protocol that names such a repetition is served by the box "Repeat a completed run
-  of this seed". The directory is then `<unit>-seed<seed>-again-try<k>`.
-- `rescore` is a step of a study only. It scores the runs directly below the study
-  directory again and has no field. A run that has its rescored copy is not scored
-  again, so a rescoring that was stopped goes on where it stopped. The step is refused
-  when every run with a verdict has its copy.
-- A step of a study is taken once. A second mutation report of a unit, a second scoring
-  of a control and a canary after a completed one are refused. The refusal names the
-  result that exists and the command that removes it. Without a study a repeated result
-  gets the suffix `-r2`. A study has one gate and one coding, so `gate start` and
-  `coding start` refuse when their directory exists.
-- The order of a study is kept. A run is refused before a completed canary, after a
-  control against its expectation and after a try that was aborted with the class
-  `internal`, `egress` or `model_mismatch`. A control, a mutation report, a canary and a
-  run are refused once the reproduction has begun. `gate start` and `coding start` are
-  refused until the machine part is reproduced and committed. The commands
-  `babregen gate start` and `babregen coding start` refuse by the same rule
-  ([commands]({{< var babregen_docs_url >}}docs/commands.html#coding)).
-- The list of `gate start` holds the mutation reports of the study, and the list of
-  `coding start` its rejected runs. A control is no run and is not coded there.
-- A result of the study has no commit button of its own. Its page links the commit of
-  the machine part, which is refused before the reproduction is complete.
-
-`local` judges at the commit of `HEAD` and records it as the base commit. A commit moves
-`HEAD`, even one that holds results only, and the report lists results with different
-base commits as a deviation. The machine part is therefore committed once, after the
-reproduction, and the gate and the coding, which commit by themselves, come after it.
-
-### The page "Study": one next action {#sec-ui-guide}
-
-The page "Study" of the bar (`/study`) leads through a study. Above the folded details it
-holds the list of the parts (@sec-ui-chain) and one highlighted block. The block is the press of
-the current part, the chain that runs with its stop control, or, where the next action is
-yours, that action. An action of the guide is always one of these, and nothing else is
-offered beside it:
-
-- a heading that starts with "Next:", "Running:", "Stop:" or "Done:" and names the
-  action, for example "Next: score the control fibonacci-negative (2 of 7)";
-- one line on who acts and where: you in the browser, you in a terminal, or nobody because
-  a step runs;
-- at most two sentences on what is expected and what a result means; the whole text stands
-  in "Details";
-- one button, or, for a step that only a terminal takes, one command line. These are the
-  approval of an agent and the stops that name a command, `babregen plan FILE` for the table
-  `[plan.generator]`.
-
-In "Details", a table shows the stages with what the study holds against the plan, and a
-second table lists every result. The result page of a step links back with "Back to the
-study" and the action that is next now, so a study is one loop in one tab. The state of the
-study is made once for every request, so the page, the lead of a job page and the coach
-tell the same.
-
-| state of the study | the action |
+| part | steps of the press |
 |:--|:--|
-| the plan has no table `[plan.generator]`, or leaves a value of it open, before the canary | "Stop": the block names the table and the command `babregen plan FILE` |
-| the hash of the setup differs from the hash of the plan, before the canary | "Stop": the block names both values and both sources |
-| a file of the setup that the plan names is not there, before the canary | write the files with the press of Prepare, or with the buttons of the page of the setup files |
-| the candidate of a control is not there, and the plan names its source | make the files, with a button |
-| the candidate of a control is not there, and the plan names no source | write the files that the block names, in a terminal |
-| a control of the plan is not scored | score it; the form opens with unit, candidate and HEAD |
-| a control gave another verdict than the plan expects | stop, no button |
-| a unit of the plan has no mutation report | mutate it, with the time limit of the plan |
-| no completed canary | run the canary |
-| a step runs | wait; the page of the step is linked |
-| a run of the plan is missing | start it, with unit, seed and attempts |
-| the last try of a run was aborted | the same unit and seed again |
-| the plan differs from the newest completed canary | before the first run: the canary again, with each difference named; after a run: "Stop" and no run |
-| a try was aborted with the class `internal`, `egress` or `model_mismatch`, or the tries of the plan are used | "Stop": the run directory and the cause, no link to a further try, and the deviation to write |
-| every planned run is completed | score the final candidates again |
-| the reproduction is complete and a file of the study holds the home directory | a page that lists the files, with one button that replaces it in them |
-| the reproduction is complete | commit the machine part, with the check of the records beside it |
-| mutants survived and the gate is not sealed | "Prepare the gate", one button that runs `babregen gate prepare` |
-| the command of the role `gate-propose` cannot run | "Stop": the block names the file and the role, or the entry that must be approved, with the command of the terminal that approves it |
-| a gate or a coding is open | the page of its directory |
-| runs were rejected and no coding exists | start the coding of these runs |
-| a record cannot be read | stop, with the name of the file |
-| every stage is done | the button "Write the report", which runs `babregen report` with `--html` |
+| Prepare | run the tests and write `pytest.log`. Hash the model file and write `model-sha256.txt`. |
+| Calibrate | write the candidates of the controls, score the controls, run the mutation analysis, and run the canary |
+| Run | run the runs of the plan |
+| Reproduce | score every final candidate again, replace the home directory in the logs, check the records strictly, commit the machine part, and push the commit |
+| Gate | prepare the gate, commit the seal, push the seal, and build the blind page |
+| Coding | start the coding and build the page of the own answers. Then let the proposing agent write the proposals, let the checking agent review them, check every quotation, and build the page of the final answers. |
+| Report | write the report with its figures, commit the report, and push the commit |
 
-: The states of a study and the action of the page "Study". {#tbl-ui-guide}
+: The parts of a study and their steps. {#tbl-ui-parts}
 
-The action is decided by `babregen_slm.ui.guide.next_action` from the same facts as the
-stages of the page "Study". Without the table `[plan]` the page still names the stage, and
-says that it cannot name the control, the unit or the seed.
+Below the list stands one highlighted block. It is one of three things.
 
-### The plan of a study as data {#sec-ui-plan}
+The press of the part that is next
+:   The heading reads "Next:" and the name of the part. The filled button carries that
+    name. One sentence names what the press runs and which commit and push it ends with,
+    with the real counts, the branch, and the upstream. For a branch without an upstream
+    the sentence says that the part does not push. A part that has begun reads "Continue:"
+    and its name.
 
-The protocol record states the plan of a study in words. The table `[plan]` of
-`regen/ui.toml` repeats what the interface must count and compare:
+The part that runs
+:   The heading reads "Running:" and the name of the part. The block names the place, such
+    as "Part 2 of 7, step 3 of 4", the last step that ended, and a link to the page of the
+    running step. Its one control is "Stop after this step". The page reloads itself.
 
-```toml
-[plan]
-units = ["mathregen.fibonacci", "mathregen.primes"]
-seeds = [1, 2, 3, 4, 5]
-mutate_timeout = 10
-attempts = 3
-tries = 3
-setup = ["model-sha256.txt", "pytest.log"]
+The action that is yours
+:   Where the next action is not a step of the server, the block names it: a rating, an
+    approval on the terminal, or a stop. Its heading starts with "Next:", "Stop:", or
+    "Done:". One line says who acts and where.
 
-[[plan.controls]]
-name = "fibonacci-positive"
-unit = "mathregen.fibonacci"
-expected = "accepted"
-source = "module"
+The next action is decided by `babregen_slm.ui.guide.next_action`, from the same facts as
+the stages in the details. The state of the study is made once for each request, so the
+page, a job page, and the coach tell the same.
 
-[[plan.repetitions]]
-unit = "mathregen.fibonacci"
-seed = 1
-```
+The steps of a part follow one another on the server. A closed tab changes nothing. A
+part ends when it is complete. It ends earlier at the first step that fails or deviates, at
+a step that is the person's, before a commit that would take a file that no step of the
+machine part wrote, after "Stop after this step", and when the server stops. The page then
+says in one sentence what stopped. A part never goes on into the next part by itself. A
+restarted server has no running part. The press takes up at the first step that is
+still open.
 
-Each control has a name, the unit that its candidate is scored for and the verdict that
-it must give, `accepted` or `rejected`. The key `source` is optional and says what the
-candidate is made from: `module` is the module of the unit as HEAD holds it, and
-`docstring` is the docstring of that module alone. The page "Study" shows such a file
-and writes it to `<study>/controls/candidates/<name>.py` on a button
-(`/study/candidates`), byte for byte as `git show` and `ast.get_docstring` give it in
-a terminal. It never replaces a file. A control without a source is a file that the
-user writes or a tracked file of the project. The key `setup` lists the files that
-the study wants below `<study>/setup/` before its first run. While one is missing and
-the study has no canary and no run, the page "Study" asks for them first. The page
-`/study/setup` writes each missing file with one button: for `pytest.log` what the
-test suite of the project prints, for `model-sha256.txt` the hash of a model file
-that LM Studio holds, with its name. The hash is written only if it is the hash that
-the plan of the study names, or the setting Model SHA-256 with a plan that names none,
-the file is one of the list and never a typed path, and a file that is
-there is never written again. Nothing is committed. The page names any other file of the
-setup, which no button writes.
+The commit and the push inside a part need no further press, because the sentence of the
+press named them.
 
-The log of the test suite is written only if the suite passes. The test suite runs in the
-environment of the project: with `uv run pytest -q -p no:cacheprovider` in the project root
-if the project has a `uv.lock` or a `pyproject.toml` and uv is on the path, as the tutorial
-does, and otherwise with the Python that runs the interface. The page names which one it
-uses. The output goes to a file in the directory of the job. It is moved to
-`<study>/setup/pytest.log` only if pytest ended with the code 0 and the last non-empty line
-of the log counts only passed tests, with warnings allowed, such as `26 passed, 2 warnings in
-0.3s`. Otherwise the job fails, its result page shows the end of the log, nothing is written
-to the study directory, and the page "Study" says that the test suite does not pass and that
-no run may start. Its one control runs the tests again. A `pytest.log` that is there and does
-not end that way, written by an older version or by hand, counts as not there: the page says
-that the log on disk does not end with passed tests only, and the press writes it again. A
-log that passes is never replaced.
-`mutate_timeout`, `attempts` and `tries` may be
-left out. A table `[[plan.repetitions]]` names one completed run that the protocol
-repeats once, with its unit and its seed. The repetitions come after the runs and are
-counted with them, and the page leads to each one with the form of `local` and its tick
-"Repeat a completed run of this seed". With a plan that names repetitions the tick is
-refused for any other run. The table is read strictly, like the rest of the file, and
-needs the key `study`. The interface keeps it when it writes the file.
+### The details
 
-The table is not typed into the file. The command
-[`babregen plan`]({{< var babregen_docs_url >}}docs/commands.html#plan) writes it from a plan file, together with the
-protocol record and the study directory, and prints the plan in words:
+The closed block "Details" holds everything else.
 
-```bash
-uv run babregen plan plan.toml --protocol my-study --study study
-```
+- "Run only this step" holds the step that is next with its whole text and its own button,
+  which is never highlighted. It takes one step and no part.
+- "The stages of the study" is a table with the columns "stage", "the study holds", and
+  "go on". One row carries the mark "here". A stage says what the files show against the
+  plan, such as "2 of 7 scored". The stages of the gate and the coding say "none needed"
+  only when the mutation analysis of every unit is there and every planned run has ended.
+- "The results of the study" lists every control, mutation report, canary, run, and
+  rescored run with its result.
 
-A plan file is TOML with the one table `[plan]`, as it stands above. `babregen plan`
-without an argument prints what `regen/ui.toml` holds.
+### What the page stops for
 
-With the table the stages are counted against the plan ("2 of 7 scored"), and a stage
-stays the next one until the plan is met. The forms of `mutate` and `local` open with
-the time limit and the attempts of the plan. A value outside the plan is refused in the
-preview with the name of the plan: another limit, a unit or a seed that the plan does not
-name, a candidate that is no control of the plan, a run before every planned control is
-scored, a try beyond `tries`. Without the table the interface cannot count. A stage is
-then left with its first result, and the forms accept what the command accepts.
-
-The page "Study" has a table of the study with one row for each stage
-(@tbl-ui-stages). A row says what the study holds and links the step that takes the
-stage on. One row carries the mark "here".
-
-| stage | step behind the link | the link is offered |
-|:--|:--|:--|
-| controls | `score` | until the plan is met or the reproduction has begun, and not after a control against its expectation |
-| mutation analysis | `mutate` | until the plan is met or the reproduction has begun |
-| canary | `local` with the box "canary" ticked | until a canary is completed |
-| runs | `local` | until the plan is met or the reproduction has begun, and not after a control against its expectation |
-| reproduction | `rescore` | from the first run on, to be taken after the last one, until every run with a verdict has its copy |
-| commit | the page "Commit the machine part of the study" | after the reproduction, while a file is not committed |
-| gate | `gate-prepare`, then the page of the gate | after the commit, if a mutant survived |
-| coding | `coding start`, then the page of the coding | after the commit, if a run was rejected |
-
-: The stages of a study on the page "Study". {#tbl-ui-stages}
-
-The reproduction closes the machine part. The page then lists every file of the machine
-part that is new or changed and commits them with one button and a fixed message. The
-gate and the coding are left out because they commit by themselves, in an order that
-their checks verify. A practice coding below `practice/`, the report `REPORT.*` with
-its `figures/` and a run directory without a `run.toml` are left out as well: they are
-no result of the machine part. The page shows the files before the press. The commit is
-refused if a file changed in between. Without a study the single result pages keep
-their commit button.
-
-The stage of the gate links the step "Prepare the gate". The gate is prepared by one press:
-the step runs `babregen gate prepare` for the gate directory of the study and the mutation
-reports that have survivors, with the proposer of the role `gate-propose` of
-`regen/agents.toml`. The command starts the gate, runs the proposer for the first proposals,
-draws the assignment, runs the proposer again for the second proposals, and seals the gate.
-A step whose file exists is not repeated. The job page shows the lines that babregen
-printed, which are counts only, and then the next action, the commit of `seal.toml`. The
-command prints no verdict and no reason, and the output of the proposer goes to
-`sealed/propose-first.log` and `sealed/propose-second.log`, which no page shows or links. So
-the rater may press the button and still rate. Do not open anything below `sealed/` before
-the last rating is taken in. If the preparation stops, because the proposer failed or the
-server was stopped, the next action is "Prepare the gate again", and the message of babregen
-names the stage and the path of the log. The step "Start a gate" stays for a gate outside a
-study. A gate that it started is taken on by the same button.
-
-The button runs a fixed argument list and never a line for a shell. The words `{stage}` and
-`{dir}` of the proposer are passed on as they are, because babregen fills them, and
-`{model}` is the model of the plan. If `regen/agents.toml` lacks the role, or the entry is
-not approved, the action is a "Stop" that says so. The time limit of the entry is the limit
-of one call of the proposer, so the job is stopped after twice that time.
-
-A study can lack something that no stage still brings: a record that cannot be read, runs
-without a completed canary, a control against its expectation, or a result that the plan
-names. The section then lists these gaps below the table and does not say that every stage
-is done. A file of the machine part that was committed and then removed counts as a change,
-and the commit of the machine part takes the removal.
-
-A stage says what the files show against the plan. A control against its expectation
-stops the study on the controls: the row keeps the mark "here", names the control, and
-neither it nor the runs offer a link. A rescored copy that differs is named in the row
-of the reproduction, and a run directory without a record in the row of the runs.
-
-Below the table of the stages, the line "Every result of the study" opens the list of
-every control, mutation report, canary, run and rescored run with its result. The rows of
-the units above the study are not limited to it. They show the last result that is found
-anywhere below `regen/runs/`, with one exception: the mutation report, the gate and the
-coding of the study come before those in other places.
-
-The page of a run shows the options of the generator as the run recorded them. The page
-of a canary also shows the tools that were offered, the files after the session and the
-remote addresses. These are the values that a protocol asks the person to check.
-
-Two things of a study stay in a terminal: the freeze of a project that has no templates of
-a study (@sec-ui-freeze), and the files that no command of babregen writes (the candidates of the controls, the hash of the
-model file and the log of the test suite, for example). The report is a step of the
-interface: it runs `babregen report` with `--html` and with `--figures` for the directory
-`figures` of the study. Its job lists `REPORT.md`, `REPORT.html` and the figure files
-below `figures/`, and has the commit button.
-
-## The parts of a study {#sec-ui-chain}
-
-A study is done in seven parts, and one press does a part. After the freeze, the page
-"Study" shows the parts as a short list, with a count where there is one, such as "Run: 17
-of 41", and one highlighted control: the press of the part that is next. Everything else
-that the page showed before, the stages, the results, the single steps and the long text
-of the action, stands in one closed block "Details".
-
-| part | what the press does |
+| state of the study | what the block says |
 |:--|:--|
-| Prepare | runs the test suite and writes `pytest.log`, hashes the model file and writes `model-sha256.txt`, compares the hash with the hash of the plan |
-| Calibrate | writes and scores the controls, runs the mutation analysis of every unit, runs the canary |
-| Run | starts every run of the plan one after the other and counts them |
-| Reproduce | scores every final candidate again, replaces the home directory in the logs, checks the records strictly, commits the machine part and pushes it |
-| Gate | prepares the gate, commits and pushes the seal, builds the blind page, and stops where the rating is yours |
-| Coding | only if a run was rejected: the page of the coding and its answers, which are yours |
-| Report | writes the report with its figures, commits the report files and pushes |
+| the plan has no table `[plan.generator]`, or leaves a required value open | "Stop", with the table and the command `babregen plan FILE` |
+| the hash of the setup differs from the hash of the plan | "Stop", with both values and both sources |
+| the test suite does not pass | the sentence, and the button "Run the tests again" |
+| several model files are listed | the page of the setup files takes the choice |
+| a control gave another verdict than the plan expects | "Stop" |
+| the model server is down, or has another model or context length loaded than the plan names | the run is not started. The difference is named |
+| the last try of a run is used, or a try was aborted with the class `internal`, `egress`, or `model_mismatch` | "Stop", with the run directory and the cause |
+| a file that a hash binds holds the home directory | "Stop" |
+| the command of the role `gate-propose` is missing or not approved | "Stop", with the file and the role, or the restart of the interface |
 
-The text of the press names what it does, with the commit and the push it ends with, the
-real number of files, the branch and the upstream: "Reproduce: scores every final candidate
-again, replaces the home directory in the logs, checks the records strictly, commits the 123
-files of the machine part on study and pushes to origin/study." The commit and the push
-inside a part need no further press, because the text of the press named them. They commit
-exactly the files and use exactly the message of the commit step that the page of a job
-offers.
+: The stops of the page "Study". {#tbl-ui-guide}
 
-The steps of a part follow one another on the server. When a step has ended well, the server
-starts the next open step of the same part. The page "Study" reloads itself while a chain
-runs, and shows the part, the step and its place, such as "Part 2 of 7, step 3 of 4", the last
-step that ended and the one control "Stop after this step". A closed tab changes nothing.
+Four pages serve single steps of the machine part and are linked from the details and from
+a stop: `/study/setup` writes a missing file of the setup, `/study/candidates` shows and
+writes the candidates of the controls, `/study/home` lists the logs that hold the path of
+the home directory and replaces it, and `/study/commit` shows the files of the machine part
+with the button "Commit".
 
-A chain ends
+### The log of the test suite
 
-- when the part is complete, and the page then offers the next part as its control,
-- at the first step that fails or whose result deviates: a control with the wrong verdict, a
-  hash that differs from the plan, a strict check with findings, a refused push, or a run
-  that did not complete. The page says in one sentence what stopped, and nothing later has
-  run. Its one control repeats the step, or is the "Stop" block of the guide,
-- at a step that is yours: a rating, the approval of an agent in a terminal, a "Stop" of the
-  guide, or a choice between several model files,
-- before a commit that would take a file that no step of the machine part writes. The page
-  lists the files and links the page of the commit, where the files are shown as before,
-- when you press "Stop after this step", and when the server stops.
+The tests run in the environment of the project, with `uv run pytest -q -p no:cacheprovider`
+in the project root if the project has a `uv.lock` or a `pyproject.toml` and uv is on the
+path. Otherwise they run with the Python that runs the interface. The output goes to the
+directory of the job. It is moved to `<study>/setup/pytest.log` only if pytest ended with
+the code 0 and the last line of the log counts only passed tests. Otherwise the job fails
+and its page shows the end of the log. Nothing is written to the study directory. A log on
+disk that does not pass counts as not there. The press writes it again. A log that
+passes is never replaced.
 
-A part never crosses into the next part by itself. A restarted server has no chain: the page
-then offers the press of the part again, as "Continue: Calibrate", and the press takes up at
-the first step that is still open, because every step finds by itself what exists. A run that
-is aborted ends the chain of the runs, and the press that follows starts the same unit and
-seed again, as the plan allows.
+## The gate {#sec-ui-gate}
 
-A job that runs in a chain shows "Part 2 of 7: Calibrate, step 3 of 4" and links back to the
-page "Study", where the part goes on. The result page of a step inside a chain is not a stop on
-the way: the server goes on, and the page "Study" shows the outcome of the last step in one
-line. The one highlighted control of a job page is never a step that the chain takes. It is
-the control of the page "Study".
+One press of the part Gate prepares the gate. It runs
+`babregen gate prepare <study>/gate <reports with survivors> -- <command of gate-propose>`
+with an argument list and no shell. babregen starts the gate, runs the proposer for the
+first proposals, draws the assignment, runs the proposer for the second proposals, and
+seals the gate. A step whose file exists is not repeated, so a press after a failure goes
+on where the last one stopped. The part then commits `seal.toml`, pushes it if the branch
+has an upstream, and builds the blind page.
 
-The single steps stay reachable. In "Details", the block "Run only this step" holds the form
-and the button of the step that is next, which is never highlighted, so that one step can be
-taken at a time. The gate and the coding keep the rule of blindness: the chain of the gate
-stops before the rating and shows and serves nothing below `sealed/`. The decision record
-`chain-of-runs` holds the rules of the runs.
+The job page of the preparation shows counts and no verdict or reason. The output of the
+proposer goes to `sealed/propose-first.log` and `sealed/propose-second.log`. No page
+serves, lists, or links these logs or anything else below `sealed/`. So the person who
+rates may press the button. Whoever drew and sealed the proposals does not rate.
 
-After a stop class or the last try of the plan, the block reads "Stop". Once a block of
-`deviations.toml` of the study names the run directory that stopped it, the block offers
-"End the runs here: score the completed runs again". This is the reproduction of the
-completed runs and starts no run.
+### The rating page {#sec-ui-submit}
 
-## The coach beside every page {#sec-ui-coach}
+The one action of a stage is "Rate the survivors (stage 1)". The number of stages is told
+once it is known, as in "stage 2 of 3". The action is a link that opens the rating page in
+a tab of its own. The tab of the interface stays as it is.
 
-The coach stands beside every page as a panel: at the right in a wide window, below the
-page in a narrow one. It is no entry of the bar. The panel holds
+The interface serves the page that babregen wrote, byte for byte. It serves only the page
+of the stage that is open for answers, and only if the file equals what the records give
+for that stage. A page of a later stage cannot be opened early. A file that somebody
+placed in the directory is not served.
 
-- the button "Explain this step", which asks a fixed question about the next action of
-  the study,
-- on the page of a job that failed, the button "Explain this failure", which passes the
-  title of the job and how it ended, as the page shows them,
-- a field for a question with the button "Ask",
-- the last answer, with who answered and a link to its page.
-
-A press leads back to the same page at once. The answer is made beside the project: no
-step waits for it, and one question is answered at a time. The page loads again every
-three seconds until the answer is there. The page script makes no request for this. Pages
-with fields that a person fills (the form of a step) do not reload, and
-their panel links the answer instead.
-
-The panel changes with the state of the study.
-
-| State | What the panel shows |
-|---|---|
-| Idle | Both buttons, the field for a question, the last answer. |
-| A step runs | The buttons, no field. The model is not asked: the fixed list answers. |
-| A gate is blinded | The buttons, no field. The model is not asked: the fixed list answers. |
-| The page reloads itself | The buttons, no field, a link to the page of the coach. |
-
-: The states of the panel of the coach. {#tbl-ui-coach-panel}
-
-The page `/coach` stays. It shows the lines that the coach is told, and it holds the form
-for a deviation and the form for the output of a failed command. The panel links it.
-
-### The page of the coach
-
-The page `/coach` asks the coach, a small language model on this
-machine. It has three forms. "Ask about the next action" takes a question. "Explain a failed
-command" takes the output of a command, as the terminal printed it. "Write down a
-deviation" takes the number of a clause and your words, and its button appends the block
-to `deviations.toml` of the study through `babregen add-deviation`, which counts the ids
-and leaves earlier blocks as they are. The button names the file, the block holds your
-words only, and nothing is committed. A wording of the model is shown beside it. A field holds at most 8000 characters.
-
-Above the forms the page shows the lines that the coach is told: the project, the study
-directory, the protocol record and the next action in the words of the page "Study". The
-coach is given these lines and what is typed into the form. It opens no file of the
-project, runs no command and writes no file.
-
-Every question is a job. The page of the job shows what was written and what the coach
-answered, and the list of jobs keeps both. Two states change who answers, and the page
-says so when one holds:
-
-- While a long step runs, the model is not asked, because the model server of a study
-  serves one request at a time.
-- While a gate of the project is not rated to its end, output that is pasted is not passed
-  to the model.
-
-The answer then comes without a model. It names the known failures of a fixed list that
-match the text, or else the next action of the page "Study". [The coach](coach.qmd)
-describes the fixed list and the coach commands of a terminal.
-
-## The gate and the coding
-
-The setup page links a page for every gate and coding directory. The page says who acts next: a
-person in the browser, an agent, or git by a button. It offers
-only the buttons of the stage that is reached. What it shows comes from the files with fixed
-names and from git, and from nothing below `sealed/` or `proposals/`.
-
-`gate start` and `coding start` are steps with forms: the mutation reports that have
-survivors, or the runs that were judged and rejected, as lists to tick. In a project
-with a study every entry of the list is chosen when the form opens, because the study
-asks for all of them, and the form says that a result that is left out is a deviation.
-The job that built a page of a gate or a coding links that page first, so it is opened
-from the result with one press. The page of a job that took answers in, or that committed
-them, holds the block of the next action of the study.
-
-Both are rated in the same way. The interface serves the review page. The person answers
-on it in the browser and presses "Submit the answers" at its end. That one press takes the
-answers in, commits the files of the stage, and pushes to the upstream of the branch
-(@sec-ui-submit). The steps of a gate before its seal have no button on its page. The
-button "Prepare the gate" of the page "Study" takes them in one press.
-
-### The gate is prepared by one press {#sec-ui-gate-prepare}
-
-Every gate page says that whoever drew and sealed the proposals does not rate. A gate has
-two proposers that propose a verdict for every survivor, an assignment that draws which
-verdict the second one argues for, and a seal. The proposer prints its answer, and so the
-single commands of these steps can show a verdict. The command `babregen gate prepare` runs
-them all and keeps the output of the proposer in a log. It prints counts only, so the rater
-may start it.
-
-| who | what | where |
-|:--|:--|:--|
-| rater | presses "Prepare the gate" on the page "Study" | interface |
-| babregen | starts the gate, runs the proposer for the first proposals, draws the assignment, runs the proposer for the second proposals, seals | the job of the button |
-| rater | commit `seal.toml`, then push it | interface |
-| rater | presses "Rate the survivors", opens the blind page, rates, submits | interface |
-| babregen | takes the answers in, commits the rating, pushes | the job of the submission |
-| rater | the same for the second page and, if a mutant was drawn, the third | interface |
-| rater | `gate check` | interface |
-
-: Who does what in a gate that is run with the interface. {#tbl-ui-gate-roles}
-
-The proposer is the program of the role `gate-propose` in `regen/agents.toml`, which a person
-approved once in a terminal (@sec-ui-agents). The interface starts no model itself: it runs
-`babregen gate prepare`, and babregen runs the proposer once for each stage as a new process,
-without a shell, in the project root. The proposer writes `DIR/sealed/first.toml` and
-`DIR/sealed/second.toml`. Whatever it prints goes to `DIR/sealed/propose-first.log` and
-`DIR/sealed/propose-second.log`. The pages of the interface show no verdict, no reason and
-nothing below `sealed/`. They do not serve, list or link the two logs. The logs can hold a
-verdict and a reason, so the commit of the last rating is the first commit that takes them.
-Open nothing below `DIR/sealed/` before the last rating is taken in.
-
-If the preparation does not end, the page "Study" offers the button again with the heading
-"Prepare the gate again". The message of babregen names the stage and the path of its log
-and never quotes the log. A step whose file exists is not repeated, so the press goes on at
-the step that failed.
-
-Do not upgrade babregen while a gate is open. The directory is bound to the version that
-started it, and another version can only check it.
-
-After the commit of `seal.toml` comes the push, because the blind page records whether the
-seal is on the upstream. A branch without an upstream has no push step, and the blind page
-then records that the seal was not pushed. Whoever cannot push to the upstream of the branch,
-for example in a clone of somebody else's repository, continues on a new branch without an
-upstream. The page of the gate offers it at the push step with the button "Continue without
-a push": it creates the branch at the commit of the seal, switches to it, pushes nothing,
-and leaves the old branch as it is. The blind page then records that the seal was not pushed.
-
-### Rate, submit, and what the submission does {#sec-ui-submit}
-
-The one action of a stage is "Rate the survivors (stage 1)" for a gate, and "Code the rejected
-runs (own answers)" for a coding. Before the page of the stage is built, the action is a
-button that builds it as a job. After that, the action is a link that opens the review page in
-a tab of its own, and the tab of the interface stays as it is. The page is the same offline
-page that `gate page` and `coding page` write, byte for byte. The server sends it only if the
-file equals what the records give for that stage, and only for the stage that is open for
-answers, so a page of a later stage cannot be opened early and a file that somebody placed in
-the directory is not served.
-
-The rule changed here: submitting takes the answers in, commits, and pushes, without a
-further press. The button of the page says "Submit the answers" and no more, because the
-interface sends the page unchanged, and its hash is the hash of the file. So the block that
-holds the link to the page says it before you open it. It names the real files, the branch and
-the upstream, for example:
+The block that links the page says what the submission does before the page is opened,
+with the real file names, the branch, and the upstream:
 
 > Submitting the answers on that page takes them in, commits rating-blind.toml and
 > gate-blind.html on main and pushes to origin/main.
 
-A branch without an upstream gets another sentence: the commit is made, nothing is pushed by
-the submission, and the push is offered afterwards.
+For a branch without an upstream it says that nothing is pushed by the submission and that
+the push is offered afterwards.
 
-The answers are kept by the browser while you work, for the address of the server. Nothing is
-sent to the server while you answer. When every section is saved, press "Submit the answers".
-The page posts its form to its own address. The interface then runs one job. It passes the
-answers, with the line ends that the browser sends changed to line feeds, to `gate intake` or
-`coding intake`, which checks them and decides as it does on the command line. If babregen
-refuses them, nothing is committed, the result names what babregen said, and its one
-highlighted link leads back to the page, where your answers are still kept by the hash of the
-page. If babregen takes them in, the job makes the commit that the commit button of the
-directory makes at that step, with the same files and the same message, and then pushes to
-the upstream. If the push fails, for example because the network is down, the commit stays,
-the result shows what git said, and its one highlighted control is "Push again". Without an
-upstream no push is tried, and the one highlighted control is the first push of the branch.
-After a successful push, the result page shows the next action of the study as its one
-highlighted control.
+The browser keeps the answers while the person works, for the address of the server.
+Nothing is sent to the server before the submission. The button "Submit the answers" at the
+end of the page posts the form to the address of the page. The interface then runs one job
+with three steps.
 
-If you cannot use the served page, for example because you opened the page as a file, the page
-can only download. The page of the directory keeps a closed section, "Without the interface:
-download and take in a file". It takes the downloaded file, unchanged, through a file chooser,
-and the commit and the push follow by their own buttons on the page of the directory.
+1. It passes the answers to `babregen gate intake`, or `babregen coding intake` for a
+   coding. If babregen refuses them, nothing is committed. The result links back to the
+   page, where the answers are still kept.
+2. It commits the files of the stage. The message is `gate(<name>): rating`, or
+   `gate(<name>): complete` for the last rating, which also takes the verdicts and the
+   sealed files.
+3. It pushes to the upstream of the branch. If the push fails, the commit stays and the one
+   control of the result is "Push again". Without an upstream no push is tried. The
+   result offers the first push of the branch.
 
-Three things follow from this:
+After the submission the press "Continue: Gate" of the page "Study" builds the page of the
+next stage.
 
-- Begin and finish a page at the same address. Answers that were begun in a page opened as a
-  file are not visible when the interface serves the same page, and the reverse. The file
-  chooser takes a download from either.
-- The times of the answers are compared with the commit times. The page of a directory warns
-  if the clock of the browser differs from the clock of the server.
-- The list of files of a commit is fixed. A rating goes with its page. The last rating goes
-  with `verdicts.toml`, the sealed files, and the removal of `.gitignore`. The own answers go
-  with `coding.toml`, the briefs, and the first page. The final answers go with the final page
-  and the proposals. The files of the start are named in every later list too. If the seal or
-  the own answers were committed in a terminal, which names one file only, the next commit
-  takes the files that are still missing.
+Everything stays in the project folder. No file dialog opens. No file goes to a folder
+of downloads.
 
-A file of a gate or a coding is committed once. If a committed rating, answers file, page or
-record of the directory differs now, the page of the directory shows no next step. It names
-the file, says that this is a problem and gives the command that brings the committed file
-back. `gate check` and `coding check` report the same state, and they also report a rating
-or an answers file that a second commit changed, whatever the file holds now.
+### The fallback without the served page
 
-If a page file is not the page that the records give, it is not served. The refusal names the
-file and the way out: delete the file in a terminal and build the page again. The answers
-are kept by the browser and not in the file, so nothing is lost.
+The page of a gate or coding directory keeps a closed section, "Without the interface:
+download and take in a file". It serves a rating page that was opened as a file, which
+cannot submit and can only download. The section takes the downloaded answers file,
+unchanged, through a file chooser, with the button "Take the answers in". Nothing is
+committed or pushed by that button. The commit and the push follow by their own buttons on
+the page of the directory. Answers that were begun at one address are not visible at
+another, so begin and finish a page at the same address.
 
-After a commit, a push or a new branch, the page of the job links back to the directory,
-where the next step is.
+### The page of a directory
 
-### The agents and the proposer of the gate {#sec-ui-agents}
+The page `/review/<id>/` of a gate or coding directory shows the kind, the directory, the
+stage, the next step, and the link "Run the check". It offers only the control of the
+stage that is reached. If a committed file of the directory differs now, the page shows no
+next step, names the file, and links the check. A directory that another version of
+babregen started gets the check only.
 
-In a coding, the own answer comes first. After `answers-own.toml` is committed, the page of
-the directory can run the agent that writes the proposals, and the one that checks them, by a
-button. The gate has the third role `gate-propose`, the proposer that the button "Prepare the
-gate" hands to `babregen gate prepare`. The commands are yours:
+Whoever cannot push to the upstream of the branch continues on a new branch. The page of
+the gate offers "Continue without a push" at the push of the seal. It creates a branch at
+the commit of the seal, switches to it, and pushes nothing.
 
-```bash
-babregen example agents > regen/agents.toml   # a template; edit it in an editor
-babregen-slm start                                 # shows each command, asks once
-```
+## The coding {#sec-ui-coding}
 
-`regen/agents.toml` holds one argument list per role (`coding-propose`, `coding-check`,
-`gate-propose`) and a time limit. In the roles of a coding, `{brief}` and `{target}` are
-replaced, by the path of the brief and of the `proposals/` directory. In `gate-propose`,
-`{stage}` and `{dir}` are passed on as they are, and babregen replaces them by `first` or
-`second` and by the gate directory. In every role `{model}` is replaced by the model of
-`[plan.generator]` in `regen/ui.toml`, so the file does not name the model. A role that names
-`{model}` while the plan names no model is a "Stop". No other word in braces is allowed, and
-no shell is involved. A command runs only after you approved it in
-a terminal. The browser cannot approve one, so a cloned repository cannot bring a command that
-runs on a press. The approval is kept in a file of your user, outside every repository. It is
-bound to the project, the role, the text of the command, the program that its first word
-resolves to, and the content of every file of the project that the command names. If one of
-them changes, the button disappears until you approve again. The program is resolved with the
-`PATH` of the server, so approve in a terminal that has the same environment as the one that
-started `babregen-slm start`. The approval is bound to the file behind every symbolic link. The
-command is started by the path as it was found, with its links, as a terminal starts it. A
-command that begins with the `python` of a virtual environment therefore runs in that
-environment.
+The part Coding exists only if a run was rejected. It has two presses and two pages.
+The own answers come first.
 
-An agent command runs with your rights and your environment, without a sandbox. The approval
-covers what `babregen-slm start` shows, not what the program does or which other files it reads.
+| who | what | commit |
+|:--|:--|:--|
+| the press "Coding" | `babregen coding start` for every rejected run of the study, then `babregen coding page` for the own answers | none |
+| the person | answers on the page "Code the rejected runs (own answers)" and submits | `coding: own answers`, pushed |
+| the press "Continue: Coding" | the agent `coding-propose`, the agent `coding-check`, `babregen coding check`, then `babregen coding page` for the final answers | none |
+| the person | answers on the page "Code the rejected runs (final answers)" and submits | `coding: final answers`, pushed |
 
-While and after an agent runs, the page shows its state and its exit and nothing of its
-output, because the output can hold the proposal. The log becomes visible on the page of the
-job once the final answers are taken in. No agent runs once the final page exists, because
-the hash of that page depends on the proposals. If an agent fails, the page of its job names
-the two log files on this machine. Whoever runs the agents may read them in a terminal.
-Whoever codes does not read them before the coding is complete.
+: The two presses and the two pages of a coding. {#tbl-ui-coding}
 
-A coding without a proposal is finished after its first stage. The page says so and names
-nobody who acts, and the setup page labels the directory "finished". If the study plans
-proposals, the agent buttons stay on the page.
+No agent starts before `answers-own.toml` is committed. None runs once the final page
+exists, because the hash of that page depends on the proposals. The agents are jobs with a
+hidden log, because their output can hold a proposal. The job of the check names a number
+of problems and nothing else. A step that ran and left the coding as it was ends the press,
+so no agent runs twice for want of a file.
 
-### Directories of another version
+The page of the coding directory keeps the buttons "Run the proposing agent" and "Run the
+checking agent" for a person who wants a single step.
 
-A review directory is bound to the babregen version that started it. For a directory of
-another version, an archive of an older study for example, the interface offers `check` only, as the
-command line does.
+## The report {#sec-ui-report}
 
-## A walk through one unit
+The press "Report" runs
+`babregen report <study> --html --figures <study>/figures`, commits `REPORT.md`,
+`REPORT.html`, and the files below `figures/` with the message
+`docs(study): write the report of the study`, and pushes to the upstream of the branch.
 
-The table gives the order for one unit, from the first start to a finished gate and coding.
-Steps that are marked terminal are not buttons.
+## The agents and their approval {#sec-ui-agents}
 
-| # | who | what | result |
-|:--|:--|:--|:--|
-| 1 | person, terminal | `babregen-slm start` in the project | the setup page opens |
-| 2 | person | fills the form of the protocol and the study directory, saves and commits | `regen/ui.toml` |
-| 3 | person | opens `check`, the deletion test and `measures` from the setup page | findings as tables |
-| 4 | person | opens `mutate` for a unit, starts it | a job; then the report with the survivors |
-| 5 | person | commits the report | the report is evidence for the gate |
-| 6 | person | presses "Prepare the gate" on the page "Study" | a job: the gate is started, proposed twice, assigned and sealed |
-| 7 | person | reads the counts on the job page | `seal.toml` |
-| 8 | person | commits and pushes the seal | the blind page can be built |
-| 9 | person | presses "Rate the survivors", opens each page, rates, submits | the ratings, committed and pushed, at the end `verdicts.toml` |
-| 10 | person | opens `score` for a candidate, or `local` | a run directory, accepted or rejected |
-| 11 | person | commits the run, opens `coding start` and ticks a rejected run | the coding directory |
-| 12 | person | presses "Code the rejected runs", answers on the page, submits | `answers-own.toml`, committed |
-| 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm start` (it asks for the approval; once, before step 6 for `gate-propose`) | the agent commands are approved |
-| 14 | person | runs the proposing agent, then rates the final page and submits | `answers-final.toml`, committed |
-| 15 | person | `gate check` and `coding check` | no problem |
+`regen/agents.toml` holds one command for each role: `gate-propose`, `coding-propose`, and
+`coding-check` ([reference](reference.qmd#sec-ref-agents)). A command line that lies in a repository and runs on a
+button means that a cloned repository can bring a command with it. So a command runs only
+after a person approved it once, on the terminal of `babregen-slm start`.
 
-: One unit from the setup page to a finished gate and coding. {#tbl-ui-walk}
+At its start the command shows each command that is not approved: the role, the project,
+the program that the first word resolves to, the time limit, every argument, and the files
+of the project that the approval binds by their content. Then it asks
+`Approve this command for this project? [y/N]`. Without a terminal nothing is approved.
+The interface still starts. The controls of the gate and the coding wait.
 
-## What protects the server and the evidence
+No page, flag, or environment variable approves a command. The freeze copies
+`regen/agents.toml` while the interface runs, so the pages that need an approval say:
 
-The server can start commands, commit and push, and a port on this machine can be reached by
-any page in the same browser and by any local process. These rules hold, and tests pin them:
+> Stop the interface with Ctrl-C and run babregen-slm start again: it asks you to approve
+> the agents of regen/agents.toml on the terminal.
 
-- The server binds `127.0.0.1` and refuses a request whose `Host` is not its own address.
-- The launch token is valid once and sets the session cookie, which a script cannot read
-  (`HttpOnly`, `SameSite=Lax`). Every other request needs that cookie. A request that
-  changes something is a POST from the own origin with a token of the form, and its body
-  holds at most 64 KiB. The one upload, an answers file, holds at most 1 MiB.
-- One POST goes without the token: the form of a review page. The page is sent byte for byte,
-  so it cannot carry a token. That request needs the session cookie and an `Origin` header
-  that is exactly the address of the server, and a browser that sends `Sec-Fetch-Site` must
-  say `same-origin`. A page on another port of `127.0.0.1` is the same site for the cookie but
-  has another origin, and the browser sets `Origin` itself, so such a page is refused with a
-  403. The request must also carry the hash of the page file, name the stage that is open and
-  find the intake as the next step, and its body holds at most 1 MiB, as the upload does.
-  What remains is a process of the same user that reads the cookie, as stated under Limits.
-- No address is mapped to the disk, and there is no file viewer. A request never carries a
-  path or a command line; units, reports, runs and directories are chosen from lists that
-  the server made.
-- Commands run as argument lists, never through a shell.
-- The pages of the interface carry one script file and no inline code, and every response
-  has a content security policy. A review page gets a policy of its own that allows exactly
-  its own inline style and script by their SHA-256 hashes, and a form that posts to its own
-  address, and nothing else: no connection, no frame, no resource. The page has no `style`
-  attribute, so the policy allows none.
-- The scripts of the interface never read or write the stored answers of a review page.
-- A commit names only files that the server derived from the step, and the server checks
-  after the hooks that the commit holds exactly these files with the content that the page
-  showed. Nothing is amended, forced or rebased.
-- No response shows a file below `sealed/` or `proposals/`, the output of an agent, or the
-  content of a rating file before the stage that shows it on a review page.
+The approval is kept in `babregen/ui-approvals.toml` below the configuration directory of
+the user, outside every repository. It is bound to the project, the role, the text of the
+command with its time limit, the resolved program, and the content of every file of the
+project that the command names. If one of them changes, the command waits for a new
+approval. An agent command runs with the rights and the environment of the user, without a
+sandbox. The approval covers what the terminal showed, not what the program does.
 
-## Limits
+In every role the word `{model}` is replaced by the model of `[plan.generator]`, so the
+file does not name the model. In `gate-propose` the words `{stage}` and `{dir}` are passed
+on as they are. Babregen fills them. In the roles of a coding `{brief}` and `{target}`
+are replaced.
+
+## A job and the history {#sec-ui-jobs}
+
+Pressing a button makes a job and sends the browser to the page of that job, so a reload
+never runs a step twice. The page shows what the step wrote and what follows. A job inside
+a part says "Part 2 of 7: Calibrate, step 3 of 4" and links back to the page "Study", where
+the part goes on by itself.
+
+The steps `score`, `mutate`, `local`, `rescore`, `report`, and the preparation of the gate
+run as a process of their own, `python -m babregen` with an argument list. The page of
+such a job shows the elapsed time, the end of the log, and the button "Cancel". One long
+step runs per project. The exit code 1 of a command is a result, such as survivors or a
+rejected candidate, and is shown as one. The exit code 2, a time limit, and a crash are
+failures.
+
+"Cancel" sends the interrupt signal, which is what Ctrl-C sends in a terminal. A command
+that does not end within 5 seconds gets the terminate signal. After 5 more seconds it is
+killed. Stopping the server stops a long job in the same way. If the server is killed, the
+command goes on. At the next start the job shows the result that the command wrote,
+with the words "the command ended while no server ran".
+
+A result page outside a study lists the files that the step wrote and offers the button
+"Commit" for them. The commit holds exactly these files and is made under the git identity
+of the user. Hooks run as they always do. The push is a second button and is never
+forced. After a refused push the interface does not pull, rebase, or merge. For two
+refusals the page adds one plain sentence to the words of git: a branch on the remote whose
+name begins with the name of the branch and a slash, and an account that may not push. A
+branch without an upstream gets the button "Publish the branch" with its name, if the
+project has exactly one remote. A name that the remote holds is never written over.
+
+The page "History" lists the jobs with their results.
+
+## The single steps {#sec-ui-steps}
+
+The setup page links the steps that belong to no unit: `check`, `compact`, `measures`,
+`new-decision`, `schema`, `explain`, and `example`. The table of the modules links the
+steps of a unit. A step is a form at `/step/<name>`. Every value of a form comes from a
+list that the server made or is a number within a limit. No form takes a path or a command
+line. A long step first shows its command line and starts on a second press, which sends
+the digest of the command line that the page showed. A start whose command line differs is
+refused.
+
+In a project that names a study, the steps write into the study directory, in the places
+that `babregen report` reads.
+
+| step | writes, with the study directory `regen/runs/study` |
+|:--|:--|
+| `score` | `regen/runs/study/controls/<candidate>/` |
+| `mutate` | `regen/runs/study/mutation/<unit>.toml` |
+| `local`, canary | `regen/runs/study/canary/` |
+| `local` | `regen/runs/study/<unit>-seed<seed>-try<k>/` |
+| `rescore` | `regen/runs/study/rescore/<run>/` |
+| the gate | `regen/runs/study/gate/` |
+| the coding | `regen/runs/study/coding/` |
+
+: Where the steps write in a study. {#tbl-ui-study}
+
+A run takes the generator from the table `[plan.generator]` of `regen/ui.toml` and from
+nowhere else: the model, its SHA-256, the context length, the template, and the reasoning
+mode, and the temperature, `top_p`, `top_k`, and `score_timeout` if the plan names them.
+The attempts come from the key `attempts` of the plan. There is no page that sets one of
+these values.
+
+## The coach beside every page {#sec-ui-coach}
+
+The coach is a small language model on this machine. It explains and decides nothing. It is
+told the next action of the study and what the person types. It opens no file
+([the coach](coach.qmd)).
+
+| state | what the panel shows |
+|:--|:--|
+| idle | "Explain this step", a field for a question with the button "Ask", and the last answer |
+| the page of a failed job | also "Explain this failure" |
+| a step runs | the buttons and no field. The model is not asked. The fixed list of known failures answers. |
+| a gate is blinded | the buttons and no field. The model is not asked until the last rating is taken in. |
+| the page reloads itself | the buttons, no field, and a link to the page of the coach |
+
+: The states of the panel of the coach. {#tbl-ui-coach-panel}
+
+The link "Write down a deviation" at the foot of the panel opens the page `/coach`. That
+page shows the lines that the coach is told and has three forms. "Ask about the next
+action" takes a question. "Explain a failed command" takes the output of a command as the
+terminal printed it. "Write down a deviation" takes the number of a clause and the words of
+the person. Its button "Append the deviation to" with the name of the file appends one
+block to `deviations.toml` of the study through `babregen add-deviation`. Nothing is
+committed by it. A field holds at most 8000 characters.
+
+## The guards {#sec-ui-guards}
+
+The server can start commands, commit, and push. A port on this machine can be reached by
+any page in the same browser and by any local process. These rules hold.
+
+The address
+:   The server binds `127.0.0.1` only and refuses a request whose `Host` header is not
+    exactly its own address.
+
+The session
+:   The launch token is valid once and sets the session cookie, which a script cannot read
+    (`HttpOnly`, `SameSite=Lax`). Every other request needs that cookie. A request that
+    changes something is a POST from the own origin with the token of its form. Its body
+    holds at most 64 KiB. The one upload, an answers file, holds at most 1 MiB.
+
+The form of a rating page
+:   This one POST goes without the form token, because the page is sent byte for byte and
+    cannot carry one. It needs the session cookie and an `Origin` header that is exactly
+    the address of the server. A browser that sends `Sec-Fetch-Site` must say
+    `same-origin`. The request must carry the hash of the page file and find the intake as
+    the next step of the directory.
+
+The content security policy
+:   The pages of the interface carry one script file and no inline code. Every response
+    has a content security policy. A rating page gets a policy of its own. It allows
+    exactly the inline style and script of that page by their SHA-256 hashes and a form
+    that posts to its own address. It allows no connection, no frame, and no other
+    resource.
+
+The fixed routes
+:   The route table is fixed. No address is mapped to the disk. A request never carries
+    a path or a command line. Commands run as argument lists, never through a shell.
+
+The approval on the terminal
+:   A command of `regen/agents.toml` runs only after a person approved it on the terminal
+    of `babregen-slm start` (@sec-ui-agents). No request can approve one.
+
+The commits
+:   A commit names only the files that the server derived from the step. The server checks
+    after the hooks that the commit holds exactly these files. Nothing is amended, forced,
+    or rebased.
+
+Blindness
+:   No response shows a file below `sealed/` or `proposals/`, the output of an agent, or
+    the log of the proposer of a gate. The scripts of the interface never read or write the
+    stored answers of a rating page. While a gate is blinded, nothing is passed to the
+    model of the coach.
+
+## The state directory {#sec-ui-state}
+
+The state of the interface lies below the git directory of the project, in
+`<git dir>/babregen-ui/<key>/`, where git never tracks it. Nothing of it is committed.
+Nothing of it lies in another folder of the user.
+
+| file | what it holds |
+|:--|:--|
+| `jobs/<id>/` | one job, with `job.toml` and `result.json` |
+| `machine.toml` | the port and the address of the model server, if a person wrote the file ([reference](reference.qmd#sec-ref-machine)) |
+| `server.lock` | the lock of the one server of the project |
+| `launch.html` | the launch file, until the browser has used it |
+
+: The files of the state directory. {#tbl-ui-state}
+
+One file of the interface lies outside the project: the approvals of the agent commands, in
+`babregen/ui-approvals.toml` below the configuration directory of the user
+(`$XDG_CONFIG_HOME`, else `~/.config`).
+
+## Limits {#limits}
 
 - One project per server, on this machine only, for one user. There are no accounts.
-- macOS and Linux. The process groups of the long steps are not built for Windows.
-- The interface does not edit records or source files. It links to them.
+- The interface runs on macOS and Linux.
+- The interface does not edit records or source files.
 - The roles of a gate are not enforced. A process of the same user can read `sealed/`, the
-  logs and the files of the server; blindness rests on the interface showing nothing sealed
-  and on the rater not opening these files.
+  logs, and the files of the server. Blindness rests on the interface showing nothing
+  sealed and on the rater not opening these files.
 - A browser sends the cookies of `127.0.0.1` to every port of that address. Another server
   on this machine that the same browser visits can therefore see the session cookie of the
-  interface. On a machine with one user this adds nothing, because a process of that user can
-  read the files of the server anyway. On a machine that is shared with other users it is a
-  risk, and the interface is not made for that case.
-- The stored answers of a review page belong to the browser. A changed port or a cleared
+  interface. On a machine that is shared with other users this is a risk. The interface
+  is not made for that case.
+- The stored answers of a rating page belong to the browser. A changed port or a cleared
   browser store hides answers that were begun and not submitted.

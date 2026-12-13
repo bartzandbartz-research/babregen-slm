@@ -9,7 +9,7 @@ babregen-slm [--version] [--root DIR] COMMAND ...
 
 | command | what it does |
 |:--|:--|
-| [`start`](#sec-ref-start) | the interface: checks, environment, approval of the agents, then the study, its steps, the gate and the coding |
+| [`start`](#sec-ref-start) | the interface: the checks, the environment, the approval of the agents, then the pages of the study |
 | [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
 | [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
 
@@ -50,17 +50,17 @@ The command takes a person from nothing to the interface. In this order it
 1. checks that `git` and `uv` are on the `PATH`, that babregen is installed and supported,
    and that the root is a babregen project (`regen/architecture.toml`) inside a git work
    tree. Each check prints one line, `ok ...` or the remedy as one sentence with exit code 2.
-   A model server that does not answer is no error here;
+   A model server that does not answer is no error here,
 2. creates the environment of the project: if the root has `pyproject.toml` or `uv.lock` and
    no `.venv/bin/python`, babregen would score candidates with the interpreter that runs
    babregen. The command shows `uv sync` and asks `Run it now? [y/N]` on the terminal. After
    `y` it runs, as an argument list and without a shell. After any other answer, or without a
-   terminal, the command ends with exit code 2 and names `uv sync`;
+   terminal, the command ends with exit code 2 and names `uv sync`,
 3. asks for the approval of the agents: each command of `regen/agents.toml` that is not
    approved is shown, with its argument list, and approved after a `y` on the terminal. No
    flag, no environment variable and no page approves. Without a terminal nothing is
    approved, the interface starts, and the buttons of the gate and the coding stay disabled
-   until `babregen-slm start` is run in a terminal;
+   until `babregen-slm start` is run in a terminal,
 4. serves the interface on `127.0.0.1` and opens the browser. [The interface](interface.qmd)
    is the guide of the pages.
 
@@ -70,7 +70,7 @@ The command takes a person from nothing to the interface. In this order it
 | `--no-browser` | the browser is not opened. The address with the launch token, which is valid once, is printed. |
 | `--check` | the checks of step 1 run, the configuration is loaded and the address is printed. Nothing is prepared, asked, served or written. |
 | `--mock-model` | the coach of the panel and of the page "Coach" answers with a fixed text and asks no model server. |
-| `--example [DIR]` | for a person without a project. Shows `git clone --branch babregen-v<version> https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git DIR` and `uv sync` in `DIR/mathregen`, with `<version>` the installed babregen, asks `Run them? [y/N]`, runs them, and goes on as with the root `DIR/mathregen`. `DIR` is `./babregen-examples` if not named. A `DIR` that exists is refused: nothing is overwritten. Without a terminal the commands are only named (exit code 2). |
+| `--example [DIR]` | for a person without a project. Shows `git clone --branch babregen-v<version> -- https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git DIR` and `uv sync` in `DIR/mathregen`, with `<version>` the installed babregen, asks `Run them? [y/N]`, runs them, and goes on as with the root `DIR/mathregen`. `DIR` is `./babregen-examples` if not named. A `DIR` that exists is refused: nothing is overwritten. Without a terminal the commands are only named (exit code 2). |
 
 : The options of `start`. {#tbl-ref-start}
 
@@ -78,8 +78,6 @@ If a server of the project runs already, a second `babregen-slm start` starts no
 The running server makes a new launch address, which is opened or printed. It keeps its
 sessions and its long step. Ctrl-C, a terminate signal and a closed terminal stop the
 server and the long step that runs.
-
-The commands `web` and `preflight` of earlier versions do not exist.
 
 ## The file regen/agents.toml {#sec-ref-agents}
 

@@ -1,389 +1,294 @@
 ---
-title: "Runbook: the full study in the interface"
-subtitle: "The study of 41 runs on mathregen, with every step that the interface can take"
+title: "A study of your own project"
+subtitle: "What the project needs, the presses in their order, and what is committed and pushed when"
 ---
 
-This page leads through the full study on the package `mathregen`: seven controls, the
-mutation analysis of two units, a canary, 41 runs, their reproduction, the gate on the
-surviving mutants, the coding of the rejected runs, and the report. Its protocol record is
-the one of
-[the setup page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html).
-The setup is typed in a terminal, as that page says. From the first control on, the study
-is led by the page "Study" of the interface, and this page takes the place of
-[the terminal page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-terminal.html).
+This page leads through a study of your own project with the interface. The walk is the
+one of [the tutorial](tutorial.qmd): the freeze on the setup page, then the seven parts of
+the page "Study". This page adds what a project must bring, where a project differs from
+the example, and what each press commits and pushes. Walk the tutorial once before a study
+that is meant to be published.
 
-Walk [the trial](tutorial.qmd) once before this study. It has the same pages with five
-runs and can be thrown away. This page does not explain a page again that the trial
-explains.
+## What the project needs {#sec-run-needs}
 
-Every file of the study is written by a command or copied from a template. No file is
-typed in an editor.
-
-## Who acts where {#sec-run-where}
-
-| step | where | section |
+| requirement | where it is | who uses it |
 |:--|:--|:--|
-| tools, model, hash of the model file | terminal | Part 1 of the setup page |
-| clone, environment, interface | terminal | @sec-run-clone |
-| helper scripts, protocol record, plan, freeze | interface, or terminal without templates | @sec-run-freeze |
-| push of the branch and the tag of the freeze | interface, or terminal | @sec-run-freeze |
-| two files of the setup | interface, the part Prepare | @sec-run-machine |
-| candidates, seven controls, mutation analysis | interface, the part Calibrate | @sec-run-machine |
-| canary, 41 runs | interface, the parts Calibrate and Run | @sec-run-runs |
-| a deviation | interface | @sec-run-deviation |
-| reproduction, commit of the machine part, push | interface, the part Reproduce | @sec-run-commit |
-| home directory in the logs | interface | @sec-run-commit |
-| commit of the machine part, and each push | interface | @sec-run-commit |
-| gate and coding: approval of the agent commands | terminal | @sec-run-gate |
-| gate: prepare, seal commit, three pages, ratings, check | interface | @sec-run-gate |
-| coding: start, pages, answers, agents, check | interface | @sec-run-coding |
-| a practice coding, if no run was rejected: start | terminal | @sec-run-coding |
-| report and its commit | interface | @sec-run-report |
-| the figures of the report as files | interface | @sec-run-report |
+| a babregen project in a git repository | `regen/architecture.toml` and the unit records | `babregen-slm start` refuses a directory without it |
+| the environment of the project | `pyproject.toml` or `uv.lock`, and `.venv` | babregen scores candidates with `.venv/bin/python` |
+| a name in git | `git config user.name` | the approver of the protocol record |
+| the templates of the study | `templates/study/protocol.toml` and `templates/study/plan.toml` | the freeze by presses |
+| the agent commands | `templates/study/agents.toml`, or `regen/agents.toml` | the parts Gate and Coding |
+| the model | LM Studio, with one model loaded | the freeze, the canary, the runs, and the proposals |
+| a remote, if the study is published | `git remote` | every push |
 
-: The steps of the study and where each is taken. {#tbl-run-where}
+: What a study with the interface needs. {#tbl-run-needs}
 
-Two steps stay in a terminal on purpose. The browser cannot approve a command of an agent,
-and a project without the templates of the study is frozen in a terminal. With the templates
-the person presses "Freeze the study as NAME" on the setup page, which is the press of a
-person and no step of a tool. A branch that the interface meets without an upstream gets a
-button that publishes it under its own name, together with the tag of the freeze, and never
-writes over a name that the server holds.
+The examples of babregen hold a full set of templates from the tag `babregen-v0.15.0` on, in
+`mathregen/templates/study/`. They are the model for the templates of another project.
 
-## What was tested for this page {#sec-run-tested}
+### The protocol template
 
-The study of 41 runs was not run for this page. Its parts were tested as follows, on
-2026-12-11, with babregen 0.12.0 and babregen-slm 0.2.0, on scratch clones. The listings
-now name the tag `babregen-v0.13.0` of the examples. It differs from the tested state in
-the two lock files, which install babregen 0.13.0, and in the table `[plan.generator]`
-of the plan template. The listings were not typed again with the new tag, and the
-interface has changed since: the tests of the package walk a whole study on its pages
-with a mock model, and no person has led a study of 41 runs with them.
+`templates/study/protocol.toml` holds the protocol record as data. Its keys are `format`,
+`id`, `tag`, `title`, `driver`, `assumes`, `evidence`, `cite`, and `decision`. The freeze
+fills two placeholders in `decision` and `assumes`: `{model}` is the name under which the
+model server serves the model. `{model_sha256}` is the SHA-256 of the model file. The
+key `tag` names the tag of the freeze. `cite` says whether the record is cited in
+`regen/architecture.toml`.
 
-- The listings of @sec-run-clone and @sec-run-freeze were run as written, against the two
-  servers, up to the tag of the freeze. The plan of `regen/ui.toml` then held twenty seeds
-  and one repetition.
-- On that clone, the page "Study" led through the two files of the setup, the four
-  candidates, the seven controls and the two mutation analyses. All controls gave the
-  expected verdict, 11 of 11 mutants of `fibonacci` and 28 of 31 of `primes` were killed.
-  The walk stopped before the canary, because the next step asks the model server.
-- From the canary to the report, the pages were tested in [the trial](tutorial.qmd),
-  with the model Qwen4-35B-A3B and a plan of two seeds. A study of 41 runs presses the
-  same button 41 times, or takes the part Run (@sec-run-runs), which no test ran
-  with a model.
-- The step of the home directory (@sec-run-commit) was tested on a copy of the trial. The
-  page named 9 files, the two lines replaced the path, the commit held 123 files, none of
-  them with the path, and `babregen check --strict` reported 0 errors.
-- The practice coding (@sec-run-coding) was tested on a copy of the trial up to the commit
-  of the own answers. The proposals and the final answers were not run: they need the
-  approval of a person and the model.
-- The form of the deviation and the push after a commit are covered by the tests of the
-  package, the push with a repository on the same machine.
+### The plan template
 
-Three things were not tested. No person clicked a page: a script sent the requests that
-the buttons send. No person rated a mutant or coded a run: the answers of the tests were
-placeholders. The coding of a rejected run was never run with a model, because no run of
-the trial was rejected.
+`templates/study/plan.toml` holds the table `[plan]`: the units, the seeds, the controls
+with their expected verdicts, the repetitions, the files of the setup, and the limits. It
+must also hold the table `[plan.generator]`, because a run takes the generator from there
+and from nowhere else:
 
-## The clone, the environment, the interface {#sec-run-clone}
-
-Take Part 1 of the setup page first. It ends with the variables `MODEL`, `MODEL_FILE` and
-`SHA` in the terminal. Then take its section "The clone" as written. The listing is
-repeated here, because one listing follows it that the setup page does not have:
-
-```bash
-cd ~
-mkdir ~/regen-study
-cd ~/regen-study
-git clone --branch babregen-v0.13.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
-cd babregen-examples/mathregen
-git switch -c study
-uv sync
-pwd
+```toml
+[plan.generator]
+model = "qwen4-35b-a3b"
+model_sha256 = "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b"
+context_length = 32768
+template = "qwen4"
+reasoning = "off"
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+score_timeout = 120
 ```
 
-`mkdir` fails if `~/regen-study` exists. Then an earlier study lies there. Move it away
-or choose another directory, and read that name in every later listing.
+The freeze writes `model` and `model_sha256` from this machine: the model that the model
+server has loaded, and the hash that the setup page computed. The other values are those of
+the template. The first five keys are required. The interface has no page that sets a
+value of the generator.
 
-The next listing adds the interface to the environment of the study and commits the two
-files that change. The commit comes before the freeze, so the tag of the freeze names the
-interface that led the study:
+### The other template files
+
+The freeze copies these files of `templates/study/` if they exist: `README.md`,
+`deviations.toml`, `propose_gate.py`, and `propose_coding.py` to `regen/runs/study/`, and
+`agents.toml` to `regen/agents.toml`. The file `agents.toml` holds one command for each
+role, `gate-propose`, `coding-propose`, and `coding-check` ([reference](reference.qmd#sec-ref-agents)).
+
+## The interface in the environment of the project {#sec-run-install}
+
+A step of the interface runs babregen with the Python that runs the interface. If `uv.lock`
+of the project pins another babregen than the one that runs, `babregen-slm start` does not
+go on. So the interface is installed into the environment of the project:
 
 ```bash
-cd ~/regen-study/babregen-examples/mathregen
+cd my-project
 uv add --dev "babregen-slm @ git+ssh://git@maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm.git"
 uv run babregen --version
 uv run babregen-slm --version
 git commit -m "chore: the interface of the study" pyproject.toml uv.lock
-git status --short
 ```
 
-The two versions are `babregen 0.13.0` and `babregen-slm 0.2.0`, and the status prints
-nothing. `uv.lock` pins the commit of babregen-slm that was installed.
+The commit comes before the freeze. The freeze refuses to start while a tracked file is
+changed outside the files that it writes, because its commit must hold only its own files.
 
-## The scripts, the protocol record and the freeze {#sec-run-freeze}
-
-If the clone holds `templates/study/protocol.toml` and `plan.toml`, as the examples do from
-the tag `babregen-v0.15.0` on, the interface freezes the study. Open the setup page. The
-block "Freeze the study" shows the whole record `my-study` with the model and the hash filled
-in, the table `[plan.generator]` as it will be written, and the files that the press copies.
-If the hash of the model file is not computed, the block offers the press that computes it
-first. If the head is detached, as in a clone at a tag, it offers "Create the branch study".
-Read the text of the decision, then press "Freeze the study as" and your name. The press copies
-the files, writes the record and `regen/ui.toml`, runs `babregen check --strict`, makes one
-commit and sets the tag `my-study-v1`. It pushes nothing. Without the templates, go on with
-the setup page of the terminal, from its section "The first check" to its end, as written:
-the first check, the helper scripts, the protocol record `my-study`, the plan, and the
-commit with the tag `my-study-v1`. In the test for the listings the commit of the freeze
-held seven files.
-
-A study that others shall be able to check is pushed now. After the press of the freeze the
-result page offers "Push the branch and the tag" and the name of the remote, if the project
-has one remote. Without the templates, use the section "Publish the freeze" of the setup
-page. The line `PUBLISH=git@example.org:…` of that section is a
-placeholder that does not answer. The owner of babregen-examples sets
-`PUBLISH=git@gitlab.git.nrw:thomas.bartz-beielstein/babregen-examples.git`, and another
-reader the address of a copy of the repository. `git ls-remote` then lists the numbers
-that are taken, and `ARCHIVE` and `PUBLISHED_TAG` get the next free one. The listing
-sets an upstream for the branch `study`. The
-interface offers a push after each of its commits from then on, and never forces one.
-Without that section nothing is pushed, and the interface says so and goes on.
-
-Where the setup page sends you to the terminal page, come back here.
-
-## Start the interface {#sec-run-start}
+## The start {#sec-run-start}
 
 ```bash
-cd ~/regen-study/babregen-examples/mathregen
+cd my-project
 uv run babregen-slm start
 ```
 
-The command prints one `ok` line for each check, and no remedy. It serves the interface on `127.0.0.1` and opens the setup page. Leave this terminal open
-and take a second one for the lines that the pages show and for the approval of the agents.
+The command prints one `ok` line for each check, offers `uv sync` if the project has no
+`.venv`, and asks for the approval of the agent commands if `regen/agents.toml` exists
+already ([Getting started](getting-started.qmd#sec-gs-preflight)). Then it serves the
+interface on `127.0.0.1` and opens the setup page.
 
-The coach is asked through the panel beside every page at any time. It explains and decides
-nothing. While a step runs and while a gate is blinded, the model is not asked.
+## The freeze {#sec-run-freeze}
 
-## The machine part without the model {#sec-run-machine}
+The block "Freeze the study" of the setup page leads through the freeze. It offers one
+press at a time, in this order.
 
-Open "Study". After the freeze it shows the seven parts of a study and one highlighted
-control, the press of the part that is next. Press it and wait: the page reloads itself, and
-the server takes the steps of the part one after the other. The part ends where the text of
-the press says, and the page then offers the next part.
+| state of the project | what the block offers |
+|:--|:--|
+| git has no name for you | no press, and the sentence that names `git config user.name` |
+| the head is detached | "Create the branch study", which runs `git switch -c study` |
+| the model server does not give one model with the context length of the plan | no press, and the reason |
+| the hash of the model file is not computed | "Hash the model file and write model-sha256.txt" |
+| something stops the freeze | no press, and the sentence that names the cause |
+| everything is there | the preview of the record and the plan, and "Freeze the study as" with your name |
 
-1. Prepare: "Prepare: runs the test suite and writes pytest.log, hashes the model file and
-   writes model-sha256.txt, and compares the hash with the hash of the plan." It reads the
-   model file that LM Studio lists, which takes a while, and writes nothing if the hash is not
-   the one that the plan names. If LM Studio lists several model files, the page of the setup
-   files, which stands in "Details", takes your choice.
-2. The candidates of the controls. If the plan names a source for them, the press of Calibrate
-   makes them. Otherwise the block of the guide names the files, and you write them as the
-   protocol record says.
-3. Calibrate: the controls, each with its verdict, the two mutation analyses and the canary.
-   Four controls must be accepted and three rejected, as the plan says. A control with
-   another verdict ends the part at once, and nothing after it runs.
-   In the test for this page the mutation analysis of `primes` took 73 seconds.
+: The states of the block of the freeze. {#tbl-run-freeze}
 
-A control that does not give the expected verdict stops the study. Do not go on: enter a
-deviation (@sec-run-deviation) and find the reason first.
+The freeze goes on the branch that is checked out. The press "Create the branch study" is
+offered only for a detached head.
 
-## The canary and the 41 runs {#sec-run-runs}
+The press "Freeze the study as" with your name copies the template files, writes the
+protocol record with `babregen new-decision`, writes the plan into `regen/ui.toml` with
+`babregen plan`, runs `babregen check --strict`, makes one commit, and sets one annotated
+tag. It pushes nothing. The sentence beside the button names every file of the commit.
 
-Load the model in LM Studio as Part 1 of the setup page says, once, with the context
-length of the protocol record. The interface has no page for the model. The five values of
-the generator stand in the table `[plan.generator]` of the plan, which the freeze wrote into
-`regen/ui.toml` from `templates/study/plan.toml`: the model, the hash of the model file, the
-context length, the template `qwen4` and the reasoning mode `off`. A run takes them from
-there, and nothing is typed. Before the canary the interface compares the plan with the setup
-and with the model server. It stops the study with the block "the hash of the setup differs
-from the plan" if `setup/model-sha256.txt` holds another hash than the plan, and it starts
-nothing if the model server has another model or another context length loaded than the
-plan names. Each message names both values and both sources. If the plan has no table
-`[plan.generator]`, the block says that `regen/ui.toml` lacks it and names `babregen plan FILE`,
-and no run can start from the interface. The table needs babregen 0.13.0 and the examples at
-the tag `babregen-v0.13.0`. The address of the model server is the one other thing that
-belongs to the machine: it is `http://127.0.0.1:1234` unless `machine.toml` names another.
+Four things stop the freeze before it writes anything, each with one sentence:
 
-Then follow the block: the canary first. The block of run 1 then shows what the canary
-recorded: the model, the hash, the context length, the template, the reasoning mode, the
-temperature, top-p and top-k. The interface has compared them with the plan and found no
-difference, and it would have said so. A plan may name the temperature, top-p, top-k and
-the time limit of a scoring call in its table `[plan.generator]`. Every run then passes
-them. A value that the plan leaves open is the default of `babregen local`. Clause (6) of
-the record must name the same values, or the study needs a deviation. If you change the plan
-after the canary, the block asks for the canary again and names what differs.
+- the tag of the template exists and does not point at the commit of the record,
+- a tracked file is changed outside the files of the freeze,
+- a target of a template file, or the record, exists and differs,
+- `regen/ui.toml` holds a plan that differs from the plan on the page.
 
-After the canary, press Run. The text of the press names the number of runs of the plan, for
-example 41, and the server starts them one after the other. The page counts them, as in
-"Run: 17 of 41", and reloads itself. The last run is the repetition of `fibonacci` with seed 1,
-which clause (8) plans. In the trial a run took between 19 and 33 seconds. The part ends at
-the first run that does not complete, at anything the page would stop for, and when the
-server stops. An aborted run ends it, and the next press starts the same unit and seed again,
-as the plan allows. "Stop after this step" ends the part after the run that runs now. After a
-restart of the server the page offers "Continue: Run", which takes up at the first run that
-is missing.
+Nothing is overwritten. A press after a failure skips what exists and is equal and goes on
+where the last one stopped. A press after a whole freeze changes nothing.
 
-Before each start the interface asks the model server which model is loaded. If the
-server is down, or another model or another context length is loaded, the page says "The
-run was not started" and names the difference. No try is used then: load the model as the
-plan says and start the run again.
+### A project without templates
 
-Three rules of the record hold while the runs are made:
+Without `templates/study/protocol.toml` and `plan.toml` the interface offers no press for
+the freeze. The setup page says so and links
+[the section of the tutorial of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html#sec-fw-freeze)
+that freezes a study in a terminal. The plan is then written with `babregen plan FILE`.
+The form "The protocol and the study directory" of the setup page names the two values
+that the interface needs. The row "freeze tag" finds a study that was frozen in a terminal
+by the tag on the commit that added the record.
 
-- Nothing is committed between the freeze and the commit of the machine part. The
-  interface offers no commit before.
-- A run that ends accepted or rejected is a result and is not repeated. The block does
-  not offer it again.
-- An aborted run is tried again, at most three times. The block offers the same unit and
-  seed.
-- After the third aborted try, and after a try that was aborted with the class
-  `model_mismatch`, `egress` or `internal`, the block reads "Stop" and offers no further
-  try. Find the cause, for example another model that is loaded, and enter a deviation
-  (@sec-run-deviation). The record names no way on after such a stop, so going on is a
-  decision that you write down there. Once a deviation names the run directory that
-  stopped the study, the block offers "End the runs here: score the completed runs
-  again". This is the reproduction with the runs that the study has. It starts no run,
-  and `babregen report` lists the runs that are missing as deviations.
+### The push of the freeze
 
-The study can be stopped between two runs. Stop the server with Ctrl-C, and start it
-again later with the listing of @sec-run-start. The page "Study" counts what the study
-directory holds and goes on with the next run.
+The result page of the freeze offers "Push the branch and the tag" with the name of the tag
+and of the remote. For a branch with an upstream the press runs `git push` of the branch and
+then of the tag. A branch without an upstream is published first as a new branch of the
+remote, after the remote was asked whether the name is free. That branch is its upstream
+from then on. Nothing is forced. A name that the remote holds is never written over.
+
+A study that others shall be able to check is pushed here. With an upstream, every later
+part pushes its commit by itself.
+
+### The approval of the agents
+
+The freeze copied `regen/agents.toml` after the start. The approval is asked at the
+start only. The result page of the freeze says:
+
+> Stop the interface with Ctrl-C and run babregen-slm start again: it asks you to approve
+> the agents of regen/agents.toml on the terminal.
+
+Do so before the part Gate. The terminal shows each command in full and asks
+`Approve this command for this project? [y/N]`. An approval is bound to the project, the
+role, the text of the command, the program that its first word resolves to, and the content
+of the project files that the command names. If one of them changes, the command waits for
+a new approval.
+
+## The seven parts {#sec-run-parts}
+
+After the freeze, the page "Study" offers one filled button, the press of the part that is
+next. The sentence beside it names what the press runs and which commit and push it ends
+with, with the real numbers, the branch, and the upstream.
+
+| part | what the press runs | what you decide |
+|:--|:--|:--|
+| Prepare | the test suite, which writes `pytest.log`. The hash of the model file, which writes `model-sha256.txt` if the freeze has not written it. The comparison of the hash with the plan. | which model file is hashed, if several are listed |
+| Calibrate | the candidates of the controls, the scoring of every control, the mutation analysis of every unit, and the canary | nothing |
+| Run | every run of the plan, one after the other | when to stop and take up again |
+| Reproduce | the second scoring of every final candidate, the replacement of the home directory in the logs, `babregen check --strict`, the commit of the machine part, and its push | nothing, unless a file is in the way |
+| Gate | `babregen gate prepare` with the role `gate-propose`, the commit and the push of the seal, and the blind page | every verdict, on the rating pages |
+| Coding | `babregen coding start` and the page of your own answers. After their commit, the agents `coding-propose` and `coding-check`, `babregen coding check`, and the final page. | every answer, on the two pages |
+| Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push | nothing |
+
+: The seven parts of a study. {#tbl-run-parts}
+
+The part Gate exists only if a mutant survived, and the part Coding only if a run was
+rejected.
+
+### Where a part stops
+
+A part ends when it is complete. The page then offers the next part. It ends earlier
+
+- at the first step that fails or whose result deviates: a control with the wrong verdict,
+  a hash that differs from the plan, a strict check with findings, a refused push, or a run
+  that did not complete,
+- at a step that is yours: a rating, an agent command that is not approved, a "Stop" of the
+  page, or a choice between several model files,
+- before a commit that would take a file that no step of the machine part wrote,
+- when you press "Stop after this step", and when the server stops.
+
+The page says in one sentence what stopped. Nothing after that step has run. A restarted
+server offers the press again as "Continue:" with the name of the part. The press takes
+up at the first step that is still open.
+
+### The generator and the model server
+
+Load the model in LM Studio once, alone, with the context length of the plan. Before the
+canary and before each run the interface asks the model server which model is loaded. It
+starts nothing if the server is down or has another model or another context length loaded
+than the plan names. No try of a run is used then. The page names the difference.
+
+If the hash in `regen/runs/study/setup/model-sha256.txt` differs from the hash of the plan,
+the page "Study" stops with a block that names both values and both sources.
+
+### An aborted run and the end of the runs
+
+An aborted run is no result. It ends the part Run. The next press starts the same unit
+and seed again, up to the number of tries that the plan names. After the last try, and
+after a try that was aborted with the class `model_mismatch`, `egress`, or `internal`, the
+block reads "Stop" and offers no further try. Find the cause and write down a deviation
+(@sec-run-deviation). Once a block of `deviations.toml` names the run directory that
+stopped the study, the page offers "End the runs here: score the completed runs again".
+This is the reproduction with the runs that the study has. It starts no run.
+
+## What is committed and pushed when {#sec-run-commits}
+
+Nothing is committed between the freeze and the commit of the machine part. A run records
+the commit of the head as its base commit. A commit in between would give later runs
+another base.
+
+| when | commit | pushed |
+|:--|:--|:--|
+| the press of the freeze | `study: protocol <id> and plan`, with the annotated tag of the template | no |
+| "Push the branch and the tag" | none | the branch and the tag |
+| Prepare, Calibrate, Run | none | no |
+| Reproduce | `chore(regen): record the controls, the mutation analysis and the runs of the study`: the setup, the controls, the mutation reports, the canary, the runs, and the rescored runs | yes |
+| Gate, the press | the seal | yes |
+| Gate, "Submit the answers" of a rating page | the rating and its page. The last rating also takes the verdicts and the sealed files. | yes |
+| Coding, "Submit the answers" of the first page | `coding: own answers` | yes |
+| Coding, "Submit the answers" of the final page | `coding: final answers` | yes |
+| Report | `docs(study): write the report of the study`: `REPORT.md`, `REPORT.html`, and the figures | yes |
+
+: The commits of a study and their pushes. {#tbl-run-commits}
+
+Every push goes to the upstream of the branch and is never forced. A branch without an
+upstream is not pushed. The sentence of the press then says "does not push because" with
+the name of the branch. The page of a commit offers the first push of the branch.
+
+A commit holds exactly the files that the page named. The interface never amends, rebases,
+or pulls. If a push is refused, the commit is kept, the page shows the words of git. Its
+one control is "Push again".
+
+A submission of a rating page or a coding page says beforehand what it does. The block that
+links the page names the files, the branch, and the upstream, for example:
+
+> Submitting the answers on that page takes them in, commits rating-blind.toml and
+> gate-blind.html on study and pushes to origin/study.
+
+If babregen refuses the answers, nothing is taken in and nothing is committed.
+
+Everything of a study stays in the project folder. The rating pages are served by the
+interface. Their answers go to babregen by the submission. The state of the interface
+itself, its jobs and `machine.toml`, lies below the git directory in `babregen-ui/` and is
+never committed ([the interface](interface.qmd#sec-ui-state)).
 
 ## A deviation is written down when it occurs {#sec-run-deviation}
 
-Whatever happens that the record does not say is a deviation: a run that was started
-twice, a step in another order, a defect of the tool. Follow "Write down a deviation" in
-the panel of the coach and fill the form: the number of the clause, and what happened,
-in your words. The button "Append the deviation to regen/runs/study/deviations.toml"
-writes the block through `babregen add-deviation`, which counts the ids (`D1`, then
-`D2`) and leaves earlier blocks as they are. The page of the job shows the block. Nothing
-is committed by it.
+Whatever happens that the protocol record does not say is a deviation: a run that was
+started twice, a step in another order, a defect of the tool. Follow "Write down a
+deviation" in the panel of the coach and fill the form: the number of the clause, and what
+happened, in your words. The button "Append the deviation to
+regen/runs/study/deviations.toml" writes the block through `babregen add-deviation`, which
+counts the ids and leaves earlier blocks as they are. Nothing is committed by it.
 
-An entry that is written before the commit of the machine part goes into that commit.
-A later entry gets a commit of its own, with the line that the same page shows. In a
-terminal the same entry is one command:
+An entry that is written before the part Reproduce is a file that no step of the machine
+part wrote. Reproduce therefore stops before its commit, names the file, and links the page
+of the commit. That page shows every file with the message. Its button "Commit" commits
+them.
+
+In a terminal the same entry is one command:
 
 ```bash
-cd ~/regen-study/babregen-examples/mathregen
 uv run babregen add-deviation regen/runs/study --clause 8 --text "What the clause says, what happened, and when."
 ```
 
-## Reproduction, the home directory, the commit {#sec-run-commit}
-
-After the last run the block reads "score every final candidate again". The step calls no
-model and writes a copy of every run below `rescore/`.
-
-A log of pytest can hold the path of your home directory, and with it the name of your
-account. If a file of the study holds it, the block then reads "replace the home
-directory in … files". Its link opens a page that lists the files, and the button
-"Replace the home directory in these … files" writes the directory as `/Users/USER` in
-them and in no other file. Nothing is committed by it. If the
-block reads "a file that a hash binds holds the home directory", stop: such a file must
-not change, and the block says what can be done.
-
-Then press Reproduce. Its text names what it does: "scores every final candidate again,
-replaces the home directory in the logs, checks the records strictly, commits the 123 files of
-the machine part on study and pushes to origin/study". The part stops before the commit if the
-check finds anything, or if a file is in the way that no step of the machine part writes. The
-page then lists it and links the page of the commit.
-
-## The gate {#sec-run-gate}
-
-If a mutant survived, press Gate. It prepares the whole gate: it starts the gate, runs the
-proposer of the role `gate-propose` for the first proposals, draws the assignment, runs the
-proposer for the second proposals, seals the gate, commits the seal, pushes it, and builds the
-blind page. The proposer is a command of `regen/agents.toml`, and `{model}` in it is the model of
-the plan. The command line of the step is fixed and holds no text of a person or a model. The
-part stops before the rating, which is yours. After each rating the press builds the next page.
-
-If the block reads "Stop: prepare the gate", it names the file and the role that is missing,
-or says that the entry is not approved. Approve it once in a terminal. Stop the server
-with Ctrl-C and run the line below, which shows each command of `regen/agents.toml` that is
-not approved yet, asks about it, and starts the interface again.
-
-```bash
-cd ~/regen-study/babregen-examples/mathregen
-uv run babregen-slm start
-```
-
-The job page shows the lines that babregen printed: "started", "proposer first: log in ...",
-"assigned", "proposer second: log in ...", and "sealed: ... survivors". They are counts and
-the paths of two logs, and no verdict and no reason. So you may press the button and still
-rate. Do not open the two logs or anything else in `regen/runs/study/gate/sealed/` before
-the last rating is taken in. The next action on the job page is the commit of `seal.toml`.
-If the preparation stops, for example because the proposer failed, the block reads
-"prepare the gate again". A step whose file exists is not repeated.
-
-Then follow the page of the gate directory, as in the trial: commit the seal, and for
-each stage press "Rate the survivors", open the page, rate, and submit the answers there.
-The submission takes the answers in, commits the rating, and pushes to the upstream of the
-branch. The block that leads to the page says this before you open it, with the file names
-and the branch. Run the check of the gate at the end. Push the seal with the button of the job
-page before the first rating: the page of the gate records whether the seal was pushed.
-
-## The coding {#sec-run-coding}
-
-If a run was rejected, the part Coding is next and has two presses. The first press starts
-the coding of the rejected runs (`babregen coding start`) and builds the page of your own
-answers (`babregen coding page`). It commits nothing and stops there, because the own
-answers are yours and no proposal exists yet. Open the page, answer, and submit: the
-submission takes the answers in, commits `answers-own.toml` with the files of the start as
-`coding: own answers`, and pushes to the upstream of the branch. The block says this before
-you open the page, with the file names and the branch.
-
-The second press, "Continue: Coding", runs the proposing agent and the checking agent of
-`regen/agents.toml`, checks every quotation (`babregen coding check`) and builds the page of
-the final answers. It never starts before the own answers are committed, and it commits
-nothing. The output of the agents is not shown anywhere before the coding is complete,
-because it can hold a proposal; the job pages say so. Submit the final page, which commits
-`coding: final answers` and pushes. The agents run only after their commands are approved.
-The approval of the section on the gate covers them too. If you skipped it, stop the server
-and approve the agent commands of `regen/agents.toml`, once, in a terminal:
-
-```bash
-cd ~/regen-study/babregen-examples/mathregen
-uv run babregen-slm start
-```
-
-If no run was rejected, the study has no coding, and the block goes on to the report. The
-path of the coding can then be walked once as a practice, on the control
-`fibonacci_binet`, which is wrong by construction:
-
-```bash
-cd ~/regen-study/babregen-examples/mathregen
-uv run babregen coding start regen/runs/study/practice/coding regen/runs/study/controls/fibonacci_binet
-```
-
-The page "Setup" lists the directory. Its page leads as the page of a coding does.
-The answers of a practice are no result of the study, and `babregen report` does not read
-them.
-
-## The report {#sec-run-report}
-
-When every stage is done, the block starts with "Done:" and holds the button "Write the
-report". It runs `babregen report regen/runs/study --html --figures regen/runs/study/figures`.
-The page of its job lists `REPORT.md`, `REPORT.html` and the figure files as SVG and PDF,
-which an article needs, and has the button that commits them all. To read the page, open
-`regen/runs/study/REPORT.html` in a browser.
-
-The report lists the second run of `fibonacci` with seed 1 as a deviation, because it
-cannot know that the protocol plans it. Say so where the results are written up. In a
-published study, push the branch once more, with the last line of the section "Publish
-the freeze" of the setup page.
-
-The section "Results and the last check" of the terminal page reads the report: what each
-part says, how a recommendation becomes a change, and what a study of this size can
-claim.
-
 ## If something fails
 
-- On the page of a failed job, press "Explain this failure" in the panel of the coach.
-  For the output of a command of a terminal, follow the link at the foot of the panel
-  and paste it into the form "Explain a failed command". During a blinded gate the fixed list of known failures answers, not the
-  model.
-- `uv run babregen-slm start` checks the tools, the pin of babregen and the project before it
-  serves.
-- The tables "Troubleshooting" of the two pages of babregen name the failures of the
-  terminal steps.
-- A defect of the tool that is found after the freeze is entered as a deviation and is
-  not repaired before the last run, as clause (13) says.
+- On the page of a failed job, press "Explain this failure" in the panel of the coach. For
+  the output of a command of a terminal, open the page of the coach from the panel and paste
+  the output into the form "Explain a failed command". While a gate is blinded, the fixed
+  list of known failures answers and not the model.
+- `uv run babregen-slm start --check` runs the checks of the start, prints the address, and
+  serves nothing.
+- A block that reads "Stop" names the cause and what to do.

@@ -4,44 +4,55 @@ subtitle: "The graphical interface of babregen, with a small local language mode
 ---
 
 babregen-slm is an add-on of [babregen]({{< var babregen_docs_url >}}), the command line
-tool for studies of regenerative software. It adds two things: the interface, which shows a
-study as pages in a browser, and the coach, a small language model on this machine that
-explains the next action. The server of the interface binds `127.0.0.1` only, and the coach
-asks a model server on this machine only.
+tool for studies of regenerative software. It adds two things. The interface shows a study
+as pages in a browser. The coach, a small language model on this machine, explains the next
+action. The server of the interface binds `127.0.0.1` only. The coach asks a model
+server on this machine only.
 
 ## Two packages, two roles
 
 babregen decides and checks, in a terminal. Its commands validate the records, score a
 candidate, run the mutation analysis, hold the gate and the coding, and write the report.
 
-babregen-slm shows and guides. The interface runs the steps of babregen by a
-button and calls the same functions and commands, so a result is the same in both places.
-The coach explains. It runs no command, chooses no option and writes no file.
-
-The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
-of this package, as `babregen-slm start`. babregen 0.12.0 has no `ui` command.
+babregen-slm shows and guides. The interface runs the steps of babregen by a button and
+calls the same functions and commands, so a result is the same in both places. The coach
+explains. It runs no command, chooses no option, and writes no file.
 
 ## Install
 
 The package is private and not on PyPI. It needs Python 3.13 or newer and has one runtime
-dependency, babregen 0.15.0 or later (`babregen>=0.15.0`). Everything else is the standard library.
-[Getting started](docs/getting-started.qmd) gives the commands for a checkout.
+dependency, babregen 0.15.0 or newer (`babregen>=0.15.0`). Everything else is the standard
+library. [Getting started](docs/getting-started.qmd) gives the commands.
 
 ## Start
 
 ```bash
-cd my-project          # the directory that holds regen/, inside a git repository
+cd my-project
 babregen-slm start
 ```
 
-The server opens the setup page in the browser and prints its address. Ctrl-C stops it.
+`my-project` is the directory that holds `regen/`, inside a git repository. The command
+checks git, uv, babregen, and the project, asks on the terminal what it needs to ask, serves
+the interface, and opens the setup page in the browser. Ctrl-C stops it. Without a project,
+`babregen-slm start --example` fetches the examples of babregen and starts the project
+`mathregen`.
+
+## A study in seven parts
+
+The setup page shows every value that the interface found and freezes the study by presses.
+The page "Study" then leads through seven parts: Prepare, Calibrate, Run, Reproduce, Gate,
+Coding, and Report. One press does a part. The sentence beside the press names what it runs
+and which commit and push it ends with.
 
 ## Pages
 
-- [Getting started](docs/getting-started.qmd): install, the first start, the pages, the
-  model of a run, and a trial without a model.
-- [The interface](docs/interface.qmd): the guide of the pages, from the setup page to the
-  gate and the coding.
+- [Getting started](docs/getting-started.qmd): the install, `babregen-slm start --example`,
+  what the terminal asks, and a first look at the setup page.
+- [Tutorial](docs/tutorial.qmd): the example study on `mathregen`, press by press.
+- [A study of your own project](docs/study.qmd): the same walk for another project, and
+  what is committed and pushed when.
+- [The interface](docs/interface.qmd): the reference of the pages, the guards of the
+  server, and the state directory.
 - [The coach](docs/coach.qmd): what the model is given and when it is not asked.
 - [Reference](docs/reference.qmd): the command line, option by option, and the two files.
 - [Architecture](docs/architecture.qmd): the modules, what is called from babregen, the

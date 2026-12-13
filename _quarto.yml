@@ -44,9 +44,9 @@ website:
         file: index.qmd
       - text: "Getting started"
         file: docs/getting-started.qmd
-      - text: "Tutorial: a trial study"
+      - text: "Tutorial: the example study in the interface"
         file: docs/tutorial.qmd
-      - text: "Runbook: the full study"
+      - text: "A study of your own project"
         file: docs/study.qmd
       - text: "The interface"
         file: docs/interface.qmd
