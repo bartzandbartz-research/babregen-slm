@@ -70,3 +70,8 @@ kind = "code"
 [[consumers]]
 ref = "CHANGELOG.md"
 kind = "doc"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_pi_pages.py"
+kind = "test"
+note = ""

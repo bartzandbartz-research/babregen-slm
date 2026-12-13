@@ -54,6 +54,7 @@ __all__ = [
     "ROUTES",
     "blinded",
     "coach_of",
+    "local_model",
     "situation",
     "situation_of",
 ]
@@ -164,6 +165,25 @@ def _plan_model(project: Project) -> str:
     return plan.generator.model if plan is not None and plan.generator else ""
 
 
+def local_model(project: Project) -> tuple[str, str, int | None]:
+    """The model of ``[plan.generator]``, the endpoint of the machine and the context length
+    of the plan: what pi is configured from (`babregen_slm.ui.pi_pages`).
+
+    Returns:
+        tuple[str, str, int | None]: The model, ``""`` if the plan names none; the endpoint;
+        the context length, ``None`` if the plan leaves it open.
+    """
+    try:
+        plan = studyplan.load_ui(project.root).plan
+    except ConfigurationError:
+        plan = None
+    generator = plan.generator if plan is not None else None
+    endpoint = _machine(project).local.endpoint or DEFAULT_ENDPOINT
+    if generator is None:
+        return "", endpoint, None
+    return generator.model, endpoint, generator.context_length
+
+
 def coach_of(project: Project, mock: bool = False) -> SlmCoach:
     """The coach of the project, with the model of its plan and the endpoint of its machine.
 
@@ -226,6 +246,8 @@ def coach_page(request: Request) -> Response:
             "the model; the fixed list of known failures answers.</p>"
         )
     parts += _told(now)
+    if request.app.proposals is not None:
+        parts.append(request.app.proposals(request, now))
     parts.append("<h2>Ask about the next action</h2>")
     parts.append(
         html.form(

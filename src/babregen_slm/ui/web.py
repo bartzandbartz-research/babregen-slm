@@ -22,7 +22,9 @@ from babregen_slm.ui.jobs import Busy, JobStore, Outcome
 from babregen_slm.ui.project import Loaded, Project, below_project, plain
 
 if TYPE_CHECKING:
+    from babregen_slm.coach import Situation
     from babregen_slm.ui.chain import Chain, Ended
+    from babregen_slm.ui.pi_pages import Desk
 
 __all__ = [
     "HTML",
@@ -63,6 +65,11 @@ class App:
         chain (Chain | None): The chain of a part that runs now; ``None`` if none does.
             Off at every start of the server.
         ended (Ended | None): How the last chain ended, for the page Study.
+        proposals (Callable | None): The section of the page of the coach that offers
+            proposals of changes: a function of the request and the situation that returns
+            HTML; ``None`` without it.
+        pi (Desk | None): What the server knows of pi (`babregen_slm.ui.pi_pages`); made on
+            first use.
     """
 
     project: Project
@@ -72,6 +79,8 @@ class App:
     coach_job: str = ""
     chain: Chain | None = None
     ended: Ended | None = None
+    proposals: Callable[[Request, Situation], str] | None = None
+    pi: Desk | None = None
 
 
 @dataclass

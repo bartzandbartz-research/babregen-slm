@@ -15,6 +15,7 @@ public = [
     "blinded",
     "panel",
     "coach_of",
+    "local_model",
     "situation",
     "situation_of",
 ]
@@ -157,3 +158,18 @@ evaluations = [
     "test_the_text_of_the_model_is_shown_escaped_and_never_becomes_a_control",
     "test_while_a_step_runs_or_a_gate_is_blinded_no_excerpt_is_searched",
 ]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/pi_pages.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_pi_pages.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_review_blindness.py"
+kind = "test"
+note = ""

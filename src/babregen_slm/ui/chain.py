@@ -129,6 +129,8 @@ def press(app: App, part: int, advance: Advance) -> str:
             return f"The chain of {parts.PARTS[running.part].name} runs already."
         chain = Chain(part)
         app.chain, app.ended = chain, None
+    if app.store.on_work is not None:
+        app.store.on_work("chain")  # whoever must not run beside a step is stopped now
     threading.Thread(target=_loop, args=(app, chain, advance), daemon=True).start()
     return ""
 

@@ -8,7 +8,10 @@ study and the output of a failed command. It runs no command, chooses no option 
 no file. The checks of babregen decide, not the coach.
 
 The one draft that the coach makes is the entry of a deviation, on the page "Coach". It
-holds the words of the person and is written only through babregen.
+holds the words of the person and is written only through babregen. If the optional program
+pi is installed, the coach can also ask it for a proposal of changes to the files of the
+project. A person reads the difference and applies it with one click
+(@sec-coach-pi).
 
 ## What the coach is given
 
@@ -192,8 +195,100 @@ never part of it, so no text of a model enters a record unseen. To write the blo
 the button of that page, which calls `babregen add-deviation`, or the command itself in a
 terminal.
 
+## Proposals of changes through pi {#sec-coach-pi}
+
+pi is an external coding agent, a Node program that is not part of this package. The coach
+can ask it to propose changes to the files of the project. pi is optional, like the model
+server. Without it everything else works. babregen-slm keeps its one Python
+dependency. The page "Coach" shows the section "Let the coach propose changes" only if
+`pi` is on the `PATH` and the plan names a model. Otherwise the section says how to install
+pi. The README of pi gives the line:
+
+```bash
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+```
+
+`babregen-slm start` prints one line for pi, "ok pi: found at ..." or "absent pi: not
+installed, so the coach explains but proposes no changes". It looks for the program on the
+`PATH` and never starts it, not even to ask for its version.
+
+### What happens
+
+1. You type a request into the field and press "Ask for a proposal".
+2. The interface makes a git worktree of the project at its last commit. It lies below the
+   state directory of the project (`<git dir>/babregen-ui/<key>/pi/worktree`). pi works there
+   and never in your clone. Files that are ignored or not committed are not in it: the sealed
+   proposals of a gate, the logs of jobs, and results that you have not committed yet.
+3. pi gets an agent directory of its own below the state directory, with a `models.json`
+   that the interface writes. The model is the one of `[plan.generator]`. The server is
+   the endpoint of `machine.toml`. pi gets a home directory of its own too, so it never
+   reads or writes `~/.pi`.
+4. The turn is a job. Its page loads again until the turn ends and shows what pi said, with
+   every character escaped, and the tools that it used.
+5. When the turn has ended and the checks passed, the page "Coach" shows the difference of
+   the worktree against its commit, the list of the changed files, and one button: "Apply
+   these N files to the project". A new file is shown as a difference too. A binary file is
+   named and not shown.
+6. The press copies exactly those files from the worktree into your project and nothing
+   else. It commits nothing. You look at the files and commit them through the normal
+   pages. A second button, "Discard the proposal", removes the worktree without a change.
+7. After the press or after a discard the worktree is removed (`git worktree remove
+   --force`, then `git worktree prune`), so the next request starts from the new `HEAD`. As
+   long as a proposal is open, a new request continues from the files of that proposal.
+
+The coach never runs a step. If its text names an action, you use the normal button of the
+page for it.
+
+### The guards
+
+pi has no sandbox and asks no confirmation. The interface therefore limits what it can do
+and checks what it did. @tbl-coach-pi-guards lists the guards.
+
+| guard | what it does |
+|:--|:--|
+| the start line | `pi --agent-dir <dir> --mode rpc --tools read,write,edit --no-extensions --no-mcp --no-skills --no-prompt-templates --no-context-files --no-approve --no-session --offline --provider lmstudio --model <id> --system-prompt <file>`. It is built by one function. The tool list never holds the shell tool. A model id or a path that begins with a dash is refused |
+| the environment | pi gets `PATH`, a few locale variables, its own `HOME` and `PI_CODING_AGENT_DIR`. No other variable of the server reaches it |
+| the one writer | one function writes to the standard input of pi. It accepts the message types `prompt` and `abort`. The command type of pi that runs a shell command is refused, as is every other type |
+| where pi works | in a worktree at `HEAD` below the state directory, never in the clone |
+| when pi may run | not while a gate or a coding is blinded, not while a step or a chain runs, and not while the records do not load. This is the state in which the coach steps back |
+| a step begins | a pi that runs is stopped first: abort, close the input, terminate the process group, kill it after a short wait. The page says why. This holds for a press of a part, a press that starts a gate, and every other job |
+| the server stops | pi is registered with the runner of the server, which ends it with the server |
+| one at a time | one pi process runs at a time. A turn that does not end within ten minutes is stopped |
+| the protocol | a line that is no JSON, a line longer than one megabyte, or an exit in the middle of a turn ends the session. Nothing can be applied |
+| the clone is unchanged | before and after a turn the interface compares `git status` and `HEAD` of the clone, with a hash of the content of every listed file, and the configuration and the hooks of the repository. Any difference is shown in red as "something outside the worktree changed during the turn", with the paths. The session is stopped and nothing can be applied. An edit that you make yourself during a turn is a difference too |
+| the tool events | the tool events of a turn are logged with the name and the paths. A tool other than `read`, `write` and `edit`, or a `write` or `edit` whose path resolves outside the worktree, stops the session in the same way |
+| what the press copies | exactly the files of the diff that the page showed. The button carries a hash of the diff. The press computes it again. A different diff is refused |
+| what the press refuses | a path below `regen/runs/` or `regen/decisions/`, a path outside the project after resolution, a symbolic link, a target in your project that has changed since the worktree was made, a project state in which pi may not run, and a diff that is not the one shown. Nothing is copied unless every check passes |
+
+: The guards around pi. {#tbl-coach-pi-guards}
+
+The text of the model is shown escaped. It never becomes a command, an argument, a path, or
+a button.
+
+### What no guard prevents
+
+The read tool of pi accepts an absolute path. Outside a blinded phase pi can read any file
+that you can read, and nothing in pi prevents it. The guards above limit writing and timing.
+They do not limit reading. While a gate is blinded pi does not run, so it cannot read the
+sealed proposals through this interface. A person who starts pi by hand is not covered. The
+checks after a turn find a write that leaves the worktree. They cannot undo it. A file that
+git ignores and that pi changes outside the worktree is found only if the tool event names
+its path.
+
+Run pi only with a model and a request that you trust with the files of this project. Read
+the difference before you press.
+
+### How it was tested
+
+The interface was built and tested against a fake pi, a small Python script that speaks the
+same JSON lines over standard input and output. The real pi was not started. The start line
+and the messages follow the documentation of pi 1.10.0 (`docs/cli.md`, `docs/rpc.md`,
+`docs/rpc-commands.md`, `docs/json.md`). The first run with the real program can show a
+difference.
+
 ## What a draft is not
 
-The draft of a deviation is the only draft that this package makes. A draft is a proposal.
-It is no evidence, and it passes no check by being drafted. Records are written by babregen,
-and `babregen check --strict` judges them.
+The draft of a deviation and the proposals of pi are the only drafts that this package
+makes. A draft is a proposal. It is no evidence, and it passes no check by being drafted.
+Records are written by babregen, and `babregen check --strict` judges them. A proposal of pi
+never touches `regen/runs/` or `regen/decisions/`.

@@ -52,7 +52,11 @@ class _App(SimpleNamespace):
 
 
 def _app():
-    return _App(project=None, store=SimpleNamespace(current=lambda: None), ended=None)
+    return _App(
+        project=None,
+        store=SimpleNamespace(current=lambda: None, on_work=None),
+        ended=None,
+    )
 
 
 def _wait_ended(app, seconds: float = 5.0) -> None:

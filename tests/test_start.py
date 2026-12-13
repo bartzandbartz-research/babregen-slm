@@ -109,6 +109,39 @@ def test_each_check_prints_one_ok_line_in_order(git_repo, served):
     assert served == [(git_repo, None, True, False)]
 
 
+def test_one_line_says_where_pi_was_found_and_it_is_never_started(
+    git_repo, served, monkeypatch, tmp_path
+):
+    ran = tmp_path / "ran"
+    exe = tmp_path / "pi"
+    exe.write_text(f"#!/bin/sh\necho started > {ran}\n")
+    exe.chmod(0o755)
+    real = start_module.shutil.which
+    monkeypatch.setattr(
+        start_module.shutil, "which", lambda n: str(exe) if n == "pi" else real(n)
+    )
+    person = Person()
+    assert start(git_repo, console=person.console) == 0
+    assert f"ok pi: found at {exe}" in person.lines
+    assert not ran.exists()  # not even to ask for its version
+
+
+def test_without_pi_one_line_says_that_the_coach_proposes_no_changes(
+    git_repo, served, monkeypatch
+):
+    real = start_module.shutil.which
+    monkeypatch.setattr(
+        start_module.shutil, "which", lambda n: None if n == "pi" else real(n)
+    )
+    person = Person()
+    assert start(git_repo, console=person.console) == 0
+    assert (
+        "absent pi: not installed, so the coach explains but proposes no changes"
+        in person.lines
+    )
+    assert served  # everything else works: the interface is served
+
+
 def test_a_missing_git_is_the_first_remedy_and_a_missing_uv_the_second(
     git_repo, served, monkeypatch, capsys
 ):

@@ -46,6 +46,7 @@ from babregen_slm.ui import (
     guide,
     html,
     parts,
+    pi_pages,
     review_pages,
     reviews,
     state,
@@ -2555,6 +2556,7 @@ ROUTES: tuple[Route, ...] = (
     *freeze_pages.ROUTES,
     *review_pages.ROUTES,
     *coach_pages.ROUTES,
+    *pi_pages.ROUTES,
 )
 """The fixed table of the interface. Nothing else is answered."""
 

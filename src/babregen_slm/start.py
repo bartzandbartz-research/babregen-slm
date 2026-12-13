@@ -28,6 +28,7 @@ from pathlib import Path
 
 from babregen._tools import ConfigurationError
 
+import babregen_slm.pi as pi  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 import babregen_slm.ui as ui  # noqa: PLR0402 - the check reads "from babregen_slm import" as the root package
 from babregen_slm.preflight import require_babregen, require_pinned_babregen
 from babregen_slm.ui import agents
@@ -92,6 +93,18 @@ def _tool(console: Console, name: str, remedy: str) -> None:
     if found is None:
         raise ConfigurationError(remedy)
     console.out(f"ok {name}: {found}")
+
+
+def _pi(console: Console) -> None:
+    """One line on pi, the optional coding agent: where it was found, or what its absence
+    means. pi is never started, not even to ask for its version."""
+    found = pi.find()
+    if found is None:
+        console.out(
+            "absent pi: not installed, so the coach explains but proposes no changes"
+        )
+    else:
+        console.out(f"ok pi: found at {found}")
 
 
 def _within_work_tree(root: Path) -> bool:
@@ -270,6 +283,7 @@ def start(
             raise ConfigurationError("--example cannot be combined with --check")
         root = _example(console, example)
     _project(console, root)
+    _pi(console)
     require_pinned_babregen(root)
     if check:
         console.out(ui.check(root, port))

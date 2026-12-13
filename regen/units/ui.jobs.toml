@@ -11,6 +11,7 @@ public = [
     "EXIT_CLASSES",
     "HIDDEN_LOG_KINDS",
     "JOB_ID",
+    "PASSIVE_KINDS",
     "Busy",
     "Job",
     "JobStore",
@@ -320,3 +321,13 @@ note = "the running job"
 [[consumers]]
 ref = "tests/test_regen_eval_ui_state.py"
 kind = "test"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/pi_pages.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_pi.py"
+kind = "test"
+note = ""

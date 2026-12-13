@@ -23,7 +23,8 @@ import threading
 import time
 import tomllib
 import traceback
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +38,7 @@ __all__ = [
     "EXIT_CLASSES",
     "HIDDEN_LOG_KINDS",
     "JOB_ID",
+    "PASSIVE_KINDS",
     "Busy",
     "Job",
     "JobStore",
@@ -58,6 +60,10 @@ the job itself. ``cancelled`` is a stop that the person asked for."""
 CRASH_CODE = 70
 """The exit code of ``python -m babregen`` after an exception that no command expected: a
 crash. It is no code of a command, so a job never reads a traceback as a result."""
+
+PASSIVE_KINDS = ("coach", "pi")
+"""The kinds of job that change nothing and begin no step: a question to the coach and a turn
+of pi. Every other job tells `JobStore.on_work` that it begins."""
 
 HIDDEN_LOG_KINDS = ("agent",)
 """The kinds of job whose log is not shown before the stage that allows it."""
@@ -270,6 +276,7 @@ class JobStore:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._lock = threading.Lock()
         self._current: Job | None = None
+        self.on_work: Callable[[str], None] | None = None
         self.runner = Runner(self)
         for job in self.all():
             if job.running:
@@ -309,7 +316,13 @@ class JobStore:
         argv: Sequence[str] = (),
     ) -> Job:
         """Start the record of a job: its directory and ``job.toml`` without an end.
-        `argv` is the command that an in-process job runs, if it runs one."""
+        `argv` is the command that an in-process job runs, if it runs one.
+
+        A job of a kind that is not in `PASSIVE_KINDS` first calls `on_work` with its kind,
+        so that whoever must not run beside a step (the agent pi, see `babregen_slm.pi`) is
+        stopped before the job exists."""
+        if kind not in PASSIVE_KINDS and self.on_work is not None:
+            self.on_work(kind)
         now = datetime.now(UTC)
         job = Job(
             f"{now:%Y%m%dT%H%M%S}Z-{now.microsecond:06x}",
@@ -385,6 +398,21 @@ class JobStore:
                     )
                 )
         return jobs
+
+    @contextmanager
+    def quiet(self) -> Iterator[bool]:
+        """Hold the project still for the length of the block.
+
+        Yields ``True`` if no action ran and none can begin until the block ends (a job
+        that tries to begin is refused as `Busy`), and ``False`` if an action runs. A
+        program that must not run beside a step (`babregen_slm.pi`) is started inside it.
+        """
+        got = self._lock.acquire(blocking=False)
+        try:
+            yield got
+        finally:
+            if got:
+                self._lock.release()
 
     def current(self) -> Job | None:
         """The job that runs now, a long one first, if any."""
@@ -810,6 +838,33 @@ class Runner:
             raise
         finally:
             with self._guard:
+                self._children.remove(process)
+
+    def spawn(
+        self, argv: list[str], cwd: Path, env: Mapping[str, str], stderr: Any
+    ) -> subprocess.Popen[bytes]:
+        """Start `argv` as a child that talks: pipes for its standard input and output, in a
+        session of its own, registered so that `stop` ends it with the server. The caller
+        calls `release` when the child is gone.
+
+        Raises:
+            Busy: If the server is stopping.
+            OSError: If the program cannot start.
+        """
+        with self._guard:
+            if self._closing:
+                raise Busy("the server is stopping; no command starts.")
+            process = subprocess.Popen(
+                argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=stderr, env=dict(env), start_new_session=True,
+            )  # fmt: skip
+            self._children.append(process)
+        return process
+
+    def release(self, process: subprocess.Popen[bytes]) -> None:
+        """Forget a child that `spawn` started and that has ended."""
+        with self._guard:
+            if process in self._children:
                 self._children.remove(process)
 
     def stop(self) -> None:

@@ -18,6 +18,7 @@ This page leads from a checkout to the first page in the browser. The
 | git | a study is a chain of commits. The interface keeps its state below the git directory |
 | uv | it creates the environment of the project and runs its test suite |
 | a model server on this machine | the freeze names the model that it has loaded. The canary, the runs, and the proposals ask it |
+| pi (optional) | a coding agent through which the coach proposes changes to files ([the coach](coach.qmd#sec-coach-pi)). Without it everything else works |
 
 : What the package needs. {#tbl-gs-needs}
 
@@ -84,6 +85,11 @@ command ends with the exit code 2 and one sentence that names the remedy.
 2. `uv` is on the `PATH`.
 3. babregen is installed and has what this package calls.
 4. The root is a babregen project inside a git work tree.
+
+A fifth line follows the fourth. It reports pi, the optional coding agent of the coach. It reads
+`ok pi: found at <path>`, or `absent pi: not installed, so the coach explains but proposes no
+changes`. A missing pi is no error, and `start` never runs pi, not even to ask for its version
+([the coach](coach.qmd#sec-coach-pi)).
 
 A model server that does not answer is no error here. The setup page shows it as a row.
 

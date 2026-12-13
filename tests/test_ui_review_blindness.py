@@ -13,8 +13,10 @@ file that the interface wrote for the markers. Everything is a FIXTURE.
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
+import fake_pi
 import pytest
 from babregen.review import dump
 from coding_project import RUN_NAME, valid_proposal, write_proposal
@@ -415,3 +417,79 @@ def test_the_chain_of_the_coding_shows_no_proposal_and_no_log_before_the_final_p
                     path,
                     found,
                 )
+
+
+def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_is_stopped(
+    tmp_path, monkeypatch
+):
+    """A fake pi runs before the gate exists. The press that starts the gate stops it first,
+    and the page says why. Once the gate is blinded the section of the coach is not offered,
+    a request to propose is refused and no pi is started, and a worktree made at that moment
+    holds nothing below ``sealed/`` or ``proposals/``. The real pi is never started."""
+    from babregen_slm import pi
+    from babregen_slm.ui import coach_pages, pi_pages
+
+    log = tmp_path / "fake.log"
+    exe = fake_pi.install(tmp_path / "bin", mode="hang", log=str(log))
+    monkeypatch.setattr(pi, "find", lambda: str(exe))
+    monkeypatch.setattr(pi, "GRACE_SECONDS", 0.3)
+    monkeypatch.setattr(
+        coach_pages,
+        "local_model",
+        lambda p: ("fake-model", "http://127.0.0.1:1234", None),
+    )
+    flow = ManyFlow(tmp_path, survivors=11)
+    report = flow.mutation_report()
+    with running(flow.root) as server:
+        web = login(server)
+        assert 'action="/coach/propose"' in web.get("/coach").body
+        asked = web.post("/coach/propose", {"request": "add a file"})
+        assert asked.status == 303
+        job_id = asked.headers["location"].rsplit("/", 1)[1]
+        desk = pi_pages.desk_of(server.app)
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not (
+            desk.session and desk.session.process.poll() is None
+        ):
+            time.sleep(0.02)
+        session = desk.session
+        assert session is not None and session.process.poll() is None
+        # the press of the gate stops pi first
+        started = wait_job(web, web.post("/step/gate-start", {"reports": report}))
+        ok(started)
+        assert session.process.poll() is not None
+        end = time.monotonic() + 15
+        while server.app.store.get(job_id).running and time.monotonic() < end:
+            time.sleep(0.05)
+        stopped = server.app.store.get(job_id)
+        assert stopped.exit_class == "interrupted" and "A step began" in stopped.summary
+        flow.dir = flow.root / started.files[0].rsplit("/", 1)[0]
+        flow.write_first()
+        # blinded: not offered, refused, nothing started
+        lines = log.read_text().splitlines()
+        page = web.get("/coach").body
+        assert "Let the coach propose changes" in page
+        assert (
+            'action="/coach/propose"' not in page and "Ask for a proposal" not in page
+        )
+        assert "blinded" in page
+        refused = web.post("/coach/propose", {"request": "read sealed/"})
+        assert refused.status == 409 and "blinded" in refused.body
+        assert web.post("/coach/apply", {"digest": "0" * 64}).status == 409
+        assert log.read_text().splitlines() == lines  # no pi was started again
+        assert not [
+            j for j in server.app.store.all() if j.kind == "pi" and j.id != job_id
+        ]
+        # a worktree made now holds nothing that the gate keeps below sealed/ or proposals/
+        assert list(flow.dir.rglob("first.toml")) or list(
+            (flow.dir / "sealed").glob("*")
+        )
+        work = tmp_path / "worktree-now"
+        pi.make_worktree(flow.root, work)
+        assert not [p for p in work.rglob("*") if p.name in ("sealed", "proposals")]
+        for path in work.rglob("*"):
+            if path.is_file() and ".git" not in path.parts:
+                text = path.read_bytes().decode("utf-8", "replace")
+                assert not [m for m in SEALED if m in text], path
+        pi.remove_worktree(flow.root, work)
+        server.app.store.runner.stop()

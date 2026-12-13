@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The coach proposes changes through pi, an optional coding agent, and a person applies them with
+one named click. A turn of pi is a job. pi works in a git worktree of the project at HEAD below
+the state directory, never in the clone, and never beside a step or while a gate or a coding is
+blinded. After the turn the clone is compared with what it was before and the tool events are
+checked. The page shows the difference and one button that copies exactly those files into the
+project and commits nothing."""
+pace = "medium"
+public = [
+    "NPM_LINE",
+    "ROUTES",
+    "TURN_SECONDS",
+    "Desk",
+    "desk_of",
+    "section",
+    "stop_for_work",
+    "why_not",
+]
+depends_on = [
+    "babregen_slm.coach",
+    "babregen_slm.pi",
+    "babregen_slm.proposal",
+    "babregen_slm.ui.coach_pages",
+    "babregen_slm.ui.html",
+    "babregen_slm.ui.jobs",
+    "babregen_slm.ui.web",
+]
+evaluations = ["tests/test_regen_eval_ui_pi_pages.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIPI-1"
+scope = "where and when pi runs"
+invariant = """
+pi works in a git worktree of the project at HEAD below the state directory and never in the clone,
+with an agent directory of its own and a home of its own, never ~/.pi. It runs only while no gate
+or coding is blinded, no step or chain runs and the records load. A step or a press of a part that
+begins stops it first, the server leaves none behind, and the page says why."""
+reason = """
+Sealed proposals, job logs and results that are not committed are not in a worktree of HEAD. A pi
+that ran beside a blinded gate or a step could read what the rater must not see, or hold the model
+server that the step needs."""
+evaluations = [
+    "test_pi_works_in_a_worktree_of_the_state_directory_and_never_in_the_clone",
+    "test_a_step_that_begins_stops_the_running_pi_and_the_page_says_why",
+    "test_the_press_of_a_part_stops_the_running_pi",
+    "test_a_server_that_stops_leaves_no_pi_behind",
+    "test_with_pi_but_without_a_model_in_the_plan_there_is_no_form",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIPI-2"
+scope = "the check after every turn"
+invariant = """
+After a turn the clone is compared with what it was before, with the hash of every file that git
+status lists, and the tool events are checked. A change outside the worktree, a tool that is not
+read, write or edit, or a write outside the worktree ends the session, removes the worktree and
+leaves nothing to apply. A turn that times out, exits or breaks the protocol leaves nothing to
+apply."""
+reason = """
+pi has no sandbox and no confirmation. Its writes are limited by these checks, after the fact."""
+evaluations = [
+    "test_a_write_into_the_clone_by_an_absolute_path_stops_the_session_and_nothing_can_be_applied",
+    "test_a_write_that_no_event_announced_is_found_by_the_comparison_of_the_clone",
+    "test_a_hook_that_pi_writes_by_an_absolute_path_is_found",
+    "test_an_event_for_the_shell_ends_the_session_and_nothing_can_be_applied",
+    "test_a_turn_that_never_ends_is_stopped_at_its_limit_and_the_process_is_gone",
+    "test_a_pi_that_exits_or_breaks_the_protocol_leaves_no_proposal",
+    "test_an_empty_or_an_oversized_request_is_refused_and_starts_no_pi",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIPI-3"
+scope = "the press that applies a proposal"
+invariant = """
+The press copies exactly the files that the page showed, new, changed and deleted, all or none,
+and commits nothing. It is refused for a path below regen/runs or regen/decisions, a path outside
+the project, a symbolic link, a target that changed in the clone since the worktree was made, a
+state in which pi may not run, and a difference that is not the one the page showed. The worktree
+is removed after the press and after a discard."""
+reason = """
+The person decides what enters the project. Their own uncommitted edit is never overwritten, and
+the records of a study are written by babregen."""
+evaluations = [
+    "test_the_press_copies_the_files_into_the_project_commits_nothing_and_removes_the_worktree",
+    "test_a_press_with_another_hash_than_the_page_showed_copies_nothing",
+    "test_a_press_after_the_proposal_changed_copies_nothing",
+    "test_a_change_of_your_own_to_a_target_file_is_never_overwritten",
+    "test_a_proposal_below_runs_is_refused_whole_and_nothing_is_copied",
+    "test_a_symbolic_link_in_a_proposal_is_refused",
+    "test_a_press_in_a_state_in_which_pi_may_not_run_copies_nothing",
+    "test_discard_removes_the_worktree_and_the_next_turn_starts_from_the_new_head",
+    "test_the_button_names_the_number_of_files_and_the_singular_for_one",
+    "test_a_second_turn_continues_from_the_files_of_the_proposal",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIPI-4"
+scope = "the section of the page of the coach and the routes"
+invariant = """
+The section is offered only if pi is on PATH, the plan names a model and pi may run. The text of
+the model is shown escaped and never becomes a command, an argument, a path or a button. Every
+route passes the checks of the server. The one filled button of the page is Ask for a proposal
+while there is no proposal and the Apply button while there is one."""
+reason = """
+The text of a model is untrusted, and a page with two filled buttons hides the one that matters."""
+evaluations = [
+    "test_without_pi_the_section_says_how_to_install_it_and_has_no_form",
+    "test_with_pi_and_a_model_the_section_has_one_text_field_and_one_filled_button",
+    "test_a_turn_is_a_job_and_the_page_shows_the_difference_and_one_named_button",
+    "test_the_text_that_a_person_types_is_never_a_command_a_path_or_an_argument",
+    "test_a_request_from_elsewhere_starts_no_pi_and_changes_nothing",
+    "test_the_job_page_shows_the_text_of_the_model_escaped",
+    "test_the_page_never_shows_a_path_of_the_disk",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/server.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_pi_pages.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/web.py"
+kind = "code"
+note = ""
+
+[[consumers]]
+ref = "tests/test_ui_review_blindness.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "CHANGELOG.md"
+kind = "doc"
+note = ""

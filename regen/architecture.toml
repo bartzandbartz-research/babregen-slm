@@ -38,7 +38,9 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 # coach. coach asks the model through lmstudio and gets the excerpts of its prompt from
 # corpus, which searches one file of package data. corpus_build writes that file at
 # development time from the pages and the help text of both command lines; nothing in the
-# running package calls it. preflight reads and reports.
+# running package calls it. preflight reads and reports. pi starts and checks the optional
+# coding agent pi, and proposal reads and applies what pi changed in its worktree; both run
+# git and nothing else, and only ui.pi_pages calls them (start only looks for pi on PATH).
 [allowed]
 "__init__" = []
 "__main__" = ["cli"]
@@ -47,6 +49,8 @@ corpus = []
 corpus_build = ["__init__", "cli", "corpus"]
 lmstudio = []
 coach = ["corpus", "lmstudio"]
+pi = []
+proposal = ["pi"]
 preflight = ["lmstudio"]
-start = ["preflight", "ui"]
-ui = ["coach", "lmstudio", "preflight"]
+start = ["pi", "preflight", "ui"]
+ui = ["coach", "lmstudio", "pi", "preflight", "proposal"]
