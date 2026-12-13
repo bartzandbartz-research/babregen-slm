@@ -154,7 +154,9 @@ part pushes its commit by itself.
 ### The approval of the agents
 
 The freeze copied `regen/agents.toml` after the start. The approval is asked at the
-start only. The result page of the freeze says:
+start only. The result page of the freeze says it, and a notice with the same sentence
+stays on the setup page, on the page "Study", and on the result page of the push until
+every command is approved:
 
 > Stop the interface with Ctrl-C and run babregen-slm start again: it asks you to approve
 > the agents of regen/agents.toml on the terminal.

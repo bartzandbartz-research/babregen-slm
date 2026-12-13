@@ -75,7 +75,7 @@ The table "What the interface found" has one row for each value and four columns
 | project | git: the root, the branch, whether the working tree is clean, and the upstream |
 | person | `git config user.name` |
 | package under study | `regen/architecture.toml` |
-| protocol record | `regen/ui.toml` and `regen/decisions/` |
+| protocol record | `regen/ui.toml` and `regen/decisions/`, and before the freeze the record that the freeze writes, from `templates/study/protocol.toml` |
 | study directory | `regen/ui.toml` |
 | plan | `regen/ui.toml` |
 | model server | the model server, at the address of `machine.toml` or the default |
@@ -154,7 +154,11 @@ The result names these files. A repeated press skips what exists and is equal.
 The result page of the freeze has up to two blocks. "Next: push the branch and the tag"
 holds the press of the push. "Next: approve the agents" appears if `regen/agents.toml`
 holds a command that is not approved. It names the roles and says that the interface is
-stopped with Ctrl-C and `babregen-slm start` is run again (@sec-ui-agents).
+stopped with Ctrl-C and `babregen-slm start` is run again (@sec-ui-agents). While a
+command of a frozen study is not approved, a short notice with the number of the commands
+and the same sentence stays on the result page of the push, on the setup page, and on the
+page "Study". It is a note and no control, so the parts that need no agent stay pressable.
+The notice is gone when every command is approved.
 
 After the freeze the block is one sentence that names the record, the commit, and the tag.
 

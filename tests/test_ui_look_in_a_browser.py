@@ -32,6 +32,9 @@ from babregen import studyplan
 from babregen._tools import ConfigurationError
 from conftest import git
 from test_regen_eval_ui_freeze import rows
+from test_start import bare as bare
+from test_start import config_home as config_home
+from test_start import notice, templates_with_agents, three_pages
 from test_ui_review_submit import sealed
 from test_ui_study_page import PLAN, candidates, named
 from test_ui_whole_study import coding_part as coding_part
@@ -44,7 +47,7 @@ from ui_review_walk import address_of
 from ui_study_help import STUDY, UNIT, text_of
 
 from babregen_slm import coach, lmstudio
-from babregen_slm.ui import commit, guide, html, routes
+from babregen_slm.ui import agents, commit, guide, html, routes
 
 TAILS = [
     ("26 passed in 0.01s", True),
@@ -282,6 +285,34 @@ def test_every_page_has_exactly_one_highlighted_control(sub, tmp_path, monkeypat
     # the coach has buttons that are not highlighted
     assert '<aside id="coach"' in pages["study"]
     assert "<button" in pages["study"].split('<aside id="coach"')[1]
+
+
+def test_the_pages_with_the_notice_of_the_agents_have_exactly_one_highlighted_control(
+    git_repo, bare, config_home
+):
+    """The notice of the commands that wait is a note: it is no filled button and no stop,
+    on the push result, the setup page and the page Study, before and after the approval.
+    """
+    templates_with_agents(git_repo)
+    with fp.browsing(git_repo) as web:
+        done = fp.job_of(web, fp.press(web))
+        seen = three_pages(web, done)
+        for name, body in seen.items():
+            assert notice(1) in fp.text(fp.main_of(body)), name
+        agents.approve(
+            git_repo, ask=lambda q: "y", out=lambda s: None, is_terminal=lambda: True
+        )
+        for name, body in {
+            "setup": web.get("/").body,
+            "study": web.get("/study").body,
+        }.items():
+            seen[f"approved {name}"] = body
+            assert agents.RESTART_SENTENCE not in fp.text(body), name
+    for name, body in seen.items():
+        assert highlighted(body) == 1, (name, highlighted(body))
+        assert 'style="' not in body, name
+        assert not re.search(r"<script(?![^>]*src=)", body), name
+        assert 'class="lead stop"' not in body, name
 
 
 def test_a_review_directory_page_has_exactly_one_highlighted_control(tmp_path):
@@ -573,6 +604,45 @@ def test_before_the_freeze_the_page_names_one_record_and_has_no_second_chooser(
         assert rows(after)["protocol record"][3].startswith("ok")
         assert rows(after)["study directory"][1] == "regen/runs/study"
         assert rows(after)["study directory"][3].startswith("ok")
+
+
+def test_before_the_freeze_the_row_of_the_record_names_the_record_that_the_freeze_writes(
+    git_repo,
+):
+    """The look: the project names an older record in regen/ui.toml that exists, the
+    templates name another. The row of the record named the old one, ok, two rows above the
+    row of the tag that named the record of the freeze."""
+    old = "regen-protocol-qwen4-0-11"
+    shutil.copy(
+        git_repo / "regen/decisions/why-add.toml",
+        git_repo / f"regen/decisions/{old}.toml",
+    )
+    unit = (
+        git_repo / "regen/units/core.calc.toml"
+    )  # a record that no unit cites is a warning
+    unit.write_text(
+        unit.read_text().replace('["why-add"]', f'["why-add", "{old}"]'),
+        encoding="utf-8",
+    )
+    studyplan.write_ui(git_repo, studyplan.UiConfig(protocol=old))
+    git(git_repo, "add", ".")
+    git(git_repo, "commit", "-q", "-m", "an older record")
+    fp.add_templates(git_repo)
+    fp.hash_the_model(git_repo)
+    with fp.browsing(git_repo) as web:
+        page = web.get("/").body
+        found = rows(page)
+        assert found["protocol record"][1] == fp.RECORD
+        assert found["protocol record"][2] == "templates/study/protocol.toml"
+        assert found["protocol record"][3].startswith("by the freeze")
+        assert "The freeze below writes it with babregen new-decision." in (
+            found["protocol record"][3]
+        )
+        assert old not in fp.text(page)
+        assert f"regen/decisions/{fp.RECORD}.toml" in found["freeze tag"][3]
+        fp.job_of(web, fp.press(web))
+        after = rows(web.get("/").body)["protocol record"]
+        assert after[1] == fp.RECORD and after[3].startswith("ok")
 
 
 def test_the_result_of_the_freeze_shows_the_seven_parts_and_names_the_next_part(
