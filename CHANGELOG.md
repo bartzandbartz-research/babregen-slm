@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
 ### Fixed
 - Two findings of a look in a browser. Before the freeze the row "protocol record" of the setup page names the record that the freeze writes (`my-study`, from `templates/study/protocol.toml`, state "by the freeze") and no longer the older record that `regen/ui.toml` names, which the row took first when its file existed (`detected._protocol` asks for the pending freeze first). After the freeze, a notice with the number of the commands of `regen/agents.toml` that wait for an approval and `agents.RESTART_SENTENCE` stays on the result page of the push, on the setup page, and on the page Study until all are approved (`freeze_pages.approval_notice`, new). It is a note and no control: Prepare, Calibrate, Run and Reproduce stay pressable, and the Gate and Coding parts keep their refusal.
 - The review of the interface (2026-12-13), fifteen findings:
