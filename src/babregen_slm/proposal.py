@@ -11,29 +11,41 @@ or an attribute file that pi wrote would otherwise make git run a program of pi'
 
 `collect` reads that copy with the code of this module only. It walks the files without
 following a link, compares every file with the blob of the base commit, and builds the
-difference with `difflib` from the bytes. Git runs only in the clone, as ``git ls-tree`` and
-``git cat-file`` with an explicit git directory (`babregen_slm.pi.run_git`). `refusals` says
-why a proposal must not be applied. `apply` copies exactly the bytes that `collect` read and
-hashed, all files or none, and commits nothing. Whoever applies passes the digest that the
-person saw, and `apply` is given a proposal that was collected again, so that a proposal that
-changed after the page was shown is not applied.
+difference with `difflib` from the bytes. Git runs only in the clone, as ``git ls-tree``,
+``git cat-file`` and ``git check-ignore`` with an explicit git directory and work tree
+(`babregen_slm.pi.run_git`). `refusals` says why a proposal must not be applied. `apply`
+copies exactly the bytes that `collect` read and hashed, all files or none, and commits
+nothing. Whoever applies passes the digest that the person saw, and `apply` is given a
+proposal that was collected again, so that a proposal that changed after the page was shown is
+not applied.
+
+The root of the copy is the one directory that `make_worktree` made. Its device and inode are
+kept in a record next to it, outside the directories that pi may write in, and every entry
+point that touches the copy (`collect`, `apply`, `remove_worktree`) looks at the root without
+following a link and requires that directory (`check_root`). What may be applied is text only,
+never a path that the clone ignores, never a path with a control character in its name, and
+the page shows the mode of every file whose mode is not 100644.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import stat
 import unicodedata
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from difflib import unified_diff
 from pathlib import Path, PurePosixPath
 
-from babregen_slm.pi import PiError, run_git, wipe
+from babregen_slm.pi import PiError, run_git, shown_name, wipe
 
 __all__ = [
     "FORBIDDEN",
+    "MAX_DEPTH",
     "MAX_DIFF",
+    "MAX_ENTRIES",
     "MAX_FILE",
     "MAX_FILES",
     "MAX_TOTAL",
@@ -41,7 +53,10 @@ __all__ = [
     "Proposal",
     "Violation",
     "apply",
+    "check_root",
     "collect",
+    "describe",
+    "executable",
     "make_worktree",
     "refusals",
     "remove_worktree",
@@ -70,27 +85,14 @@ MAX_TREE = 512 << 20
 """The most bytes of the project that are copied for pi."""
 
 MAX_ENTRIES = 50_000
-"""The most files and links that a work tree may hold."""
+"""The most entries (files, links and directories) that a work tree may hold."""
+
+MAX_DEPTH = 64
+"""The most levels of directories below the root of a work tree."""
 
 _SYMLINK, _SUBMODULE = "120000", "160000"
 _FILE, _EXECUTABLE = "100644", "100755"
 _KIND = {"A": "new", "M": "changed", "D": "deleted"}
-
-_TEXT_SUFFIXES = (
-    ".py",
-    ".toml",
-    ".md",
-    ".qmd",
-    ".txt",
-    ".cfg",
-    ".ini",
-    ".yml",
-    ".yaml",
-    ".json",
-    ".sh",
-)
-"""The endings of a name that is read as text: a file with one of them, or with none, that
-git or the decoder takes for binary is refused, not shown as binary."""
 
 _STEERING = (
     "regen/agents.toml",
@@ -101,6 +103,13 @@ _STEERING = (
     "regen/ui.toml",
     "regen/architecture.toml",
 )
+_STEERING_NAMES = (
+    "makefile", "gnumakefile", "justfile", "tox.ini", "setup.cfg", ".envrc",
+    ".pre-commit-config.yaml", "package.json", ".gitlab-ci.yml",
+)  # fmt: skip
+_STEERING_DIRECTORIES = (".github", ".vscode", ".idea")
+_TOOL_DIRECTORIES = (".venv", "node_modules", "__pycache__", ".tox", ".nox", ".direnv")
+"""The directories of tools, below which a proposal never writes, ignored or not."""
 
 
 class Violation(PiError):
@@ -117,8 +126,8 @@ class Change:
         kind (str): ``new``, ``changed`` or ``deleted``.
         mode (str): The git mode of the file in the work tree; ``000000`` for a deleted one.
         old_mode (str): The git mode in the base commit; ``000000`` for a new one.
-        binary (bool): Whether the file is not text (not UTF-8, or holds a NUL): the page
-            names it only.
+        binary (bool): Whether the new content of the file is not text (not UTF-8, or holds
+            a NUL). Such a file is refused, and the page names it only.
         base_id (str): The id of the blob in the base commit; ``""`` for a new file.
         size (int): The bytes of the file in the worktree.
     """
@@ -139,14 +148,16 @@ class Proposal:
     Attributes:
         changes (tuple[Change, ...]): The files, in path order.
         diff (str): The difference as text, with every control character made visible
-            (`visible`); a binary file is named only. Empty if it is too long.
+            (`visible`) and every name made visible (`shown_name`); a binary file is named
+            only. Empty if it is too long.
         digest (str): A SHA-256 over the base commit and, for every change, its path, kind,
             mode and the SHA-256 of its bytes, so that it differs if any byte differs.
         data (dict[str, bytes]): The bytes of every new or changed file, as they were read
             once and hashed. `apply` writes these bytes and reads the work tree no more.
         problems (tuple[str, ...]): Why the proposal cannot be applied, found while it was
-            read: a file that is too large or looks like text and is not, a link, a path
-            that git reads as a git file, a difference that is too long.
+            read: a file that is too large or is not text, a binary file that became text, a
+            link, a path that git reads as a git file, a difference that is too long. Names
+            in them are made visible.
         diff_chars (int): The characters of the difference before it was dropped.
         seen (bool): Whether a control character was made visible in the difference or in a
             name.
@@ -219,29 +230,38 @@ def _forbidden(rel: str) -> str:
     return ""
 
 
-def steering(paths: list[str]) -> list[str]:
+def steering(paths: list[str], executable: Collection[str] = ()) -> list[str]:
     """The paths among `paths` (below the project) that change what later steps run or
     check: the agents, the dependencies, the tests, every Python file, the files that git
-    and the interface read, the architecture and the unit records."""
+    and the interface read, the architecture and the unit records, the files that a tool
+    runs (``Makefile``, ``tox.ini``, ``setup.cfg``, ``package.json``, ``.envrc``, ``.env*``,
+    ``*.pth``, ``sitecustomize*``, ``usercustomize*``, the configuration of pre-commit, of
+    the CI and of the editors, shell scripts, ``Dockerfile*``), and every path in
+    `executable`, a file with an executable mode."""
     found = []
     for path in paths:
         parts = _folded(path)
         joined = "/".join(parts)
+        name = parts[-1]
         if (
             joined in _STEERING
+            or path in executable
             or joined.endswith(".py")
-            or parts[-1] in (".gitattributes", ".gitmodules", ".gitignore")
-            or "tests" in parts[:-1]
+            or name in (".gitattributes", ".gitmodules", ".gitignore", *_STEERING_NAMES)
+            or name.startswith((".env", "sitecustomize", "usercustomize", "dockerfile"))
+            or name.endswith((".pth", ".sh"))
+            or any(d in parts[:-1] for d in ("tests", *_STEERING_DIRECTORIES))
             or joined.startswith("regen/units/")
         ):
             found.append(path)
     return found
 
 
-def _text_name(path: str) -> bool:
-    name = PurePosixPath(path).name.lower()
-    suffix = PurePosixPath(name).suffix
-    return not suffix or suffix in _TEXT_SUFFIXES
+def executable(found: Proposal) -> frozenset[str]:
+    """The paths in the repository of the files of `found` that have an executable mode."""
+    return frozenset(
+        c.path for c in found.changes if c.kind != "deleted" and c.mode == _EXECUTABLE
+    )
 
 
 # --- the objects of the clone --------------------------------------------------------------
@@ -307,9 +327,44 @@ def _blobs(git_dir: Path, ids: list[str]) -> dict[str, bytes]:
 # --- the copy of the project ---------------------------------------------------------------
 
 
+def _record_of(worktree: Path) -> Path:
+    """The record of the root of `worktree`: a file next to it, and so outside the four
+    directories that pi may write in."""
+    return worktree.with_name(worktree.name + ".identity")
+
+
+def check_root(worktree: Path) -> None:
+    """Require that the root of `worktree` is the real directory that `make_worktree` made.
+
+    The root is looked at without following a link, and its device and inode must equal
+    those in the record that `make_worktree` wrote next to it. Code in the sandbox that
+    replaces the root by a link, or by another directory, is found here.
+
+    Raises:
+        Violation: If the root is gone, is a link or no directory, is another directory
+            than the one that was made, or has no record.
+    """
+    try:
+        info = os.lstat(worktree)
+    except OSError as exc:
+        raise Violation(f"the work tree cannot be looked at: {exc.strerror}") from exc
+    try:
+        record = json.loads(_record_of(worktree).read_text("utf-8"))
+        wanted = (int(record["dev"]), int(record["ino"]))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise Violation("the record of the root of the work tree is missing") from exc
+    if not stat.S_ISDIR(info.st_mode) or (info.st_dev, info.st_ino) != wanted:
+        raise Violation(
+            "the root of the work tree is not the directory that was made for pi: it was "
+            "replaced by a link or by another directory"
+        )
+
+
 def remove_worktree(worktree: Path) -> None:
-    """Remove the work tree of pi: a plain removal of the directory, however pi left it."""
+    """Remove the work tree of pi and the record of its root, however pi left it. A root
+    that was replaced by a link is unlinked and the link is not followed."""
     wipe(worktree)
+    _record_of(worktree).unlink(missing_ok=True)
 
 
 def _safe_parts(path: str) -> list[str]:
@@ -350,6 +405,12 @@ def make_worktree(git_dir: Path, prefix: str, worktree: Path) -> str:
     if sum(b.size for b in files.values()) > MAX_TREE:
         raise PiError(f"the project is larger than {MAX_TREE >> 20} MiB")
     worktree.mkdir(parents=True, exist_ok=True, mode=0o700)
+    made = os.lstat(worktree)
+    if not stat.S_ISDIR(made.st_mode):
+        raise PiError("the work tree was replaced while it was made")
+    _record_of(worktree).write_text(
+        json.dumps({"dev": made.st_dev, "ino": made.st_ino}) + "\n", "utf-8"
+    )
     ordered = sorted(files.items(), key=lambda item: item[1].mode == _SYMLINK)
     wanted = sorted({b.id for b in files.values()})
     content = _blobs(git_dir, wanted)
@@ -392,16 +453,33 @@ class _Seen:
     target: str = ""
 
 
-def _read(path: Path, algorithm: str) -> _Seen:
-    """One regular file, read once: its blob id, its SHA-256 and, up to `MAX_FILE`, its bytes."""
+def _read(path: Path, algorithm: str, old_size: int | None) -> _Seen:
+    """One regular file, read once: its blob id, its SHA-256 and, up to `MAX_FILE`, its bytes.
+
+    A file larger than `MAX_FILE` is not read, unless it is exactly as large as the file of
+    the base commit that it may be equal to: then it is hashed, to learn that it is that
+    file, and its bytes are not kept. The size is taken from the descriptor, before a byte
+    is read.
+    """
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError as exc:
-        raise Violation(f"{path.name} cannot be read: {exc.strerror}") from exc
-    with os.fdopen(descriptor, "rb") as handle:
-        info = os.fstat(handle.fileno())
+        raise Violation(
+            f"{shown_name(path.name)} cannot be read: {exc.strerror}"
+        ) from exc
+    try:
+        info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode):
+            os.close(descriptor)
             return _Seen("other")
+        mode = _EXECUTABLE if info.st_mode & 0o111 else _FILE
+        if info.st_size > MAX_FILE and info.st_size != old_size:
+            os.close(descriptor)
+            return _Seen("file", mode, info.st_size)
+    except BaseException:
+        os.close(descriptor)
+        raise
+    with os.fdopen(descriptor, "rb") as handle:
         blob = hashlib.new(algorithm, b"blob %d\0" % info.st_size)
         whole = hashlib.sha256()
         kept: list[bytes] = []
@@ -413,10 +491,10 @@ def _read(path: Path, algorithm: str) -> _Seen:
             if total <= MAX_FILE:
                 kept.append(chunk)
         if total != info.st_size:
-            raise Violation(f"{path.name} changed while it was read")
+            raise Violation(f"{shown_name(path.name)} changed while it was read")
     return _Seen(
         "file",
-        _EXECUTABLE if info.st_mode & 0o111 else _FILE,
+        mode,
         total,
         blob.hexdigest(),
         whole.hexdigest(),
@@ -424,14 +502,24 @@ def _read(path: Path, algorithm: str) -> _Seen:
     )
 
 
-def _walk(worktree: Path, algorithm: str) -> dict[str, _Seen]:
+def _walk(worktree: Path, algorithm: str, sizes: Mapping[str, int]) -> dict[str, _Seen]:
     """Every file and link of the work tree, without following a link. A git directory or
-    file anywhere is a `Violation`, and so is a tree of more than `MAX_ENTRIES` entries.
+    file anywhere is a `Violation`, and so is a tree of more than `MAX_ENTRIES` entries
+    (directories count), one deeper than `MAX_DEPTH` levels, and a root that is not the
+    directory that was made, now or when the walk ends.
+
+    Args:
+        worktree: The root.
+        algorithm: How the repository names its blobs.
+        sizes: Path to the size of the blob in the base commit, so that a file as large as
+            its old self can be recognised without keeping it.
     """
+    check_root(worktree)
     seen: dict[str, _Seen] = {}
-    stack = [(worktree, "")]
+    count = 0
+    stack = [(worktree, "", 0)]
     while stack:
-        directory, rel = stack.pop()
+        directory, rel, depth = stack.pop()
         try:
             with os.scandir(directory) as entries:
                 listed = sorted(entries, key=lambda e: e.name)
@@ -441,19 +529,25 @@ def _walk(worktree: Path, algorithm: str) -> dict[str, _Seen]:
             path = rel + os.fsdecode(entry.name)
             if _is_git(entry.name):
                 raise Violation(
-                    f"{path} is a git directory or file, and pi must leave none in its work tree"
+                    f"{shown_name(path)} is a git directory or file, and pi must leave none in its work tree"
                 )
+            count += 1
+            if count > MAX_ENTRIES:
+                raise Violation(f"the work tree holds more than {MAX_ENTRIES} entries")
             info = entry.stat(follow_symlinks=False)
             if stat.S_ISDIR(info.st_mode):
-                stack.append((Path(entry.path), path + "/"))
+                if depth + 1 > MAX_DEPTH:
+                    raise Violation(
+                        f"{shown_name(path)} lies deeper than {MAX_DEPTH} levels of directories"
+                    )
+                stack.append((Path(entry.path), path + "/", depth + 1))
             elif stat.S_ISLNK(info.st_mode):
                 seen[path] = _Seen("link", _SYMLINK, target=os.readlink(entry.path))
             elif stat.S_ISREG(info.st_mode):
-                seen[path] = _read(Path(entry.path), algorithm)
+                seen[path] = _read(Path(entry.path), algorithm, sizes.get(path))
             else:
                 seen[path] = _Seen("other")
-            if len(seen) > MAX_ENTRIES:
-                raise Violation(f"the work tree holds more than {MAX_ENTRIES} files")
+    check_root(worktree)
     return seen
 
 
@@ -491,11 +585,13 @@ def collect(worktree: Path, git_dir: Path, base: str, prefix: str) -> Proposal:
         prefix: The path of the project in its repository, with a trailing slash, or ``""``.
 
     Raises:
-        Violation: If the work tree holds a git directory or file or cannot be read.
+        Violation: If the work tree holds a git directory or file, cannot be read, is too
+            large or too deep, or its root is not the directory that was made.
         PiError: If git cannot read the clone.
     """
+    check_root(worktree)
     old, algorithm = _tree(git_dir, base, prefix)
-    here = _walk(worktree, algorithm)
+    here = _walk(worktree, algorithm, {p: b.size for p, b in old.items()})
     problems: list[str] = []
     changes: list[Change] = []
     data: dict[str, bytes] = {}
@@ -506,7 +602,7 @@ def collect(worktree: Path, git_dir: Path, base: str, prefix: str) -> Proposal:
             changes.append(Change(path, "deleted", "000000", was.mode, False, was.id))
             continue
         if now.kind == "other":
-            problems.append(f"{path} is no regular file or link.")
+            problems.append(f"{shown_name(path)} is no regular file or link.")
             continue
         if (
             was is not None
@@ -550,7 +646,7 @@ def collect(worktree: Path, git_dir: Path, base: str, prefix: str) -> Proposal:
             )
         )
         if now.data is None:
-            problems.append(f"{path} is larger than {MAX_FILE >> 20} MiB.")
+            problems.append(f"{shown_name(path)} is larger than {MAX_FILE >> 20} MiB.")
         else:
             data[path] = now.data
     problems += _structure(changes, here, sum(len(d) for d in data.values()))
@@ -578,23 +674,24 @@ def collect(worktree: Path, git_dir: Path, base: str, prefix: str) -> Proposal:
 
 
 def _structure(changes: list[Change], here: dict[str, _Seen], total: int) -> list[str]:
-    """The problems of the whole: too many files or bytes, a file that looks like text and
-    is not, a link, a name that is no UTF-8."""
+    """The problems of the whole: too many bytes, a file that is not text (binary files are
+    never applied through the coach), a name that is no UTF-8."""
     problems = []
     if total > MAX_TOTAL:
         problems.append(
             f"The files of the proposal together hold more than {MAX_TOTAL >> 20} MiB."
         )
     for change in changes:
-        if change.kind != "deleted" and change.binary and _text_name(change.path):
+        shown = shown_name(change.path)
+        if change.kind != "deleted" and change.binary:
             problems.append(
-                f"{change.path} has the name of a text file and is not valid UTF-8 text "
-                "or holds a NUL character, so it cannot be shown. It is refused."
+                f"{shown} is not text (not valid UTF-8, or it holds a NUL character), and "
+                "binary files are not applied through the coach."
             )
         try:
             change.path.encode("utf-8")
         except UnicodeEncodeError:
-            problems.append(f"{change.path!r} is no valid UTF-8 name.")
+            problems.append(f"{shown} is no valid UTF-8 name.")
     return problems
 
 
@@ -606,7 +703,14 @@ def _difference(
     problems: list[str],
 ) -> tuple[str, int, bool]:
     """The text of the difference of `changes`, made visible, and its length before it was
-    dropped for being too long, and whether a character was made visible."""
+    dropped for being too long, and whether a character was made visible.
+
+    What is shown is decided from the new content: new text is shown in full, also over a
+    file that was binary (which is then a problem, and the proposal is refused); a file whose
+    new content is binary is named only; a deleted binary file is named. Every file name goes
+    through `shown_name`, so that no name can make a line of the difference. Every new or
+    changed file whose mode is not 100644 has a line with its mode.
+    """
     wanted = sorted(
         {
             c.base_id
@@ -624,24 +728,40 @@ def _difference(
             or old.get(change.path, _Blob("", "", 0)).mode == _SYMLINK
         ):
             continue
-        after = data.get(change.path, b"")
+        name = shown_name(change.path)
+        deleted = change.kind == "deleted"
+        if not deleted and change.path not in data:
+            continue  # larger than the cap: a problem already
         was = before.get(change.base_id, b"") if change.base_id else b""
         if change.base_id and change.base_id not in before:
             problems.append(
-                f"{change.path} is larger than {MAX_FILE >> 20} MiB in the base commit."
+                f"{name} is larger than {MAX_FILE >> 20} MiB in the base commit."
             )
             continue
-        if change.binary or not _is_text(was):
-            out.append(f"Binary file {change.path} {change.kind} (not shown)\n")
+        if change.binary or (deleted and not _is_text(was)):
+            out.append(f"Binary file {name} {change.kind} (not shown)\n")
             continue
-        if change.mode != change.old_mode and change.kind == "changed":
-            out.append(f"{change.path}: mode {change.old_mode} to {change.mode}\n")
+        old_text = was.decode() if _is_text(was) else ""
+        if change.base_id and not _is_text(was) and not deleted:
+            problems.append(
+                f"{name} was a binary file and is now text. A proposal never turns a "
+                "binary file into a text file."
+            )
+            out.append(f"{name}: was a binary file, its new text is shown whole\n")
+        if not deleted:
+            if change.kind == "new":
+                if change.mode != _FILE:
+                    out.append(f"{name}: new file, mode {change.mode}\n")
+            elif change.mode != change.old_mode:
+                out.append(f"{name}: mode {change.old_mode} to {change.mode}\n")
+            elif change.mode != _FILE:
+                out.append(f"{name}: mode {change.mode}\n")
         out.extend(
             unified_diff(
-                _lines(was.decode()),
-                _lines(after.decode()),
-                f"a/{change.path}" if change.kind != "new" else "/dev/null",
-                f"b/{change.path}" if change.kind != "deleted" else "/dev/null",
+                _lines(old_text),
+                _lines("" if deleted else data[change.path].decode()),
+                f"a/{name}" if change.kind != "new" else "/dev/null",
+                f"b/{name}" if not deleted else "/dev/null",
             )
         )
         if out and not out[-1].endswith("\n"):
@@ -668,8 +788,70 @@ def _top(root: Path, prefix: str) -> Path:
     return top
 
 
+def _bad_name(path: str) -> str:
+    """What is wrong with the name `path`, or ``""``: a control character (C0, C1, DEL), a
+    format character (a sign of direction, a space of no width), a line or paragraph
+    separator or a lone surrogate in it, or a space at the start or end of a part."""
+    for part in path.split("/"):
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in part):
+            return "a control, direction or zero-width character"
+        if part != part.strip():
+            return "a space at the start or the end of a part"
+    return ""
+
+
+def _ignored(top: Path, git_dir: Path, paths: list[str]) -> tuple[set[str], str]:
+    """Which of `paths` the clone ignores, by ``git check-ignore`` run in the clone with
+    its git directory and work tree named. Never run in the copy. The second value is a
+    sentence if git could not say."""
+    if not paths:
+        return set(), ""
+    stdin = b"".join(p.encode("utf-8", "surrogateescape") + b"\0" for p in paths)
+    try:
+        done = run_git(
+            top, "check-ignore", "-z", "--stdin",
+            git_dir=git_dir, work_tree=top, stdin=stdin, check=False,
+        )  # fmt: skip
+    except PiError as exc:
+        return set(), f"git could not say which paths the project ignores: {exc}"
+    if done.returncode not in (0, 1):
+        said = done.stderr.decode("utf-8", "replace").strip()
+        return (
+            set(),
+            f"git could not say which paths the project ignores: {shown_name(said)}",
+        )
+    listed = done.stdout.decode("utf-8", "surrogateescape").split("\0")
+    return {p for p in listed if p}, ""
+
+
+def _file_above(target: Path, top: Path) -> Path | None:
+    """The first existing parent of `target` below `top` that is no directory, or ``None``."""
+    for parent in target.parents:
+        if parent == top or top not in parent.parents:
+            return None
+        try:
+            info = os.lstat(parent)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISDIR(info.st_mode) or (
+            stat.S_ISLNK(info.st_mode) and parent.is_dir()
+        ):
+            return None
+        return parent
+    return None
+
+
 def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list[str]:
     """Why `proposal` must not be applied to the clone, one sentence for each reason.
+
+    Every name in a sentence goes through `shown_name`. Besides what `collect` found, a
+    proposal is refused for a path outside the project, a git path, a path below
+    ``regen/runs`` or ``regen/decisions``, one that resolves there, a name with a control,
+    direction or zero-width character or a space at the edge of a part, a path below the
+    directory of a tool (``.venv``, ``node_modules``, ``__pycache__``, ``.tox``, ``.nox``,
+    ``.direnv``), a path that the clone ignores, a link or a submodule, a file of the clone
+    that would become a directory and the reverse, and a target that changed in the clone
+    since the copy was made.
 
     Args:
         proposal: What `collect` found.
@@ -690,9 +872,15 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
     top = _top(root, prefix)
     project = root.resolve()
     guarded = {git_dir.resolve(), (top / ".git").resolve()}
+    clear: list[str] = []
     for change in proposal.changes:
         path = change.path
-        shown = visible(path)[0]
+        shown = shown_name(path)
+        if bad := _bad_name(path):
+            found.append(
+                f"{shown} has {bad} in its name, which a proposal never changes."
+            )
+            continue
         if prefix and not path.startswith(prefix):
             found.append(f"{shown} lies outside the project.")
             continue
@@ -713,6 +901,11 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
             continue
         if name := _forbidden(rel):
             found.append(f"{shown} lies below {name}/, which a proposal never changes.")
+            continue
+        if tool := next((p for p in pure.parts if _fold(p) in _TOOL_DIRECTORIES), None):
+            found.append(
+                f"{shown} lies below {shown_name(tool)}/, a directory of a tool, which a proposal never changes."
+            )
             continue
         target = top / path
         resolved = target.parent.resolve()
@@ -737,6 +930,12 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
         if target.is_symlink() or target.is_dir():
             found.append(f"{shown} is a symbolic link or a directory in the project.")
             continue
+        if (above := _file_above(target, top)) is not None:
+            found.append(
+                f"{shown} would turn {shown_name(above.relative_to(top).as_posix())}, a "
+                "file of the project, into a directory."
+            )
+            continue
         now = (
             _blob_id(target.read_bytes(), proposal.algorithm)
             if target.is_file()
@@ -746,13 +945,43 @@ def refusals(proposal: Proposal, root: Path, prefix: str, git_dir: Path) -> list
             found.append(
                 f"{shown} changed in the project since the worktree was made, and a change of your own would be lost."
             )
+            continue
+        if change.kind != "deleted":
+            clear.append(path)
+    ignored, said = _ignored(top, git_dir, clear)
+    if said:
+        found.append(said)
+    found += [
+        f"{shown_name(p)} is ignored by git in the project, and a proposal never changes an ignored path."
+        for p in clear
+        if p in ignored
+    ]
     return found
 
 
+def _restore(target: Path, content: bytes, mode: int) -> None:
+    """Put the bytes and the mode that `target` had back."""
+    target.write_bytes(content)
+    target.chmod(mode & 0o7777)
+
+
 def apply(
-    proposal: Proposal, shown: str, root: Path, prefix: str, git_dir: Path
+    proposal: Proposal,
+    shown: str,
+    root: Path,
+    prefix: str,
+    git_dir: Path,
+    worktree: Path,
 ) -> tuple[list[str], list[str]]:
-    """Write the files of `proposal` into the clone, all or none.
+    """Write the files of `proposal` into the clone, all or none, in two phases.
+
+    The first phase decides: the root of the copy is still the one that was made, the digest
+    is the one that the person saw, and `refusals` finds nothing, which includes that no
+    file would become a directory and no directory a file. Then every new content is written
+    to a file next to its target, so that a full disk stops the work before any target is
+    touched. The second phase replaces and deletes the targets. If it fails, each file that
+    was touched is put back in a try of its own, the directories that were made are removed,
+    and a file that cannot be put back is reported.
 
     The bytes written are the bytes in `proposal.data`, which `collect` read once and
     hashed: the work tree is not read again.
@@ -763,12 +992,19 @@ def apply(
         root: The project root in the clone.
         prefix: The path of the project in its repository, with a trailing slash, or ``""``.
         git_dir: The git directory of the clone.
+        worktree: The work tree that `proposal` was collected from.
 
     Returns:
         tuple[list[str], list[str]]: The reasons for a refusal, in which case nothing was
         written; otherwise an empty list and the paths in the repository that were written
         or deleted.
+
+    Raises:
+        Violation: If the root of the copy is not the directory that was made.
+        PiError: If a write failed and a file could not be put back.
+        OSError: If a write failed and everything was put back.
     """
+    check_root(worktree)
     if proposal.digest != shown:
         return [
             "The proposal is not the one that the page showed: it changed after that."
@@ -776,46 +1012,120 @@ def apply(
     if reasons := refusals(proposal, root, prefix, git_dir):
         return reasons, []
     top = _top(root, prefix)
-    saved: list[tuple[Path, bytes | None, int]] = []
+    saved: dict[Path, tuple[bytes, int] | None] = {}
+    for change in proposal.changes:
+        target = top / change.path
+        saved[target] = (
+            (target.read_bytes(), target.stat().st_mode) if target.exists() else None
+        )
     made: list[Path] = []
-    parts: list[Path] = []
+    parts: dict[Path, Path] = {}
+    touched: list[Path] = []
     done: list[str] = []
     try:
         for change in proposal.changes:
+            if change.kind == "deleted":
+                continue
             target = top / change.path
-            if target.exists():
-                saved.append((target, target.read_bytes(), target.stat().st_mode))
-            else:
-                saved.append((target, None, 0))
+            for parent in reversed(target.relative_to(top).parents):
+                if not (top / parent).exists():
+                    (top / parent).mkdir()
+                    made.append(top / parent)
+            part = target.with_name(f".{target.name}.proposal")
+            parts[target] = part
+            descriptor = os.open(
+                part,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o755 if change.mode == _EXECUTABLE else 0o644,
+            )
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(proposal.data[change.path])
+        for change in proposal.changes:
+            target = top / change.path
+            touched.append(target)
             if change.kind == "deleted":
                 target.unlink()
             else:
-                for parent in reversed(target.relative_to(top).parents):
-                    if not (top / parent).exists():
-                        (top / parent).mkdir()
-                        made.append(top / parent)
-                part = target.with_name(f".{target.name}.proposal")
-                parts.append(part)
-                descriptor = os.open(
-                    part,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    0o755 if change.mode == _EXECUTABLE else 0o644,
-                )
-                with os.fdopen(descriptor, "wb") as handle:
-                    handle.write(proposal.data[change.path])
-                os.replace(part, target)
+                os.replace(parts[target], target)
+                del parts[target]
             done.append(change.path)
-    except BaseException:
-        for part in parts:
-            part.unlink(missing_ok=True)
-        for target, content, mode in reversed(saved):
-            if content is None:
-                target.unlink(missing_ok=True)
-            else:
-                target.write_bytes(content)
-                target.chmod(mode)
-        for directory in reversed(made):
-            if not any(directory.iterdir()):
-                directory.rmdir()
+    except BaseException as failure:
+        failed = _roll_back(parts.values(), touched, saved, made, top)
+        if failed:
+            raise PiError(
+                "the proposal could not be applied, and these files could not be put "
+                "back: " + ", ".join(failed)
+            ) from failure
         raise
     return [], done
+
+
+def _roll_back(
+    parts: Collection[Path],
+    touched: list[Path],
+    saved: Mapping[Path, tuple[bytes, int] | None],
+    made: list[Path],
+    top: Path,
+) -> list[str]:
+    """Undo a failed `apply`: remove the files that wait to be moved, put every touched file
+    back, each in a try of its own, and remove the directories that were made, deepest first.
+
+    Returns:
+        list[str]: The names of what could not be put back, made visible.
+    """
+    failed: list[str] = []
+    for part in parts:
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            failed.append(shown_name(part.relative_to(top).as_posix()))
+    for target in reversed(touched):
+        try:
+            before = saved[target]
+            if before is None:
+                target.unlink(missing_ok=True)
+            else:
+                _restore(target, *before)
+        except OSError:
+            failed.append(shown_name(target.relative_to(top).as_posix()))
+    for directory in reversed(made):
+        try:
+            directory.rmdir()
+        except OSError:
+            if directory.exists() and not any(directory.iterdir()):
+                failed.append(shown_name(directory.relative_to(top).as_posix()))
+    return failed
+
+
+# --- what the page shows -------------------------------------------------------------------
+
+
+def describe(
+    found: Proposal, root: Path, prefix: str, git_dir: Path
+) -> dict[str, object]:
+    """The record that the page of the coach shows, made once, when the turn ends.
+
+    The page reads this record and never the copy, so that a request for the page walks
+    nothing and discards nothing. The values are plain text and numbers (JSON), with names
+    as they are: the page makes them visible when it prints them.
+
+    Returns:
+        dict[str, object]: ``digest``, ``count``, ``diff``, ``seen`` (whether a character
+        was made visible), ``files`` (path, kind and mode of each change), ``steering``
+        (the paths below the project that change what later steps run or check) and
+        ``reasons`` (what `refusals` says; empty if the proposal may be applied).
+    """
+    own = [c.path[len(prefix) :] for c in found.changes if c.path.startswith(prefix)]
+    modes = {c.path[len(prefix) :] for c in found.changes if c.mode == _EXECUTABLE}
+    return {
+        "digest": found.digest,
+        "count": found.count,
+        "diff": found.diff,
+        "seen": found.seen or any(shown_name(c.path) != c.path for c in found.changes),
+        "files": [
+            {"path": c.path, "kind": c.kind, "mode": c.mode, "binary": c.binary}
+            for c in found.changes
+        ],
+        "steering": steering(own, modes),
+        "reasons": refusals(found, root, prefix, git_dir),
+    }

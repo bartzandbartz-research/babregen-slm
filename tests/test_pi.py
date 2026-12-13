@@ -15,6 +15,7 @@ import inspect
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -125,7 +126,7 @@ def test_the_tools_of_the_start_line_are_exactly_read_write_and_edit(tmp_path):
     argv = line(tmp_path)
     assert argv[argv.index("--tools") + 1] == "read,write,edit"
     assert argv.count("--tools") == 1
-    assert "bash" not in " ".join(argv)
+    assert "bash" not in " ".join(argv[3:])  # the profile names the shell: to deny it
 
 
 def test_the_start_line_switches_off_everything_beyond_the_three_tools(tmp_path):
@@ -228,11 +229,11 @@ def test_nothing_but_a_prompt_and_an_abort_is_ever_written_to_pi(message):
 
 def test_a_prompt_and_an_abort_are_written_as_one_line_each():
     sink = Sink()
-    pi.send(sink, {"id": "t", "type": "prompt", "message": "line one\nline two  "})
+    pi.send(sink, {"id": "t", "type": "prompt", "message": "line one\nline two \u2028"})
     pi.send(sink, {"type": "abort"})
     lines = sink.data.split(b"\n")
     assert len(lines) == 3 and lines[2] == b""
-    assert json.loads(lines[0])["message"] == "line one\nline two  "
+    assert json.loads(lines[0])["message"] == "line one\nline two \u2028"
 
 
 def test_the_shell_command_of_pi_is_named_in_no_other_place_of_the_module():
@@ -838,3 +839,239 @@ def test_a_missing_or_broken_record_stops_nothing(tmp_path):
     assert pi.recover(base) is False
     (base / "process.json").write_text("not json")
     assert pi.recover(base) is False and not (base / "process.json").exists()
+
+
+# -- the removal of a tree that a program built
+
+
+def deep_tree(root: Path, levels: int, name: str = "d" * 100) -> None:
+    """`levels` nested directories, made through one descriptor, so that no path is longer
+    than the system allows to be named at once."""
+    root.mkdir()
+    descriptor = os.open(root, os.O_RDONLY)
+    for _ in range(levels):
+        os.mkdir(name, dir_fd=descriptor)
+        inner = os.open(name, os.O_RDONLY, dir_fd=descriptor)
+        os.close(descriptor)
+        descriptor = inner
+    with os.fdopen(
+        os.open("leaf", os.O_WRONLY | os.O_CREAT, 0o644, dir_fd=descriptor), "w"
+    ) as leaf:
+        leaf.write("x")
+    os.close(descriptor)
+
+
+def test_a_tree_300_levels_deep_with_long_names_is_removed(tmp_path):
+    """Seen to fail: a path of 30000 characters made every call by path answer "File name
+    too long", and the removal failed for good."""
+    root = tmp_path / "deep"
+    deep_tree(root, 300)
+    pi.wipe(root)
+    assert not root.exists()
+
+
+def test_a_read_only_directory_and_one_with_no_permission_are_removed(tmp_path):
+    root = tmp_path / "tree"
+    (root / "ro" / "inner").mkdir(parents=True)
+    (root / "ro" / "f").write_text("x")
+    (root / "none").mkdir()
+    (root / "none" / "g").write_text("x")
+    (root / "ro" / "inner").chmod(0o500)
+    (root / "ro").chmod(0o500)
+    (root / "none").chmod(0)
+    pi.wipe(root)
+    assert not root.exists()
+
+
+def test_a_link_inside_the_tree_is_removed_as_a_link_and_its_target_is_not_touched(
+    tmp_path,
+):
+    other = tmp_path / "other"
+    (other / "locked").mkdir(parents=True)
+    (other / "locked" / "precious").write_text("keep")
+    (other / "locked").chmod(0o500)
+    root = tmp_path / "tree"
+    root.mkdir()
+    (root / "to-other").symlink_to(other)
+    (root / "to-file").symlink_to(other / "locked" / "precious")
+    try:
+        pi.wipe(root)
+        assert not root.exists()
+        assert (other / "locked" / "precious").read_text() == "keep"
+        assert (other / "locked").stat().st_mode & 0o777 == 0o500
+    finally:
+        (other / "locked").chmod(0o700)
+
+
+def test_a_file_that_cannot_be_removed_is_reported_by_its_path_and_the_rest_goes(
+    tmp_path,
+):
+    root = tmp_path / "tree"
+    root.mkdir()
+    stuck = root / "stuck.txt"
+    stuck.write_text("x")
+    (root / "other.txt").write_text("x")
+    subprocess.run(["chflags", "uchg", str(stuck)], check=True)
+    try:
+        with pytest.raises(pi.PiError, match="stuck.txt"):
+            pi.wipe(root)
+        assert not (root / "other.txt").exists()
+    finally:
+        subprocess.run(["chflags", "nouchg", str(stuck)], check=True)
+    pi.wipe(root)
+    assert not root.exists()
+
+
+def test_a_link_at_the_root_is_unlinked_and_not_followed(tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "precious").write_text("keep")
+    link = tmp_path / "link"
+    link.symlink_to(other)
+    pi.wipe(link)
+    assert not link.is_symlink() and (other / "precious").read_text() == "keep"
+    pi.wipe(tmp_path / "nothing")  # nothing there: nothing to do
+
+
+@pytest.mark.parametrize("what", ["link", "dangling", "file"])
+def test_prepare_makes_real_directories_whatever_a_program_left_in_their_place(
+    tmp_path, what
+):
+    base = tmp_path / "state" / "pi"
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "precious").write_text("keep")
+    pi.prepare(base, "http://127.0.0.1:1234", "m", None)
+    for name in ("agent", "home", "tmp"):
+        pi.wipe(base / name)
+        if what == "link":
+            (base / name).symlink_to(other)
+        elif what == "dangling":
+            (base / name).symlink_to(tmp_path / "nowhere")
+        else:
+            (base / name).write_text("x")
+    made = pi.prepare(base, "http://127.0.0.1:1234", "m", None)
+    for directory in (made.agent, made.home, made.tmp):
+        assert directory.is_dir() and not directory.is_symlink()
+    assert (other / "precious").read_text() == "keep"
+
+
+# -- a deeply nested line is an invalid line
+
+
+@needs_sandbox
+def test_a_line_that_nests_deeper_than_the_parser_allows_is_an_invalid_line(
+    tmp_path, runner
+):
+    """Seen to fail: the turn raised ``RecursionError``."""
+    session, _ = start(runner, tmp_path, mode="deep")
+    try:
+        turn = session.run_turn(
+            "x", 30, tmp_path / "pi" / "worktree", tmp_path / "pi" / "worktree"
+        )
+    finally:
+        session.stop("done")
+    assert turn.end == "invalid"
+
+
+# -- a pi that an earlier server left, found by the path that the profile holds
+
+
+@pytest.mark.parametrize("through", ["alias in the record", "alias in the command"])
+def test_recover_compares_the_resolved_paths_both_ways(tmp_path, through):
+    """Seen to fail: ``str(base)`` was looked for in a command line that holds the resolved
+    path, because the profile is written from resolved paths."""
+    real = tmp_path / "real" / "pi"
+    real.mkdir(parents=True)
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path / "real")
+    in_record, in_command = (
+        (alias / "pi", real)
+        if through == "alias in the record"
+        else (real, alias / "pi")
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)", str(in_command)],
+        start_new_session=True,
+    )
+    try:
+        record = {
+            "pid": process.pid,
+            "started": pi._ps(process.pid, "lstart"),
+            "state": str(in_record),
+        }
+        in_record.mkdir(exist_ok=True)
+        (in_record / "process.json").write_text(json.dumps(record))
+        assert pi.recover(in_record) is True
+        assert process.wait(10) is not None
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+# -- the session checks the profile it is given
+
+
+REQUIRED = [
+    "(deny file-write*)", "(deny file-read-data", "(deny file-read* file-write*",
+    "(deny network*)", "(allow network-outbound", "(deny signal)",
+    "(deny mach-lookup (global-name-prefix", "(deny process-exec",
+    "(deny file-write-unlink",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("prefix", REQUIRED)
+def test_a_profile_without_a_rule_that_the_design_relies_on_is_refused_by_both_functions(
+    tmp_path, runner, prefix
+):
+    """Seen to fail: only ``(deny file-write*)`` was looked for."""
+    kept = [x for x in rules(tmp_path).splitlines() if not x.startswith(prefix)]
+    weak = "\n".join(kept) + "\n"
+    assert len(kept) < len(rules(tmp_path).splitlines())
+    with pytest.raises(pi.Refused):
+        pi.start_line("/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", weak)
+    spawned = []
+    argv = [pi.SANDBOX_EXEC, "-p", weak, "/usr/bin/pi"]
+    with pytest.raises(pi.Refused):
+        pi.Session.start(
+            lambda *a: spawned.append(a), argv, tmp_path, {}, None, runner.release
+        )
+    assert spawned == []
+
+
+def test_a_profile_whose_guards_come_before_the_allowances_is_refused(tmp_path, runner):
+    lines = rules(tmp_path).splitlines()
+    guard = next(x for x in lines if x.startswith("(deny file-write-unlink"))
+    moved = [x for x in lines if x != guard]
+    moved.insert(3, guard)
+    with pytest.raises(pi.Refused):
+        pi.start_line(
+            "/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", "\n".join(moved) + "\n"
+        )
+
+
+def test_the_profile_that_the_pages_build_passes_the_check_of_the_session(
+    tmp_path, runner
+):
+    argv = pi.start_line(
+        "/usr/bin/pi", tmp_path / "a", "m", tmp_path / "p", rules(tmp_path)
+    )
+    spawned = []
+    with pytest.raises(StopIteration):
+        pi.Session.start(
+            lambda *a: (_ for _ in ()).throw(StopIteration()),
+            argv,
+            tmp_path,
+            {},
+            None,
+            runner.release,
+        )
+    assert spawned == []
+
+
+def test_the_path_of_the_user_secrets_is_the_home_of_the_account_and_not_the_one_of_pi(
+    tmp_path,
+):
+    text = rules(tmp_path)
+    assert f'{tmp_path / "pi" / "home"}/.ssh' not in text and '/.ssh"))' in text

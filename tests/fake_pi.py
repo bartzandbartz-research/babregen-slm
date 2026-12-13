@@ -16,8 +16,11 @@ interpreter of the tests. The behaviour is a dictionary:
   ``stubborn`` (never ends, ignores the end of its input and the terminate signal),
   ``exit`` (exits in the middle of the turn), ``invalid`` (a line that is no JSON),
   ``huge`` (a line of 2 MB), ``refuse`` (answers the prompt with an error response),
-  ``flood`` (``lines`` records and then no end), ``noisy`` (``megabytes`` of standard error).
+  ``flood`` (``lines`` records and then no end), ``noisy`` (``megabytes`` of standard error),
+  ``deep`` (a line of JSON that is nested ``depth`` levels deep).
 * ``files``: path to content, written relative to the working directory.
+* ``binary_files``: path to bytes, written like ``files``.
+* ``modes``: path to the mode (an integer) that is set after the files are written.
 * ``log``: whether the fake writes what it saw (its arguments, the working directory, the
   names of its environment, every type of message it received) as JSON lines to its standard
   error, which the session keeps in ``stderr.log``. It cannot open a file of its own: it runs
@@ -98,6 +101,11 @@ def turn(b):
         sys.stdout.write("this is not json\n")
         sys.stdout.flush()
         return
+    if mode == "deep":
+        depth = b.get("depth", 200_000)
+        sys.stdout.write("[" * depth + "]" * depth + "\n")
+        sys.stdout.flush()
+        return
     if mode == "huge":
         sys.stdout.write(
             json.dumps({"type": "message_update", "pad": "x" * (2 << 20)}) + "\n"
@@ -123,6 +131,16 @@ def turn(b):
         except PermissionError:
             note(b.get("log"), {"denied": rel})
         done()
+    for rel, raw in b.get("binary_files", {}).items():
+        done = tool("write", path=rel, content="")
+        parent = os.path.dirname(rel)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(rel, "wb") as handle:
+            handle.write(raw)
+        done()
+    for rel, number in b.get("modes", {}).items():
+        os.chmod(rel, number)
     if mode == "outside_runs":
         rel = "regen/runs/study/run-1/result.toml"
         done = tool("write", path=rel, content="x")

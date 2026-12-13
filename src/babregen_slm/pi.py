@@ -12,15 +12,22 @@ The boundary is therefore made by the operating system and not by pi:
   refuses any command line that does not begin with the sandbox.
 * The profile denies every write except four directories below the state directory of the
   project (the copy of the project that pi works in, its agent directory, its home and its
-  temporary directory) and two devices. It denies reading the data of the files of the clone
-  (its work tree and its git directory, with the sealed proposals of a gate, the job logs and
-  the state of the interface) and of the directory of the approvals, and denies the network
-  except the one port of the model server on this machine.
+  temporary directory) and two devices, and it denies deleting, renaming or replacing those
+  four directories themselves. It denies reading the data of the files of the clone (its work
+  tree and its git directory, with the sealed proposals of a gate, the job logs and the state
+  of the interface), of the directory of the approvals and of the secret places of the home
+  of the user (`SECRET_PLACES`), and denies the network except the one port of the model
+  server on this machine. It denies signals to every process but the process itself and its
+  children, the Spotlight, pasteboard and keychain services, and the start of the programs in
+  `HELPER_PROGRAMS`.
+* That list of programs is a second line and no boundary: an interpreter or a tool that lies
+  elsewhere on the disk still starts. The boundaries are the rules for files and the network.
 * A second line of checks stays: the tool events of the turn (`tool_violations`) and a
   comparison of the clone before and after the turn (`fingerprint`).
 
-What the sandbox does not do: pi can still read files elsewhere on this machine, for example
-other projects and the dotfiles of the user. The profile was tested with stand-ins for pi (a
+What the sandbox does not do: pi can still read files elsewhere on this machine that are not
+denied, for example other projects and another clone of the same study, and it can read the
+names and sizes of the files of the project. The profile was tested with stand-ins for pi (a
 fake that speaks its protocol and small probe programs), never with pi or Node.
 
 The start line follows the documentation of pi 1.10.0.
@@ -28,13 +35,16 @@ The start line follows the documentation of pi 1.10.0.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
+import pwd
 import queue
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -47,6 +57,7 @@ from typing import IO, Any
 from urllib.parse import unquote, urlsplit
 
 __all__ = [
+    "HELPER_PROGRAMS",
     "ISOLATION",
     "MAX_LINE",
     "MESSAGE_TYPES",
@@ -54,6 +65,7 @@ __all__ = [
     "NO_SANDBOX",
     "PROVIDER",
     "SANDBOX_EXEC",
+    "SECRET_PLACES",
     "SYSTEM_PROMPT",
     "TOOLS",
     "Fingerprint",
@@ -76,6 +88,7 @@ __all__ = [
     "run_git",
     "sandbox",
     "send",
+    "shown_name",
     "start_line",
     "tool_violations",
     "wipe",
@@ -166,6 +179,49 @@ _LOCAL_HOSTS = {"localhost": "127.0.0.1", "127.0.0.1": "127.0.0.1", "::1": "[::1
 that pi looks no name up."""
 
 
+SECRET_PLACES = (
+    ".ssh", ".aws", ".gnupg", ".config", ".netrc", "Library/Keychains",
+    "Library/Cookies", "Library/Application Support", ".pypirc", ".npmrc", ".docker",
+    ".kube", ".lmstudio", ".zsh_history", ".bash_history", ".gitconfig",
+    ".git-credentials",
+)  # fmt: skip
+"""The places below the home of the user whose data pi may not read, as the profile writes
+them. The agent directory of pi is in the state directory, and the model server is reached
+over the network, so pi needs none of them. This is a second line behind the rule that pi
+reads nothing of the clone: it keeps a pi that is led astray from the first files that a
+person would think of."""
+
+HELPER_PROGRAMS = (
+    "/usr/bin/osascript", "/usr/bin/open", "/usr/bin/security", "/usr/bin/pbcopy",
+    "/usr/bin/pbpaste", "/usr/bin/mdfind", "/usr/bin/mdls", "/usr/bin/sqlite3",
+    "/usr/bin/ssh", "/usr/bin/scp", "/usr/bin/curl", "/usr/bin/nc", "/usr/bin/git",
+    "/bin/launchctl", "/usr/bin/crontab", "/usr/bin/at", "/usr/bin/defaults",
+    "/usr/bin/killall", "/bin/kill", "/usr/bin/pkill", "/usr/bin/sudo", "/usr/bin/su",
+    "/usr/bin/login", "/usr/bin/screen", "/usr/bin/tmux", "/usr/bin/python3",
+    "/usr/bin/perl", "/usr/bin/ruby", "/bin/sh", "/bin/bash", "/bin/zsh", "/bin/csh",
+    "/bin/tcsh", "/bin/ksh", "/bin/dash",
+)  # fmt: skip
+"""The programs that the profile forbids to start, by their path. The obvious helpers of an
+escape: shells, interpreters of the system, the clipboard, Spotlight, the keychain,
+AppleScript, remote shells and the tools that send signals or schedule work. The list is a
+second line and no boundary: a program of the same kind that lies elsewhere, for example a
+Python of a package manager, still starts. Node and ``/usr/bin/env``, which pi needs, are not
+on it."""
+
+_MACH_DENIED = (
+    '(deny mach-lookup (global-name-prefix "com.apple.metadata"))',
+    '(deny mach-lookup (global-name "com.apple.pasteboard.1"))',
+    (
+        '(deny mach-lookup (global-name "com.apple.SecurityServer") '
+        '(global-name "com.apple.secd") (global-name "com.apple.securityd"))'
+    ),
+)
+"""The services that the profile hides: Spotlight (a search of the content of files that the
+sandbox hides), the pasteboard and the keychain daemons. Found by probing ``mdfind``,
+``pbpaste`` and ``security`` in ``sandbox-exec``. No service that a TCP client of this machine
+needs is among them."""
+
+
 class PiError(Exception):
     """Something about pi that a person has to be told."""
 
@@ -242,6 +298,25 @@ def local_endpoint(endpoint: str) -> tuple[str, int]:
     return f"{parts.scheme}://{_LOCAL_HOSTS[host]}:{port}{path}", port
 
 
+def shown_name(name: str) -> str:
+    """`name` of a file or a path, for a sentence, a header, a list, a notice or a log: every
+    control character (a newline, a return and a tab among them), every format character (the
+    signs of direction and the spaces of no width), the line and paragraph separators and
+    every lone surrogate written as ``\\uXXXX`` (``\\UXXXXXXXX`` above ``U+FFFF``).
+
+    The name of a file that pi made is text of pi. This function is the one way in which it is
+    printed anywhere but in the body of a difference.
+    """
+    out = []
+    for char in name:
+        if unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp"):
+            code = ord(char)
+            out.append(f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}")
+        else:
+            out.append(char)
+    return "".join(out)
+
+
 def _quoted(path: Path | str) -> str:
     """`path` as a string of the profile, in its resolved form (``/private/tmp``, not
     ``/tmp``). A path that holds a quote, a backslash or a control character is refused, not
@@ -262,7 +337,43 @@ def _plain_text(text: str) -> None:
         )
 
 
-def profile(base: Path, hidden: Sequence[Path], approvals: Path, port: int) -> str:
+def _real_home() -> Path:
+    """The home directory of the account that runs this interface, from the account database
+    and not from ``HOME``, which is the home of pi in the environment of a child."""
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def _kept(places: Sequence[str], keep: Sequence[Path]) -> list[str]:
+    """The rules that let a program of pi be read although it lies in a secret place: pi or
+    Node installed below the home (nvm, ``~/.npm-global``). For a path inside a secret place
+    this is the first directory below that place (``~/.config/npm``), or the file itself if it
+    stands directly in it. Nothing is written for a path that is not inside one."""
+    rules: list[str] = []
+    for program in keep:
+        real = os.path.realpath(program)
+        for place in places:
+            if not real.startswith(place + os.sep):
+                continue
+            parts = Path(real).relative_to(place).parts
+            if len(parts) > 1 or os.path.isdir(real):
+                rule = (
+                    f"(allow file-read-data (subpath {_quoted(Path(place, parts[0]))}))"
+                )
+            else:
+                rule = f"(allow file-read-data (literal {_quoted(real)}))"
+            if rule not in rules:
+                rules.append(rule)
+    return rules
+
+
+def profile(
+    base: Path,
+    hidden: Sequence[Path],
+    approvals: Path,
+    port: int,
+    home: Path | None = None,
+    keep: Sequence[Path] = (),
+) -> str:
     """The profile of the sandbox of pi (``sandbox-exec -p``), made from resolved paths.
 
     The rules, in the order in which they are written (a later rule wins):
@@ -272,10 +383,17 @@ def profile(base: Path, hidden: Sequence[Path], approvals: Path, port: int) -> s
        clone, its git directory with the state of the interface);
     3. the directory of the approvals is neither readable nor writable, also if it does not
        exist yet;
-    4. every network access is denied, except a connection to `port` on this machine;
-    5. last, the writes to ``/dev/null`` and a device that every process opens, and reading
+    4. the data of every place in `SECRET_PLACES` below the real home of the user is not
+       readable, except the program of pi or Node that lies in one of them (`keep`);
+    5. every network access is denied, except a connection to `port` on this machine;
+    6. signals are denied, except to the process itself and its children;
+    7. the services of Spotlight, the pasteboard and the keychain are denied, and so is the
+       start of every program in `HELPER_PROGRAMS`. That list is a second line and no
+       boundary: a program of the same kind elsewhere on the disk still starts;
+    8. last, the writes to ``/dev/null`` and a device that every process opens, and reading
        and writing below the four directories of pi: ``worktree``, ``agent``, ``home`` and
-       ``tmp`` of `base`.
+       ``tmp`` of `base`, and then the denial to delete, rename or replace those four
+       directories themselves, so that a program inside cannot swap one for a link.
 
     Only the data of files is hidden, and not their metadata: a program that resolves a
     path looks at every directory above it, and a Node program that cannot would not start.
@@ -287,6 +405,10 @@ def profile(base: Path, hidden: Sequence[Path], approvals: Path, port: int) -> s
             and its git directories.
         approvals: The directory of the file of the approvals of agents.
         port: The port of the model server.
+        home: The home directory whose secret places are hidden; the home of the account
+            that runs this interface if ``None``, and never the home of pi.
+        keep: The paths of the programs that pi runs (pi, Node). One that lies in a secret
+            place stays readable, with the first directory below that place.
 
     Raises:
         Refused: If a path holds a quote, a backslash or a control character, or the
@@ -306,19 +428,80 @@ def profile(base: Path, hidden: Sequence[Path], approvals: Path, port: int) -> s
             raise Refused("the directory of the approvals overlaps a directory of pi")
     if not isinstance(port, int) or not 0 < port < 65536:
         raise Refused(f"{port!r} is not a port")
+    house = os.path.realpath(home if home is not None else _real_home())
+    places = [os.path.join(house, name) for name in SECRET_PLACES]
     lines = ["(version 1)", "(allow default)", "(deny file-write*)"]
     lines += [f"(deny file-read-data (subpath {_quoted(path)}))" for path in hidden]
+    lines += [f"(deny file-read* file-write* (subpath {_quoted(secret)}))"]
+    lines += [f"(deny file-read-data (subpath {_quoted(place)}))" for place in places]
+    lines += _kept(places, keep)
     lines += [
-        f"(deny file-read* file-write* (subpath {_quoted(secret)}))",
         "(deny network*)",
         f'(allow network-outbound (remote ip "localhost:{port}"))',
+        "(deny signal)",
+        "(allow signal (target self) (target children))",
+        *_MACH_DENIED,
+        "(deny process-exec "
+        + " ".join(f'(literal "{x}")' for x in HELPER_PROGRAMS)
+        + ")",
         '(allow file-write* (literal "/dev/null") (literal "/dev/dtracehelper"))',
     ]
     lines += [
         f"(allow file-read-data file-write* (subpath {_quoted(place)}))"
         for place in allowed
     ]
+    nodes = " ".join(f"(literal {_quoted(place)})" for place in allowed)
+    lines.append(f"(deny file-write-unlink file-write-create file-write-flags {nodes})")
     return "\n".join(lines) + "\n"
+
+
+_REQUIRED = (
+    "(version 1)",
+    "(allow default)",
+    "(deny file-write*)",
+    "(deny file-read-data (subpath ",
+    "(deny file-read* file-write* (subpath ",
+    "(deny network*)",
+    '(allow network-outbound (remote ip "localhost:',
+    "(deny signal)",
+    *_MACH_DENIED,
+    "(deny process-exec ",
+    "(deny file-write-unlink file-write-create file-write-flags ",
+)
+"""The lines, or the beginnings of lines, that the design relies on and that a profile must
+hold. `Session.start` and `start_line` refuse a profile without one of them, so that no
+caller can pass a weak one."""
+
+
+def _check_rules(rules: str) -> None:
+    """Refuse a profile that lacks a rule of `_REQUIRED`, whose secret places do not include
+    ``.ssh``, or in which the guard of the four directories does not come after the writes
+    that it guards.
+
+    Raises:
+        Refused: Naming the rule that is missing or out of place.
+    """
+    lines = rules.splitlines()
+    for wanted in _REQUIRED:
+        if not any(x.startswith(wanted) for x in lines):
+            raise Refused(f"the profile of the sandbox has no line {wanted!r}")
+    if not any(
+        x.startswith("(deny file-read-data (subpath ") and x.endswith('/.ssh"))')
+        for x in lines
+    ):
+        raise Refused(
+            "the profile of the sandbox does not hide the secrets of the home"
+        )
+
+    def first(prefix: str) -> int:
+        return next(n for n, x in enumerate(lines) if x.startswith(prefix))
+
+    if not (
+        first("(deny file-write*)")
+        < first("(allow file-read-data file-write* ")
+        < first("(deny file-write-unlink")
+    ):
+        raise Refused("the rules of the profile of the sandbox are not in their order")
 
 
 def start_line(
@@ -343,8 +526,9 @@ def start_line(
     """
     if sandbox() == "none":
         raise Refused(NO_SANDBOX)
-    if not rules.startswith("(version 1)\n") or "(deny file-write*)" not in rules:
+    if not rules.startswith("(version 1)\n"):
         raise Refused("the profile of the sandbox is not one that denies writing")
+    _check_rules(rules)
     tools = ",".join(TOOLS)
     if "bash" in tools.split(","):  # a defect of TOOLS must never reach pi
         raise Refused("the tools of pi never include the shell")
@@ -392,30 +576,113 @@ class Prepared:
     tmp: Path
 
 
-def wipe(path: Path) -> None:
-    """Remove what lies at `path`: a link or a file as such, a directory with its content,
-    also if a program made parts of it unreadable.
+def _open_directory(name: str | Path, dir_fd: int | None = None) -> int:
+    """A descriptor of the directory `name`, which is refused if it is a link."""
+    return os.open(
+        name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dir_fd
+    )
+
+
+def _unlock(name: str | Path, dir_fd: int | None = None) -> None:
+    """Give the owner every right on the directory `name`, without following a link."""
+    try:
+        os.chmod(name, 0o700, dir_fd=dir_fd, follow_symlinks=False)
+    except NotImplementedError:  # a system that cannot change the mode of a link
+        os.chmod(name, 0o700, dir_fd=dir_fd)
+
+
+def _empty(path: Path) -> list[str]:
+    """Remove everything below the directory `path`, and return what could not be removed.
+
+    The tree is walked through directory descriptors only, one directory open at a time, so
+    that a path of any length works, a link is removed and never entered, and a directory
+    that was swapped for something else while it was removed is noticed. A directory with no
+    permission gets one before it is entered.
 
     Raises:
-        PiError: If something cannot be removed.
+        OSError: If the tree changed in a way that makes the walk unsafe.
+    """
+    stuck: list[str] = []
+    _unlock(path)
+    here = _open_directory(path)
+    try:
+        info = os.fstat(here)
+        who = (info.st_dev, info.st_ino)
+        names = os.listdir(here)
+        trail: list[tuple[str, tuple[int, int], list[str]]] = []
+
+        def shown(name: str) -> str:
+            return "/".join([*(t[0] for t in trail), name])
+
+        while True:
+            while names:
+                name = names.pop()
+                try:
+                    found = os.stat(name, dir_fd=here, follow_symlinks=False)
+                    if not stat.S_ISDIR(found.st_mode):
+                        os.unlink(name, dir_fd=here)
+                        continue
+                    _unlock(name, here)
+                    inner = _open_directory(name, here)
+                    seen = os.fstat(inner)
+                    if (seen.st_dev, seen.st_ino) != (found.st_dev, found.st_ino):
+                        os.close(inner)
+                        raise OSError(errno.EBUSY, "changed while it was removed")
+                    trail.append((name, who, names))
+                    os.close(here)
+                    here, who = inner, (seen.st_dev, seen.st_ino)
+                    names = os.listdir(here)
+                except OSError as exc:
+                    stuck.append(f"{shown(name)} ({exc.strerror})")
+            if not trail:
+                return stuck
+            name, above, names = trail.pop()
+            parent = _open_directory("..", here)
+            seen = os.fstat(parent)
+            if (seen.st_dev, seen.st_ino) != above:
+                os.close(parent)
+                raise OSError(errno.EBUSY, "a directory changed while it was removed")
+            os.close(here)
+            here, who = parent, above
+            try:
+                os.rmdir(name, dir_fd=here)
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY:  # else something below is reported
+                    stuck.append(f"{shown(name)} ({exc.strerror})")
+    finally:
+        os.close(here)
+
+
+def wipe(path: Path) -> None:
+    """Remove what lies at `path`: a link or a file as such, a directory with its content,
+    also if a program made parts of it unreadable or built it deeper than a path can be
+    named.
+
+    A link is never followed, at the top or inside. What cannot be removed (a file with an
+    immutable flag, for example) is reported by its path, and the rest is removed.
+
+    Raises:
+        PiError: If something cannot be removed, naming up to five paths.
     """
     try:
-        if path.is_symlink() or path.is_file():
-            path.unlink()
-            return
-        if not path.exists():
-            return
-        stack = [path]
-        while stack:  # a directory with no permission cannot be listed or emptied
-            directory = stack.pop()
-            os.chmod(directory, 0o700)
-            with os.scandir(directory) as entries:
-                stack += [
-                    Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)
-                ]
-        shutil.rmtree(path)
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return
     except OSError as exc:
-        raise PiError(f"{path} cannot be removed: {exc}") from exc
+        raise PiError(f"{path} cannot be removed: {exc.strerror}") from exc
+    try:
+        if not stat.S_ISDIR(info.st_mode):
+            os.unlink(path)
+            return
+        stuck = _empty(path)
+        if not stuck:
+            os.rmdir(path)
+    except OSError as exc:
+        raise PiError(f"{path} cannot be removed: {exc.strerror}") from exc
+    if stuck:
+        named = ", ".join(shown_name(x) for x in stuck[:5])
+        more = f" and {len(stuck) - 5} more" if len(stuck) > 5 else ""
+        raise PiError(f"{path} cannot be removed completely, left: {named}{more}")
 
 
 def prepare(
@@ -452,6 +719,8 @@ def prepare(
             raise Refused(f"{directory} is not the {name} directory of pi")
         wipe(directory)
         directory.mkdir(mode=0o700)
+        if not stat.S_ISDIR(os.lstat(directory).st_mode):
+            raise Refused(f"{directory} is not a directory that was made for pi")
         made[name] = directory
     models = {
         "providers": {
@@ -597,16 +866,9 @@ def tool_violations(calls: list[ToolCall], cwd: Path, worktree: Path) -> list[st
         for name in call.paths:
             if _path_violation(name, cwd, top):
                 found.append(
-                    f"a {call.name} names {_plain(name)}, outside the worktree or in a form that cannot be judged"
+                    f"a {call.name} names {shown_name(name)}, outside the worktree or in a form that cannot be judged"
                 )
     return found
-
-
-def _plain(name: str) -> str:
-    """`name` with every control character made visible, for a sentence."""
-    return "".join(
-        f"\\u{ord(c):04x}" if unicodedata.category(c) == "Cc" else c for c in name
-    )
 
 
 class Session:
@@ -667,6 +929,7 @@ class Session:
             or not argv[2].startswith("(version 1)\n")
         ):
             raise Refused("pi is started only inside the sandbox")
+        _check_rules(argv[2])
         return cls(spawn(argv, cwd, env, subprocess.PIPE), release, log)
 
     def _put(self, item: bytes | None) -> None:
@@ -729,7 +992,7 @@ class Session:
             raise ProtocolError("too long")
         try:
             record = json.loads(line.rstrip(b"\r\n").decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             raise ProtocolError("invalid") from None
         if not isinstance(record, dict):
             raise ProtocolError("invalid")
@@ -901,6 +1164,20 @@ def record_process(base: Path, process: subprocess.Popen[bytes]) -> None:
     (base / "process.json").write_text(json.dumps(record) + "\n", "utf-8")
 
 
+def _names(base: Path, command: str) -> bool:
+    """Whether the command line `command` names the directory `base`: by the path as it was
+    written, by its resolved path (the profile is written from resolved paths), or by a path
+    in the command line that resolves to it or to a place below it."""
+    real = os.path.realpath(base)
+    if str(base) in command or real in command:
+        return True
+    for word in re.findall(r"/[^\s\"']+", command):
+        found = os.path.realpath(word)
+        if found == real or found.startswith(real + os.sep):
+            return True
+    return False
+
+
 def recover(base: Path) -> bool:
     """Stop a pi that an earlier server of this state directory left running.
 
@@ -921,7 +1198,7 @@ def recover(base: Path) -> bool:
     path.unlink(missing_ok=True)
     if pid <= 1 or not started:
         return False
-    if _ps(pid, "lstart") != started or str(base) not in _ps(pid, "command"):
+    if _ps(pid, "lstart") != started or not _names(base, _ps(pid, "command")):
         return False
     for sig in (signal.SIGTERM, signal.SIGKILL):
         _signal_group(pid, sig)
@@ -969,18 +1246,22 @@ def run_git(
     *args: str,
     check: bool = True,
     git_dir: Path | None = None,
+    work_tree: Path | None = None,
     stdin: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """``git`` with `args`, as an argument list, with its output as bytes.
 
     No program that a configuration, an attribute or a hook names runs: the call gets the
     protections of `_GIT_HARDENED` and a cleaned environment (`_git_env`). With `git_dir` the
-    repository is that directory and is not looked for from `cwd`.
+    repository is that directory and is not looked for from `cwd`, and with `work_tree` its
+    work tree is that directory.
 
     Raises:
         PiError: If git cannot run, or `check` is set and it fails.
     """
     where = ["--git-dir", str(git_dir)] if git_dir is not None else []
+    if work_tree is not None:
+        where += ["--work-tree", str(work_tree)]
     try:
         done = subprocess.run(
             ["git", *_GIT_HARDENED, *where, *args],

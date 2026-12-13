@@ -57,6 +57,7 @@ evaluations = [
     "test_a_gate_press_during_the_stop_window_starts_its_job_only_after_pi_is_dead",
     "test_the_desk_forgets_the_session_only_after_it_was_stopped",
     "test_a_settings_file_that_pi_left_is_gone_at_the_next_turn",
+    "test_the_programs_that_pi_runs_are_found_through_the_first_line_of_its_script",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -70,7 +71,11 @@ of the git directory without git, then git status with the hash of every file. A
 copy, a tool that is not read, write or edit, a write outside the copy, a git directory or file
 anywhere in the copy, or a path that cannot be judged ends the session, removes the copy and
 leaves nothing to apply. A turn that times out, exits or breaks the protocol leaves nothing to
-apply. The copy is read again on every request and checked there too."""
+apply. The root of the copy must be the directory that was made: its device and inode are in a
+record of the interface next to the copy, and a link or another directory in its place ends the
+session and is removed as a link, never followed. The proposal is made once when the turn ends and
+kept in a record of the interface. A request for the page reads that record, walks no copy and
+discards nothing. The press reads the copy again and checks it there too."""
 reason = """
 pi has no sandbox and no confirmation of its own. The sandbox forbids the writes before they
 happen, and these checks tell the person if the sandbox did not hold. They must not run what pi
@@ -89,6 +94,9 @@ evaluations = [
     "test_a_turn_that_never_ends_is_stopped_at_its_limit_and_the_process_is_gone",
     "test_a_pi_that_exits_or_breaks_the_protocol_leaves_no_proposal",
     "test_an_empty_or_an_oversized_request_is_refused_and_starts_no_pi",
+    "test_a_request_for_the_page_walks_no_copy_and_discards_nothing",
+    "test_a_root_that_was_swapped_for_a_link_is_found_by_the_press_and_removed_as_a_link",
+    "test_the_record_of_the_proposal_is_outside_the_four_directories_of_pi",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -100,10 +108,14 @@ The press writes exactly the bytes that the page showed, new, changed and delete
 and commits nothing. The digest covers the bytes, the mode and the deletions, and the press
 writes the bytes that were hashed. It is refused for a path below regen/runs or regen/decisions
 or whose directory resolves there or into .git, a path with a git component, .gitattributes or
-.gitmodules, a path outside the project, a symbolic link, a file above the size limit, a file with
-a text name that is not text, a difference too long to be read on one page, a target that changed in
-the clone since the copy was made, a state in which pi may not run, and a difference that is not
-the one the page showed. The copy is removed after the press and after a discard."""
+.gitmodules, a path outside the project or below the directory of a tool, a path that the clone
+ignores, a name with a control, direction or zero-width character, a symbolic link, a file above the
+size limit, a file that is not text, a file that would become a directory or the reverse, a
+difference too long to be read on one page, a target that changed in the clone since the copy was
+made, a state in which pi may not run, and a difference that is not the one the page showed. The
+page shows the mode of every file that is not 100644, marks an executable file, and lists it
+among the files that steer. Every name is made visible wherever it is printed. The copy is removed
+after the press and after a discard."""
 reason = """
 The person decides what enters the project, and decides on what they can read. Their own
 uncommitted edit is never overwritten, the records of a study are written by babregen, and a
@@ -126,6 +138,8 @@ evaluations = [
     "test_git_files_are_refused_outright_and_the_button_is_gone",
     "test_a_file_with_a_text_name_that_is_not_text_is_refused_on_the_page",
     "test_a_file_above_the_size_limit_is_refused_on_the_page",
+    "test_an_executable_file_is_marked_in_the_list_and_listed_among_the_steering_files",
+    "test_names_are_made_visible_in_the_list_the_notice_the_log_and_the_table",
 ]
 decisions = ["interface-from-babregen"]
 

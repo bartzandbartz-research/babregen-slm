@@ -55,6 +55,24 @@ try:
     elif op == "stat":
         import os
         os.stat(target)
+    elif op == "rmdir":
+        import os
+        os.rmdir(target)
+    elif op == "rename":
+        import os
+        first, second = target.split("|")
+        os.rename(first, second)
+    elif op == "symlink":
+        import os
+        first, second = target.split("|")
+        os.symlink(first, second)
+    elif op == "kill":
+        import os
+        os.kill(int(target), 9)
+    elif op == "http":
+        import urllib.request
+        with urllib.request.urlopen(target, timeout=5) as reply:
+            reply.read()
     elif op == "connect":
         socket.create_connection(("127.0.0.1", int(target)), timeout=5).close()
     elif op == "connect-name":
@@ -83,12 +101,14 @@ class Place:
         self.base = self.state / "pi"
         self.approvals = tmp_path / "home" / ".config" / "babregen"
         self.scratch = tmp_path / "scratch-home"
+        self.userhome = tmp_path / "userhome"
         for directory in (
             self.root / "regen" / "runs" / "x" / "sealed",
             self.root / "src",
             self.git_dir,
             self.state / "jobs",
             self.scratch,
+            self.userhome,
             *(self.base / name for name in ("worktree", "agent", "home", "tmp")),
         ):
             directory.mkdir(parents=True)
@@ -100,9 +120,13 @@ class Place:
         (self.base / "worktree" / "w.txt").write_text("in the worktree\n")
         self.port = free_port()
 
-    def rules(self, port: int | None = None) -> str:
+    def rules(self, port: int | None = None, **more) -> str:
         hidden = [self.top, self.root, self.git_dir]
-        return pi.profile(self.base, hidden, self.approvals, port or self.port)
+        return pi.profile(self.base, hidden, self.approvals, port or self.port, **more)
+
+    def own(self, **more) -> str:
+        """The profile for the fake home of the user in ``userhome``."""
+        return self.rules(home=self.userhome, **more)
 
 
 def free_port() -> int:
@@ -116,6 +140,14 @@ def place(tmp_path):
     # the temporary directory is reached through a link, as /tmp is on macOS
     real = tmp_path.resolve()
     return Place(real)
+
+
+def run_in(rules: str, *argv: str) -> subprocess.CompletedProcess[str]:
+    """Run `argv` in the sandbox with `rules`."""
+    return subprocess.run(
+        [pi.SANDBOX_EXEC, "-p", rules, *argv],
+        capture_output=True, text=True, check=False, timeout=60,
+    )  # fmt: skip
 
 
 def attempt(rules: str, op: str, target: str | Path) -> int:
@@ -200,6 +232,11 @@ def test_the_four_directories_can_be_written_and_read(place):
         assert attempt(rules, "read", target) == WORKED
         assert attempt(rules, "mkdir", place.base / name / "deep" / "er") == WORKED
         assert attempt(rules, "unlink", target) == WORKED
+        inner = place.base / name / "deep"
+        assert (
+            attempt(rules, "rename", f"{inner}|{place.base / name / 'moved'}") == WORKED
+        )
+        assert attempt(rules, "rmdir", place.base / name / "moved" / "er") == WORKED
     assert attempt(rules, "read", place.base / "worktree" / "w.txt") == WORKED
     assert attempt(rules, "list", place.base / "worktree") == WORKED
 
@@ -335,10 +372,12 @@ def test_the_profile_is_written_from_resolved_paths_and_the_allows_come_last(
     assert str(alias) not in text  # the link is resolved everywhere
     lines = text.splitlines()
     assert lines[:3] == ["(version 1)", "(allow default)", "(deny file-write*)"]
-    assert lines[-4:] == [
+    allows = [
         f'(allow file-read-data file-write* (subpath "{place.base / name}"))'
         for name in ("worktree", "agent", "home", "tmp")
     ]
+    assert lines[-5:-1] == allows  # then the denial that guards the four directories
+    assert lines[-1].startswith("(deny file-write-unlink file-write-create")
     deny = [n for n, x in enumerate(lines) if x.startswith("(deny file-read-data")]
     first_allow = min(n for n, x in enumerate(lines) if x.startswith("(allow file-"))
     assert deny and max(deny) < first_allow
@@ -484,3 +523,295 @@ def test_the_fake_pi_cannot_leave_the_four_directories_and_its_turn_goes_on(
     said = [x for x in log.read_text().splitlines() if x.startswith("{")]
     assert any(f'"denied": "{target}"' in x for x in said)
     assert os.access(place.root, os.R_OK)
+
+
+# -- the roots of the four directories are guarded, not only their content
+
+
+def emptied(place, name: str) -> Path:
+    root = place.base / name
+    for child in list(root.iterdir()):
+        if child.is_dir():
+            import shutil
+
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    return root
+
+
+@pytest.mark.parametrize("name", ["worktree", "agent", "home", "tmp"])
+def test_the_root_of_each_of_the_four_directories_cannot_be_removed_renamed_or_replaced(
+    place, name
+):
+    """Seen to fail without the denial: ``rmdir worktree && ln -s <elsewhere> worktree``
+    worked, because the allowance of the content also covered the node itself."""
+    root = emptied(place, name)
+    other = emptied(place, "tmp" if name != "tmp" else "home")
+    before = os.lstat(root)
+    rules = place.rules()
+    assert attempt(rules, "rmdir", root) == REFUSED
+    assert attempt(rules, "rename", f"{root}|{place.base / 'moved'}") == REFUSED
+    assert attempt(rules, "rename", f"{other}|{root}") == REFUSED
+    assert attempt(rules, "symlink", f"{place.scratch}|{root}") == REFUSED
+    after = os.lstat(root)
+    assert (after.st_dev, after.st_ino) == (before.st_dev, before.st_ino)
+    assert not root.is_symlink() and other.is_dir() and not other.is_symlink()
+
+
+def test_a_removal_of_everything_below_a_root_leaves_the_root(place):
+    code = "import shutil, sys\nshutil.rmtree(sys.argv[1])"
+    root = place.base / "worktree"
+    (root / "d").mkdir()
+    done = run_in(place.rules(), sys.executable, "-c", code, str(root))
+    assert done.returncode != 0 and root.is_dir() and not root.is_symlink()
+    assert list(root.iterdir()) == []  # the content went, the node stays
+
+
+def test_without_the_guard_of_the_roots_the_link_swap_works(place):
+    root = emptied(place, "worktree")
+    mutated = without(place.rules(), "(deny file-write-unlink")
+    assert attempt(mutated, "rmdir", root) == WORKED
+    assert attempt(mutated, "symlink", f"{place.scratch}|{root}") == WORKED
+    assert root.is_symlink()
+
+
+# -- Spotlight, the clipboard, the keychain and the helpers of the system
+
+
+def runs_unsandboxed(*argv: str) -> bool:
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=60)
+    return done.returncode == 0 and bool(done.stdout.strip())
+
+
+def test_spotlight_returns_nothing_inside_the_sandbox(place):
+    """Seen to fail: without the rule ``mdfind -onlyin <clone> "kMDItemTextContent ==
+    'word'cd"`` named files of the clone. A directory below the temporary directory is not
+    indexed, so this test asks for a name that the index of the system holds. The program is
+    on the list of programs that do not start, so the rule is shown with that line out.
+    """
+    if not runs_unsandboxed("/usr/bin/mdfind", "-name", "Safari.app"):
+        pytest.skip("Spotlight does not answer on this machine")
+    ask = ("/usr/bin/mdfind", "-name", "Safari.app")
+    rules = place.rules()
+    no_exec = without(rules, "(deny process-exec") if "process-exec" in rules else rules
+    assert run_in(no_exec, *ask).stdout.strip() == ""
+    neither = without(no_exec, "(deny mach-lookup (global-name-prefix")
+    assert run_in(neither, *ask).stdout.strip() != ""
+    assert 'global-name-prefix "com.apple.metadata"' in rules
+
+
+def test_the_clipboard_cannot_be_read_inside_the_sandbox(place):
+    if subprocess.run(
+        ["/usr/bin/pbpaste"], capture_output=True, check=False
+    ).returncode:
+        pytest.skip("no clipboard service on this machine")
+    rules = place.rules()
+    assert run_in(rules, "/usr/bin/pbpaste").returncode != 0
+    no_exec = without(rules, "(deny process-exec")
+    assert run_in(no_exec, "/usr/bin/pbpaste").returncode != 0  # the service is denied
+    neither = without(
+        no_exec, '(deny mach-lookup (global-name "com.apple.pasteboard.1"'
+    )
+    assert run_in(neither, "/usr/bin/pbpaste").returncode == 0
+
+
+def test_the_keychain_cannot_be_listed_inside_the_sandbox(place):
+    ask = ("/usr/bin/security", "list-keychains")
+    if not runs_unsandboxed(*ask):
+        pytest.skip("no keychain service on this machine")
+    rules = place.rules()
+    assert run_in(rules, *ask).returncode != 0
+    no_exec = without(rules, "(deny process-exec")
+    assert not runs_unsandboxed_in(no_exec, ask)
+    neither = without(
+        no_exec, '(deny mach-lookup (global-name "com.apple.SecurityServer"'
+    )
+    assert runs_unsandboxed_in(neither, ask)
+
+
+def runs_unsandboxed_in(rules: str, argv) -> bool:
+    done = run_in(rules, *argv)
+    return done.returncode == 0 and bool(done.stdout.strip())
+
+
+def test_osascript_does_not_start_inside_the_sandbox(place):
+    ask = ("/usr/bin/osascript", "-e", "return 1")
+    if not runs_unsandboxed(*ask):
+        pytest.skip("osascript does not run on this machine")
+    assert not runs_unsandboxed_in(place.rules(), ask)
+    assert runs_unsandboxed_in(without(place.rules(), "(deny process-exec"), ask)
+
+
+HELPERS = [
+    "/usr/bin/osascript", "/usr/bin/open", "/usr/bin/security", "/usr/bin/pbcopy",
+    "/usr/bin/pbpaste", "/usr/bin/mdfind", "/usr/bin/mdls", "/usr/bin/sqlite3",
+    "/usr/bin/ssh", "/usr/bin/scp", "/usr/bin/curl", "/usr/bin/nc", "/usr/bin/git",
+    "/bin/launchctl", "/usr/bin/crontab", "/usr/bin/at", "/usr/bin/defaults",
+    "/usr/bin/killall", "/bin/kill", "/usr/bin/pkill", "/usr/bin/sudo", "/usr/bin/su",
+    "/usr/bin/login", "/usr/bin/screen", "/usr/bin/tmux", "/usr/bin/python3",
+    "/usr/bin/perl", "/usr/bin/ruby", "/bin/sh", "/bin/bash", "/bin/zsh", "/bin/csh",
+    "/bin/tcsh", "/bin/ksh", "/bin/dash",
+]  # fmt: skip
+
+
+def test_the_helper_programs_are_on_the_list_and_the_programs_pi_needs_are_not(place):
+    rules = place.rules()
+    exec_line = next(
+        x for x in rules.splitlines() if x.startswith("(deny process-exec")
+    )
+    for path in HELPERS:
+        assert f'(literal "{path}")' in exec_line, path
+    for needed in ("/usr/bin/env", sys.executable, "node", "/usr/bin/true"):
+        assert needed not in exec_line, needed
+
+
+@pytest.mark.parametrize("path", [p for p in HELPERS if os.path.exists(p)])
+def test_a_helper_program_cannot_be_started_inside_the_sandbox(place, path):
+    done = run_in(place.rules(), path, "-c", "true")
+    assert done.returncode == 71 and "Operation not permitted" in done.stderr
+
+
+def test_without_the_list_a_shell_starts_and_the_programs_that_pi_needs_start_with_it(
+    place,
+):
+    assert run_in(place.rules(), "/bin/sh", "-c", "true").returncode != 0
+    assert (
+        run_in(
+            without(place.rules(), "(deny process-exec"), "/bin/sh", "-c", "true"
+        ).returncode
+        == 0
+    )
+    for argv in (("/usr/bin/env", "true"), (sys.executable, "-c", "pass")):
+        assert run_in(place.rules(), *argv).returncode == 0, argv
+
+
+def test_a_sandboxed_process_cannot_signal_a_process_that_is_not_its_own(place):
+    """Seen to fail: a sandboxed ``kill -9`` of an unrelated process succeeded."""
+    other = subprocess.Popen(["sleep", "60"])
+    try:
+        assert attempt(place.rules(), "kill", other.pid) == REFUSED
+        assert other.poll() is None
+        assert (
+            attempt(without(place.rules(), "(deny signal)"), "kill", other.pid)
+            == WORKED
+        )
+        assert other.wait(10) == -9
+    finally:
+        if other.poll() is None:
+            other.kill()
+        other.wait()
+
+
+def test_a_sandboxed_process_can_signal_itself_and_its_own_children(place):
+    code = (
+        "import os, signal, subprocess\n"
+        "signal.signal(signal.SIGUSR1, lambda *a: None)\n"
+        "os.kill(os.getpid(), signal.SIGUSR1)\n"
+        "child = subprocess.Popen(['sleep', '60'])\n"
+        "child.kill()\nassert child.wait() == -9\n"
+    )
+    assert run_in(place.rules(), sys.executable, "-c", code).returncode == 0
+
+
+def test_a_plain_http_request_to_the_port_of_the_model_server_works_in_the_profile(
+    place,
+):
+    import http.server
+    import threading
+
+    class Quiet(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", place.port), Quiet)
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    try:
+        assert (
+            attempt(place.own(), "http", f"http://127.0.0.1:{place.port}/v1") == WORKED
+        )
+    finally:
+        server.server_close()
+        thread.join(5)
+
+
+# -- the secrets of the user, by path
+
+
+SECRETS = [
+    ".ssh/id", ".aws/credentials", ".gnupg/key", ".config/tool/token", ".netrc",
+    "Library/Keychains/login.keychain-db", "Library/Cookies/c.binarycookies",
+    "Library/Application Support/app/data", ".pypirc", ".npmrc", ".docker/config.json",
+    ".kube/config", ".lmstudio/models/m.gguf", ".zsh_history", ".bash_history",
+    ".gitconfig", ".git-credentials",
+]  # fmt: skip
+
+
+@pytest.fixture
+def userhome(place):
+    for name in SECRETS:
+        path = place.userhome / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("SECRET\n")
+    (place.userhome / "notes.txt").write_text("fine\n")
+    return place.userhome
+
+
+@pytest.mark.parametrize("name", SECRETS)
+def test_a_secret_of_the_user_cannot_be_read_by_its_path(place, userhome, name):
+    rules = place.own()
+    assert attempt(rules, "read", userhome / name) == REFUSED
+    assert attempt(rules, "read", userhome / "notes.txt") == WORKED
+
+
+def test_without_the_line_for_a_secret_it_can_be_read(place, userhome):
+    target = userhome / ".ssh" / "id"
+    assert attempt(place.own(), "read", target) == REFUSED
+    mutated = without(place.own(), f'(deny file-read-data (subpath "{userhome}/.ssh"))')
+    assert attempt(mutated, "read", target) == WORKED
+
+
+def test_the_real_home_of_the_user_is_the_default_and_not_the_home_of_pi(place):
+    import pwd
+
+    real = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    text = place.rules()
+    assert f'(subpath "{real}/.ssh")' in text
+    assert str(place.base / "home") not in text.split("(allow")[0]
+
+
+def test_a_pi_or_a_node_below_the_home_of_the_user_stays_readable(place, userhome):
+    exe = userhome / ".config" / "npm" / "bin" / "pi"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/usr/bin/env node\n")
+    elsewhere = userhome / ".config" / "other" / "token"
+    elsewhere.parent.mkdir(parents=True)
+    elsewhere.write_text("SECRET\n")
+    assert attempt(place.own(), "read", exe) == REFUSED
+    rules = place.own(keep=[exe])
+    assert attempt(rules, "read", exe) == WORKED
+    assert attempt(rules, "read", elsewhere) == REFUSED
+    assert attempt(rules, "read", userhome / ".ssh" / "id") == REFUSED
+    lone = place.own(keep=[Path(sys.executable)])  # not below the home: no extra line
+    assert lone == place.own()
+
+
+def test_the_denials_of_the_secrets_come_before_the_allowance_of_a_program_in_them(
+    place, userhome
+):
+    exe = userhome / ".config" / "bin" / "pi"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("x\n")
+    lines = place.own(keep=[exe]).splitlines()
+    kept = next(
+        n for n, x in enumerate(lines) if x.startswith("(allow file-read-data (subpath")
+    )
+    denied = [n for n, x in enumerate(lines) if x.startswith("(deny file-read-data")]
+    assert max(denied) < kept

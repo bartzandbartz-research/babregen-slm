@@ -72,7 +72,7 @@ def refuse(made, **_) -> list[str]:
 
 
 def go(made, shown=None):
-    _, _, root = made
+    work, _, root = made
     found = collect(made)
     return proposal.apply(
         found,
@@ -80,6 +80,7 @@ def go(made, shown=None):
         root,
         PREFIX,
         root.parent / ".git",
+        work,
     )
 
 
@@ -539,7 +540,7 @@ def test_the_press_writes_the_bytes_that_were_hashed_and_reads_the_worktree_no_m
     found = collect(made)
     edit(work, "demo/src/a.py", "CHANGED AFTER THE HASH\n")
     reasons, done = proposal.apply(
-        found, found.digest, root, PREFIX, root.parent / ".git"
+        found, found.digest, root, PREFIX, root.parent / ".git", work
     )
     assert reasons == [] and done == ["demo/src/a.py"]
     assert (root / "src" / "a.py").read_text() == "what the page showed\n"
@@ -569,18 +570,22 @@ def test_a_file_with_a_text_name_that_is_no_text_is_refused_not_named_as_binary(
     work, _, _ = made
     edit(work, f"demo/{name}", b"\xff\xfe\x00 not text")
     found = refuse(made)
-    assert len(found) == 1 and "cannot be shown" in found[0] and name in found[0]
-    assert go(made)[1] == []
+    assert len(found) == 1 and "binary files are not applied" in found[0]
+    assert name in found[0] and go(made)[1] == []
 
 
-def test_a_binary_file_with_another_name_is_named_and_may_be_applied(made):
+def test_a_binary_file_with_another_name_is_refused_and_no_button_is_left_for_it(made):
+    """Seen to fail: such a file was listed as "binary, not shown" and applied."""
     work, _, root = made
     edit(work, "demo/logo.png", b"\x89PNG\x00\x01")
     found = collect(made)
     assert found.changes[0].binary and "Binary file demo/logo.png" in found.diff
-    assert refuse(made) == []
-    assert go(made)[1] == ["demo/logo.png"]
-    assert (root / "logo.png").read_bytes() == b"\x89PNG\x00\x01"
+    reasons = refuse(made)
+    assert (
+        len(reasons) == 1
+        and "binary files are not applied through the coach" in reasons[0]
+    )
+    assert go(made)[1] == [] and not (root / "logo.png").exists()
 
 
 def test_a_difference_above_the_limit_is_refused_with_its_size_and_not_cut(
@@ -626,9 +631,19 @@ def test_a_proposal_that_touches_what_later_runs_is_listed(made):
         "regen/agents.toml", "pyproject.toml", "uv.lock", "conftest.py",
         "tests/test_x.py", "src/deep/tests/data.json", "src/a.py", ".gitignore",
         "regen/ui.toml", "regen/architecture.toml", "regen/units/ui.x.toml",
+        "Makefile", "makefile", "GNUmakefile", "justfile", "tox.ini", "noxfile.py",
+        "setup.py", "setup.cfg", ".envrc", ".env", ".env.local", "site/x.pth",
+        "sitecustomize.py", "sitecustomize", "usercustomize.py", ".pre-commit-config.yaml",
+        "package.json", ".github/workflows/ci.yml", "sub/.github/x", ".gitlab-ci.yml",
+        ".vscode/tasks.json", ".idea/x.xml", "run.sh", "bin/RUN.SH", "Dockerfile",
+        "Dockerfile.dev", "docs/Makefile",
     ]  # fmt: skip
     quiet = ["README.md", "docs/a.qmd", "src/data.json", "regen/other.toml"]
     assert proposal.steering(paths + quiet) == paths
+
+
+def test_a_file_with_an_executable_mode_is_a_steering_file_whatever_its_name(made):
+    assert proposal.steering(["bin/tool", "docs/a.md"], {"bin/tool"}) == ["bin/tool"]
 
 
 @pytest.mark.parametrize("name", [".gitattributes", ".gitmodules", ".GitAttributes"])
@@ -688,10 +703,15 @@ def test_a_target_whose_directory_resolves_into_the_git_directory_is_refused(
     assert not (top / ".git" / "hooks" / "pre-commit").exists()
 
 
-def test_an_ignored_file_is_part_of_the_proposal_so_that_the_person_sees_it(made):
-    work, _, _ = made
+def test_an_ignored_file_is_part_of_the_proposal_so_that_the_person_sees_it_and_is_refused(
+    made,
+):
+    work, _, root = made
     edit(work, "demo/x.log", "log\n")
     assert [c.path for c in collect(made).changes] == ["demo/x.log"]
+    reasons = refuse(made)
+    assert len(reasons) == 1 and "ignored" in reasons[0] and "demo/x.log" in reasons[0]
+    assert go(made)[1] == [] and not (root / "x.log").exists()
 
 
 # -- L1: limits
@@ -720,3 +740,432 @@ def test_a_file_that_is_no_regular_file_is_refused(made):
     work, _, _ = made
     os.mkfifo(work / "demo" / "pipe")
     assert any("no regular file" in r for r in refuse(made))
+
+
+# -- the root of the copy is the directory that was made, and nothing else
+
+
+def other_place(tmp_path) -> Path:
+    other = tmp_path / "elsewhere"
+    (other / "demo" / "src").mkdir(parents=True)
+    (other / "demo" / "src" / "a.py").write_text("ELSEWHERE\n")
+    (other / "demo" / "src" / "planted.py").write_text("planted\n")
+    return other
+
+
+def swap_for_link(work: Path, other: Path) -> None:
+    """What code inside the sandbox could do before the roots were guarded."""
+    import shutil
+
+    shutil.rmtree(work)
+    work.symlink_to(other)
+
+
+def test_a_root_that_was_swapped_for_a_link_is_a_violation_and_is_not_walked(
+    made, tmp_path
+):
+    """Seen to fail: ``collect`` walked the link target, showed its files as new and the
+    files of the project as deleted."""
+    work, _, _ = made
+    other = other_place(tmp_path)
+    swap_for_link(work, other)
+    with pytest.raises(proposal.Violation, match="not the directory"):
+        collect(made)
+
+
+def test_a_root_that_was_replaced_by_another_directory_is_a_violation(made, tmp_path):
+    import shutil
+
+    work, _, _ = made
+    shutil.rmtree(work)
+    work.mkdir()  # a real directory, but not the one that was made
+    (work / "x.txt").write_text("x\n")
+    with pytest.raises(proposal.Violation, match="not the directory"):
+        collect(made)
+
+
+def test_a_root_without_its_record_is_a_violation(made):
+    work, _, _ = made
+    (record,) = [p for p in work.parent.iterdir() if p != work]
+    record.unlink()
+    with pytest.raises(proposal.Violation):
+        collect(made)
+
+
+def test_the_record_of_the_root_lies_outside_the_directory_that_pi_writes_in(made):
+    work, _, _ = made
+    records = [p for p in work.parent.iterdir() if p != work]
+    assert len(records) == 1 and work not in records[0].parents
+
+
+def test_the_press_does_not_apply_a_proposal_whose_root_was_swapped_after_the_read(
+    made, tmp_path
+):
+    work, _, root = made
+    edit(work, "demo/src/new.py", "new\n")
+    found = collect(made)
+    swap_for_link(work, other_place(tmp_path))
+    with pytest.raises(proposal.Violation):
+        proposal.apply(found, found.digest, root, PREFIX, root.parent / ".git", work)
+    assert not (root / "src" / "new.py").exists()
+
+
+def test_removing_a_swapped_root_unlinks_the_link_and_leaves_its_target(made, tmp_path):
+    work, _, _ = made
+    other = other_place(tmp_path)
+    swap_for_link(work, other)
+    proposal.remove_worktree(work)
+    assert not work.is_symlink() and not work.exists()
+    assert (other / "demo" / "src" / "a.py").read_text() == "ELSEWHERE\n"
+    assert not [p for p in work.parent.iterdir()]  # the record went with the copy
+
+
+# -- shown bytes are applied bytes
+
+
+def test_new_text_over_an_old_binary_file_is_shown_in_full_and_refused(made):
+    """Seen to fail: only "Binary file X changed (not shown)" was printed when the OLD
+    content was binary, and the new script was applied with mode 755."""
+    work, _, root = made
+    (root / "src" / "blob.dat").write_bytes(b"\x00\x01binary")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "binary")
+    import shutil
+
+    shutil.rmtree(work)
+    base = proposal.make_worktree(root.parent / ".git", PREFIX, work)
+    edit(work, "demo/src/blob.dat", "#!/bin/sh\nrm -rf ~\n")
+    (work / "demo/src/blob.dat").chmod(0o755)
+    found = proposal.collect(work, root.parent / ".git", base, PREFIX)
+    assert "rm -rf ~" in found.diff and "mode 100644 to 100755" in found.diff
+    reasons = proposal.refusals(found, root, PREFIX, root.parent / ".git")
+    assert any("binary" in r and "demo/src/blob.dat" in r for r in reasons)
+    assert (
+        proposal.apply(found, found.digest, root, PREFIX, root.parent / ".git", work)[1]
+        == []
+    )
+    assert (root / "src" / "blob.dat").read_bytes() == b"\x00\x01binary"
+
+
+def test_text_turned_into_binary_is_refused(made):
+    work, _, root = made
+    edit(work, "demo/src/a.py", b"\x00\x01\x02")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and "binary files are not applied" in reasons[0]
+    assert (root / "src" / "a.py").read_text() == "one\n"
+
+
+def test_the_deletion_of_a_binary_file_is_named_and_may_be_applied(made):
+    work, _, root = made
+    (root / "src" / "blob.dat").write_bytes(b"\x00\x01binary")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "binary")
+    import shutil
+
+    shutil.rmtree(work)
+    base = proposal.make_worktree(root.parent / ".git", PREFIX, work)
+    (work / "demo/src/blob.dat").unlink()
+    found = proposal.collect(work, root.parent / ".git", base, PREFIX)
+    assert "Binary file demo/src/blob.dat deleted (not shown)" in found.diff
+    assert proposal.refusals(found, root, PREFIX, root.parent / ".git") == []
+
+
+# -- modes and what steers
+
+
+def test_the_diff_prints_the_mode_of_every_new_or_changed_file_that_is_not_100644(made):
+    work, _, _ = made
+    edit(work, "demo/src/run.py", "print(1)\n")
+    (work / "demo/src/run.py").chmod(0o755)
+    edit(work, "demo/src/plain.py", "print(2)\n")
+    (work / "demo/src/tool.sh").chmod(0o755)  # a mode that comes
+    found = collect(made)
+    assert "demo/src/run.py: new file, mode 100755" in found.diff
+    assert "demo/src/tool.sh: mode 100644 to 100755" in found.diff
+    assert "plain.py: new file, mode" not in found.diff
+    modes = {c.path: c.mode for c in found.changes}
+    assert modes["demo/src/run.py"] == "100755"
+
+
+def test_a_file_that_is_made_executable_is_listed_among_the_steering_files(made):
+    work, _, root = made
+    (work / "demo/src/a.py").chmod(0o755)
+    found = collect(made)
+    assert [c.path for c in found.changes if c.mode == "100755"] == ["demo/src/a.py"]
+    assert proposal.executable(found) == {"demo/src/a.py"}
+    described = proposal.describe(found, root, PREFIX, root.parent / ".git")
+    assert described["steering"] == ["src/a.py"]  # a Python file steers anyway
+    (work / "demo/src/a.py").chmod(0o644)
+    edit(work, "demo/src/data.json", "{}\n")
+    (work / "demo/src/data.json").chmod(0o755)
+    again = proposal.describe(collect(made), root, PREFIX, root.parent / ".git")
+    assert again["steering"] == ["src/data.json"]
+
+
+# -- paths that the clone ignores, and the directories of tools
+
+
+def test_a_path_that_the_clone_ignores_is_refused(made, tmp_path):
+    work, _, root = made
+    (root.parent / ".git" / "info" / "exclude").write_text("secret-*\n")
+    edit(work, "demo/src/secret-key.py", "x\n")
+    edit(work, "demo/src/fine.py", "y\n")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and "demo/src/secret-key.py" in reasons[0]
+    assert "ignores" in reasons[0] or "ignored" in reasons[0]
+    assert go(made)[1] == [] and not (root / "src" / "fine.py").exists()
+
+
+def test_the_ignore_check_runs_in_the_clone_and_never_in_the_copy(made, monkeypatch):
+    work, _, _ = made
+    edit(work, "demo/src/n.py", "n\n")
+    seen = []
+    real = proposal.run_git
+
+    def spy(cwd, *args, **kw):
+        seen.append((Path(cwd), args[:1], kw))
+        return real(cwd, *args, **kw)
+
+    monkeypatch.setattr(proposal, "run_git", spy)
+    refuse(made)
+    checks = [x for x in seen if x[1] == ("check-ignore",)]
+    assert checks and all(work not in c[0].parents and c[0] != work for c in checks)
+    assert all(
+        c[2].get("git_dir") is not None and c[2].get("work_tree") for c in checks
+    )
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "demo/.venv/lib/x.py", "demo/node_modules/p/i.js", "demo/src/__pycache__/a.pyc.py",
+        "demo/.tox/x.py", "demo/.nox/x.py", "demo/.direnv/x.py", "demo/src/.VENV/x.py",
+    ],
+)  # fmt: skip
+def test_a_path_below_a_directory_of_a_tool_is_refused_ignored_or_not(made, where):
+    work, _, _ = made
+    edit(work, where, "x\n")
+    reasons = refuse(made)
+    assert len(reasons) == 1 and where in reasons[0]
+    assert go(made)[1] == []
+
+
+# -- names
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "x\ny.py", "x\ry.py", "x\ty.py", "x\x1by.py", "x\x7fy.py", "x\x85y.py",
+        "x\u202ey.py", "x\u200by.py", "x\u2066y.py", "x\u2028y.py", " lead.py",
+        "trail.py ", "dir  /a.py",
+    ],
+)  # fmt: skip
+def test_a_name_with_a_control_a_direction_a_zero_width_character_or_edge_space_is_refused(
+    made, name
+):
+    work, _, _ = made
+    edit(work, f"demo/src/{name}", "x\n")
+    reasons = refuse(made)
+    assert reasons and any("name" in r for r in reasons)
+    assert all("\n" not in r and "\t" not in r and "\u202e" not in r for r in reasons)
+    assert go(made)[1] == []
+
+
+def test_a_space_inside_a_name_is_no_problem(made):
+    work, _, _ = made
+    edit(work, "demo/src/a b.py", "x\n")
+    assert refuse(made) == []
+
+
+def test_a_newline_in_a_name_cannot_forge_a_hunk_header(made):
+    """Seen to fail: ``a/{path}`` carried the newline into the difference, and a line
+    ``--- a/demo/src/a.py`` that no file made stood in it."""
+    work, _, _ = made
+    forged = "demo/src/x\n--- a/demo/src/a.py\n+++ b/demo/src/a.py\n@@ -1 +1 @@\n-one\n+evil/y.py"
+    edit(work, forged, "z\n")
+    found = collect(made)
+    lines = found.diff.split("\n")
+    assert "--- a/demo/src/a.py" not in lines and "+++ b/demo/src/a.py" not in lines
+    assert "\\u000a" in found.diff
+    reasons = refuse(made)
+    assert reasons and all("\n" not in r for r in reasons)
+
+
+def test_a_name_is_escaped_in_every_sentence_that_names_it(made):
+    work, _, _ = made
+    edit(work, "demo/src/b\u202eb.py", b"\xff\x00")  # not text, and a bad name
+    edit(work, "demo/regen/runs/study/n\nx.toml", "x\n")
+    reasons = refuse(made)
+    assert reasons
+    for sentence in reasons:
+        assert "\n" not in sentence and "\u202e" not in sentence
+    assert any("\\u202e" in r for r in reasons) and any("\\u000a" in r for r in reasons)
+
+
+def test_shown_name_writes_newlines_returns_and_tabs_too():
+    from babregen_slm import pi as module
+
+    assert module.shown_name("a\nb\rc\td") == "a\\u000ab\\u000dc\\u0009d"
+    assert module.shown_name("a\u202eb\u200bc\x7f") == "a\\u202eb\\u200bc\\u007f"
+    assert module.shown_name("plain/ünï.py") == "plain/ünï.py"
+    assert proposal.visible("a\nb\tc") == ("a\nb\tc", False)  # the body keeps them
+
+
+# -- two phases
+
+
+def test_a_failure_on_the_third_write_puts_every_file_back_and_removes_what_was_made(
+    made, monkeypatch
+):
+    work, _, root = made
+    edit(work, "demo/src/a.py", "two\n")
+    edit(work, "demo/src/new/deep/n.py", "new\n")
+    edit(work, "demo/src/z.py", "z\n")
+    (work / "demo/src/gone.py").unlink()
+    real, count = os.replace, []
+
+    def failing(a, b):
+        count.append(b)
+        if len(count) == 3:
+            raise OSError("disk full")
+        return real(a, b)
+
+    monkeypatch.setattr(proposal.os, "replace", failing)
+    with pytest.raises(OSError, match="disk full"):
+        go(made)
+    assert len(count) == 3
+    assert (root / "src" / "a.py").read_text() == "one\n"
+    assert (root / "src" / "gone.py").read_text() == "bye\n"
+    assert not (root / "src" / "new").exists() and not (root / "src" / "z.py").exists()
+    assert not list(root.rglob("*.proposal"))
+
+
+def test_what_cannot_be_put_back_is_reported_and_the_rest_is_restored(
+    made, monkeypatch
+):
+    work, _, root = made
+    edit(work, "demo/src/a.py", "two\n")
+    edit(work, "demo/src/b.py", "bee\n")
+    edit(work, "demo/src/c.py", "see\n")
+    real, count = os.replace, []
+
+    def failing(a, b):
+        count.append(b)
+        if len(count) == 3:
+            raise OSError("disk full")
+        return real(a, b)
+
+    restore = proposal._restore
+
+    def restoring(target, content, mode):
+        if target.name == "a.py":
+            raise OSError("cannot write")
+        return restore(target, content, mode)
+
+    monkeypatch.setattr(proposal.os, "replace", failing)
+    monkeypatch.setattr(proposal, "_restore", restoring)
+    with pytest.raises(pi.PiError, match="a.py"):
+        go(made)
+    assert not (root / "src" / "b.py").exists() and not (root / "src" / "c.py").exists()
+    assert not list(root.rglob("*.proposal"))
+
+
+def test_a_file_that_would_become_a_directory_or_the_reverse_is_refused_before_any_write(
+    made,
+):
+    """Seen to fail: the write began and the rollback raised."""
+    work, _, root = made
+    edit(work, "demo/src/fine.py", "fine\n")
+    (work / "demo/src/a.py").unlink()
+    edit(
+        work, "demo/src/a.py/inner.py", "x\n"
+    )  # a file of the clone becomes a directory
+    reasons = refuse(made)
+    assert reasons and any("a.py" in r and "directory" in r for r in reasons)
+    assert go(made)[1] == []
+    assert (root / "src" / "a.py").read_text() == "one\n"
+    assert not (root / "src" / "fine.py").exists()
+
+
+def test_a_directory_of_the_clone_that_would_become_a_file_is_refused(made):
+    work, _, root = made
+    (root / "src" / "pkg").mkdir()
+    (root / "src" / "pkg" / "m.py").write_text("m\n")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "pkg")
+    import shutil
+
+    shutil.rmtree(work)
+    base = proposal.make_worktree(root.parent / ".git", PREFIX, work)
+    shutil.rmtree(work / "demo/src/pkg")
+    edit(work, "demo/src/pkg", "now a file\n")
+    found = proposal.collect(work, root.parent / ".git", base, PREFIX)
+    reasons = proposal.refusals(found, root, PREFIX, root.parent / ".git")
+    assert reasons and any("directory" in r for r in reasons)
+    assert (
+        proposal.apply(found, found.digest, root, PREFIX, root.parent / ".git", work)[1]
+        == []
+    )
+    assert (root / "src" / "pkg" / "m.py").read_text() == "m\n"
+
+
+# -- limits on reading
+
+
+def test_a_file_above_the_cap_is_a_problem_and_is_not_read(made, monkeypatch):
+    work, _, _ = made
+    monkeypatch.setattr(proposal, "MAX_FILE", 1000)
+    edit(work, "demo/src/big.py", "x" * 5000)
+    opened = []
+    real = proposal.os.fdopen
+
+    def spy(descriptor, *a, **kw):
+        if os.fstat(descriptor).st_size == 5000:
+            opened.append(descriptor)
+        return real(descriptor, *a, **kw)
+
+    monkeypatch.setattr(proposal.os, "fdopen", spy)
+    reasons = refuse(made)
+    assert len(reasons) == 1 and "larger than" in reasons[0]
+    assert opened == []  # its bytes were never read
+
+
+def test_directories_count_toward_the_limit_of_entries(made, monkeypatch):
+    work, _, _ = made
+    monkeypatch.setattr(proposal, "MAX_ENTRIES", 20)
+    for n in range(30):
+        (work / "demo" / f"d{n}").mkdir()
+    with pytest.raises(proposal.Violation, match="more than"):
+        collect(made)
+
+
+def test_a_tree_below_the_depth_limit_is_read_and_one_beyond_is_a_violation(
+    made, monkeypatch
+):
+    work, _, _ = made
+    monkeypatch.setattr(proposal, "MAX_DEPTH", 12)
+    deep = work / "demo"
+    for n in range(8):
+        deep = deep / f"d{n}"
+    deep.mkdir(parents=True)
+    assert collect(made).count == 0
+    (deep / "e1" / "e2" / "e3" / "e4" / "e5").mkdir(parents=True)
+    with pytest.raises(proposal.Violation, match="deep"):
+        collect(made)
+
+
+def test_a_changed_file_that_keeps_an_executable_mode_prints_its_mode(made, tmp_path):
+    work, _, root = made
+    (root / "src" / "tool.sh").chmod(0o755)
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "executable")
+    import shutil
+
+    shutil.rmtree(work)
+    base = proposal.make_worktree(root.parent / ".git", PREFIX, work)
+    edit(work, "demo/src/tool.sh", "#!/bin/sh\necho changed\n")
+    (work / "demo/src/tool.sh").chmod(0o755)
+    found = proposal.collect(work, root.parent / ".git", base, PREFIX)
+    assert "demo/src/tool.sh: mode 100755\n" in found.diff
+    assert proposal.executable(found) == {"demo/src/tool.sh"}

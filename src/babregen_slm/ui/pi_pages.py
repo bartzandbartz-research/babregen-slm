@@ -11,9 +11,13 @@ keeps it there: it may write only in four directories of the state directory, it
 read the data of the files of the clone, of the git directory with the state of this interface
 or of the approvals of agents, and it may connect only to the model server. After the turn the
 tool events are checked, the copy is read without any git command in it, and the clone is
-compared with what it was before. If all is well, the page of the coach shows the difference
-and one button, named by the number of files it copies. The press writes exactly the bytes
-that the page showed into the clone, commits nothing and removes the copy.
+compared with what it was before. When the turn ends, the proposal is made once and kept in a
+record of the interface next to the copy (`proposal.describe`). The page of the coach shows that
+record, the difference and one button, named by the number of files it copies, and never reads
+the copy: a request for the page walks nothing and discards nothing. The press reads the copy
+again, compares its digest with the one that the page showed, writes exactly those bytes into
+the clone, commits nothing and removes the copy. Only text is applied, never a path that the
+clone ignores, and the mode of every file that is not 100644 is shown.
 
 pi never runs beside a step. While a gate or a coding is blinded, while a step or a chain
 runs, or while the records of the project do not load, the section is not offered, a request is
@@ -28,7 +32,10 @@ built from the plan, and the files of a proposal are those that are found in the
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import threading
 from pathlib import Path
 
@@ -162,9 +169,28 @@ def stop_for_work(app: App, kind: str) -> None:
     session.stop(why)
 
 
+def _record(app: App) -> Path:
+    """The record of the proposal that the page shows: in the directory of pi but outside the
+    four directories that pi may write in."""
+    return _base(app) / "proposal.json"
+
+
 def _discard(app: App, desk: Desk) -> None:
+    """Remove the copy, its record of the root and the record of the proposal. A root that
+    was swapped for a link is unlinked, never followed."""
     proposal.remove_worktree(_worktree(app))
+    _record(app).unlink(missing_ok=True)
     desk.base = ""
+
+
+def _stored(app: App) -> dict | None:
+    """The record of the proposal; ``None`` if there is none or it is no record."""
+    try:
+        record = json.loads(_record(app).read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(record, dict) and isinstance(record.get("files"), list)
+    return record if ok else None
 
 
 def _text(request: Request) -> str:
@@ -187,8 +213,8 @@ def _log(turn: pi.Turn) -> dict:
         "headers": ["tool", "paths"],
         "rows": [
             [
-                proposal.visible(c.name)[0],
-                proposal.visible(", ".join(c.paths))[0] or "none",
+                pi.shown_name(c.name),
+                ", ".join(pi.shown_name(p) for p in c.paths) or "none",
             ]
             for c in turn.tools
         ],
@@ -259,17 +285,41 @@ def _hidden(app: App) -> list[Path]:
     return list(dict.fromkeys(p.resolve() for p in places))
 
 
+def _programs(exe: str) -> list[Path]:
+    """The programs that pi runs and that the profile must leave readable if they lie in a
+    secret place of the home: pi itself, the interpreter of its first line (Node, found on
+    the ``PATH`` if the line is ``env node``) and Node."""
+    found = [Path(os.path.realpath(exe))]
+    try:
+        with open(exe, "rb") as handle:
+            first = handle.readline(512).decode("utf-8", "replace")
+    except OSError:
+        first = ""
+    words = first[2:].split() if first.startswith("#!") else []
+    if words and os.path.basename(words[0]) == "env" and len(words) > 1:
+        words = words[1:]
+    if words:
+        interpreter = words[0] if os.path.isabs(words[0]) else shutil.which(words[0])
+        if interpreter:
+            found.append(Path(os.path.realpath(interpreter)))
+    if node := shutil.which("node"):
+        found.append(Path(os.path.realpath(node)))
+    return list(dict.fromkeys(found))
+
+
 def _run(
     app, desk, job, text, exe, model, endpoint, window, root, worktree, cwd
 ) -> Outcome:
     if reason := unavailable(app):
         raise ValueError(reason)
+    _record(app).unlink(missing_ok=True)
     prepared = pi.prepare(_base(app), endpoint, model, window)
     rules = pi.profile(
         _base(app),
         _hidden(app),
         agents.approvals_path().parent,
         pi.local_endpoint(endpoint)[1],
+        keep=_programs(exe),
     )
     argv = pi.start_line(exe, prepared.agent, model, prepared.prompt, rules)
     git_dir, prefix = app.project.git_dir, app.project.prefix
@@ -313,7 +363,7 @@ def _run(
     except proposal.Violation as exc:
         return _fail(
             app, desk, "a rule was broken during the turn",
-            f"pi broke a rule: {proposal.visible(str(exc))[0]}. The session was stopped and nothing can be applied.", turn,
+            f"pi broke a rule: {pi.shown_name(str(exc))}. The session was stopped and nothing can be applied.", turn,
         )  # fmt: skip
     # git reads the configuration, the attributes and the hooks of the clone, so they are
     # compared first, without git: a changed one is never given to a git command.
@@ -329,7 +379,7 @@ def _run(
         shown = ", ".join(moved[:12]) + (" and more" if len(moved) > 12 else "")
         return _fail(
             app, desk, "something outside the worktree changed during the turn",
-            f"Something outside the worktree changed during the turn: {proposal.visible(shown)[0]}. "
+            f"Something outside the worktree changed during the turn: {pi.shown_name(shown)}. "
             "The session was stopped and nothing can be applied.", turn,
         )  # fmt: skip
     if turn.end != "settled":
@@ -340,6 +390,9 @@ def _run(
             f"The turn did not end well ({turn.end}): {turn.detail}. Nothing can be applied.",
             turn,
         )
+    _record(app).write_text(
+        json.dumps(proposal.describe(found, root, prefix, git_dir)) + "\n", "utf-8"
+    )
     desk.notice = ""
     return Outcome(
         "ok",
@@ -412,9 +465,13 @@ def post_propose(request: Request) -> Response:
 
 
 def _current(app: App, desk: Desk) -> proposal.Proposal | None:
-    """What the work tree holds now; ``None`` if there is no work tree, or it holds what pi
-    must not leave there (the work tree is then removed and the page says so)."""
-    if not desk.base or not _worktree(app).is_dir():
+    """What the work tree holds now; ``None`` if there is no work tree. Only a press calls
+    this, and never a request for the page.
+
+    A work tree that holds what pi must not leave there, or whose root is not the directory
+    that was made, is removed (a link is unlinked and not followed) and the notice says so.
+    """
+    if not desk.base or not os.path.lexists(_worktree(app)):
         return None
     try:
         return proposal.collect(
@@ -423,7 +480,7 @@ def _current(app: App, desk: Desk) -> proposal.Proposal | None:
     except proposal.Violation as exc:
         _discard(app, desk)
         desk.notice = (
-            f"pi broke a rule: {proposal.visible(str(exc))[0]}. "
+            f"pi broke a rule: {pi.shown_name(str(exc))}. "
             "The work tree was removed and nothing can be applied."
         )
         return None
@@ -445,11 +502,29 @@ def post_apply(request: Request) -> Response:
     def work() -> Outcome:
         found = _current(app, desk)
         if found is None:
-            raise ValueError("the worktree of the proposal is gone")
-        reasons, done = proposal.apply(
-            found, shown, app.project.root, app.project.prefix, app.project.git_dir
-        )
+            raise ValueError(desk.notice or "the worktree of the proposal is gone")
+        try:
+            reasons, done = proposal.apply(
+                found, shown, app.project.root, app.project.prefix,
+                app.project.git_dir, _worktree(app),
+            )  # fmt: skip
+        except proposal.Violation as exc:
+            _discard(app, desk)
+            desk.notice = (
+                f"pi broke a rule: {pi.shown_name(str(exc))}. "
+                "The work tree was removed and nothing can be applied."
+            )
+            raise ValueError(desk.notice) from exc
         if reasons:
+            _record(app).write_text(  # the page shows what the press found
+                json.dumps(
+                    proposal.describe(
+                        found, app.project.root, app.project.prefix, app.project.git_dir
+                    )
+                )
+                + "\n",
+                "utf-8",
+            )
             return Outcome.problems(
                 "not applied: " + reasons[0][:200], reasons,
                 message="Nothing was copied. The proposal stays in its worktree.",
@@ -470,14 +545,14 @@ def post_apply(request: Request) -> Response:
                 f"{_files(len(done))} copied from the proposal of pi into the project. Nothing "
                 "is committed: look at the files and commit them through the pages as usual."
             ),
-            files=here,
+            files=tuple(pi.shown_name(p) for p in here),
             tables=(
                 {
                     "title": "Files",
                     "headers": ["file", "what happened"],
                     "rows": [
                         [
-                            p[len(prefix) :],
+                            pi.shown_name(p[len(prefix) :]),
                             "deleted" if p[len(prefix) :] not in here else "written",
                         ]
                         for p in done
@@ -588,15 +663,13 @@ def section(request: Request, now: Situation) -> str:
             f"{html.link(f'/jobs/{desk.job}', 'The page of the turn')} loads again until it ends.</p>"
         )
         return "".join(parts)
-    found = _current(app, desk)
+    found = _stored(app) if desk.base else None
     parts.append(_said(app, desk))
-    if found is not None and found.count:
+    if found is not None and found.get("count"):
         parts.append(_proposal(request, found))
         return "".join(parts)
     if found is not None:
         parts.append('<p class="note">pi has changed no file in its worktree.</p>')
-    if desk.notice and found is None:
-        parts.append(f'<p class="error">{html.esc(desk.notice)}</p>')
     parts.append(_ask(request, True, False))
     return "".join(parts)
 
@@ -610,47 +683,53 @@ def _said(app: App, desk: Desk) -> str:
     return f'<h3>What pi said</h3><pre class="log">{html.esc(proposal.visible(said["What pi said"])[0])}</pre>'
 
 
-def _proposal(request: Request, found: proposal.Proposal) -> str:
-    app = request.app
-    prefix = app.project.prefix
-    parts = []
-    parts.append(
-        f"<h3>{html.esc(_files(found.count).capitalize())} changed in the worktree</h3>"
-    )
-    seen = found.seen
+def _proposal(request: Request, found: dict) -> str:
+    """The proposal as the record of the turn holds it: the list, the files that steer, the
+    difference, the reasons of a refusal and the button. Every name is made visible."""
+    count = int(found.get("count", 0))
+    parts = [f"<h3>{html.esc(_files(count).capitalize())} changed in the worktree</h3>"]
+    seen = bool(found.get("seen"))
     items = []
-    for c in found.changes:
-        name, hid = proposal.visible(c.path)
+    for item in found["files"]:
+        path, kind = str(item.get("path", "")), str(item.get("kind", ""))
+        hid = pi.shown_name(path) != path
         seen = seen or hid
-        note = " (binary, not shown)" if c.binary else ""
-        items.append(f"<li>{html.esc(name)}: {html.esc(c.kind)}{note}</li>")
+        notes = []
+        if item.get("binary"):
+            notes.append("binary, not shown")
+        if item.get("mode") == "100755":
+            notes.append("executable")
+        note = f" ({', '.join(notes)})" if notes else ""
+        items.append(
+            f"<li>{html.esc(pi.shown_name(path))}: {html.esc(kind)}{note}</li>"
+        )
     parts.append(f"<ul>{''.join(items)}</ul>")
     if seen:
         parts.append(f'<p class="note">{html.esc(_SEEN)}</p>')
-    own = [c.path[len(prefix) :] for c in found.changes if c.path.startswith(prefix)]
-    if steered := proposal.steering(own):
+    if steered := found.get("steering"):
         parts.append("<h3>These files change what later steps run or check</h3>")
         parts.append(
             "<p>Read them with care, because they decide what a step runs or what a check "
             "accepts.</p><ul>"
-            + "".join(f"<li>{html.esc(proposal.visible(p)[0])}</li>" for p in steered)
+            + "".join(f"<li>{html.esc(pi.shown_name(str(p)))}</li>" for p in steered)
             + "</ul>"
         )
-    if found.diff:
-        parts.append(f'<pre class="log">{html.esc(found.diff)}</pre>')
-    reasons = proposal.refusals(found, app.project.root, prefix, app.project.git_dir)
-    many = found.count
+    if found.get("diff"):
+        parts.append(f'<pre class="log">{html.esc(str(found["diff"]))}</pre>')
+    reasons = [str(r) for r in found.get("reasons", [])]
     label = (
         "Apply this file to the project"
-        if many == 1
-        else f"Apply these {many} files to the project"
+        if count == 1
+        else f"Apply these {count} files to the project"
     )
     if reasons:
         parts.append('<p class="error">This proposal cannot be applied:</p><ul>')
-        parts.append("".join(f"<li>{html.esc(r)}</li>" for r in reasons) + "</ul>")
+        parts.append(
+            "".join(f"<li>{html.esc(pi.shown_name(r))}</li>" for r in reasons) + "</ul>"
+        )
         ask = _ask(request, False, True)
     else:
-        digest = f'<input type="hidden" name="digest" value="{html.esc(found.digest)}">'
+        digest = f'<input type="hidden" name="digest" value="{html.esc(str(found["digest"]))}">'
         parts.append(
             _lead(str(html.form("/coach/apply", request.token, digest, label)))
         )

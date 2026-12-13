@@ -667,7 +667,8 @@ def test_a_pointer_to_the_real_git_directory_stages_nothing_in_the_clone(
 def test_a_git_file_that_appears_in_the_worktree_after_the_turn_is_never_given_to_git(
     web, fake, sub, tmp_path
 ):
-    """The page reads the worktree on every request: the check is made there too."""
+    """The page reads no copy, so it neither looks nor discards. The press reads it, and the
+    check is made there before any git command."""
     marker = tmp_path / "MARKER"
     fake(files={"note.txt": "x\n"})
     turn(web)
@@ -677,11 +678,12 @@ def test_a_git_file_that_appears_in_the_worktree_after_the_turn_is_never_given_t
     (copy / "g").mkdir()
     (copy / "g" / "config").write_text(f'[filter "x"]\n\tclean = touch {marker}\n')
     (copy / ".gitattributes").write_text("* filter=x\n")
+    assert "Apply this file" in web.get("/coach").body and copy.exists()
+    job = wait(web, web.post("/coach/apply", {"digest": digest}))
+    assert job.exit_class == "failed" and "git directory or file" in job.summary
+    assert not copy.exists() and not marker.exists() and not (sub / "note.txt").exists()
     page = web.get("/coach").body
     assert "git directory or file" in page and "/coach/apply" not in page
-    assert not copy.exists() and not marker.exists()
-    reply = web.post("/coach/apply", {"digest": digest})
-    assert reply.status == 409 and not (sub / "note.txt").exists()
 
 
 # -- I1 on the page
@@ -697,6 +699,8 @@ def test_a_long_difference_is_shown_whole_and_a_too_long_one_is_refused_without_
     assert "line 2999" in page and "The difference is cut" not in page
     assert "Apply this file" in page
     monkeypatch.setattr(proposal, "MAX_DIFF", 1000)
+    wait(web, web.post("/coach/discard", {}))
+    turn(web)
     page = web.get("/coach").body
     assert "too large to be read on one page" in page and "characters" in page
     assert "/coach/apply" not in page and "line 2999" not in page
@@ -716,7 +720,10 @@ def test_control_and_direction_characters_are_shown_as_codes_once_with_a_note(
         assert raw not in page
     assert "\\u202e" in page and "\\u001b" in page and "\\u200b" in page
     assert page.count("were made visible as") == 1
-    assert "Apply this file" in page  # the person sees it all, and decides
+    assert "has a control, direction or zero-width character in its name" in page
+    assert (
+        "/coach/apply" not in page
+    )  # a name like that is refused, and the person sees why
 
 
 def test_the_files_that_steer_later_steps_are_listed_under_one_heading(web, fake):
@@ -763,12 +770,11 @@ def test_git_files_are_refused_outright_and_the_button_is_gone(web, fake, sub, n
 
 
 def test_a_file_with_a_text_name_that_is_not_text_is_refused_on_the_page(web, fake):
-    fake(files={"notes.md": "café"})
+    fake(binary_files={"notes.md": b"caf\xe9\x00", "logo.png": b"\x89PNG\x00"})
     turn(web)
-    # the fake writes UTF-8; the test makes the bytes invalid, as pi could
-    (copy_of(web) / "demo" / "notes.md").write_bytes(b"caf\xe9\x00")
     page = web.get("/coach").body
-    assert "cannot be shown" in page and "/coach/apply" not in page
+    assert page.count("binary files are not applied through the coach") == 2
+    assert "/coach/apply" not in page and "(binary, not shown)" in page
 
 
 def test_a_file_above_the_size_limit_is_refused_on_the_page(web, fake, monkeypatch):
@@ -1008,3 +1014,116 @@ def test_a_settings_file_that_pi_left_is_gone_at_the_next_turn(web, fake):
     fake(files={"y.txt": "y\n"})
     turn(web)
     assert not (agent / "settings.json").exists()
+
+
+# -- the second review: the page reads a record, the root is checked, names are escaped
+
+
+def test_a_request_for_the_page_walks_no_copy_and_discards_nothing(
+    web, fake, monkeypatch
+):
+    """Seen to fail: every GET of the coach ran ``collect`` on the copy, and a bad copy was
+    removed by the GET."""
+    fake(files={"note.txt": "x\n"})
+    turn(web)
+    calls = []
+    real = proposal.collect
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(proposal, "collect", spy)
+    monkeypatch.setattr(proposal, "make_worktree", lambda *a, **k: calls.append("made"))
+    monkeypatch.setattr(
+        proposal, "remove_worktree", lambda *a, **k: calls.append("gone")
+    )
+    for _ in range(3):
+        page = web.get("/coach").body
+    assert "Apply this file" in page and "demo/note.txt: new" in page
+    assert calls == []
+    assert copy_of(web).exists()
+
+
+def test_a_root_that_was_swapped_for_a_link_is_found_by_the_press_and_removed_as_a_link(
+    web, fake, sub, tmp_path
+):
+    import shutil
+
+    fake(files={"note.txt": "x\n"})
+    turn(web)
+    digest = digest_of(web.get("/coach").body)
+    other = tmp_path / "elsewhere"
+    (other / "demo" / "src").mkdir(parents=True)
+    (other / "demo" / "src" / "precious.py").write_text("keep\n")
+    copy = copy_of(web)
+    shutil.rmtree(copy)
+    copy.symlink_to(other)
+    assert (
+        "Apply this file" in web.get("/coach").body and copy.is_symlink()
+    )  # no GET acts
+    job = wait(web, web.post("/coach/apply", {"digest": digest}))
+    assert (
+        job.exit_class == "failed" and "not the directory that was made" in job.summary
+    )
+    assert not copy.exists() and not copy.is_symlink()
+    assert (other / "demo" / "src" / "precious.py").read_text() == "keep\n"
+    assert not (sub / "note.txt").exists()
+    assert "Apply this file" not in web.get("/coach").body
+
+
+def test_the_record_of_the_proposal_is_outside_the_four_directories_of_pi(web, fake):
+    fake(files={"note.txt": "x\n"})
+    turn(web)
+    base = web.server.app.project.state_dir / "pi"
+    assert (base / "proposal.json").is_file()
+    assert "worktree" not in (base / "proposal.json").name
+    wait(web, web.post("/coach/discard", {}))
+    assert not (base / "proposal.json").exists()
+    assert not [p for p in base.iterdir() if p.name.startswith("worktree")]
+
+
+def test_an_executable_file_is_marked_in_the_list_and_listed_among_the_steering_files(
+    web, fake
+):
+    fake(files={"data.dat": "x\n", "plain.dat": "y\n"}, modes={"data.dat": 0o755})
+    turn(web)
+    page = web.get("/coach").body
+    assert (
+        "demo/data.dat: new (executable)" in page and "demo/plain.dat: new</li>" in page
+    )
+    heading = "These files change what later steps run or check"
+    listed = page.split(heading)[1].split("</ul>")[0]
+    assert "data.dat" in listed and "plain.dat" not in listed
+    assert "mode 100755" in page
+
+
+def test_names_are_made_visible_in_the_list_the_notice_the_log_and_the_table(web, fake):
+    fake(files={"x\u202ey.txt": "x\n"})
+    job = turn(web)
+    page = web.get("/coach").body
+    assert "\u202e" not in page and "x\\u202ey.txt" in page
+    jobpage = web.get(f"/jobs/{job.id}").body
+    assert (
+        "\u202e" not in jobpage and "x\\u202ey.txt" in jobpage
+    )  # the log of the tools
+
+
+def test_the_programs_that_pi_runs_are_found_through_the_first_line_of_its_script(
+    tmp_path, monkeypatch
+):
+    node = tmp_path / "bin" / "node"
+    node.parent.mkdir()
+    node.write_text("#!/bin/sh\n")
+    node.chmod(0o755)
+    direct = tmp_path / "direct-pi"
+    direct.write_text(f"#!{node}\n")
+    via_env = tmp_path / "env-pi"
+    via_env.write_text("#!/usr/bin/env node\n")
+    monkeypatch.setenv("PATH", str(node.parent))
+    assert pi_pages._programs(str(direct)) == [direct.resolve(), node.resolve()]
+    assert pi_pages._programs(str(via_env)) == [via_env.resolve(), node.resolve()]
+    assert pi_pages._programs(str(tmp_path / "missing")) == [
+        (tmp_path / "missing").resolve(),
+        node.resolve(),
+    ]
