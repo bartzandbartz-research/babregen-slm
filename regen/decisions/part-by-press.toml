@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+A part of a study runs by one press, and the press names the commit and the push it ends with"""
+date = 2026-12-13
+status = "active"
+driver = """
+The study of 2026-12-12 through the interface took about 110 to 150 presses and inputs. About
+two thirds of them moved between pages without a decision. The record chain-of-runs allowed a
+chain for the runs only."""
+decision = """
+The Study page offers one part at a time: Prepare, Calibrate, Run, Reproduce, Gate, Coding,
+Report. One press runs the steps of the part in order, on the server, as the single buttons
+would: the same plan, the same refusals, and the same question to the model server. The sentence
+above the button names every step, and the commit and the push the part ends with, before the
+press. A part ends at the first step that does not complete, at anything a single step would
+stop for, and with the press Stop after this step. It never starts a second try. No part starts
+by itself: after a part has ended, the next part waits for its own press. A rating page commits
+and pushes on Submit the answers, and says so on the button. A stopped study offers to end its
+runs only once a block of deviations.toml names the run directory that stopped it. This replaces
+the record chain-of-runs."""
+approved_by = "bartzbeielstein"
+evidence = ["file:regen/decisions/chain-of-runs.toml"]
+
+[[alternatives]]
+option = "One press for the whole study"
+rejected_because = """
+A person decides between the parts, and the gate and the coding need the person."""
+
+[[alternatives]]
+option = "A separate press for the commit and the push after each part"
+rejected_because = """
+It added about thirty presses without a decision. The sentence above the button names the commit
+and the push before the press."""

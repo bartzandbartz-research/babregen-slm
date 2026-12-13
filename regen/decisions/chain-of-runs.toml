@@ -5,7 +5,7 @@ title = """
 The runs of a study may follow one another, and a stopped study may end its runs once a
 deviation names the run"""
 date = 2026-12-11
-status = "active"
+status = "superseded"
 driver = """
 A study of 41 runs was 41 presses with a wait of minutes between them. After a stop class the
 page said Stop and named no way on, although the completed runs can be reproduced and reported
