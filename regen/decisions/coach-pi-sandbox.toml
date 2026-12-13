@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The coach proposes changes through pi only inside a sandbox, and one named click applies them"""
+date = 2026-12-13
+status = "active"
+driver = """
+A coach that only explains leaves every change of a file to the person. pi can write files, has
+no sandbox and no confirmation of its own, and is driven by a local model whose text is not
+trusted."""
+decision = """
+pi is an optional external program. The interface starts it only inside the sandbox of the
+operating system, with the tools read, write and edit, and never with a shell tool. The sandbox
+denies writes outside four directories of the state directory, reads of the working files of the
+project, of its git directory and of the approvals, and the network except the model server on
+this machine. Where no sandbox exists, the page offers no proposals, and no switch turns the
+sandbox off. pi works in a plain copy of the committed files and never in the project. It does
+not run while a gate or a coding is blinded or a step runs, and a press that starts such work
+stops it first. The interface writes only a prompt and an abort to pi. After a turn the page
+shows the whole difference, made from the bytes, and one button that names the number of files.
+The press writes exactly the bytes that were shown and commits nothing. It refuses a file that
+is no text, a path below regen/runs/ and regen/decisions/, a path that the clone ignores, a name
+with a control character, and a file that the person changed meanwhile. The coach never runs a
+step: records of a study are written by babregen."""
+approved_by = "bartzbeielstein"
+assumes = [
+    """
+    The sandbox was probed with stand-in programs, and pi 1.10.0 ran in it once, on 2026-12-13.""",
+]
+
+[[alternatives]]
+option = "pi without a sandbox, with a check after each turn"
+rejected_because = """
+A write outside the copy is noticed only after it happened, and the approvals of the agents were
+within reach. This was the first design, and the review of 2026-12-13 rejected it."""
+
+[[alternatives]]
+option = "pi with read tools only, and the coach writes the files itself"
+rejected_because = """
+The interface would have to turn the text of a model into changes of files, which the difference
+and the click avoid."""
+
+[[alternatives]]
+option = "Apply and commit in one press"
+rejected_because = "A commit during a frozen study is a deviation, and the person decides it."

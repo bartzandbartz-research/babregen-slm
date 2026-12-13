@@ -62,7 +62,7 @@ evaluations = [
     "test_a_settings_file_that_pi_left_is_gone_at_the_next_turn",
     "test_the_programs_that_pi_runs_are_found_through_the_first_line_of_its_script",
 ]
-decisions = ["interface-from-babregen"]
+decisions = ["interface-from-babregen", "coach-pi-sandbox"]
 
 [[intent]]
 id = "UIPI-2"
@@ -101,7 +101,7 @@ evaluations = [
     "test_a_root_that_was_swapped_for_a_link_is_found_by_the_press_and_removed_as_a_link",
     "test_the_record_of_the_proposal_is_outside_the_four_directories_of_pi",
 ]
-decisions = ["interface-from-babregen"]
+decisions = ["interface-from-babregen", "coach-pi-sandbox"]
 
 [[intent]]
 id = "UIPI-3"
@@ -146,7 +146,7 @@ evaluations = [
     "test_a_notice_that_cannot_be_computed_is_empty_and_never_fails_the_apply",
     "test_the_notice_is_computed_before_the_files_are_written",
 ]
-decisions = ["interface-from-babregen"]
+decisions = ["interface-from-babregen", "coach-pi-sandbox"]
 
 [[intent]]
 id = "UIPI-4"
@@ -185,7 +185,7 @@ evaluations = [
     "test_a_good_record_is_still_read",
     "test_a_home_that_the_profile_refuses_is_reported_before_the_press",
 ]
-decisions = ["interface-from-babregen"]
+decisions = ["interface-from-babregen", "coach-pi-sandbox"]
 
 [[intent]]
 id = "UIPI-5"
@@ -204,7 +204,7 @@ evaluations = [
     "test_a_server_never_stops_a_process_that_is_not_the_recorded_pi",
     "test_a_thread_that_cannot_start_leaves_the_desk_free_and_ends_the_job",
 ]
-decisions = ["interface-from-babregen"]
+decisions = ["interface-from-babregen", "coach-pi-sandbox"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"

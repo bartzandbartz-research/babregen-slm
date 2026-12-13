@@ -49,6 +49,21 @@ Each variable can be set on the command line, for a staging directory for exampl
 make doc-publish DEPLOY_PATH=/home/bartz/public_html/babregen-slm-staging
 ```
 
+## The corpus of the coach
+
+The coach answers from the file `src/babregen_slm/data/corpus.json`. It is built from the
+pages and the help text of babregen and babregen-slm, and it records the version of each
+package. A test of `make verify` fails when the file is older than its sources. So the file
+is built again after every change of a page of either package and after every change of the
+version:
+
+```bash
+make corpus BABREGEN_SRC=../babregen/src
+```
+
+`BABREGEN_SRC` names the checkout of babregen, which holds its pages. For a release, the version is set first, then `make corpus` runs, and then
+`make verify`.
+
 ## A public release, later
 
 These steps are taken only after the decision to publish the package.

@@ -165,6 +165,7 @@ evaluations = [
     "test_the_text_of_the_model_is_shown_escaped_and_never_becomes_a_control",
     "test_while_a_step_runs_or_a_gate_is_blinded_no_excerpt_is_searched",
 ]
+decisions = ["coach-corpus"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/pi_pages.py"

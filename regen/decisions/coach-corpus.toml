@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = "The coach answers from a fixed corpus of the documentation of both packages"
+date = 2026-12-13
+status = "active"
+driver = """
+The coach was told the next action of the study and the question, and nothing about the commands
+and the pages. A small model then guessed at options and pages."""
+decision = """
+The prompt of a question holds the rules, the situation, excerpts of the documentation and the
+question. The excerpts come from one file of package data, built at development time from the
+pages and the help text of babregen and babregen-slm, and searched with BM25 from the standard
+library. The file holds no study data and no path of the machine of its author, and no function
+of the search takes a project root. The sources of the excerpts are listed under the answer from
+the search, not from the model, and the page of the coach shows the whole prompt. While a gate
+or a coding is blinded or a step runs, nothing is searched and the model is not asked. The
+budget is counted in characters at three per token, so that no tokenizer is a dependency."""
+approved_by = "bartzbeielstein"
+
+[[alternatives]]
+option = "Read the pages of the project at run time, or an index of the study directory"
+rejected_because = """
+The coach is given the words of the page and never a file of a study. A corpus built from the
+documentation at development time cannot carry a proposal or a path of a study."""
+
+[[alternatives]]
+option = "Embed the chunks with a model and search by vector"
+rejected_because = """
+It needs a second model or a dependency. BM25 over the chunks is enough for the names of
+commands and pages, which are the words that a person types."""
