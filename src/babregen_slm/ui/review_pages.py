@@ -335,7 +335,11 @@ def _agent_form(request: Request, info: status.ReviewDir, role: str) -> str:
         return (
             f"<p>No command is configured for <code>{role}</code>. Write "
             "<code>regen/agents.toml</code> (<code>babregen example agents</code> prints a "
-            "template) and approve it with <code>babregen-slm web --approve</code>.</p>"
+            "template). "
+            + html.esc(agents.RESTART_SENTENCE).replace(
+                agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
+            )
+            + "</p>"
         )
     state = agents.approval_state(root, agent)
     if state != "yes":

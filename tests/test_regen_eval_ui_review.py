@@ -28,8 +28,7 @@ from ui_review_helpers import (
     wait_job,
 )
 
-from babregen_slm.cli import main as slm_main
-from babregen_slm.ui import reviews
+from babregen_slm.ui import agents, reviews
 
 pytestmark = pytest.mark.regen
 
@@ -950,37 +949,6 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
         )
 
 
-def test_babregen_ui_approve_is_a_command_of_the_terminal(
-    project, tmp_path, config_home, monkeypatch, capsys
-):
-    import sys
-
-    from babregen_slm.ui import agents
-
-    write_agents(project, tmp_path)
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda prompt="": "y")
-    assert slm_main(["--root", str(project.root), "web", "--approve"]) == 0
-    (agent,) = agents.load_agents(project.root)
-    assert (
-        agents.is_approved(project.root, agent)
-        and "coding-propose: approved." in capsys.readouterr().out
-    )
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
-    assert (
-        slm_main(["--root", str(project.root), "web", "--approve"]) == 0
-    )  # nothing new to ask
-    (project.root / "regen" / "agents.toml").write_text(
-        (project.root / "regen" / "agents.toml")
-        .read_text()
-        .replace("timeout_s = 60", "timeout_s = 70")
-    )
-    assert (
-        slm_main(["--root", str(project.root), "web", "--approve"]) == 2
-    )  # a changed command needs a person
-    assert "needs a terminal" in capsys.readouterr().err
-
-
 @pytest.mark.parametrize(
     ("text", "message"),
     [
@@ -1437,7 +1405,10 @@ def test_a_program_of_the_repository_is_bound_by_its_content_and_an_unbound_file
     refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
     assert refused.status == 403
     # the reason names the three things an approval is bound to, the PATH among them
-    assert "a file of the project" in refused.body and "same PATH" in refused.body
+    assert (
+        "a file of the project" in refused.body
+        and "the PATH of the terminal" in refused.body
+    )
     tool.write_text("#!/bin/sh\nexit 0\n")
     done = wait_job(cweb, press(cweb, address, "agent"))
     assert done.argv[0] == str(
@@ -1618,14 +1589,14 @@ def test_a_corrupt_approvals_file_is_a_plain_message_and_never_a_500_or_a_path(
         page.status == 200 and "the file of the approvals cannot be read" in page.body
     )
     assert (
-        "babregen-slm web --approve" in page.body
+        "run <code>babregen-slm start</code> again" in page.body
         and "Run the proposing agent" not in page.body
     )
     refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
     assert (
         refused.status == 403
         and "cannot be read" in refused.body
-        and "babregen-slm web --approve" in refused.body
+        and agents.RESTART_SENTENCE in refused.body
     )
     for reply in (page, refused):
         assert (
@@ -2009,3 +1980,64 @@ def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
     assert "The page opens in a tab of its own, and this tab stays as it is." in result
     assert "press Submit the answers at the end of the page" in result
     assert "Submitting the answers on that page takes them in, commits" in result
+
+
+def start_with(project, monkeypatch, *, terminal, answer="y"):
+    """``babregen-slm start`` on `project` with a person (or none) at the terminal; the
+    server is replaced by a recorder. Returns the printed lines and the calls of serve.
+    """
+    import babregen_slm.ui as ui  # noqa: PLR0402 - see babregen_slm.start
+    from babregen_slm.start import Console, start
+
+    lines: list[str] = []
+    asked: list[str] = []
+    served: list[Path] = []
+    monkeypatch.setattr(ui, "serve", lambda root, *a, **k: served.append(root))
+    console = Console(
+        ask=lambda question: asked.append(question) or answer,
+        out=lines.append,
+        is_terminal=lambda: terminal,
+        run=lambda argv, cwd: pytest.fail("start ran a command"),
+    )
+    start(project.root, console=console)
+    return "\n".join(lines), asked, served
+
+
+def test_a_person_at_a_terminal_is_asked_for_each_agent_at_the_start(
+    project, tmp_path, config_home, monkeypatch
+):
+    from babregen_slm.ui import agents
+
+    write_agents(project, tmp_path)
+    said, asked, served = start_with(project, monkeypatch, terminal=True)
+    assert "coding-propose" in said and "arguments, in full" in said
+    assert asked[-1] == "Approve this command for this project? [y/N] "
+    (agent,) = agents.load_agents(project.root)
+    assert agents.is_approved(project.root, agent) and len(served) == 1
+
+
+def test_without_a_terminal_nothing_is_approved_and_the_buttons_stay_disabled(
+    project, tmp_path, config_home, monkeypatch
+):
+    from babregen_slm.ui import agents
+
+    write_agents(project, tmp_path)
+    said, asked, served = start_with(project, monkeypatch, terminal=False)
+    (agent,) = agents.load_agents(project.root)
+    assert not agents.is_approved(project.root, agent) and asked == []
+    assert "stay disabled until babregen-slm start is run in a terminal" in said
+    assert len(served) == 1  # the interface starts; its buttons are off
+
+
+def test_no_flag_and_no_variable_approves(project, tmp_path, config_home, monkeypatch):
+    from babregen_slm.cli import build_parser
+    from babregen_slm.ui import agents
+
+    write_agents(project, tmp_path)
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["start", "--approve"])
+    for name in ("BABREGEN_SLM_APPROVE", "APPROVE", "BABREGEN_APPROVE", "CI"):
+        monkeypatch.setenv(name, "1")
+    start_with(project, monkeypatch, terminal=False)
+    (agent,) = agents.load_agents(project.root)
+    assert not agents.is_approved(project.root, agent)

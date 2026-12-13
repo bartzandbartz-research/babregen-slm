@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The browser interface of babregen: ``babregen-slm web``.
+"""The browser interface of babregen: ``babregen-slm start``.
 
 A small server on this machine (standard library only, ``127.0.0.1`` only) opens a start
 page where the person chooses the package directories where babregen is applied, shows
@@ -51,7 +51,7 @@ def _port(project: Project, port: int | None) -> int:
         # the port is part of the address under which the browser keeps the answers of a
         # review page, so a run on another port than the usual one is said, not silent
         print(
-            f"babregen-slm web: port {chosen} for this run; machine.toml names "
+            f"babregen-slm start: port {chosen} for this run; machine.toml names "
             f"{machine.effective_port}. Answers of a review page that were begun under "
             f"port {machine.effective_port} are shown only there.",
             file=sys.stderr,
@@ -125,10 +125,11 @@ def _stamp(path: Path) -> tuple[int, int] | None:
 def _show(launch: Path, url: str, open_browser: bool) -> None:
     """Lead the person to the launch address: the browser, or the address in words."""
     if not open_browser:
-        print(f"babregen-slm web: open {url}  (valid once)")
+        print(f"babregen-slm start: open {url}  (valid once)")
     elif not webbrowser.open(launch.as_uri()):
         print(
-            f"babregen-slm web: no browser was started; open {launch}", file=sys.stderr
+            f"babregen-slm start: no browser was started; open {launch}",
+            file=sys.stderr,
         )
 
 
@@ -160,7 +161,7 @@ def _ask_running(project: Project, running: AlreadyRunning, open_browser: bool) 
     if found is None:
         raise running
     print(
-        f"babregen-slm web: the server of this project runs already at {running.address} "
+        f"babregen-slm start: the server of this project runs already at {running.address} "
         f"(process {running.pid}). It keeps running with its job; this is a new address "
         "for it."
     )
@@ -271,7 +272,7 @@ def serve(
         with contextlib.suppress(KeyboardInterrupt):
             _show(launch, url, open_browser)
             print(
-                f"babregen-slm web: serving {server.origin}/  (Ctrl-C stops)",
+                f"babregen-slm start: serving {server.origin}/  (Ctrl-C stops)",
                 flush=True,
             )
             if ready is not None:
@@ -286,7 +287,7 @@ def serve(
         run = runner.running()
         if run is not None:
             print(
-                f"babregen-slm web: stopping the job {run.job.id} ({run.job.title}); this "
+                f"babregen-slm start: stopping the job {run.job.id} ({run.job.title}); this "
                 "takes some seconds at most",
                 file=sys.stderr,
                 flush=True,
@@ -295,7 +296,7 @@ def serve(
         if run is not None:
             run.done.wait(runner.grace)
             print(
-                f"babregen-slm web: the job {run.job.id} was stopped and is recorded as "
+                f"babregen-slm start: the job {run.job.id} was stopped and is recorded as "
                 "interrupted. What it had written stays where it is.",
                 file=sys.stderr,
                 flush=True,

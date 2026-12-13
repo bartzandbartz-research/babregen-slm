@@ -16,11 +16,12 @@ present form. The design of the interface is ADR 0002 of babregen
 
 | module | task | may import |
 |:--|:--|:--|
-| `cli` | builds the parser, checks babregen, starts the interface, the coach or a draft | `authoring`, `lmstudio`, `preflight`, `ui` |
+| `cli` | builds the parser, starts the interface, the coach or a draft | `authoring`, `lmstudio`, `preflight`, `start`, `ui` |
+| `start` | the command `start`: the checks, the environment, the examples, the approval of the agents, then the server | `preflight`, `ui` |
 | `ui` | the interface: its server, its pages and its jobs | `coach`, `lmstudio` |
 | `coach` | the coach: the situation, the fixed list of known failures, the draft of a deviation | `lmstudio` |
 | `authoring` | the drafts of intent items, decision records and evaluations, and the two calls that write | `lmstudio` |
-| `preflight` | the check of babregen at every start, and the checks before a study | `lmstudio` |
+| `preflight` | the check of babregen at every start, the pin of the project and the setup hash | `lmstudio` |
 | `lmstudio` | the client of the model server on this machine | nothing |
 
 : The modules of `babregen_slm` and the imports that `regen/architecture.toml` allows. {#tbl-arch-modules}
@@ -122,7 +123,7 @@ Further rules protect the evidence:
   coding comes from the status functions of babregen, which read the files with fixed
   names and git.
 - A command of `regen/agents.toml` runs only after the person approved it in a terminal
-  with `babregen-slm web --approve`.
+  with `babregen-slm start`, which asks.
 
 The limits of these rules are listed in [the guide](interface.qmd#limits). The roles of a
 gate are not enforced: a process of the same user can read the sealed files.

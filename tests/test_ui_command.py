@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""``babregen-slm web``: the command, the launch file and the start of the server."""
+"""``babregen-slm start``: the command, the launch file and the start of the server."""
 
 from __future__ import annotations
 
@@ -20,37 +20,39 @@ from babregen_slm.ui.project import Project
 
 
 def test_check_prints_the_address_and_serves_nothing(git_repo, capsys):
-    assert slm_main(["--root", str(git_repo), "web", "--check"]) == 0
-    assert capsys.readouterr().out == "http://127.0.0.1:8765/\n"
+    assert slm_main(["--root", str(git_repo), "start", "--check"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:8765/"
     assert not (Project.open(git_repo).state_dir / "launch.html").exists()
     assert not (Project.open(git_repo).state_dir / "jobs").exists()
 
 
 def test_check_takes_the_port_from_the_option_or_from_machine_toml(git_repo, capsys):
-    assert slm_main(["--root", str(git_repo), "web", "--check", "--port", "9001"]) == 0
-    assert capsys.readouterr().out == "http://127.0.0.1:9001/\n"
+    assert (
+        slm_main(["--root", str(git_repo), "start", "--check", "--port", "9001"]) == 0
+    )
+    assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:9001/"
     config.write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
-    assert slm_main(["--root", str(git_repo), "web", "--check"]) == 0
-    assert capsys.readouterr().out == "http://127.0.0.1:9002/\n"
+    assert slm_main(["--root", str(git_repo), "start", "--check"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:9002/"
 
 
 def test_check_loads_both_configuration_files(git_repo, capsys):
     (git_repo / "regen" / "ui.toml").write_text("format = 1\nzzz = 1\n")
-    assert slm_main(["--root", str(git_repo), "web", "--check"]) == 2
+    assert slm_main(["--root", str(git_repo), "start", "--check"]) == 2
     err = capsys.readouterr().err
     assert "ui.toml" in err and "unknown key 'zzz'" in err
     (git_repo / "regen" / "ui.toml").unlink()
     state = Project.open(git_repo).state_dir
     state.mkdir(parents=True)
     (state / "machine.toml").write_text("format = 1\nport = 0\n")
-    assert slm_main(["--root", str(git_repo), "web", "--check"]) == 2
+    assert slm_main(["--root", str(git_repo), "start", "--check"]) == 2
     assert "machine.toml" in capsys.readouterr().err
 
 
 def test_without_a_git_repository_the_command_ends_with_code_2(repo, capsys):
-    for arguments in (["web"], ["web", "--check"]):
+    for arguments in (["start"], ["start", "--check"]):
         assert slm_main(["--root", str(repo), *arguments]) == 2
-        assert "needs a git repository" in capsys.readouterr().err
+        assert "not inside a git work tree" in capsys.readouterr().err
 
 
 def test_serve_writes_a_private_launch_file_and_hands_the_browser_its_path(
@@ -114,7 +116,15 @@ def test_a_port_outside_the_range_is_an_error_with_exit_code_2_and_no_traceback(
     for extra in ([], ["--check"]):
         assert (
             slm_main(
-                ["--root", str(git_repo), "web", "--no-browser", "--port", port, *extra]
+                [
+                    "--root",
+                    str(git_repo),
+                    "start",
+                    "--no-browser",
+                    "--port",
+                    port,
+                    *extra,
+                ]
             )
             == 2
         )

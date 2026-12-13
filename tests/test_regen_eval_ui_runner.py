@@ -596,7 +596,7 @@ def test_the_command_ends_with_code_2_naming_the_running_server(git_repo, capsys
 
     with running(git_repo) as first:
         assert (
-            slm_main(["--root", str(git_repo), "web", "--no-browser", "--port", "0"])
+            slm_main(["--root", str(git_repo), "start", "--no-browser", "--port", "0"])
             == 2
         )
     err = capsys.readouterr().err

@@ -16,7 +16,7 @@ steps of babregen by a button. The coach, a small language model on this machine
 the next action. babregen-slm drives babregen and never replaces its checks.
 
 The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
-of this package as `babregen-slm web`.
+of this package as `babregen-slm start`.
 
 ## Install
 
@@ -38,19 +38,25 @@ PYTHONPATH=src:../babregen/src ../babregen/.venv/bin/python -m babregen_slm --ve
 
 ```bash
 cd my-project          # the directory that holds regen/, inside a git repository
-babregen-slm web
+babregen-slm start
 ```
 
-The server binds `127.0.0.1`, opens the setup page in the browser and prints its address.
-Ctrl-C stops it. `babregen-slm web --mock-model` is a trial without a model: the coach
-answers with a fixed text.
+One command. It checks git, uv, babregen and the project, one line each, and names the
+command that fixes what is missing. If the project has no `.venv`, it offers `uv sync` and
+asks `Run it now? [y/N]`. If `regen/agents.toml` has commands that are not approved, it shows
+each and asks for the approval on this terminal. Then it serves `127.0.0.1`, opens the setup
+page in the browser and prints its address. Ctrl-C stops it. `babregen-slm start --mock-model`
+is a trial without a model: the coach answers with a fixed text.
+
+Without a project, `babregen-slm start --example` shows the commands that clone the examples
+of babregen at the tag of the installed version and create the environment of `mathregen`,
+asks `Run them? [y/N]`, runs them and starts that project.
 
 ## Commands
 
 | command | what it does |
 |:--|:--|
-| `web [--port N] [--no-browser] [--approve] [--check] [--mock-model]` | the interface: the study, its steps, the gate and the coding |
-| `preflight [--no-server]` | check the tools, babregen and the model server |
+| `start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]` | the interface: checks, environment, approval of the agents, then the study, its steps, the gate and the coding |
 | `ask QUESTION` | ask the coach about the next action of the study |
 | `diagnose [FILE]` | let the coach explain the output of a failed command |
 | `draft-deviation --clause N --text T [--id ID]` | print an entry of `deviations.toml` from your words |

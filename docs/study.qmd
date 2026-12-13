@@ -155,12 +155,10 @@ Where the setup page sends you to the terminal page, come back here.
 
 ```bash
 cd ~/regen-study/babregen-examples/mathregen
-uv run babregen-slm preflight --no-server
-uv run babregen-slm web
+uv run babregen-slm start
 ```
 
-The preflight must report `BABREGEN_PIN_OK` and no failed check. The second command
-serves the interface on `127.0.0.1` and opens the setup page. Leave this terminal open
+The command prints one `ok` line for each check, and no remedy. It serves the interface on `127.0.0.1` and opens the setup page. Leave this terminal open
 and take a second one for the lines that the pages show and for the approval of the agents.
 
 The coach is asked through the panel beside every page at any time. It explains and decides
@@ -299,13 +297,13 @@ the plan. The command line of the step is fixed and holds no text of a person or
 part stops before the rating, which is yours. After each rating the press builds the next page.
 
 If the block reads "Stop: prepare the gate", it names the file and the role that is missing,
-or says that the entry is not approved. Approve it once in a terminal. Stop the server,
-run the line below, which shows each command of `regen/agents.toml` that is not approved
-yet and asks about it, and start the interface again.
+or says that the entry is not approved. Approve it once in a terminal. Stop the server
+with Ctrl-C and run the line below, which shows each command of `regen/agents.toml` that is
+not approved yet, asks about it, and starts the interface again.
 
 ```bash
 cd ~/regen-study/babregen-examples/mathregen
-uv run babregen-slm web --approve
+uv run babregen-slm start
 ```
 
 The job page shows the lines that babregen printed: "started", "proposer first: log in ...",
@@ -333,7 +331,7 @@ a terminal:
 
 ```bash
 cd ~/regen-study/babregen-examples/mathregen
-uv run babregen-slm web --approve
+uv run babregen-slm start
 ```
 
 Start the interface again and follow the page of the coding directory: press "Code the
@@ -377,8 +375,8 @@ claim.
   For the output of a command of a terminal, follow the link at the foot of the panel
   and paste it into the form "Explain a failed command". During a blinded gate the fixed list of known failures answers, not the
   model.
-- `uv run babregen-slm preflight` checks the tools, the pin of babregen, the model of the plan
-  and the model server.
+- `uv run babregen-slm start` checks the tools, the pin of babregen and the project before it
+  serves.
 - The tables "Troubleshooting" of the two pages of babregen name the failures of the
   terminal steps.
 - A defect of the tool that is found after the freeze is entered as a deviation and is

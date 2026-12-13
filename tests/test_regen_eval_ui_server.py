@@ -69,7 +69,7 @@ def test_the_launch_does_not_depend_on_a_strict_cookie_in_a_redirect(live):
 
 def test_a_restart_right_after_a_stop_gets_the_port_again(git_repo):
     """Stop the server after it served one request and start it again at once, as a
-    person does who was told "Start babregen-slm web again". The port is free: nothing
+    person does who was told "Start babregen-slm start again". The port is free: nothing
     listens. Right is a server; found is "port ... is not available (Address already in
     use). Stop what uses it", for as long as the closed connection waits in the system
     (30 s on macOS, 60 s on Linux)."""
@@ -107,14 +107,14 @@ def test_two_servers_never_share_a_port(git_repo, tmp_path):
 def test_the_used_launch_address_leads_a_browser_with_a_session_to_the_start_page(live):
     """A reload of the launch address, or the back button to it, in the browser that
     holds the session. Right is the start page (the session is valid). Found is 403 with
-    "Start babregen-slm web again for a new one", which stops the long job for nothing.
+    "Start babregen-slm start again for a new one", which stops the long job for nothing.
     """
     address = launch_address(live)
     browser = Client(live)
     browser.login()
     reply = browser.get(address)
     assert reply.status in (200, 303), reply.body
-    assert "Start babregen-slm web again" not in reply.body
+    assert "Start babregen-slm start again" not in reply.body
 
 
 # -- a browser without the cookie while the server runs
@@ -123,12 +123,12 @@ def test_the_used_launch_address_leads_a_browser_with_a_session_to_the_start_pag
 def test_the_refusal_without_a_session_names_a_way_that_still_exists(live, client):
     """The token was used, and this browser has no cookie (it was quit, or it is a second
     browser). The launch file is deleted on its first use and the token is valid once, so
-    the refusal names what works now: a second ``babregen-slm web``."""
+    the refusal names what works now: a second ``babregen-slm start``."""
     assert live.launch_url is None
     reply = Client(live).get("/")
     assert reply.status == 403
     assert "launch file" not in reply.body, reply.body
-    assert "babregen-slm web" in reply.body and "keeps running" in reply.body
+    assert "babregen-slm start" in reply.body and "keeps running" in reply.body
 
 
 def test_a_session_can_be_had_again_without_stopping_the_server(live, client):
@@ -198,7 +198,7 @@ def test_the_post_of_an_old_tab_after_a_restart_says_how_to_go_on(git_repo):
 
 
 def test_a_second_server_of_the_project_says_how_to_reach_the_first(git_repo):
-    """A second ``babregen-slm web`` for the project names the address of the first. Opened
+    """A second ``babregen-slm start`` for the project names the address of the first. Opened
     in a browser without the cookie, that address answers 403; the message does not say
     that only the browser of the first start gets in, nor which process to stop."""
     with running(git_repo) as first:
@@ -250,7 +250,9 @@ def test_a_port_that_differs_from_machine_toml_is_named(git_repo, capsys):
     the browser for the address with the port of machine.toml. Right is one line that
     says so; found is nothing."""
     config.write_machine(Project.open(git_repo).state_dir, config.MachineConfig(9002))
-    assert slm_main(["--root", str(git_repo), "web", "--check", "--port", "9001"]) == 0
+    assert (
+        slm_main(["--root", str(git_repo), "start", "--check", "--port", "9001"]) == 0
+    )
     said = capsys.readouterr()
     assert "9001" in said.out
     assert "9002" in said.out + said.err, "nothing names the port of machine.toml"

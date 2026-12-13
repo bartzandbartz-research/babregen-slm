@@ -193,9 +193,9 @@ def test_the_module_entry_point_ends_a_crash_with_a_code_of_its_own(tmp_path):
 
 
 def serve(sub, port: int):
-    """``babregen-slm web`` as a process of its own, and a browser that is logged in."""
+    """``babregen-slm start`` as a process of its own, and a browser that is logged in."""
     process = subprocess.Popen(
-        [sys.executable, "-u", "-m", "babregen_slm", "--root", str(sub), "web"]
+        [sys.executable, "-u", "-m", "babregen_slm", "--root", str(sub), "start"]
         + ["--no-browser", "--port", str(port)],
         cwd=sub,
         stdout=subprocess.PIPE,

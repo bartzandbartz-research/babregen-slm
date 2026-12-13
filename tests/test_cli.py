@@ -17,8 +17,7 @@ from babregen_slm.cli import build_parser, main
 def test_the_commands_are_the_interface_the_coach_and_the_drafts():
     choices = build_parser()._subparsers._group_actions[0].choices
     assert list(choices) == [
-        "web",
-        "preflight",
+        "start",
         "ask",
         "diagnose",
         "draft-deviation",
@@ -26,6 +25,14 @@ def test_the_commands_are_the_interface_the_coach_and_the_drafts():
         "draft-decision",
         "suggest-evals",
     ]
+
+
+@pytest.mark.parametrize("command", ["web", "preflight"])
+def test_web_and_preflight_are_gone_without_an_alias(command, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main([command])
+    assert stopped.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
 
 
 def test_the_coach_answers_in_a_terminal_without_a_model(git_repo, capsys):
@@ -39,8 +46,7 @@ def test_the_coach_answers_in_a_terminal_without_a_model(git_repo, capsys):
     [
         ["ask", "what next?"],
         ["diagnose", "no-such-file.log"],
-        ["preflight"],
-        ["web", "--check"],
+        ["start", "--check"],
         ["draft-intent", "../x", "--goal", "g"],
     ],
 )
@@ -58,7 +64,7 @@ def test_a_babregen_that_is_too_old_stops_every_command(git_repo, capsys, monkey
     import sys
 
     monkeypatch.setitem(sys.modules, "babregen.studyfacts", None)
-    assert main(["--root", str(git_repo), "web", "--check"]) == 2
+    assert main(["--root", str(git_repo), "start", "--check"]) == 2
     assert "This package needs babregen >=0.15.0" in capsys.readouterr().err
 
 
@@ -158,6 +164,6 @@ def test_the_interface_does_not_start_with_another_babregen_than_the_pin(
     (git_repo / "uv.lock").write_text(
         'version = 1\n\n[[package]]\nname = "babregen"\nversion = "0.0.1"\n'
     )
-    assert main(["--root", str(git_repo), "web", "--check"]) == 2
+    assert main(["--root", str(git_repo), "start", "--check"]) == 2
     err = capsys.readouterr().err
-    assert "pins babregen 0.0.1" in err and "uv run babregen-slm web" in err
+    assert "pins babregen 0.0.1" in err and "uv run babregen-slm start" in err

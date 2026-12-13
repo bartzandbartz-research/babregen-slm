@@ -592,7 +592,7 @@ def test_an_unapproved_proposer_stops_with_the_command_that_approves_it(
     proposer(sub, tmp_path, monkeypatch, approved=False)
     action = act(sub)
     assert (action.state, action.lead, action.who) == ("gate-agent", "Stop", "terminal")
-    assert action.command == "babregen-slm web --approve"
+    assert action.command == "babregen-slm start"
     assert (
         "The command for gate-propose in regen/agents.toml is not approved"
         in action.text

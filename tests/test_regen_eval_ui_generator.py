@@ -241,7 +241,7 @@ def test_a_machine_toml_with_the_old_generator_keys_stops_the_start_with_a_messa
         "format = 1\n[local]\nmodel = 'm'\ntemplate = 'qwen4'\n"
         "endpoint = 'http://127.0.0.1:1234'\n"
     )
-    assert slm_main(["--root", str(git_repo), "web", "--check"]) == 2
+    assert slm_main(["--root", str(git_repo), "start", "--check"]) == 2
     err = capsys.readouterr().err
     assert "machine.toml" in err and "model, template" in err
     assert "[plan.generator]" in err and "Delete these lines" in err

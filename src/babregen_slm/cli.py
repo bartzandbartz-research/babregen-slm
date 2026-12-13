@@ -3,8 +3,8 @@
 
 """The command line of babregen-slm.
 
-    babregen-slm [--root DIR] web [--port N] [--no-browser] [--approve] [--check] [--mock-model]
-    babregen-slm [--root DIR] preflight
+    babregen-slm [--root DIR] start [--port N] [--no-browser] [--check] [--mock-model]
+                 [--example [DIR]]
     babregen-slm [--root DIR] ask QUESTION [--mock-model]
     babregen-slm [--root DIR] diagnose [FILE] [--mock-model]
     babregen-slm [--root DIR] draft-deviation --clause N --text T [--id ID] [--mock-model]
@@ -13,8 +13,9 @@
                  --approved-by NAME [--write] [--cite] [--dry-run]
     babregen-slm [--root DIR] suggest-evals UNIT
 
-``web`` is the graphical interface: it serves the pages of a study on this machine. The
-other commands are the coach and the drafts for a terminal. No command runs a step of a
+``start`` is the one command for the graphical interface: it checks the tools and the
+project, prepares the environment, asks for the approval of the agents on the terminal and
+serves the pages of a study on this machine. The other commands are the coach and the drafts for a terminal. No command runs a step of a
 study; the interface does that by a button, and babregen does it in a terminal. A problem
 of the input is printed as ``babregen-slm: <message>`` with exit code 2, never as a
 traceback.
@@ -44,12 +45,8 @@ from babregen_slm.authoring import (
     write_intents,
 )
 from babregen_slm.lmstudio import LmStudioClient, NonLocalEndpointError
-from babregen_slm.preflight import (
-    UnsupportedBabregen,
-    require_babregen,
-    require_pinned_babregen,
-    run_preflight,
-)
+from babregen_slm.preflight import UnsupportedBabregen, require_babregen
+from babregen_slm.start import DEFAULT_EXAMPLES, start
 
 __all__ = ["USER_ERRORS", "build_parser", "main"]
 
@@ -80,23 +77,16 @@ def _root(args: argparse.Namespace) -> Path:
         return Path.cwd()
 
 
-def _web(args: argparse.Namespace) -> int:
-    from babregen_slm import ui
-
-    root = _root(args)
-    if args.approve:
-        from babregen_slm.ui.agents import approve
-
-        approve(root)
-        return 0
-    require_pinned_babregen(root)
-    if args.check:
-        print(ui.check(root, args.port))
-        return 0
-    ui.serve(
-        root, args.port, open_browser=not args.no_browser, mock_model=args.mock_model
+def _start(args: argparse.Namespace) -> int:
+    example = None if args.example is None else Path(args.example).resolve()
+    return start(
+        _root(args),
+        port=args.port,
+        open_browser=not args.no_browser,
+        mock_model=args.mock_model,
+        check=args.check,
+        example=example,
     )
-    return 0
 
 
 def _project(args: argparse.Namespace):
@@ -288,33 +278,6 @@ def _suggest_evals(args: argparse.Namespace) -> int:
     return 0
 
 
-def _preflight(args: argparse.Namespace) -> int:
-    from babregen import studyplan
-
-    from babregen_slm.ui.project import Project
-
-    project = Project.open(_root(args))
-    made, endpoint = _local(project)
-    try:
-        study = studyplan.load_ui(project.root).study_dir
-    except ConfigurationError:
-        study = ""
-    results = run_preflight(
-        project.root,
-        (made.model or None) if made else None,
-        made.context_length if made else None,
-        None if args.no_server else LmStudioClient(endpoint, timeout=5.0),
-        study,
-    )
-    for result in results:
-        print(f"{result.status:4} {result.check_id}: {result.summary}")
-        if result.remediation:
-            print(f"     {result.remediation}")
-    failed = sum(result.status == "fail" for result in results)
-    print(f"preflight: {len(results)} checks, {failed} failed")
-    return 1 if failed else 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser of the ``babregen-slm`` command line."""
     parser = argparse.ArgumentParser(
@@ -335,13 +298,16 @@ def build_parser() -> argparse.ArgumentParser:
             help="answer with a fixed text and ask no model server",
         )
 
-    web = sub.add_parser(
-        "web",
-        help="the graphical interface: the study, its steps, the gate and the coding",
-        description="Serve the interface of this project on 127.0.0.1 and open the "
-        "browser. It needs a git repository. Nothing leaves this machine.",
+    begin = sub.add_parser(
+        "start",
+        help="the graphical interface: checks, prepares, asks for the approval of the "
+        "agents and serves",
+        description="Check git, uv, babregen and the project, create the environment "
+        "of the project if it has none, ask on this terminal for the approval of the "
+        "agents of regen/agents.toml, serve the interface of the project on 127.0.0.1 "
+        "and open the browser. Nothing leaves this machine.",
     )
-    web.add_argument(
+    begin.add_argument(
         "--port",
         type=int,
         default=None,
@@ -349,32 +315,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="port of the server for this run (default: machine.toml, else 8765); "
         "a port that is taken is an error",
     )
-    web.add_argument(
+    begin.add_argument(
         "--no-browser",
         action="store_true",
         help="do not open the browser; print the address with the one-time token",
     )
-    web.add_argument(
-        "--approve",
-        action="store_true",
-        help="show each command of regen/agents.toml and approve it, once, in this "
-        "terminal; a button runs only an approved command",
-    )
-    web.add_argument(
+    begin.add_argument(
         "--check",
         action="store_true",
-        help="load the configuration, print the address and serve nothing",
+        help="run the checks, load the configuration, print the address and serve nothing",
     )
-    model(web)
-    web.set_defaults(handler=_web)
-
-    pre = sub.add_parser(
-        "preflight", help="check the tools, babregen and the model server"
+    begin.add_argument(
+        "--example",
+        nargs="?",
+        const=DEFAULT_EXAMPLES,
+        default=None,
+        metavar="DIR",
+        help="for a person without a project: clone the examples of babregen into DIR "
+        f"(default: ./{DEFAULT_EXAMPLES}, which must not exist), create their "
+        "environment and start the project mathregen; asks before it runs anything",
     )
-    pre.add_argument(
-        "--no-server", action="store_true", help="do not ask the model server"
-    )
-    pre.set_defaults(handler=_preflight)
+    model(begin)
+    begin.set_defaults(handler=_start, own_checks=True)
 
     ask = sub.add_parser("ask", help="ask the coach about the next action of the study")
     ask.add_argument("question")
@@ -446,7 +408,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return the exit code."""
     args = build_parser().parse_args(argv)
     try:
-        require_babregen()
+        if not getattr(args, "own_checks", False):
+            require_babregen()  # `start` checks it in its own order, with one line each
         return args.handler(args)
     except USER_ERRORS as exc:
         print(f"babregen-slm: {exc}", file=sys.stderr)

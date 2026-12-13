@@ -3,14 +3,14 @@ title: "The interface"
 subtitle: "A guide of the pages, from the setup page to the gate and the coding"
 ---
 
-`babregen-slm web` puts the commands of babregen behind pages in a browser. It starts a small
+`babregen-slm start` puts the commands of babregen behind pages in a browser. It starts a small
 server on this machine, shows for every unit what is done and what comes next, and runs each
 step by a button. Records and source files are still written in an editor, and the pages
 link to the file and line. Every command of babregen works in a terminal as before. The
 interface calls the same functions and commands, so a result is the same in both places.
 
 This page is a guide for a person who uses the interface. The options of the command are in
-the [reference](reference.qmd#sec-ref-web). The two human steps are explained in the
+the [reference](reference.qmd#sec-ref-start). The two human steps are explained in the
 documentation of babregen, on the page [The two human
 steps]({{< var babregen_docs_url >}}docs/review.html). The reasons for the design are in ADR
 0002 of the repository of babregen (`docs/adr/0002-browser-interface.md` there). The
@@ -25,7 +25,7 @@ was restarted.
 
 ```bash
 cd my-project          # the directory that holds regen/, inside a git repository
-babregen-slm web
+babregen-slm start
 ```
 
 The server binds `127.0.0.1` and opens the setup page in the browser. It prints its address;
@@ -39,16 +39,16 @@ only the user can read, and the browser is started with that file, not with the 
 `--no-browser` the server prints the address with the token instead, which is the way to use
 another browser. After the first request the browser holds a session cookie, and the token is
 worth nothing. If a browser has no session while the server runs (it was quit, or it is
-another browser), run `babregen-slm web` again in a terminal of the project. It starts no second
+another browser), run `babregen-slm start` again in a terminal of the project. It starts no second
 server. The running one makes a new address, which is opened or printed. It keeps its long
 step.
 
 The port is fixed for a project (8765 unless `machine.toml` or `--port` says otherwise).
-If another program listens on the port, `babregen-slm web` stops with the reason and the command
+If another program listens on the port, `babregen-slm start` stops with the reason and the command
 that finds the program, and does not choose another port. A start with `--port` that differs
 from `machine.toml` says so.
 The reason is the review pages: the browser keeps the answers of a page for one address, and
-the port is part of the address. `babregen-slm web --check` loads the configuration, prints the
+the port is part of the address. `babregen-slm start --check` loads the configuration, prints the
 address and serves nothing.
 
 ## The setup page {#sec-ui-setup}
@@ -898,7 +898,7 @@ gate" hands to `babregen gate prepare`. The commands are yours:
 
 ```bash
 babregen example agents > regen/agents.toml   # a template; edit it in an editor
-babregen-slm web --approve                         # shows each command, asks once
+babregen-slm start                                 # shows each command, asks once
 ```
 
 `regen/agents.toml` holds one argument list per role (`coding-propose`, `coding-check`,
@@ -915,13 +915,13 @@ bound to the project, the role, the text of the command, the program that its fi
 resolves to, and the content of every file of the project that the command names. If one of
 them changes, the button disappears until you approve again. The program is resolved with the
 `PATH` of the server, so approve in a terminal that has the same environment as the one that
-started `babregen-slm web`. The approval is bound to the file behind every symbolic link. The
+started `babregen-slm start`. The approval is bound to the file behind every symbolic link. The
 command is started by the path as it was found, with its links, as a terminal starts it. A
 command that begins with the `python` of a virtual environment therefore runs in that
 environment.
 
 An agent command runs with your rights and your environment, without a sandbox. The approval
-covers what `--approve` shows, not what the program does or which other files it reads.
+covers what `babregen-slm start` shows, not what the program does or which other files it reads.
 
 While and after an agent runs, the page shows its state and its exit and nothing of its
 output, because the output can hold the proposal. The log becomes visible on the page of the
@@ -947,7 +947,7 @@ Steps that are marked terminal are not buttons.
 
 | # | who | what | result |
 |:--|:--|:--|:--|
-| 1 | person, terminal | `babregen-slm web` in the project | the setup page opens |
+| 1 | person, terminal | `babregen-slm start` in the project | the setup page opens |
 | 2 | person | fills the form of the protocol and the study directory, saves and commits | `regen/ui.toml` |
 | 3 | person | opens `check`, the deletion test and `measures` from the setup page | findings as tables |
 | 4 | person | opens `mutate` for a unit, starts it | a job; then the report with the survivors |
@@ -959,7 +959,7 @@ Steps that are marked terminal are not buttons.
 | 10 | person | opens `score` for a candidate, or `local` | a run directory, accepted or rejected |
 | 11 | person | commits the run, opens `coding start` and ticks a rejected run | the coding directory |
 | 12 | person | presses "Code the rejected runs", answers on the page, submits | `answers-own.toml`, committed |
-| 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm web --approve` (once, before step 6 for `gate-propose`) | the agent commands are approved |
+| 13 | person, terminal | writes `regen/agents.toml`, `babregen-slm start` (it asks for the approval; once, before step 6 for `gate-propose`) | the agent commands are approved |
 | 14 | person | runs the proposing agent, then rates the final page and submits | `answers-final.toml`, committed |
 | 15 | person | `gate check` and `coding check` | no problem |
 

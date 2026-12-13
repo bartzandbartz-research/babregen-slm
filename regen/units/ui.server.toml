@@ -33,7 +33,7 @@ The launch address gives a browser its session by a page that the server answers
 the way in does not depend on a cookie that a redirect from a file would drop. The cookie is
 SameSite=Lax and outlives the browser. The used launch address leads a browser that has a
 session to the start page. A refusal without a session names a way that still exists: a
-second babregen-slm web of the project prints a new one-time address of the running server. Every
+second babregen-slm start of the project prints a new one-time address of the running server. Every
 tab of a session has the same form token. After a restart an old cookie and the post of an
 old tab are refused in words that say how to go on, and a wrong form token says to go back."""
 reason = """

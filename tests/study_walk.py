@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """One small study, walked twice, once as ``docs/tutorials/full-workflow-terminal.qmd`` types it and once as
-a reader of the interface `babregen-slm web` clicks it.
+a reader of the interface `babregen-slm start` clicks it.
 
 Everything here is a FIXTURE. The project is the sample repository in the subdirectory
 ``demo`` of its repository (as ``mathregen`` lies in ``babregen-examples``), with two tracked
@@ -931,7 +931,7 @@ def point_at_the_model(web: Browser, endpoint: str) -> None:
 
 
 def approve(root: Path) -> int:
-    """``babregen-slm web --approve``, answered with y by the person at the terminal."""
+    """``babregen-slm start`` asks for the approval; it is answered with y by the person at the terminal."""
     return agents.approve(
         root, ask=lambda q: "y", out=lambda line: None, is_terminal=lambda: True
     )
@@ -1154,7 +1154,7 @@ class Patient(Browser):
 
 @contextlib.contextmanager
 def interface(root: Path):
-    """``babregen-slm web``: a logged-in browser on a server for the project."""
+    """``babregen-slm start``: a logged-in browser on a server for the project."""
     with running(root) as server:
         server.app.store.runner.grace = 0.5
         web = Patient(server)
@@ -1261,7 +1261,7 @@ def walk_browser(
     approvals). With `snapshot`, the repository is copied there after the commit of the
     machine part."""
     walk = Walk(root)
-    approve(root)  # babregen-slm web --approve, before the start
+    approve(root)  # babregen-slm start asks, before the interface serves
     assert all(agents.is_approved(root, a) for a in agents.load_agents(root))
     model = downloads.parent / "model" / f"{MODEL}.gguf"
     model.parent.mkdir(parents=True, exist_ok=True)

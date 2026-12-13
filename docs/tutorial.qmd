@@ -100,20 +100,20 @@ The interface is installed into the project on purpose. A step of the interface 
 babregen with the Python that runs the interface. Started with `uv run` in the project,
 this is the babregen that `uv.lock` pins, and the protocol record names that file. An
 interface that is started from another environment would judge with the babregen of that
-environment. `babregen-slm web` therefore does not start if `uv.lock` of the project pins
+environment. `babregen-slm start` therefore does not start if `uv.lock` of the project pins
 another babregen than the one that runs.
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
 uv run pytest -q
 uv run babregen check --strict
-uv run babregen-slm preflight --no-server
+uv run babregen-slm start --check
 ```
 
 The test suite passes with 26 tests, the check reports 2 units and 0 errors, and the
-preflight lists the tools and reports with `BABREGEN_PIN_OK` that babregen is the version
-that `uv.lock` pins. Its warning `MODEL_NOT_SET` is expected here: the model is
-named by the plan, see @sec-tut-generator.
+start check prints one `ok` line for git, uv, babregen and the project, and refuses to go
+on if babregen is not the version that `uv.lock` pins. The model is named by the plan, see
+@sec-tut-generator.
 
 ## The protocol and the freeze {#sec-tut-freeze}
 
@@ -215,7 +215,7 @@ moves `HEAD`, and the report lists results with different base commits as a devi
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
-uv run babregen-slm web --mock-model
+uv run babregen-slm start --mock-model
 ```
 
 The server binds `127.0.0.1` and opens the setup page in the browser. Leave the terminal
@@ -365,12 +365,12 @@ rater. The proposals are written by the model, and the command that prepares the
 prints no verdict and no reason, so the rater may start it.
 
 The proposer is a command of `regen/agents.toml`, and a person approves it once in a
-terminal. Stop the server with Ctrl-C, run the line below, which shows each command that is
-not approved yet and asks about it, and start the interface again.
+terminal. Stop the server with Ctrl-C and run the line below, which shows each command that is
+not approved yet, asks about it, and starts the interface again.
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
-uv run babregen-slm web --approve
+uv run babregen-slm start
 ```
 
 Press Gate. The text of the press says what it does: it prepares the gate, commits the seal
@@ -422,7 +422,7 @@ approved in a terminal:
 
 ```bash
 # ~/regen-trial/babregen-examples/mathregen
-uv run babregen-slm web --approve
+uv run babregen-slm start
 ```
 
 The command shows each agent command of `regen/agents.toml` and asks once. The browser

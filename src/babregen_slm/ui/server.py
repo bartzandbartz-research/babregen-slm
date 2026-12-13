@@ -90,7 +90,7 @@ and a POST needs the own origin and the form token.
 """
 
 NO_SESSION = (
-    "This browser has no session of the interface. Run `babregen-slm web` again in a terminal "
+    "This browser has no session of the interface. Run `babregen-slm start` again in a terminal "
     "of the project: if the server still runs, it keeps running with its job and opens a "
     "new address for it. Values of a form that was not sent are not saved."
 )
@@ -115,7 +115,7 @@ class AlreadyRunning(ConfigurationError):
         where = f" at {address}" if address else ""
         who = f" (process {pid})" if pid is not None else ""
         super().__init__(
-            f"babregen-slm web already runs for this project{where}{who}. It keeps its long "
+            f"babregen-slm start already runs for this project{where}{who}. It keeps its long "
             "job, which a second server would stop. Use the browser that it opened, or "
             f"stop it first{'' if pid is None else f' (Ctrl-C in its terminal, or kill {pid})'}."
         )
@@ -274,7 +274,7 @@ class UiServer(ThreadingHTTPServer):
 
         The sessions that exist stay valid. An address that was made before and not used
         is worth nothing afterwards. This is the way into a running server for a browser
-        that has no session cookie: a second ``babregen-slm web`` asks for it.
+        that has no session cookie: a second ``babregen-slm start`` asks for it.
         """
         with self._guard:
             self.launch_token = secrets.token_urlsafe(32)
@@ -639,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(
                 403,
                 "This launch address is wrong or was used; an address is valid once. Run "
-                "`babregen-slm web` again in a terminal of the project: if the server still "
+                "`babregen-slm start` again in a terminal of the project: if the server still "
                 "runs, it keeps running with its job and opens a new address for it.",
             )
             return

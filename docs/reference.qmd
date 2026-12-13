@@ -9,8 +9,7 @@ babregen-slm [--version] [--root DIR] COMMAND ...
 
 | command | what it does |
 |:--|:--|
-| [`web`](#sec-ref-web) | the interface: the study, its steps, the gate and the coding |
-| [`preflight`](#sec-ref-preflight) | check the tools, babregen and the model server |
+| [`start`](#sec-ref-start) | the interface: checks, environment, approval of the agents, then the study, its steps, the gate and the coding |
 | [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
 | [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
 | [`draft-deviation`](#sec-ref-deviation) | print an entry of `deviations.toml` from your words |
@@ -36,219 +35,62 @@ later. The check refuses a missing babregen and one that lacks the module
 | exit code | meaning |
 |:--|:--|
 | 0 | the command ended |
-| 1 | `preflight` only: a check failed |
 | 2 | a problem of the input or of the machine, printed as `babregen-slm: <message>` on standard error, never as a traceback |
 | 130 | the command was interrupted with Ctrl-C |
 
 : The exit codes. {#tbl-ref-exit}
 
-The option `--mock-model` of `web` and of the coach and draft commands answers with a fixed
+The option `--mock-model` of `start` and of the coach and draft commands answers with a fixed
 text and asks no model server.
 
-## web {#sec-ref-web}
+## start {#sec-ref-start}
 
 ```text
-babregen-slm web [--port N] [--no-browser] [--approve] [--check] [--mock-model]
+babregen-slm start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]
 ```
 
-The command serves the interface of the project on `127.0.0.1` and opens the browser. The
-project lies in a git repository. [The interface](interface.qmd) is the guide of the pages.
+The command takes a person from nothing to the interface. In this order it
+
+1. checks that `git` and `uv` are on the `PATH`, that babregen is installed and supported,
+   and that the root is a babregen project (`regen/architecture.toml`) inside a git work
+   tree. Each check prints one line, `ok ...` or the remedy as one sentence with exit code 2.
+   A model server that does not answer is no error here;
+2. creates the environment of the project: if the root has `pyproject.toml` or `uv.lock` and
+   no `.venv/bin/python`, babregen would score candidates with the interpreter that runs
+   babregen. The command shows `uv sync` and asks `Run it now? [y/N]` on the terminal. After
+   `y` it runs, as an argument list and without a shell. After any other answer, or without a
+   terminal, the command ends with exit code 2 and names `uv sync`;
+3. asks for the approval of the agents: each command of `regen/agents.toml` that is not
+   approved is shown, with its argument list, and approved after a `y` on the terminal. No
+   flag, no environment variable and no page approves. Without a terminal nothing is
+   approved, the interface starts, and the buttons of the gate and the coding stay disabled
+   until `babregen-slm start` is run in a terminal;
+4. serves the interface on `127.0.0.1` and opens the browser. [The interface](interface.qmd)
+   is the guide of the pages.
 
 | option | effect |
 |:--|:--|
 | `--port N` | the port of the server for this run. The default is the port of `machine.toml`, else 8765. A port that is taken is an error, and no other port is chosen. A port that differs from the one in `machine.toml` is reported on standard error. |
 | `--no-browser` | the browser is not opened. The address with the launch token, which is valid once, is printed. |
-| `--approve` | each command of `regen/agents.toml` that is not approved yet is shown and approved, once, in this terminal. Nothing is served. A button of the interface runs only an approved command. |
-| `--check` | the configuration is loaded and the address is printed. Nothing is served and nothing is written. |
+| `--check` | the checks of step 1 run, the configuration is loaded and the address is printed. Nothing is prepared, asked, served or written. |
 | `--mock-model` | the coach of the panel and of the page "Coach" answers with a fixed text and asks no model server. |
+| `--example [DIR]` | for a person without a project. Shows `git clone --branch babregen-v<version> https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git DIR` and `uv sync` in `DIR/mathregen`, with `<version>` the installed babregen, asks `Run them? [y/N]`, runs them, and goes on as with the root `DIR/mathregen`. `DIR` is `./babregen-examples` if not named. A `DIR` that exists is refused: nothing is overwritten. Without a terminal the commands are only named (exit code 2). |
 
-: The options of `web`. {#tbl-ref-web}
+: The options of `start`. {#tbl-ref-start}
 
-If a server of the project runs already, a second `babregen-slm web` starts no second one.
+If a server of the project runs already, a second `babregen-slm start` starts no second one.
 The running server makes a new launch address, which is opened or printed. It keeps its
 sessions and its long step. Ctrl-C, a terminate signal and a closed terminal stop the
 server and the long step that runs.
 
-## preflight {#sec-ref-preflight}
-
-```text
-babregen-slm preflight [--no-server]
-```
-
-The command reads and reports. It changes nothing and loads no model. Each check prints its
-status (`ok`, `warn` or `fail`), a name and one sentence, and below it what to do. The last
-line counts the checks and the failures. The exit code is 1 if a check failed.
-
-| check | status if it does not hold |
-|:--|:--|
-| `git`, `uv` and `lsof` are on the `PATH` | `fail` |
-| `lms` is on the `PATH` | `warn` |
-| babregen is installed and has the modules that this package calls | `fail` |
-| the project has `regen/architecture.toml` | `fail` |
-| the plan names a model | `warn` |
-| `lms ps` lists the model of the plan | `warn` |
-| `lms ps` lists the model once, not a second time as `<model>:2` | `fail` |
-| the model is loaded with the context length of the plan | `fail` |
-| the model server answers and offers the model | `warn` |
-| no file of the study holds the path of the home directory | `warn` |
-
-: The checks of `preflight`. {#tbl-ref-preflight}
-
-The checks of `lms ps` run only if `lms` is found and the plan names a model. With
-`--no-server` the model server is not asked. The last check reads the files of the study
-directory that `regen/ui.toml` names. It opens nothing below `sealed/` or `proposals/`,
-follows no symbolic link and changes no file, because most files of a study are bound to a
-hash.
-
-## ask {#sec-ref-ask}
-
-```text
-babregen-slm ask QUESTION [--mock-model]
-```
-
-The coach answers one question from the situation of the study. The command prints the
-source and the model in brackets and then the answer. [The coach and the drafts](coach.qmd)
-says what the model is given.
-
-`ask`, `diagnose` and the draft commands stop with exit code 2 while the interface of the
-project runs. The message points to the page "Coach".
-
-## diagnose {#sec-ref-diagnose}
-
-```text
-babregen-slm diagnose [FILE] [--mock-model]
-```
-
-The coach explains the output of a failed command. `FILE` is a file with the output.
-Without it, or with `-`, the output is read from standard input. Of a file at most the last
-1,000,000 bytes are read, and the model is given the last 2500 characters. An empty output
-is an error. A file below a directory named `sealed` or `proposals` is refused. While a
-gate of the project is blinded, the output is not passed to the model.
-
-## draft-deviation {#sec-ref-deviation}
-
-```text
-babregen-slm draft-deviation --clause N --text T [--id ID] [--mock-model]
-```
-
-| option | effect |
-|:--|:--|
-| `--clause N` | the number of the clause of the protocol that the deviation concerns (required) |
-| `--text T` | what happened, in your words (required, not empty) |
-| `--id ID` | the id of the entry. The default is `D1`. It starts with a letter and holds letters, digits, `_` and `-`. |
-
-: The options of `draft-deviation`. {#tbl-ref-deviation}
-
-The command prints one `[[deviation]]` block with your words and, if a model is set, a
-wording of the model as a comment below it. It writes nothing.
-
-## draft-intent {#sec-ref-intent}
-
-```text
-babregen-slm draft-intent UNIT --goal T [--notes T] [--write] [--dry-run] [--yes] [--mock-model]
-```
-
-| option | effect |
-|:--|:--|
-| `UNIT` | the unit: a dotted name of identifiers, such as `fibonacci` or `core.calc` |
-| `--goal T` | what the unit must keep true (required) |
-| `--notes T` | edge cases and errors to cover |
-| `--dry-run` | babregen checks the items, and nothing is written |
-| `--write` | the items are appended to the record of the unit through babregen, after a yes on the terminal |
-| `--yes` | the command does not ask before it writes; not accepted for a draft that the model worded |
-
-: The options of `draft-intent`. {#tbl-ref-intent}
-
-Without `--write` and `--dry-run` the drafts are printed and nothing else happens. With
-both, `--dry-run` wins. Without a terminal, `--write` needs `--yes`, and a draft that the model worded is not written at all. The items are refused
-once the study of `regen/ui.toml` holds results.
-
-## draft-decision {#sec-ref-decision}
-
-```text
-babregen-slm draft-decision ID --title T --driver T --decision T --approved-by NAME
-             [--evidence E] [--review-after DATE] [--cite]
-             [--write] [--dry-run] [--yes] [--mock-model]
-```
-
-| option | effect |
-|:--|:--|
-| `ID` | the id of the record, which is the file name without `.toml` |
-| `--title T`, `--driver T`, `--decision T`, `--approved-by NAME` | the fields of the record (required) |
-| `--evidence E` | one reference that starts with `file:`, `commit:`, `KB:` or `url:`. The option may be repeated. |
-| `--review-after DATE` | a date as `YYYY-MM-DD` |
-| `--cite` | babregen cites the record in the list `decisions` of `regen/architecture.toml` |
-| `--dry-run`, `--write`, `--yes` | as for `draft-intent` |
-
-: The options of `draft-decision`. {#tbl-ref-decision}
-
-The record is created through babregen. A record that exists is never replaced.
-
-## suggest-evals {#sec-ref-evals}
-
-```text
-babregen-slm suggest-evals UNIT [--mock-model]
-```
-
-The command prints an outline of evaluations for the intent items of the unit. It writes
-nothing.
-
-## The file regen/ui.toml {#sec-ref-ui}
-
-`regen/ui.toml` belongs to the project and is committed. It holds the protocol
-record, the study directory and the plan of a study. The command `babregen plan` writes it,
-and so does the interface, through the same function of babregen
-(`babregen.studyplan.write_ui`). It may also be written in an editor.
-
-```toml
-format = 1
-protocol = "my-study"
-study = "study"
-
-[plan]
-units = ["mathregen.fibonacci", "mathregen.primes"]
-seeds = [1, 2, 3, 4, 5]
-mutate_timeout = 10
-attempts = 3
-tries = 3
-setup = ["model-sha256.txt", "pytest.log"]
-
-[[plan.controls]]
-name = "fibonacci-positive"
-unit = "mathregen.fibonacci"
-expected = "accepted"
-source = "module"
-
-[[plan.repetitions]]
-unit = "mathregen.fibonacci"
-seed = 1
-```
-
-| key | meaning |
-|:--|:--|
-| `format` | the number 1 |
-| `protocol` | the id of the decision record that the step `local` records in every run. The default is `regen-protocol`. |
-| `study` | the name of the study directory below `regen/runs/`. A path is refused, and so are the names `mutate`, `gate`, `coding`, `context` and `schemas`. |
-| `[plan]` | the plan of the study as data. It needs the key `study`. |
-| `plan.units`, `plan.seeds` | the units of the mutation analysis and of the runs, and the seeds |
-| `plan.mutate_timeout`, `plan.attempts`, `plan.tries` | the time limit of `mutate` in seconds, the attempts of one run, and the most tries of one unit and seed. Each may be left out. |
-| `plan.setup` | the names of the files that the study wants below `<study>/setup/` before its first run |
-| `[[plan.controls]]` | one control: `name`, `unit`, `expected` (`accepted` or `rejected`) and optionally `source` (`module` or `docstring`) |
-| `[[plan.repetitions]]` | one completed run that the protocol repeats once: `unit` and `seed` |
-
-: The keys of `regen/ui.toml`. {#tbl-ref-ui}
-
-The file is read strictly. An unknown key, a wrong type or a value out of its limits is an
-error that names the file. The guide explains the plan in
-[its section](interface.qmd#sec-ui-plan), and the command is documented with
-[babregen]({{< var babregen_docs_url >}}docs/commands.html#plan).
+The commands `web` and `preflight` of earlier versions do not exist.
 
 ## The file regen/agents.toml {#sec-ref-agents}
 
 `regen/agents.toml` holds the commands that a button of the interface runs for an agent. It
 belongs to the project, it is committed, and only a person writes it. A command in a
 repository means that a cloned repository can bring a command with it, so a command runs only
-after the person approved it once in a terminal with `babregen-slm web --approve`. The
+after the person approved it once in a terminal, which `babregen-slm start` asks for. The
 approval is bound to the hash of the project root, the role, the text of the command with its
 time limit, the program that its first word resolves to, and the content of the project files
 that the command names. A button of the interface approves nothing.

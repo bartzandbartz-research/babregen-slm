@@ -193,7 +193,7 @@ def test_a_second_ctrl_c_does_not_leave_a_job_behind(git_repo, served):
 
 
 def test_a_second_start_gets_a_new_address_of_the_running_server(git_repo, served):
-    """The browser lost its cookie while a long job runs. A second ``babregen-slm web`` does
+    """The browser lost its cookie while a long job runs. A second ``babregen-slm start`` does
     not start a server and does not refuse: it prints a new one-time address of the
     running server, which keeps its job."""
     run = served()
@@ -204,7 +204,7 @@ def test_a_second_start_gets_a_new_address_of_the_running_server(git_repo, serve
             "babregen_slm",
             "--root",
             str(git_repo),
-            "web",
+            "start",
             "--no-browser",
         ],
         capture_output=True,

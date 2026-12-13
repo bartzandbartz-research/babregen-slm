@@ -19,8 +19,8 @@ This page leads from a checkout to the first page in the browser. A first study 
 
 : What the package needs. {#tbl-gs-needs}
 
-The interface runs on macOS and Linux. `babregen-slm preflight` reports which of the tools
-`git`, `uv`, `lsof` and `lms` it finds (@sec-gs-preflight).
+The interface runs on macOS and Linux. `babregen-slm start` checks that `git` and `uv` are found
+(@sec-gs-preflight).
 
 ## Install
 
@@ -52,8 +52,8 @@ same command, and the rest of this documentation writes `babregen-slm`.
 
 A step of the interface runs babregen with the Python that runs the interface. If the
 project has a file `uv.lock` that pins another babregen than the one that runs,
-`babregen-slm web` does not start and says so: start it in the environment of the project,
-with `uv run babregen-slm web`. The [tutorial](tutorial.qmd) shows the install.
+`babregen-slm start` does not start and says so: start it in the environment of the project,
+with `uv run babregen-slm start`. The [tutorial](tutorial.qmd) shows the install.
 
 Every start of the command line checks the installed babregen. If babregen is missing, or
 lacks a module that this package calls, every command stops with one line and the exit
@@ -66,17 +66,21 @@ repository. Start it there:
 
 ```bash
 cd my-project
-babregen-slm web
+babregen-slm start
 ```
 
-The server binds `127.0.0.1` and opens the setup page in the browser. The browser gets in
+`start` checks git, uv, babregen and the project, one line each, and offers `uv sync` if the
+project has no `.venv`. It asks for the approval of the agents of `regen/agents.toml` on the
+terminal. Then the server binds `127.0.0.1` and opens the setup page in the browser. The browser gets in
 by a launch token that is valid once. Ctrl-C stops the server, together with a long step
 that still runs. With `--no-browser` the server prints the address with the token and
-opens nothing. `babregen-slm web --check` loads the configuration, prints the address and
+opens nothing. `babregen-slm start --check` loads the configuration, prints the address and
 serves nothing.
 
-A repository without `regen/architecture.toml` still gets the setup page. It says how to
-print the example record, because the first architecture record is written in an editor.
+A directory without `regen/architecture.toml` is no babregen project, and `start` says so. For
+a person without a project, `babregen-slm start --example` clones the examples of babregen at
+the tag of the installed version, creates the environment of `mathregen` and starts it; it
+shows the commands and asks `Run them? [y/N]` first.
 
 ## The pages
 
@@ -130,22 +134,19 @@ committed. Without the file the port is 8765 and the model server is
 other one. The coach uses the model of the plan and the address of `machine.toml`.
 @sec-ref-machine lists the keys.
 
-## The check before a study {#sec-gs-preflight}
+## The checks of start {#sec-gs-preflight}
 
-```bash
-babregen-slm preflight
-```
-
-The command reads and reports. It changes nothing and loads no model. It checks the tools,
-the version of babregen, the presence of `regen/architecture.toml`, the model of the
-plan, and the model server. With `--no-server` the model server is not asked. Every
-check prints one line with `ok`, `warn` or `fail`. The exit code is 1 if a check failed.
-The [reference](reference.qmd#sec-ref-preflight) lists the checks.
+`babregen-slm start` runs these checks in this order and prints one line for each: `git` and
+`uv` are on the `PATH`, babregen is installed and has the modules that this package calls,
+and the root is a babregen project (`regen/architecture.toml`) inside a git work tree. A
+check that fails ends the command with exit code 2 and one sentence that names the command to
+run or the directory to change to. A model server that does not answer is no error: the setup
+page shows it. The [reference](reference.qmd#sec-ref-start) lists the options.
 
 ## A trial without a model
 
 ```bash
-babregen-slm web --mock-model
+babregen-slm start --mock-model
 ```
 
 With `--mock-model` the coach answers with a fixed text and asks no model server. The

@@ -306,7 +306,7 @@ def test_an_unapproved_entry_is_a_stop_with_the_command_that_approves_it(
     assert "<h2>Stop: prepare the gate</h2>" in block and "<form" not in block
     said = text_of(block)
     assert "The command for gate-propose in regen/agents.toml is not approved" in said
-    assert "babregen-slm web --approve" in block
+    assert agents.RESTART_SENTENCE in said and "babregen-slm start" in block
     reply = web.post("/step/gate-prepare", {"phase": "start", "argv_sha256": "0" * 64})
     assert reply.status == 400 and "is not approved" in text_of(reply.body)
     assert not (study / GATE).exists()

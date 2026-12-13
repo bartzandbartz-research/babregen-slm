@@ -5,7 +5,7 @@
 
 One small study is run twice from one frozen protocol, with one script of the model:
 as ``docs/tutorials/full-workflow-terminal.qmd`` types it and as
-a reader of the interface `babregen-slm web` clicks it (`study_walk`). The first group of
+a reader of the interface `babregen-slm start` clicks it (`study_walk`). The first group of
 tests compares what the two walks leave: the browser path must give the archive and the
 report of the terminal path. It is also the one walk of a whole study in the browser, from
 the frozen protocol to the committed archive with gate and coding. The second group takes

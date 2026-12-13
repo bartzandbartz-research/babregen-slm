@@ -20,7 +20,7 @@ The coach explains. It runs no command, chooses no option and writes no file. A 
 record is written only through babregen, which checks it as its own commands do.
 
 The interface was the command `babregen ui` up to babregen 0.11.1. Since 0.2.0 it is part
-of this package, as `babregen-slm web`. babregen 0.12.0 has no `ui` command.
+of this package, as `babregen-slm start`. babregen 0.12.0 has no `ui` command.
 
 ## Install
 
@@ -32,7 +32,7 @@ dependency, babregen 0.15.0 or later (`babregen>=0.15.0`). Everything else is th
 
 ```bash
 cd my-project          # the directory that holds regen/, inside a git repository
-babregen-slm web
+babregen-slm start
 ```
 
 The server opens the setup page in the browser and prints its address. Ctrl-C stops it.

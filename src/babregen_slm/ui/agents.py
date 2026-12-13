@@ -6,7 +6,7 @@
 ``regen/agents.toml`` belongs to the project and is committed; only a person writes it, in an
 editor. A command line that lies in a repository and runs on a button means that a cloned
 repository can bring a command with it, so a command runs only after the person approved it
-once in a terminal (``babregen-slm web --approve``). The approval is a record in a file of the user
+once in a terminal (``babregen-slm start`` asks). The approval is a record in a file of the user
 outside every repository, readable by the user only, bound to the hash of the repository
 root, the role and the text of the command including its time limit: a changed argument, role
 or project needs a new approval. A request from the browser cannot approve anything, and no
@@ -45,6 +45,7 @@ __all__ = [
     "GATE_ROLE",
     "PASSED",
     "PLACEHOLDERS",
+    "RESTART_SENTENCE",
     "ROLES",
     "Agent",
     "NotApproved",
@@ -62,6 +63,7 @@ __all__ = [
     "program_as_found",
     "require",
     "resolve_program",
+    "unapproved",
 ]
 
 FORMAT = 1
@@ -84,8 +86,15 @@ PLACEHOLDERS = {
 PASSED = ("{stage}", "{dir}")
 """The words that the interface leaves as they are: ``babregen gate prepare`` fills them."""
 
-APPROVE_COMMAND = "babregen-slm web --approve"
-"""The command of a terminal that approves the commands of ``regen/agents.toml``."""
+APPROVE_COMMAND = "babregen-slm start"
+"""The command of a terminal that asks to approve the commands of ``regen/agents.toml``."""
+
+RESTART_SENTENCE = (
+    f"Stop the interface with Ctrl-C and run {APPROVE_COMMAND} again: it asks you to "
+    "approve the agents of regen/agents.toml on the terminal."
+)
+"""What a page says to a person whose agents are not approved: the approval is asked at the
+start of the interface, on the terminal, and nowhere else."""
 
 _TIMEOUT = (1, 86400)
 _BRACES = re.compile(r"\{[^{}]*\}")
@@ -240,12 +249,11 @@ APPROVAL_WORDS = {
     "no": (
         "is not approved, or something changed since it was approved: the command, a file of "
         "the project that it names, or the program that its first word resolves to in the "
-        f"environment of this server. Run {APPROVE_COMMAND} in a terminal that has the same "
-        "PATH as the one that started the server."
+        f"environment of this server, which has the PATH of the terminal that started it. {RESTART_SENTENCE}"
     ),
     "unreadable": (
-        "cannot be checked: the file of the approvals cannot be read. Run "
-        f"{APPROVE_COMMAND} in a terminal."
+        "cannot be checked: the file of the approvals cannot be read. "
+        f"{RESTART_SENTENCE}"
     ),
 }
 """What a page says of a command that cannot run yet, by the state of its approval
@@ -282,7 +290,7 @@ def require(root: Path, role: str) -> Agent:
         what = "has no entry" if agents_path(root).is_file() else "does not exist"
         raise ConfigurationError(
             f"{path} {what} for the role {role}. Write it (`babregen example agents` prints "
-            f"a template) and approve it with {APPROVE_COMMAND} in a terminal."
+            f"a template) and approve it: {RESTART_SENTENCE}"
         )
     state = approval_state(root, agent)
     if state != "yes":
@@ -510,6 +518,26 @@ def _approved_or_unresolved(
         )
         return True
     return is_approved(root, agent)
+
+
+def unapproved(root: Path) -> list[Agent]:
+    """The agents of ``regen/agents.toml`` that wait for an approval: their program
+    resolves, and no approval holds for them now (one that is unreadable counts as none).
+
+    Raises:
+        ConfigurationError: If the agents file does not load.
+    """
+    found = []
+    for agent in load_agents(root):
+        if resolve_program(root, agent.argv[0]) is None:
+            continue
+        try:
+            if is_approved(root, agent):
+                continue
+        except ConfigurationError:
+            pass
+        found.append(agent)
+    return found
 
 
 def approve(

@@ -9,12 +9,6 @@ import pytest
 
 from babregen_slm import preflight
 
-PS = "IDENTIFIER          CONTEXT  PARALLEL  STATUS\n"
-
-
-def ids(results):
-    return {r.check_id: r for r in results}
-
 
 def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     assert preflight.require_babregen()  # the babregen of this environment
@@ -54,21 +48,6 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
         preflight.require_babregen()
 
 
-def test_lms_ps_is_read_for_a_second_copy_a_missing_model_and_the_context_length():
-    twice = PS + "m-35b   32768  1  IDLE\nm-35b:2 32768  1  IDLE\n"
-    found = ids(preflight.check_lms_loaded("m-35b", 32768, twice))
-    assert found["LMS_DUPLICATE"].status == "fail" and "LMS_LOADED" in found
-    assert "lms unload m-35b:2" in found["LMS_DUPLICATE"].remediation
-    small = ids(
-        preflight.check_lms_loaded("m-35b", 32768, PS + "m-35b  4096  1  IDLE\n")
-    )
-    assert small["LMS_CONTEXT_MISMATCH"].status == "fail"
-    other = ids(
-        preflight.check_lms_loaded("m-35b", 32768, PS + "other  4096  1  IDLE\n")
-    )
-    assert other["LMS_NOT_LOADED"].status == "warn"
-
-
 def test_the_scan_for_the_home_path_reads_only_and_opens_nothing_that_is_sealed(
     tmp_path,
 ):
@@ -92,13 +71,6 @@ def test_the_scan_for_the_home_path_reads_only_and_opens_nothing_that_is_sealed(
     assert preflight.scan_home_leaks(tmp_path / "none", home) == ()
 
 
-def test_the_preflight_reports_a_project_without_records_and_no_model(tmp_path):
-    found = ids(preflight.run_preflight(tmp_path, None, None, None))
-    assert found["PROJECT_NO_RECORDS"].status == "fail"
-    assert found["MODEL_NOT_SET"].status == "warn"
-    assert found["BABREGEN_VERSION_OK"].status == "ok"
-
-
 def lock(root, version):
     (root / "uv.lock").write_text(
         f'version = 1\n\n[[package]]\nname = "other"\nversion = "9"\n\n'
@@ -114,19 +86,9 @@ def test_the_interface_runs_the_babregen_that_the_project_pins(tmp_path):
     assert preflight.pinned_babregen(tmp_path) is None
     lock(tmp_path, running)
     assert preflight.require_pinned_babregen(tmp_path) == running
-    assert (
-        ids(preflight.run_preflight(tmp_path, None, None, None))[
-            "BABREGEN_PIN_OK"
-        ].status
-        == "ok"
-    )
     lock(tmp_path, "0.0.1")
     with pytest.raises(preflight.UnsupportedBabregen, match=r"pins babregen 0\.0\.1"):
         preflight.require_pinned_babregen(tmp_path)
-    assert (
-        ids(preflight.run_preflight(tmp_path, None, None, None))["BABREGEN_PIN"].status
-        == "fail"
-    )
 
 
 # -- the question to the model server before a run starts

@@ -2032,6 +2032,7 @@ def job_page(request: Request) -> Response:
         # a result with a way of its own (the link back to a review page whose answers were
         # refused) is the one highlighted control instead
         blocks.append(_next_of_study(request))
+    blocks.append(freeze_pages.approval_lead(request, job))
     blocks.append(lead)
     shown = [
         (k, ", ".join(v) if isinstance(v, list) else str(v))

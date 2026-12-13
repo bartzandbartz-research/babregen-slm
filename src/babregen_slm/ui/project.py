@@ -63,7 +63,7 @@ class Project:
         done = _git.run(root, "rev-parse", "--absolute-git-dir")
         if done.returncode != 0:
             raise ConfigurationError(
-                f"babregen-slm web needs a git repository: {root} is not inside one"
+                f"babregen-slm start needs a git repository: {root} is not inside one"
             )
         git_dir = Path(done.stdout.strip())
         shown = _git.prefix(root).strip("/")

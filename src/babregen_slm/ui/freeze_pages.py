@@ -23,7 +23,7 @@ from pathlib import Path
 from babregen._tools import ConfigurationError
 
 from babregen_slm.preflight import setup_hash
-from babregen_slm.ui import commit, config, detected, freeze, guide, html
+from babregen_slm.ui import agents, commit, config, detected, freeze, guide, html
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.web import App, Request, Response, Route, problem, start
 
@@ -31,6 +31,7 @@ __all__ = [
     "FREEZE_TITLE",
     "ROUTES",
     "TUTORIAL",
+    "approval_lead",
     "block",
     "hash_press",
     "last_press",
@@ -365,6 +366,30 @@ def _remote_of(root: Path) -> tuple[str, dict[str, str]] | None:
             return None
         return first.remote, {"first": "on", "head": first.head, "url": first.url}
     return plan.remote, {"head": plan.head}
+
+
+def approval_lead(request: Request, job: Job) -> str:
+    """The block "Approve the agents" of the result of a freeze: the press copied
+    ``regen/agents.toml`` from the template, and the interface that runs asked for no
+    approval of it, because it asks at its start only. ``""`` if the job is no freeze that
+    ended ``ok``, or no agent waits for an approval."""
+    if job.kind != "freeze" or job.exit_class != "ok":
+        return ""
+    try:
+        waiting = agents.unapproved(request.app.project.root)
+    except ConfigurationError:
+        return ""
+    if not waiting:
+        return ""
+    roles = ", ".join(a.role for a in waiting)
+    sentence = html.esc(agents.RESTART_SENTENCE).replace(
+        agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
+    )
+    return (
+        '<div class="lead"><h2>Next: approve the agents</h2>'
+        f"<p>The commands of regen/agents.toml wait for your approval: {html.esc(roles)}. "
+        f"{sentence}</p></div>"
+    )
 
 
 def push_lead(request: Request, job: Job) -> str:
