@@ -307,6 +307,7 @@ def test_an_unapproved_entry_is_a_stop_with_the_command_that_approves_it(
     said = text_of(block)
     assert "The command for gate-propose in regen/agents.toml is not approved" in said
     assert agents.RESTART_SENTENCE in said and "babregen-slm start" in block
+    assert "second terminal" not in said and "Leave the terminal" not in said
     reply = web.post("/step/gate-prepare", {"phase": "start", "argv_sha256": "0" * 64})
     assert reply.status == 400 and "is not approved" in text_of(reply.body)
     assert not (study / GATE).exists()
@@ -426,3 +427,43 @@ def _info():
     from babregen_slm.ui import status
 
     return status.ReviewDir("gate", GATE, ("core.calc",), "started", "")
+
+
+def test_a_program_that_vanishes_after_the_check_is_a_refusal_not_the_word_none(
+    study, home, monkeypatch
+):
+    approve(study)
+    gone = []
+    real = agents.require
+
+    def require_then_vanish(root, role):
+        found = real(root, role)  # the approval is checked while the program is there
+        gone.append(1)
+        return found
+
+    monkeypatch.setattr(agents, "require", require_then_vanish)
+    monkeypatch.setattr(
+        agents, "program_as_found", lambda root, name: None if gone else Path(name)
+    )
+    with pytest.raises(agents.NotApproved) as raised:
+        agents.command_of(study, agents.GATE_ROLE, {"model": MODEL})
+    assert "None" not in str(raised.value)
+    assert "cannot be found" in str(raised.value)
+    assert "gate-propose" in str(raised.value)
+
+
+@pytest.mark.parametrize("placeholder", ["{model}", "{brief}", "{target}"])
+def test_a_value_that_begins_with_a_dash_is_refused_and_named(study, placeholder):
+    (study / "regen" / "agents.toml").write_text(
+        'format = 1\n\n[[agent]]\nrole = "coding-propose"\n'
+        f'argv = ["{sys.executable}", "run", "{placeholder}"]\ntimeout_s = 5\n',
+        encoding="utf-8",
+    )
+    (agent,) = agents.load_agents(study)
+    values = {"brief": "d/BRIEF.md", "target": "d/proposals", "model": "m"}
+    values[placeholder[1:-1]] = "--evil"
+    with pytest.raises(Exception) as raised:
+        agents.expand(agent, values)
+    assert '"--evil"' in str(raised.value) and placeholder in str(raised.value)
+    values[placeholder[1:-1]] = "fine"
+    assert agents.expand(agent, values)[-1] == "fine"

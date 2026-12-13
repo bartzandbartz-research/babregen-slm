@@ -16,8 +16,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 __all__ = [
+    "CALIBRATE",
+    "CODING",
+    "GATE",
     "GATE_STEPS",
     "PARTS",
+    "PREPARE",
+    "REPORT",
+    "REPRODUCE",
+    "RUN",
     "Part",
     "coding_step",
     "part_of",
@@ -129,22 +136,49 @@ PARTS = (
 """The parts of a study in order. The freeze comes before the first and is done on the setup
 page."""
 
+
+def _index(name: str) -> int:
+    return next(i for i, part in enumerate(PARTS) if part.name == name)
+
+
+PREPARE = _index("Prepare")
+"""The index in `PARTS` of the part Prepare; every part is found by its name, so that no other
+module counts."""
+
+CALIBRATE = _index("Calibrate")
+"""The index of the part Calibrate."""
+
+RUN = _index("Run")
+"""The index of the part Run."""
+
+REPRODUCE = _index("Reproduce")
+"""The index of the part Reproduce."""
+
+GATE = _index("Gate")
+"""The index of the part Gate."""
+
+CODING = _index("Coding")
+"""The index of the part Coding."""
+
+REPORT = _index("Report")
+"""The index of the last part, Report."""
+
 _OF_STATE = {
-    "setup": 0,
-    "setup-hash": 0,
-    "control-wrong": 1,
-    "done": 6,
-    "gaps": 6,
+    "setup": PREPARE,
+    "setup-hash": PREPARE,
+    "control-wrong": CALIBRATE,
+    "done": REPORT,
+    "gaps": REPORT,
 }
 _OF_STAGE = {
-    "controls": 1,
-    "mutation analysis": 1,
-    "canary": 1,
-    "runs": 2,
-    "reproduction": 3,
-    "commit of the machine part": 3,
-    "gate": 4,
-    "coding": 5,
+    "controls": CALIBRATE,
+    "mutation analysis": CALIBRATE,
+    "canary": CALIBRATE,
+    "runs": RUN,
+    "reproduction": REPRODUCE,
+    "commit of the machine part": REPRODUCE,
+    "gate": GATE,
+    "coding": CODING,
 }
 
 _STEP_OF_STATE = {
@@ -200,8 +234,8 @@ def part_of(state: str, stage: str, pushing: bool = False) -> int:
         return -1
     if state in _OF_STATE:
         return _OF_STATE[state]
-    index = _OF_STAGE.get(stage, 6 if not stage else -1)
-    return 3 if pushing and index > 3 else index
+    index = _OF_STAGE.get(stage, REPORT if not stage else -1)
+    return REPRODUCE if pushing and index > REPRODUCE else index
 
 
 def step_of(state: str, missing: tuple[str, ...] = ()) -> str:

@@ -8,7 +8,7 @@ its stages, the pages of a step and of a job, the files of the setup, and the co
 part of a study. There is no page of settings and no overview: the generator of a run is the plan,
 and the setup page is the first page."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STUDY_MESSAGE", "advance", "job_title", "model_files", "resolve", "server_ready", "setup_test_command", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STUDY_MESSAGE", "advance", "job_title", "lead_html", "model_files", "resolve", "server_ready", "setup_test_command", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",
@@ -81,13 +81,14 @@ the button stops the commit. A run record or a mutation report of an odd shape, 
 without the right to read, are listed and leave the rest of the page. A record of the study
 that cannot be read is said by the page Study, which then does not call the study done. The
 setup page holds a field and never reloads itself, and the page Study holds none and reloads only
-while a job runs or the chain of runs is on."""
+while a job runs or the chain of runs is on. A chain that ends while a page is made is no error."""
 reason = """
 The overview was the page that a person read before every step, and it contradicted git and
 babregen report: the bar said 0 where the row said 2, a run.toml whose generator was a text
 answered 500, and "Every stage is done. Write the report" stood above a study that the
 report refuses (deep check of 2026-12-05, findings F16, R3-20 to R3-26)."""
 evaluations = [
+    "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
     "test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same",
     "test_the_counter_returns_to_zero_when_everything_is_committed",
     "test_a_removed_file_of_the_machine_part_is_counted",

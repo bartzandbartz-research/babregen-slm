@@ -35,7 +35,8 @@ SameSite=Lax and outlives the browser. The used launch address leads a browser t
 session to the start page. A refusal without a session names a way that still exists: a
 second babregen-slm start of the project prints a new one-time address of the running server. Every
 tab of a session has the same form token. After a restart an old cookie and the post of an
-old tab are refused in words that say how to go on, and a wrong form token says to go back."""
+old tab are refused in words that say how to go on, and a wrong form token says to go back. A post
+whose Sec-Fetch-Site is present and not same-origin is refused, whatever the token."""
 reason = """
 The default start showed "403 No session" in Chrome and Edge: the launch file is a file://
 page, and the browser followed the redirect without the strict cookie. The advice was a
@@ -52,6 +53,7 @@ evaluations = [
     "test_an_old_cookie_after_a_restart_is_refused_in_words",
     "test_the_post_of_an_old_tab_after_a_restart_says_how_to_go_on",
     "test_a_wrong_form_token_says_to_go_back_not_to_reload",
+    "test_a_post_with_a_valid_token_from_another_site_is_refused",
 ]
 decisions = ["interface-from-babregen"]
 

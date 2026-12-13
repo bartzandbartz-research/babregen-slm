@@ -84,7 +84,8 @@ job.toml. Exit code 0 is ok, 1 is a result, any other code fails the job, and a 
 long job runs per project: a second is refused with the job that runs, a step that writes waits, and a
 step that only reads goes on. Cancelling sends the interrupt signal to the group, the terminate signal
 after the patience and the kill signal after the grace, each only to what is left; the job says cancelled
-and no process of the group is left. Stopping the server stops the job the same way."""
+and no process of the group is left. Stopping the server stops the job the same way, ends the
+commands that the server runs for an action (`Runner.run_child`) and refuses every start afterwards."""
 reason = """
 Parallel evaluation runs turn time limits into killed mutants, and `local` needs a clean tree. A person who
 cancels must be sure that nothing keeps running, and a shell would turn a value of a form into a command.
@@ -98,6 +99,8 @@ evaluations = [
     "test_a_second_long_job_is_refused_with_a_link_to_the_running_one",
     "test_a_step_that_reads_stays_possible_and_one_that_writes_waits",
     "test_cancel_ends_the_whole_process_group_and_says_cancelled",
+    "test_a_start_after_the_stop_of_the_server_is_refused",
+    "test_a_child_of_the_server_that_is_no_job_is_stopped_with_the_server",
     "test_cancel_also_ends_a_child_that_the_job_started_in_its_own_session",
     "test_a_process_that_ignores_both_signals_is_killed_after_patience_and_grace",
     "test_a_stop_sends_the_interrupt_signal_first_then_the_terminate_signal",

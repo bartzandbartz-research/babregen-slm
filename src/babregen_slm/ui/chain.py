@@ -109,13 +109,26 @@ Advance = Callable[[App, "state.StudyState"], "Step | Halt"]
 WAIT = 0.2
 """Seconds between two looks at the project while another action runs."""
 
+_PRESS = threading.Lock()
+"""Held while `press` tests and sets `App.chain`, so that two presses start one chain."""
+
+
+def _fingerprint(now: state.StudyState) -> tuple[object, ...]:
+    """What the state of the study says about its progress: if a step ends and this is the
+    same, the step changed nothing that the state looks at."""
+    return (
+        now.part, now.step, now.action.state, now.action.title, now.stages, now.rows,
+        now.changed, now.pushing,
+    )  # fmt: skip
+
 
 def press(app: App, part: int, advance: Advance) -> str:
     """Start the chain of `part`; returns the reason if none was started."""
-    if app.chain is not None:
-        return f"The chain of {parts.PARTS[app.chain.part].name} runs already."
-    chain = Chain(part)
-    app.chain, app.ended = chain, None
+    with _PRESS:
+        if (running := app.chain) is not None:
+            return f"The chain of {parts.PARTS[running.part].name} runs already."
+        chain = Chain(part)
+        app.chain, app.ended = chain, None
     threading.Thread(target=_loop, args=(app, chain, advance), daemon=True).start()
     return ""
 
@@ -129,12 +142,16 @@ def stop_after(app: App) -> None:
 def _loop(app: App, chain: Chain, advance: Advance) -> None:
     name = parts.PARTS[chain.part].name
     ended = Ended(chain.part, "")
+    last: tuple[str, tuple[object, ...]] | None = None
 
     def end(sentence: str, failed: bool = False, at: str = "") -> Ended:
         return Ended(chain.part, sentence, failed, at, chain.last)
 
     try:
         while True:
+            if chain.stopping:
+                ended = end(f"{name} stopped, as you asked.")
+                break
             now = state.study_state(app.project, app.store.current())
             if now is None:
                 ended = end("The records of the project do not load.", True)
@@ -146,8 +163,15 @@ def _loop(app: App, chain: Chain, advance: Advance) -> None:
                 continue
             elif isinstance(got := advance(app, now), Halt):
                 ended = end(got.sentence, got.failed, got.at)
+            elif (got.key, _fingerprint(now)) == last:
+                ended = end(
+                    f"{got.title} ended without changing the study; the part stops here.",
+                    True,
+                    now.action.state,
+                )
             else:
                 chain.key, chain.title = got.key, got.title
+                last = (got.key, _fingerprint(now))
                 job = got.run()
                 chain.ran.append(got.key)
                 chain.title = ""

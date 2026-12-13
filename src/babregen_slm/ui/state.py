@@ -30,6 +30,7 @@ __all__ = [
     "StudyState",
     "of_request",
     "report_files",
+    "review_dir",
     "study_state",
 ]
 
@@ -81,6 +82,14 @@ def unpushed(root: Path) -> int:
         return commit.plan_push(root).count
     except ConfigurationError:
         return 0
+
+
+def review_dir(
+    reviews: tuple[status.ReviewDir, ...], study: str, name: str
+) -> status.ReviewDir | None:
+    """The review directory ``<study>/<name>`` (``gate`` or ``coding``) among `reviews`;
+    ``None`` if it is not started."""
+    return next((r for r in reviews if r.path == f"{study}/{name}"), None)
 
 
 def _plural(n: int, one: str) -> str:
@@ -148,21 +157,21 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
     pushing = bool(waiting) and not reviews and not reported
     part = parts.part_of(action.state, upcoming, pushing)
     step = parts.step_of(action.state, guide.missing_setup(root, study, ui.plan))
-    gate = next((r for r in reviews if r.path == f"{study}/gate"), None)
-    if part == 4 and gate is not None and gate.raw is not None:
+    gate = review_dir(reviews, study, "gate")
+    if part == parts.GATE and gate is not None and gate.raw is not None:
         step = parts.GATE_STEPS.get(gate.raw.next_step, step)
-    coded = next((r for r in reviews if r.path == f"{study}/coding"), None)
-    if part == 5 and coded is not None and coded.raw is not None:
+    coded = review_dir(reviews, study, "coding")
+    if part == parts.CODING and coded is not None and coded.raw is not None:
         step = parts.coding_step(coded.raw.stage, coded.raw.next_step)
     if pushing:
         step = "push"
-    elif part == len(parts.PARTS) - 1 and action.state == "done":
+    elif part == parts.REPORT and action.state == "done":
         step = _report_step(project, study, reported, waiting)
     return StudyState(
         loaded.spec, ui, action, changed, stages, reviews,
         tuple(tuple(row) for row in status.study_rows(found, study)),
         part, step, pushing, _words(root, ui, changed) if part >= 0 else {},
-        part == len(parts.PARTS) - 1 and action.state == "done" and not step,
+        part == parts.REPORT and action.state == "done" and not step,
     )  # fmt: skip
 
 

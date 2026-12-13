@@ -1115,7 +1115,8 @@ def prepare_agent(
         f"{info.path}/{'BRIEF.md' if role == 'coding-propose' else 'BRIEF-CHECK.md'}"
     )
     try:
-        argv = agents.expand(
+        argv = agents.start_command(
+            root,
             agent,
             {
                 "brief": brief,
@@ -1123,10 +1124,10 @@ def prepare_agent(
                 "model": agents.plan_model(root),
             },
         )
+    except agents.NotApproved as exc:
+        return AgentRefused(403, "Agent", str(exc))
     except ConfigurationError as exc:
         return AgentRefused(400, "Agent", str(exc))
-    # the approved program, started by the path that a terminal would start it by
-    argv[0] = str(agents.program_as_found(root, agent.argv[0]))
 
     def collect(code: int) -> Outcome:
         return Outcome(

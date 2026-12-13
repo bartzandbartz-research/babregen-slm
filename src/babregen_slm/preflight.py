@@ -144,11 +144,6 @@ class UnsupportedBabregen(RuntimeError):
     """babregen is not installed, or lacks a module that this package calls."""
 
 
-def _version(text: str) -> tuple[int, int, int] | None:
-    found = re.match(r"(\d+)\.(\d+)\.(\d+)", text.strip())
-    return (int(found[1]), int(found[2]), int(found[3])) if found else None
-
-
 def _range() -> str:
     return ">=" + ".".join(map(str, MINIMUM_BABREGEN))
 

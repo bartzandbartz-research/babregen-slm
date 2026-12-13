@@ -63,6 +63,7 @@ __all__ = [
     "program_as_found",
     "require",
     "resolve_program",
+    "start_command",
     "unapproved",
 ]
 
@@ -229,7 +230,14 @@ def expand(agent: Agent, values: Mapping[str, str]) -> list[str]:
                     )
                 )
         for name, text in values.items():
-            argument = argument.replace("{" + name + "}", text)
+            if "{" + name + "}" in argument:
+                if text.startswith("-"):
+                    raise ConfigurationError(
+                        f'the value "{text}" of {{{name}}} in the command of {agent.role} '
+                        'begins with "-" and would be read as an option: the command is '
+                        "not started"
+                    )
+                argument = argument.replace("{" + name + "}", text)
         out.append(argument)
     return out
 
@@ -309,9 +317,26 @@ def command_of(
         ConfigurationError: See `require` and `expand`.
     """
     agent = require(root, role)
+    return agent, start_command(root, agent, values)
+
+
+def start_command(root: Path, agent: Agent, values: Mapping[str, str]) -> list[str]:
+    """The argument list of `agent`, expanded with `values`, started by the program that a
+    terminal in the project root would start.
+
+    Raises:
+        NotApproved: If the program was there at the approval and is gone now.
+        ConfigurationError: See `expand`.
+    """
     argv = expand(agent, values)
-    argv[0] = str(program_as_found(root, agent.argv[0]))
-    return agent, argv
+    program = program_as_found(root, agent.argv[0])
+    if program is None:
+        raise NotApproved(
+            f"The program {agent.argv[0]} of the command for {agent.role} in "
+            "regen/agents.toml cannot be found any more. Nothing was started."
+        )
+    argv[0] = str(program)
+    return argv
 
 
 # --- the approval ----------------------------------------------------------------------

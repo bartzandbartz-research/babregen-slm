@@ -243,12 +243,16 @@ def test_example_prints_both_commands_and_runs_them_after_a_yes(
     assert start(Path("."), example=target, console=person.console) == 0
     assert person.ran == [
         (
-            ["git", "clone", "--branch", "babregen-v1.2.3", EXAMPLES_URL, str(target)],
+            [
+                *["git", "clone", "--branch", "babregen-v1.2.3", "--"],
+                EXAMPLES_URL,
+                str(target),
+            ],
             Path.cwd(),
         ),
         (["uv", "sync"], target / "mathregen"),
     ]
-    assert "git clone --branch babregen-v1.2.3 " + EXAMPLES_URL in person.said
+    assert "git clone --branch babregen-v1.2.3 -- " + EXAMPLES_URL in person.said
     assert person.asked == ["Run them? [y/N] "]
     assert served[0][0] == (target / "mathregen").resolve()
 

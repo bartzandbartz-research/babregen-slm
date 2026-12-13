@@ -17,7 +17,10 @@ detail that a table row cannot carry, such as which control, which unit and whic
 from __future__ import annotations
 
 import ast
+import os
 import re
+import shutil
+import tempfile
 import tomllib
 from collections.abc import Collection
 from dataclasses import dataclass, replace
@@ -39,7 +42,6 @@ from babregen_slm.ui.reviews import next_stage, rate_label
 
 __all__ = [
     "FREEZE_HREF",
-    "LEADS",
     "NO_PLAN",
     "WHO",
     "Action",
@@ -57,8 +59,6 @@ WHO = {
     "nobody": "Nobody acts.",
 }
 """Who takes the next action and where, as the page says it."""
-
-LEADS = ("Next", "Running", "Stop", "Done")
 
 BOUND = ("bundle.md", "run.toml", "sessions.jsonl")
 """The files of a result that a hash binds, with every candidate (``*.py``): a changed byte
@@ -121,26 +121,43 @@ def home_leaks(root: Path, study: str) -> tuple[tuple[str, ...], tuple[str, ...]
     return tuple(h for h in hits if h not in bound), bound
 
 
-def replace_home(root: Path, study: str, files: tuple[str, ...]) -> tuple[str, ...]:
+def replace_home(
+    root: Path, study: str, files: tuple[str, ...]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Write `REPLACED` in the place of the home directory in `files`, which
-    `home_leaks` named. A file that a hash binds is refused.
+    `home_leaks` named. A file that a hash binds is refused. Only the home path changes:
+    the line endings are read and written as they are, and a file is replaced in one step
+    (a temporary file in its directory, then `os.replace`), so a stop leaves it whole.
+    A symbolic link is not followed and not rewritten.
 
     Returns:
-        tuple[str, ...]: The files that were changed.
+        tuple[tuple[str, ...], tuple[str, ...]]: The files that were changed, and the
+            symbolic links that were skipped.
     """
-    home, changed = home_directory(), []
+    home, changed, skipped = home_directory(), [], []
     for name in files:
         if name.rsplit("/", 1)[-1] in BOUND or name.endswith(".py"):
             raise ValueError(f"{name} is bound by a hash and is not rewritten")
         path = root / study / name
-        text = path.read_text(encoding="utf-8")
-        if home in text:
-            path.write_text(text.replace(home, REPLACED), encoding="utf-8")
-            changed.append(name)
-    return tuple(changed)
+        if path.is_symlink():
+            skipped.append(name)
+            continue
+        with path.open(encoding="utf-8", newline="") as stream:
+            text = stream.read()
+        if home not in text:
+            continue
+        handle, scratch = tempfile.mkstemp(prefix=".home-", dir=path.parent)
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8", newline="") as stream:
+                stream.write(text.replace(home, REPLACED))
+            shutil.copymode(path, scratch)
+            os.replace(scratch, path)
+        except BaseException:
+            Path(scratch).unlink(missing_ok=True)
+            raise
+        changed.append(name)
+    return tuple(changed), tuple(skipped)
 
-
-"""How the heading of an action starts. "Next" is used for the one next action only."""
 
 REPETITION = (
     (
@@ -183,7 +200,8 @@ class Action:
         command (str): The command line for a terminal; ``""`` if the action has none.
         after (str): What follows a command that only a terminal takes: what the
             terminal shows at its end and what to do next; ``""`` if nothing is said.
-        lead (str): One of `LEADS`.
+        lead (str): How the heading of the block starts: ``Next``, ``Running``, ``Stop`` or
+            ``Done``. ``Next`` is used for the one next action only.
         also (tuple[tuple[str, str], ...]): More links, as text and address, for a state
             that has two ways on.
         subject (str): What a stopped action is about.
@@ -911,10 +929,9 @@ def _prepare(root: Path, ui: UiConfig, holds: str, started: bool) -> Action:
     try:
         agents.command_of(root, agents.GATE_ROLE, {"model": _model(ui)})
     except agents.NotApproved as exc:
-        return Action(
-            "gate-agent", title, "terminal", str(exc), command=agents.APPROVE_COMMAND,
-            after="Then load this page again.", lead="Stop",
-        )  # fmt: skip
+        # the sentence of the error says how to approve: stop the interface and start it
+        # again, which a second terminal would not do
+        return Action("gate-agent", title, "terminal", str(exc), lead="Stop")
     except ConfigurationError as exc:
         return Action("gate-agent", title, "terminal", str(exc), lead="Stop")
     now = (

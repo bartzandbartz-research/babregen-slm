@@ -40,14 +40,11 @@ from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Loaded, plain, project_modules
 from babregen_slm.ui.web import App, uncommitted
 
-__all__ = ["BY_THE_FREEZE", "STATES", "Finding", "findings", "read_machine", "read_ui"]
+__all__ = ["BY_THE_FREEZE", "Finding", "findings", "read_machine", "read_ui"]
 
 BY_THE_FREEZE = "by the freeze"
 """The state of a value that is not there yet and that the block of the freeze below writes:
 neither missing nor wrong."""
-
-STATES = ("ok", "missing", "differs", BY_THE_FREEZE)
-"""The states of a value."""
 
 ASK_TIMEOUT = 3.0
 """Seconds that the question to the model server may take."""
@@ -62,7 +59,7 @@ class Finding:
         value (str): The value; lines are shown one below the other.
         source (str): Where it comes from: a file below the project, a command, or "the
             model server".
-        state (str): One of `STATES`.
+        state (str): ``ok``, ``missing``, ``differs`` or `BY_THE_FREEZE`.
         why (str): One plain sentence if the state is not ``ok``.
         detail (str): More lines for a closed ``details``; ``""`` if none.
         detail_title (str): The summary of that ``details``.

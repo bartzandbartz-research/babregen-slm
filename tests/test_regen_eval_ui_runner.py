@@ -791,3 +791,46 @@ def test_the_log_of_a_job_of_a_hidden_kind_is_empty_unless_the_caller_reveals_it
     assert (
         "plain-output" in wait(store, plain).summary
     )  # other kinds keep the last line
+
+
+def test_a_start_after_the_stop_of_the_server_is_refused(store, tmp_path):
+    """The chain is a daemon thread that may call `start` after `stop` returned; what it
+    started would be an orphan that writes into the study."""
+    store.runner.stop()
+    with pytest.raises(Busy, match="stopping"):
+        start(store, tmp_path, "import time; time.sleep(60)")
+    assert store.runner.running() is None
+
+
+def test_a_child_of_the_server_that_is_no_job_is_stopped_with_the_server(
+    store, tmp_path
+):
+    """The test suite of the setup runs in the server and is no long job; it leads a session
+    of its own, so a stop of the server must reach it."""
+    import threading
+
+    pids: list[int] = []
+    out = tmp_path / "out.log"
+    stream = out.open("wb")
+    command = program("import os, time; print(os.getpid(), flush=True); time.sleep(60)")
+    ended: list[object] = []
+
+    def work() -> None:
+        try:
+            ended.append(store.runner.run_child(command, tmp_path, stream, 60))
+        except Exception as exc:  # noqa: BLE001
+            ended.append(exc)
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    end = time.monotonic() + 5
+    while not out.read_text() and time.monotonic() < end:
+        time.sleep(0.02)
+    pids.append(int(out.read_text().split()[0]))
+    assert alive(pids[0])
+    store.runner.stop()
+    thread.join(10)
+    stream.close()
+    assert gone(pids[0]) and not thread.is_alive()
+    with pytest.raises(Busy):
+        store.runner.run_child(command, tmp_path, subprocess.DEVNULL, 60)

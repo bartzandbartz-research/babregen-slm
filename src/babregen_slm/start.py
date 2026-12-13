@@ -195,7 +195,7 @@ def _example(console: Console, target: Path) -> Path:
         )
     project = target / EXAMPLE_PROJECT
     tag = f"babregen-v{version}"
-    clone = ["git", "clone", "--branch", tag, EXAMPLES_URL, str(target)]
+    clone = ["git", "clone", "--branch", tag, "--", EXAMPLES_URL, str(target)]
     console.out(f"The examples of babregen {version} are fetched with:")
     _confirm_commands(
         console,

@@ -677,15 +677,33 @@ def _written(root: Path, files: tuple[str, ...]) -> list[str]:
     return [f for f in files if (root / f).exists() and not _tracked_and_clean(root, f)]
 
 
-def _stop(root: Path, fz: Freeze, step: str, reason: str, lines: str = "") -> Outcome:
+def _stop(
+    root: Path, fz: Freeze, step: str, reason: str, head_before: str, lines: str = ""
+) -> Outcome:
+    """The failed `Outcome` of a press that stopped at `step`; `head_before` is the head at
+    the start of the press, which tells whether a commit was made meanwhile."""
     left = _written(root, fz.files)
-    said = (
+    kept = (
         f"{step}: {reason}. The files that the earlier steps wrote stay in the working "
-        f"tree: {', '.join(left) if left else 'none'}. Nothing was committed"
-        f"{' and no tag was set' if not tag_commit(root, fz.template.tag) else ''}. "
-        "Put the cause right and press again: a step whose result is there and equal is "
-        "skipped."
+        f"tree: {', '.join(left) if left else 'none'}. "
     )
+    now = _head(root)
+    if now != head_before:
+        tagged = tag_commit(root, fz.template.tag)
+        said = kept + (
+            f"The commit {now[:12]} was made, and the tag was not set. Press again: the "
+            "press sets the tag on that commit."
+            if not tagged
+            else f"The commit {now[:12]} was made, and the tag {fz.template.tag} is on "
+            f"{tagged[:12]}. Tag the commit in a terminal."
+        )
+    else:
+        said = kept + (
+            "Nothing was committed"
+            f"{' and no tag was set' if not tag_commit(root, fz.template.tag) else ''}. "
+            "Put the cause right and press again: a step whose result is there and equal "
+            "is skipped."
+        )
     texts = ({"title": "babregen check --strict", "text": lines},) if lines else ()
     return Outcome(
         "failed", f"the freeze stopped at: {step}", message=said, files=tuple(left),
@@ -717,6 +735,7 @@ def run(root: Path, fz: Freeze) -> Outcome:
             reason and the files that are left in the working tree. Nothing is pushed.
     """
     tag, record = fz.template.tag, fz.record
+    head_before = _head(root)
     if problem := start_problem(root, fz):
         return Outcome(
             "failed", "the freeze did not start", message=problem,
@@ -733,7 +752,9 @@ def run(root: Path, fz: Freeze) -> Outcome:
             with path.open("xb") as stream:
                 stream.write(data)
     except OSError as exc:
-        return _stop(root, fz, "copy the template files", str(exc).rstrip("."))
+        return _stop(
+            root, fz, "copy the template files", str(exc).rstrip("."), head_before
+        )
     if not (root / record).is_file():
         try:
             done = new_decision(
@@ -743,21 +764,24 @@ def run(root: Path, fz: Freeze) -> Outcome:
                 evidence=fz.template.evidence, assumes=fz.assumes, cite=fz.template.cite,
             )  # fmt: skip
         except (SpecError, OSError, ValueError) as exc:
-            return _stop(root, fz, "write the record", str(exc).rstrip("."))
+            return _stop(
+                root, fz, "write the record", str(exc).rstrip("."), head_before
+            )
         if done.text != fz.record_text:
             return _stop(
                 root, fz, "write the record",
-                "babregen wrote another text than the page showed",
+                "babregen wrote another text than the page showed", head_before,
             )  # fmt: skip
     try:
         studyplan.write_ui(root, fz.config)
     except (ConfigurationError, OSError) as exc:
-        return _stop(root, fz, "write regen/ui.toml", str(exc).rstrip("."))
+        return _stop(root, fz, "write regen/ui.toml", str(exc).rstrip("."), head_before)
     code, lines = _check(root)
     if code != 0:
         return _stop(
             root, fz, "babregen check --strict",
-            f"it ended with the code {code}, with an error or a warning", lines,
+            f"it ended with the code {code}, with an error or a warning", head_before,
+            lines,
         )  # fmt: skip
     pending = [f for f in fz.files if not _tracked_and_clean(root, f)]
     try:
@@ -779,7 +803,9 @@ def run(root: Path, fz: Freeze) -> Outcome:
                 f"the tag {tag} is not on the commit that was made"
             )
     except ConfigurationError as exc:
-        return _stop(root, fz, "commit and tag", str(exc).rstrip("."), lines)
+        return _stop(
+            root, fz, "commit and tag", str(exc).rstrip("."), head_before, lines
+        )
     return Outcome(
         "ok", f"froze the study: {fz.template.id}, tag {tag}",
         message=f"{fz.message} ({_head(root)[:12]}) on {fz.branch}, and the annotated tag "

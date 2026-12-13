@@ -566,7 +566,9 @@ def test_before_the_freeze_the_page_names_one_record_and_has_no_second_chooser(
         assert highlighted(page) == 1
         fp.job_of(web, fp.press(web))
         after = web.get("/").body
-        assert "The protocol and the study directory" in fp.text(fp.main_of(after))
+        # frozen: the two values are part of the freeze, so no form is offered again
+        assert "The protocol and the study directory" not in fp.text(fp.main_of(after))
+        assert 'name="protocol"' not in after
         assert rows(after)["protocol record"][1] == fp.RECORD
         assert rows(after)["protocol record"][3].startswith("ok")
         assert rows(after)["study directory"][1] == "regen/runs/study"

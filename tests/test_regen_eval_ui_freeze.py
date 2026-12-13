@@ -420,7 +420,7 @@ def test_after_the_freeze_the_rows_name_record_tag_and_commit_and_the_study_goes
     assert "ok" in freeze_row[3] and TAG in freeze_row[1] and commit_id in freeze_row[1]
     assert "not found by the interface" not in page
     assert "Freeze the study as" not in page and 'id="freeze"' not in page
-    assert re.search(rf'<option value="{RECORD}" selected', page)
+    assert 'name="protocol"' not in page  # frozen: no form of the two values
     assert "Freeze the study" not in study
 
 
@@ -598,3 +598,51 @@ def test_the_press_ignores_every_field_but_the_digest(project):
         reply = web.post("/freeze", {"digest": digest, "tag": "evil", "study": "../x"})
         job_of(web, reply)
     assert git(project, "tag") == TAG and not (project.parent / "x").exists()
+
+
+def test_a_tag_that_fails_after_the_commit_says_the_commit_was_made_and_a_press_sets_it(
+    project,
+):
+    """`git tag` fails because a tag named ``my-study-v1/x`` holds the place of the tag. The
+    commit was made by then, so the page must not say that nothing was committed."""
+    with browsing(project) as web:
+        digest = digest_of(web.get("/").body)
+        git(project, "tag", f"{TAG}/x")
+        head = git(project, "rev-parse", "HEAD")
+        failed = text(job_of(web, press(web, digest)))
+        made = git(project, "rev-parse", "HEAD")
+        assert made != head
+        assert "Nothing was committed" not in failed, failed[:800]
+        assert (
+            f"The commit {made[:12]} was made, and the tag was not set. Press again: "
+            "the press sets the tag on that commit." in failed
+        ), failed[:800]
+        before = commits(project)
+        git(project, "tag", "-d", f"{TAG}/x")
+        done = text(job_of(web, press(web, digest)))
+    assert "froze the study" in done, done[:600]
+    assert commits(project) == before and git(project, "rev-parse", "HEAD") == made
+    assert git(project, "rev-parse", f"{TAG}^{{commit}}") == made
+
+
+def test_a_frozen_study_shows_no_form_of_the_protocol_and_refuses_its_post(project):
+    """The protocol record and the study directory are committed and tagged by the freeze:
+    a later change is a deviation, not a form."""
+    with browsing(project) as web:
+        job_of(web, press(web, digest_of(web.get("/").body)))
+        assert 'action="/project"' not in web.get("/").body
+        ui = (project / "regen" / "ui.toml").read_bytes()
+        reply = web.post("/project", {"protocol": RECORD, "study": "elsewhere"})
+        assert reply.status == 409, reply.status
+        said = text(reply.body)
+        assert f"The study is frozen at the tag {TAG}" in said
+        assert "A change is a deviation; write it down." in said
+    assert (project / "regen" / "ui.toml").read_bytes() == ui
+    assert git(project, "status", "--porcelain", "--untracked-files=no") == ""
+
+
+def test_a_project_that_was_never_frozen_keeps_the_form_and_its_post(git_repo):
+    with browsing(git_repo) as web:
+        assert 'action="/project"' in web.get("/").body
+        reply = web.post("/project", {"protocol": "why-add", "study": "study"})
+        assert reply.status == 303

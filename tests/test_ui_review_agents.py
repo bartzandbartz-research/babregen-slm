@@ -265,3 +265,33 @@ def test_an_agent_that_runs_too_long_leaves_the_page_with_its_button(
     assert (made.where / "proposals" / "partial.txt").read_text() == "half"
     page = web.get(address).body
     assert "Run the proposing agent" in page
+
+
+def test_a_program_that_vanishes_before_the_start_is_refused_in_words(
+    web, made, tmp_path, monkeypatch
+):
+    """The program was there at the check and is gone at the start: the page says so, and
+    nothing runs under the name of the word ``None``."""
+    address = own_committed(web, made, tmp_path)
+    configure(made, [sys.executable, "-c", "pass"])
+    assert approve(made) == 1
+    page = web.get(address).body  # the button is there: the approval holds
+    gone: list[int] = []
+    real_state, real_found = agents.approval_state, agents.program_as_found
+
+    def state_then_vanish(root, agent):
+        found = real_state(root, agent)  # checked while the program is still there
+        gone.append(1)
+        return found
+
+    monkeypatch.setattr(agents, "approval_state", state_then_vanish)
+    monkeypatch.setattr(
+        agents,
+        "program_as_found",
+        lambda root, name: None if gone else real_found(root, name),
+    )
+    reply = press(web, address, "agent", page)
+    said = text(reply.body)
+    assert reply.status in (400, 403), reply.status
+    assert "cannot be found" in said and "None" not in said
+    assert web.server.app.store.runner.running() is None

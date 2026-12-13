@@ -13,7 +13,7 @@ depends_on = [
     "babregen_slm.ui.state",
     "babregen_slm.ui.web",
 ]
-evaluations = ["tests/test_regen_eval_ui_chain.py"]
+evaluations = ["tests/test_regen_eval_ui_chain.py", "tests/test_ui_chain_loop.py"]
 unit_tests = []
 
 [[intent]]
@@ -22,7 +22,8 @@ scope = "press, stop_after"
 invariant = """
 A chain runs the steps of one part and no other. It ends at the first step that fails or
 whose verdict is not the expected one, at a step that is the person's, and after the step that
-runs when the person presses "Stop after this step". A server that has started anew has no
+runs when the person presses "Stop after this step", also when it waits for another action. One
+chain runs at a time, and a step that ends ok and leaves the study as it was is not run again. A server that has started anew has no
 chain, and the page offers the part again as "Continue"."""
 reason = """
 A person who pressed once must be able to stop, and a restart must never go on by itself with
@@ -32,6 +33,11 @@ evaluations = [
     "test_a_control_with_the_wrong_verdict_stops_calibrate_and_nothing_later_runs",
     "test_a_hash_that_differs_from_the_plan_stops_prepare_after_the_log",
     "test_prepare_writes_both_setup_files_with_one_press_and_ends_at_calibrate",
+    "test_two_presses_at_once_start_one_chain",
+    "test_a_stop_asked_while_the_chain_waits_starts_no_step",
+    "test_a_stop_pressed_after_the_test_of_a_step_is_not_lost",
+    "test_a_step_that_ends_ok_and_changes_nothing_is_not_run_twice",
+    "test_a_step_that_moves_the_state_may_run_again",
     "test_calibrate_scores_the_controls_runs_the_mutation_and_the_canary_in_order",
 ]
 decisions = ["interface-from-babregen"]

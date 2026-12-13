@@ -596,6 +596,8 @@ class Runner:
         self.store = store
         self._running: _Running | None = None
         self._guard = threading.Lock()
+        self._closing = False
+        self._children: list[subprocess.Popen[bytes]] = []
 
     def running(self) -> _Running | None:
         """The long job that runs now, if any."""
@@ -634,6 +636,8 @@ class Runner:
                 runs.
         """
         with self._guard:
+            if self._closing:
+                raise Busy("the server is stopping; no job starts.")
             if self._running:
                 other = self._running.job
                 raise Busy(f"a long job is running: {other.title}.", other.id)
@@ -780,8 +784,50 @@ class Runner:
         for group in groups:
             _kill_group(group, signal.SIGKILL)
 
+    def run_child(self, argv: list[str], cwd: Path, stream: Any, timeout: float) -> int:
+        """Run `argv` to its end in a session of its own, its output written to `stream`, and
+        return the exit code. For a command that runs inside an action of the server and is no
+        long job (the test suite of the setup): `stop` ends it with the server.
+
+        Raises:
+            Busy: If the server is stopping.
+            OSError: If the program cannot start.
+            subprocess.TimeoutExpired: After `timeout` seconds; the group is killed first.
+        """
+        with self._guard:
+            if self._closing:
+                raise Busy("the server is stopping; no command starts.")
+            process = subprocess.Popen(
+                argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=stream,
+                stderr=subprocess.STDOUT, start_new_session=True,
+            )  # fmt: skip
+            self._children.append(process)
+        try:
+            return process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            _kill_group(process.pid, signal.SIGKILL)
+            process.wait()
+            raise
+        finally:
+            with self._guard:
+                self._children.remove(process)
+
     def stop(self) -> None:
-        """Stop the long job when the server stops, and wait until it is recorded."""
+        """Stop what the server runs when it stops: later starts are refused, the commands of
+        `run_child` get the terminate signal and, after a short wait, the kill signal, and
+        the long job is stopped and recorded."""
+        with self._guard:
+            self._closing = True
+            children = list(self._children)
+        for child in children:
+            _kill_group(child.pid, signal.SIGTERM)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and any(
+            _kill_group(child.pid, 0) for child in children
+        ):
+            time.sleep(0.05)
+        for child in children:
+            _kill_group(child.pid, signal.SIGKILL)
         run = self._running
         if run is None:
             return

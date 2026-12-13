@@ -93,7 +93,8 @@ invariant = """
 A press after a complete freeze writes and commits nothing. A press after a failure in a step goes
 on where it stopped: the files that earlier steps wrote stay, are named, and are skipped when they
 are equal. A strict check that finds an error or a warning stops the job before the commit and
-shows the lines of babregen. A tag that is missing after the commit is set on that commit."""
+shows the lines of babregen. A tag that is missing after the commit is set on that commit, and a
+press that failed at the tag after the commit says that the commit was made and that the tag was not."""
 reason = """
 A freeze is several writes. A person who meets a failure in the middle must be able to put the
 cause right and press again, with no file to delete by hand."""
@@ -101,6 +102,7 @@ evaluations = [
     "test_a_second_press_after_a_complete_freeze_changes_nothing",
     "test_a_press_after_a_failed_check_completes_once_the_defect_is_removed",
     "test_a_tag_that_is_missing_after_a_commit_is_set_on_that_commit",
+    "test_a_tag_that_fails_after_the_commit_says_the_commit_was_made_and_a_press_sets_it",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -153,6 +155,22 @@ evaluations = [
     "test_with_an_upstream_the_result_offers_the_push_of_branch_and_tag",
     "test_without_an_upstream_the_first_push_publishes_the_tag_too",
     "test_without_a_remote_the_result_goes_on_with_the_study",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-8"
+scope = "the setup page and POST /project"
+invariant = """
+Once the study is frozen (a tag points at the commit that added its protocol record), the setup
+page shows no form of the protocol record and the study directory, and a post to /project is
+refused with the tag named. A project that was never frozen keeps the form."""
+reason = """
+The two values are committed and tagged with the freeze: a later change is a deviation, which a
+person writes down, and no form may write it quietly."""
+evaluations = [
+    "test_a_frozen_study_shows_no_form_of_the_protocol_and_refuses_its_post",
+    "test_a_project_that_was_never_frozen_keeps_the_form_and_its_post",
 ]
 decisions = ["interface-from-babregen"]
 

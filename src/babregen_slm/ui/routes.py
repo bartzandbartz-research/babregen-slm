@@ -52,7 +52,7 @@ from babregen_slm.ui import (
     status,
     steps,
 )
-from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Busy, Job, Outcome
+from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Busy, Job, Outcome, Runner
 from babregen_slm.ui.project import below_project, load, plain
 from babregen_slm.ui.web import (
     App,
@@ -74,6 +74,7 @@ __all__ = [
     "NOT_ENDED",
     "NO_STUDY",
     "ROUTES",
+    "lead_html",
     "resolve",
     "setup_test_command",
     "unit_rows",
@@ -249,7 +250,7 @@ def setup_page(request: Request) -> Response:
     # a second place that chooses them would name another record
     chooser = (
         ""
-        if offered.pending
+        if offered.pending or _frozen_at(root, ui)
         else f'<h2>The protocol and the study directory</h2><p class="note">{CHOOSES}</p>'
         + form
     )
@@ -277,6 +278,12 @@ def setup_page(request: Request) -> Response:
     return render(request, "Setup", "".join(blocks))
 
 
+def _frozen_at(root: Path, ui: studyplan.UiConfig) -> tuple[str, ...]:
+    """The tags that fix the protocol record of `ui`: the study is frozen if there are any.
+    The freeze commits and tags regen/ui.toml with the record."""
+    return freeze.record_tags(root, ui.protocol)[0] if ui.protocol else ()
+
+
 def post_freeze_hash(request: Request) -> Response:
     """``POST /freeze/hash``: hash the chosen model file for the freeze."""
     return freeze_pages.hash_press(request, model_files(), file_sha256)
@@ -291,6 +298,12 @@ def post_project(request: Request) -> Response:
     if loaded.spec is None:
         return problem(request, 400, "Study", loaded.problem)
     current = studyplan.load_ui(root)
+    if tags := _frozen_at(root, current):
+        return problem(
+            request, 409, "Study",
+            f"The study is frozen at the tag {', '.join(tags)}: the protocol record and "
+            "the study directory are part of it. A change is a deviation; write it down.",
+        )  # fmt: skip
     protocol, study = request.one("protocol").strip(), request.one("study").strip()
     if protocol not in loaded.spec.decisions and protocol != current.protocol:
         return problem(request, 400, "Study", "Protocol record: choose from the list.")
@@ -467,12 +480,6 @@ NOT_ANNOUNCED = (
 )
 
 
-GATE = 4
-"""The index of the part Gate."""
-
-CODING = 5
-"""The index of the part Coding."""
-
 GATE_KINDS = {"commit-seal": "gate-commit", "push-seal": "push", "page": "gate-page"}
 """The next steps of a gate that the chain takes after its preparation: the commit of the
 seal, its push and the build of the blind page. The rating that follows is the person's."""
@@ -480,7 +487,7 @@ seal, its push and the build of the blind page. The rating that follows is the p
 
 def _gate_dir(st: state.StudyState) -> tuple[status.ReviewDir | None, str]:
     """The directory of the gate of the study and its next step; ``""`` if it has none."""
-    mine = next((r for r in st.reviews if r.path == f"{st.ui.study_dir}/gate"), None)
+    mine = state.review_dir(st.reviews, st.ui.study_dir, "gate")
     raw = mine.raw if mine is not None else None
     if raw is None:
         return mine, ""
@@ -494,10 +501,10 @@ def _kind(st: state.StudyState) -> str:
     action is the person's."""
     if st.part < 0:
         return ""
-    last = len(parts.PARTS) - 1
-    if st.part == GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
+    last = parts.REPORT
+    if st.part == parts.GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
         return found
-    if st.part == CODING:
+    if st.part == parts.CODING:
         return "coding" if _coding_is_machine(st) else ""
     if st.pushing or (st.part == last and st.step == "push"):
         return "push"
@@ -596,7 +603,9 @@ def _setup_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
                 "setup",
             )
         chosen = files[0]
-    inputs, work, command = _setup_work(root, app.store.directory, ui, name, chosen)
+    inputs, work, command = _setup_work(
+        root, app.store.directory, app.store.runner, ui, name, chosen
+    )
     return _inprocess(
         app, st, "model" if chosen else "pytest", "setup", f"write {name}", inputs, work,
         pass_job=True, argv=command,
@@ -715,7 +724,7 @@ def _gate_page_step(app: App, st: state.StudyState) -> chain.Step:
 
 def _coding_dir(st: state.StudyState) -> status.ReviewDir | None:
     """The directory of the coding of the study; ``None`` if it is not started."""
-    return next((r for r in st.reviews if r.path == f"{st.ui.study_dir}/coding"), None)
+    return state.review_dir(st.reviews, st.ui.study_dir, "coding")
 
 
 def _checks_missing(root: Path, info: status.ReviewDir) -> bool:
@@ -812,7 +821,8 @@ def _coding_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
     if info is None:
         return _coding_start_step(app, st)
     assert info.raw is not None
-    ran, root = app.chain.ran if app.chain else [], app.project.root
+    running = app.chain  # read once: the chain thread may end at any time
+    ran, root = running.ran if running else [], app.project.root
     step = info.raw.next_step
 
     def again(key: str, what: str) -> chain.Halt | None:
@@ -1006,11 +1016,10 @@ def _parts_html(st: state.StudyState) -> str:
     return f'<ol class="steps parts">{"".join(items)}</ol>'
 
 
-def _running_lead(request: Request, st: state.StudyState) -> str:
-    """The lead while a chain runs: the step and its place, and the one control that ends
-    the chain after it."""
-    running = request.app.chain
-    assert running is not None
+def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) -> str:
+    """The lead while the chain `running` runs: the step and its place, and the one control
+    that ends the chain after it. The caller read the chain once; a chain that ends meanwhile
+    is no reason for an error."""
     part = parts.PARTS[running.part]
     keys = [k for k, _ in part.steps]
     place = (
@@ -1118,9 +1127,9 @@ def _rating_action(app: App, st: state.StudyState) -> guide.Action:
     """The action of the study; at the rating of a gate or the answering of a coding its text
     says what the submission of the page does, with the real file names, branch and
     upstream."""
-    if st.part == GATE:
+    if st.part == parts.GATE:
         mine, step = _gate_dir(st)
-    elif st.part == CODING:
+    elif st.part == parts.CODING:
         mine = _coding_dir(st)
         step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
     else:
@@ -1142,8 +1151,8 @@ def lead_html(request: Request, st: state.StudyState) -> str:
     press of the current part, or, where the next action is the person's, that action.
     """
     app = request.app
-    if app.chain is not None:
-        return _running_lead(request, st)
+    if (running := app.chain) is not None:
+        return _running_lead(request, st, running)
     if _kind(st):
         return _press_lead(request, st)
     return _ended_html(app, st) + _action_html(
@@ -1410,12 +1419,20 @@ def _home_work(app: App, study: str, free: tuple[str, ...]):
     """The inputs and the work of the job that replaces the home directory in `free`."""
 
     def work() -> Outcome:
-        changed = guide.replace_home(app.project.root, study, free)
+        changed, skipped = guide.replace_home(app.project.root, study, free)
+        links = ", ".join(f"{study}/{name}" for name in skipped)
         return Outcome(
-            "ok",
-            f"home directory replaced in {len(changed)} files",
+            "failed" if skipped else "ok",
+            f"home directory replaced in {len(changed)} files"
+            + (f"; {len(skipped)} symbolic links were not followed" if skipped else ""),
             message=f"{guide.REPLACED} stands in the place of the home directory. "
-            "Nothing was committed: the commit of the machine part takes the files.",
+            "Nothing was committed: the commit of the machine part takes the files."
+            + (
+                f" A symbolic link is never followed or rewritten, so {links} still "
+                "holds the home directory: replace the link by the file or remove it."
+                if skipped
+                else ""
+            ),
             tables=(
                 {
                     "title": "Changed files",
@@ -1613,7 +1630,9 @@ def post_study_setup(request: Request) -> Response:
                 request, 400, SETUP_TITLE,
                 "Choose one of the model files that the page lists.",
             )  # fmt: skip
-    inputs, work, command = _setup_work(root, app.store.directory, ui, name, chosen)
+    inputs, work, command = _setup_work(
+        root, app.store.directory, app.store.runner, ui, name, chosen
+    )
     return start(
         request,
         "setup",
@@ -1626,10 +1645,13 @@ def post_study_setup(request: Request) -> Response:
     )
 
 
-def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
+def _setup_work(
+    root: Path, jobs: Path, runner: Runner, ui, name: str, model: Path | None
+):
     """The inputs, the work and the command of the job that writes the file `name` of the
     setup: the hash of the model file `model` (no command), or the log of the test suite
-    (the argument list of `setup_test_command`). The work gets the record of its job, whose
+    (the argument list of `setup_test_command`, run through `runner` so that a stop of the
+    server ends it). The work gets the record of its job, whose
     directory below `jobs` holds the log until it is known to pass."""
     target = root / ui.study_dir / "setup" / name
     rel = f"{ui.study_dir}/setup/{name}"
@@ -1653,22 +1675,18 @@ def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
         scratch = jobs / job.id / name
         try:
             with scratch.open("wb") as stream:
-                done = subprocess.run(
-                    command, cwd=root, stdin=subprocess.DEVNULL,
-                    stdout=stream, stderr=subprocess.STDOUT, timeout=SETUP_TIMEOUT,
-                    check=False,
-                )  # fmt: skip
+                code = runner.run_child(command, root, stream, SETUP_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Outcome(
                 "failed", "the test suite did not end",
                 message=f"{exc}. Nothing was written.", next=retry,
             )  # fmt: skip
         log = scratch.read_text(encoding="utf-8", errors="replace")
-        if done.returncode != 0 or not guide.passed_only(log):
+        if code != 0 or not guide.passed_only(log):
             end = "\n".join(log.strip().splitlines()[-LOG_TAIL:]) or "no output"
             return Outcome(
                 "failed", TESTS_FAILED,
-                message=f"The test suite ended with the code {done.returncode}, and the "
+                message=f"The test suite ended with the code {code}, and the "
                 "log must end with a line that counts only passed tests. Nothing was "
                 f"written to {rel}, so the setup is not done and no run may start. "
                 "The whole log is in the directory of this job.",
@@ -1687,7 +1705,7 @@ def _setup_work(root: Path, jobs: Path, ui, name: str, model: Path | None):
         return Outcome(
             "ok",
             f"{rel} written",
-            message=f"The test suite ended with the code {done.returncode}. The last "
+            message=f"The test suite ended with the code {code}. The last "
             f"line of the log is: {last}. Nothing was committed.",
             next=back,
         )

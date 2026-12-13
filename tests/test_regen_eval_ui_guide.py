@@ -105,7 +105,6 @@ def committed(sub, second: bool = True) -> None:
 
 def test_there_is_exactly_one_action_and_its_words_are_known(sub):
     action = act(sub)
-    assert action.lead in guide.LEADS
     assert action.who in guide.WHO
     assert action.title and action.text
 
@@ -592,7 +591,7 @@ def test_an_unapproved_proposer_stops_with_the_command_that_approves_it(
     proposer(sub, tmp_path, monkeypatch, approved=False)
     action = act(sub)
     assert (action.state, action.lead, action.who) == ("gate-agent", "Stop", "terminal")
-    assert action.command == "babregen-slm start"
+    assert not action.command and agents.RESTART_SENTENCE in action.text
     assert (
         "The command for gate-propose in regen/agents.toml is not approved"
         in action.text
@@ -716,3 +715,24 @@ def test_a_deviation_that_names_the_stopped_run_lets_the_runs_end_there(sub):
     assert action.label == "end the runs here: score the completed runs again"
     assert query(action)[0] == "/step/rescore"
     assert "The deviation D2 names core.calc-seed2-try1" in action.text
+
+
+def test_replace_home_changes_only_the_home_path_and_follows_no_link(
+    tmp_path, monkeypatch
+):
+    """A line ending stays as it is, a file is replaced in one step, and a symbolic link is
+    neither followed nor rewritten: the result names it."""
+    monkeypatch.setattr(guide, "home_directory", lambda: "/Users/somebody")
+    study = tmp_path / "study"
+    study.mkdir()
+    crlf = study / "a.log"
+    crlf.write_bytes(b"root: /Users/somebody/x\r\nsecond\r\nlone\rend\n")
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"/Users/somebody/elsewhere\r\n")
+    (study / "link.log").symlink_to(outside)
+    changed, skipped = guide.replace_home(tmp_path, "study", ("a.log", "link.log"))
+    assert crlf.read_bytes() == b"root: /Users/USER/x\r\nsecond\r\nlone\rend\n"
+    assert outside.read_bytes() == b"/Users/somebody/elsewhere\r\n"
+    assert (study / "link.log").is_symlink()
+    assert (changed, skipped) == (("a.log",), ("link.log",))
+    assert sorted(p.name for p in study.iterdir()) == ["a.log", "link.log"]

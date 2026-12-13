@@ -333,3 +333,17 @@ def test_every_other_post_still_needs_the_form_token(client):
         reply = client.post(path, FORM, token=False)
         assert reply.status == 403, (path, reply.status)
     assert "form token" in client.post("/project", {}, token=False).body
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none"])
+def test_a_post_with_a_valid_token_from_another_site_is_refused(client, site):
+    """Every POST with cookie, own origin and token is refused if the browser says that it
+    does not come from this origin; a request without the header (an older client) stays
+    allowed."""
+    token = client.token()
+    fields = {"token": token, "protocol": "regen-protocol"}
+    reply = client.post("/project", fields, headers={"Sec-Fetch-Site": site})
+    assert reply.status == 403, (site, reply.status)
+    assert client.post("/project", fields).status == 303
+    same = client.post("/project", fields, headers={"Sec-Fetch-Site": "same-origin"})
+    assert same.status == 303

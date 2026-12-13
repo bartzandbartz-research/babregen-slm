@@ -583,13 +583,10 @@ class Handler(BaseHTTPRequestHandler):
         session cookie (``HttpOnly``, ``SameSite=Lax``, so a browser sends it with a POST from
         this origin only) and an ``Origin`` header that is exactly the own origin, which the
         gate checked before this. A browser that tells the site of the request
-        (``Sec-Fetch-Site``) must tell ``same-origin``. The body is bounded as an upload is,
-        because the answers of a large gate are a file of that size.
+        (``Sec-Fetch-Site``) must tell ``same-origin``, which `_post_fields` checks for every
+        POST. The body is bounded as an upload is, because the answers of a large gate are
+        a file of that size.
         """
-        site = self.headers.get_all("Sec-Fetch-Site")
-        if site is not None and site != ["same-origin"]:
-            self._fail(403, "The request does not come from this page.")
-            return None
         return self._body(multipart.MAX_UPLOAD)
 
     def _post_fields(
@@ -599,6 +596,10 @@ class Handler(BaseHTTPRequestHandler):
         refusal is sent and ``None`` returned otherwise."""
         server = self.ui
         if self.headers.get_all("Origin") != [server.origin]:
+            self._fail(403, "The request does not come from this page.")
+            return None
+        site = self.headers.get_all("Sec-Fetch-Site")
+        if site is not None and site != ["same-origin"]:  # absent: an older client
             self._fail(403, "The request does not come from this page.")
             return None
         files: dict[str, bytes] = {}

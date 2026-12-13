@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 from html import unescape
+from types import SimpleNamespace
 
 import pytest
 from babregen import studyfacts, studyplan
@@ -422,3 +423,26 @@ def test_every_page_holds_the_panel_of_the_coach_and_the_bar_has_no_entry_for_it
             assert f'name="page" value="{address}"' in panel
             assert "/coach" not in page.split('<nav class="nav">')[1].split("</nav>")[0]
             assert page.index("</main>") < page.index('<aside id="coach"')
+
+
+def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
+    """The page reads the chain once: a chain thread that ends between two reads must not
+    turn the page into an error."""
+    ongoing = SimpleNamespace(
+        part=0, key="pytest", title="run the tests", last="One, done.", ran=[]
+    )
+
+    class Vanishing(SimpleNamespace):
+        reads = 0
+
+        @property
+        def chain(self):
+            self.reads += 1
+            return ongoing if self.reads == 1 else None
+
+    app = Vanishing(store=SimpleNamespace(current=lambda: None))
+    request = SimpleNamespace(app=app, token="t")
+    st = SimpleNamespace(count="", part=0)
+    page = routes.lead_html(request, st)  # type: ignore[arg-type]
+    assert "Running: Prepare" in page and "step 1 of 2: run the tests" in page
+    assert "Last step: One, done." in page
