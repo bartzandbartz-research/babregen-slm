@@ -117,7 +117,7 @@ def test_the_commit_names_how_many_files_below_sealed_it_took_in(sub):
     )
     made = commit.run_plan(sub, plan, plan.digest)
     assert made.files == ("verdicts.toml",)
-    assert "2 files below sealed/" in made.message
+    assert "The commit also took in 2 files below sealed/." in made.message
     assert "a.toml" not in made.message and "b.toml" not in made.message
 
 
@@ -361,3 +361,21 @@ def test_without_a_report_page_the_finished_lead_has_the_editor_links_only(sub):
     lead = body.split('<div class="lead done', 1)[1].split("</div>", 1)[0]
     assert "/study/report.html" not in lead
     assert lead.count("vscode://file") == 2
+
+
+# --- sixth look: a stop that the person has acted on is not said again --------------------------
+
+
+def test_a_stop_at_an_action_of_the_person_is_not_said_once_that_action_is_done(
+    tmp_path,
+):
+    flow, _ = sealed(tmp_path)
+    said = "Gate stopped at: rate the survivors."
+    with served(flow) as (server, web):
+        # the chain stopped at an action that is not the next one any more
+        server.app.ended = chain.Ended(parts.GATE, said, False, "done-since", "x.")
+        gone = web.get("/study").body
+        # a failure is said until a new chain ends
+        server.app.ended = chain.Ended(parts.GATE, said, True, "done-since", "x.")
+        kept = web.get("/study").body
+    assert said not in gone and said in kept

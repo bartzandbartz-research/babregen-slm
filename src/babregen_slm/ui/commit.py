@@ -557,7 +557,7 @@ def run_plan(root: Path, plan: Plan, offered: str) -> Outcome:
     shown = tuple(p for p in paths if "sealed" not in PurePosixPath(p).parts)
     held = len(paths) - len(shown)
     kept = (
-        f" The commit also took in {held} {html.counted(held, 'file')} below sealed/."
+        f" The commit also took in {html.counted(held, 'file')} below sealed/."
         if held
         else ""
     )

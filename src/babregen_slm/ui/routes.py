@@ -1055,6 +1055,9 @@ def _ended_html(app: App, st: state.StudyState) -> str:
     ended = app.ended
     if ended is None:
         return ""
+    if not ended.failed and ended.at and ended.at != st.action.state:
+        # the chain stopped at an action of the person, and that action is done
+        return ""
     said = ""
     if ended.sentence and ended.part == st.part:
         style = "error" if ended.failed else "note"
