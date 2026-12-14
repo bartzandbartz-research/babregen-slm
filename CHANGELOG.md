@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Without a remote the sentence before a rating page says that nothing is pushed and that the project has no remote, and promises no option to publish (`commit.Repository.remotes`).
 - The button of the page "Study" at a built rating page opens the rating page in a tab of its own, at the address of the button of the directory page. The directory page stays reachable by the link "the page of the directory". `guide.Action` has the field `new_tab`.
 - The text of "Continue: Gate" and "Continue: Coding" says what the press does next (`parts.Part.goes_on`, `parts.sentence(index, key)`, `reviews.stage_words`), not the text of the whole part. After an aborted run the text of "Continue: Run" says that the press runs the seed again as a new attempt and then the runs that are left, and that the aborted attempt stays in the records and is counted as aborted. A step that ended with the summary `aborted: network` reads "ended aborted (network)" and not "ended failed (aborted: network)".
+- The sentence on the files below `sealed/` that a commit took in names their count once.
+- After a submit the page no longer repeats "stopped at" for the action that the person has just done. A failed step is still said until a new press ends.
+- With several remotes the sentence before a rating page no longer promises an option to publish, which the result cannot offer there.
 - Counts of one use the singular: "1 rating", "1 run", "1 survivor", "1 file". One helper, `html.counted`, replaces `status._some` and `state._plural`.
 
 ### Changed
