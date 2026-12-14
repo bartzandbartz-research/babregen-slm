@@ -32,6 +32,28 @@ the context length 32768, and with the server of LM Studio running. The start do
 need the model. The setup page waits for it, as [Load the model](#sec-tut-model) says, so a
 model that is loaded before the start saves one reload of the page.
 
+Check first what LM Studio has loaded:
+
+```bash
+lms ps
+```
+
+The study needs one row: the model `qwen4-35b-a3b` with `CONTEXT` 32768 and `PARALLEL` 1.
+If the row is there, do not load the model again. A second `lms load` adds a copy with the
+identifier `qwen4-35b-a3b:2`, which takes another 36 GB of memory. If the list is empty,
+load the model and start the server:
+
+```bash
+lms load qwen4-35b-a3b --context-length 32768 --parallel 1
+lms server start
+lms ps
+```
+
+The last command must show the row. If another model is listed, or this model with another
+context length, unload it first with `lms unload` and its identifier. The identifier
+`qwen4-35b-a3b` is the one of the tested machine. `lms ls` lists the identifiers of the
+models on your disk.
+
 The examples are cloned into a new directory, so begin in an empty one:
 
 ```bash
