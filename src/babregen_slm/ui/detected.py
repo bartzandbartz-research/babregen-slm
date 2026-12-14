@@ -35,7 +35,7 @@ from babregen_slm.preflight import (
     setup_hash,
     setup_hash_gap,
 )
-from babregen_slm.ui import commit, config, freeze, guide
+from babregen_slm.ui import agents, commit, config, freeze, guide
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Loaded, plain, project_modules
 from babregen_slm.ui.web import App, uncommitted
@@ -454,6 +454,32 @@ def _freeze(
     return Finding(name, "no tag found", source, "missing", why, link=link)
 
 
+def _agents(root: Path) -> Finding | None:
+    """The row "agents": the commands of ``regen/agents.toml`` and whether they are approved
+    on this machine. ``None`` if the project has no such file or it holds no command. The page never asks, writes or
+    shows the words of a command: an approval is given on the terminal that starts the
+    interface."""
+    name, source = "agents", "regen/agents.toml, the approvals of this machine"
+    if not agents.agents_path(root).is_file():
+        return None
+    try:
+        loaded = agents.load_agents(root)
+        waiting = agents.unapproved(root)
+    except ConfigurationError as exc:
+        return Finding(name, "unknown", source, "missing", plain(exc, root))
+    if not loaded:
+        return None  # a file without a command has nothing to approve
+    roles = ", ".join(a.role for a in loaded)
+    value = f"{_some(len(loaded), 'command', 'commands')} of regen/agents.toml\n{roles}"
+    if waiting:
+        return Finding(name, value, source, "missing", agents.RESTART_SENTENCE)
+    lost = [a.role for a in loaded if agents.resolve_program(root, a.argv[0]) is None]
+    if lost:
+        why = f"The program of {', '.join(lost)} does not resolve, so it cannot be approved."
+        return Finding(name, value, source, "missing", why)
+    return Finding(name, value, source, "ok", "approved")
+
+
 def findings(
     app: App,
     loaded: Loaded,
@@ -474,13 +500,14 @@ def findings(
             model file is read where the freeze reads it.
 
     Returns:
-        tuple[Finding, ...]: One row for each value; the model server is asked once.
+        tuple[Finding, ...]: One row for each value, the row "agents" only if the project
+            has a ``regen/agents.toml``; the model server is asked once.
     """
     root = app.project.root
     ui, ui_problem = read_ui(root)
     machine, machine_problem = read_machine(app)
     repo = commit.repository(root)
-    return (
+    rows = (
         _babregen(root),
         _project(app, repo, ui, freezing),
         _person(repo),
@@ -491,4 +518,6 @@ def findings(
         _server(ui, machine, machine_problem),
         _model_file(root, ui, files, computing, freezing),
         _freeze(root, ui, ui_problem, freezing),
+        _agents(root),
     )
+    return tuple(row for row in rows if row is not None)

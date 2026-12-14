@@ -834,3 +834,34 @@ def test_the_repository_names_branch_upstream_and_person_and_never_raises(clone)
     odd = commit.repository(clone)
     assert odd.branch == "" and odd.upstream is None
     assert "detached" in odd.problem
+
+
+def test_git_runs_with_english_messages_whatever_the_locale_of_the_machine(
+    clone, monkeypatch
+):
+    for name in ("LANG", "LC_ALL", "LC_MESSAGES", "LANGUAGE"):
+        monkeypatch.setenv(name, "de_DE.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "de")
+    seen = []
+    real = subprocess.run
+
+    def spy(command, **kwargs):
+        seen.append((command, kwargs["env"]))
+        return real(command, **kwargs)
+
+    monkeypatch.setattr(commit.subprocess, "run", spy)
+    done = commit.run_git(clone, "status", "--porcelain")
+    assert done.returncode == 0
+    assert seen, "git was not run"
+    for command, env in seen:
+        assert command[0] == "git"
+        assert env["LC_ALL"] == "C" and env["LANGUAGE"] == "C", command
+    assert "PATH" in seen[-1][1]  # the rest of the environment stays
+
+
+def test_a_file_name_with_non_ascii_letters_survives_the_message_locale(clone):
+    write(clone, "regen/runs/grün ä.txt", "x\n")
+    done = commit.run_git(
+        clone, "status", "--porcelain=v1", "-z", "--untracked-files=all"
+    )
+    assert "regen/runs/grün ä.txt" in done.stdout.split("\0")[0]

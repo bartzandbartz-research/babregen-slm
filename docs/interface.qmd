@@ -33,7 +33,9 @@ run of a step, with an address that still works after the server was restarted.
 
 The bar at the top links Setup, Study, and History and marks the page that is open. It
 also shows the number of files that are not committed, as `git status` lists them below the
-project. The panel of the coach stands beside every page (@sec-ui-coach).
+project. While every one of them is a file of the machine part of the study, which the
+commit of the part Reproduce takes, the counter reads "waits for the commit of Reproduce".
+It reads "not committed" as soon as one file belongs elsewhere. The panel of the coach stands beside every page (@sec-ui-coach).
 
 A page has one highlighted control, which is filled. Every other button is outlined.
 
@@ -104,6 +106,12 @@ with `mmproj-` is the projector of a vision model and is never listed as a model
 Files of the setup that the interface wrote and that are not committed yet do not make the
 row "project" differ. The row says that they go into the commit of the reproduction.
 
+If the project has a `regen/agents.toml` with at least one command, the table has the row "agents". Its value is the
+number of the commands and their roles, and its source is the file and the approvals of this
+machine. The state is `ok` with the word "approved" when every command is approved. It is
+`missing` with the sentence of @sec-ui-agents while one waits. It says why when the file
+does not load. The row shows no command and writes no approval.
+
 A detached head, as in a clone at a tag, is no fault of the project. The row "project" has
 the state `by the freeze` and says that the freeze below creates the branch. The state
 `missing` stays for a head that no press of the freeze can mend.
@@ -123,9 +131,15 @@ Nothing is written before a press. Each press names what it writes.
 
 : The presses of the freeze. {#tbl-ui-freeze}
 
+The heading of the block names the press that it offers now: "Next: Create the branch
+study", "Next: Hash the model file", or "Next: Freeze the study". A line below it names the
+steps of the freeze in their order. The branch is a step only for a detached head, and the
+hash is a step only while it is not computed.
+
 A press of the first two rows that ends well leads back to the setup page, which says in
 one line what the last press did. A press that fails stays on its page, with one link back
-to the freeze.
+to the freeze. The git commands of a press that writes, commits, tags, or pushes run with the messages
+of git in English, so a failed press says its reason in English on any machine.
 
 Before the press of the freeze the block shows the whole record: the id, the tag, the
 title, the driver, the approver, the date, the model, the hash, the branch, the

@@ -45,6 +45,8 @@ __all__ = [
 ]
 
 FREEZE_TITLE = "Freeze the study"
+BRANCH_TITLE = "Create the branch study"
+HASH_PRESS = "Hash the model file"
 
 TUTORIAL = (
     "https://advm1.gm.fh-koeln.de/~bartz/babregen/docs/tutorials/"
@@ -155,11 +157,25 @@ def _preview(fz: freeze.Freeze) -> str:
     )
 
 
-def _wrap(inner: str, lead: bool) -> str:
-    """The block: a lead, or a plain section that the page Study links to as well."""
+STEPS = (
+    "A step of the freeze: the branch, then the hash of the model file, then the "
+    "freeze itself."
+)
+"""The line below the heading of a press of the freeze. It is true in every state: the
+branch is a press only for a detached head, and the hash is a press only while it is not
+computed, so the page cannot count the steps of this project."""
+
+
+def _wrap(
+    inner: str, lead: bool, press: str = FREEZE_TITLE, steps: bool = False
+) -> str:
+    """The block: a lead named after the press that it offers, or a plain section that the
+    page Study links to as well. With `steps` the line `STEPS` stands below the heading.
+    """
     if lead:
+        line = f'<p class="note">{html.esc(STEPS)}</p>' if steps else ""
         return (
-            '<div class="lead" id="freeze"><h2>Next: Freeze the study</h2>'
+            f'<div class="lead" id="freeze"><h2>Next: {html.esc(press)}</h2>{line}'
             f'<p class="note">{html.esc(guide.WHO["browser"])}</p>{inner}</div>'
         )
     return f'<section id="freeze"><h2>Freeze the study</h2>{inner}</section>'
@@ -240,7 +256,7 @@ def block(
                 )
             )
         )
-        return _wrap(inner, True), True
+        return _wrap(inner, True, BRANCH_TITLE, True), True
     if state == "hash":
         inner = (
             f"<p>The model server has {html.esc(found.model)} loaded, with the context "
@@ -251,7 +267,7 @@ def block(
             "nothing else. Choose the file of the loaded model.</p>"
             + _hash_form(request, files)
         )
-        return _wrap(inner, True), True
+        return _wrap(inner, True, HASH_PRESS, True), True
     fz = found.freeze
     assert fz is not None
     inner = f"<p>{html.esc(_sentence(fz))}</p>" + _preview(fz)
@@ -260,7 +276,11 @@ def block(
     field = f'<input type="hidden" name="digest" value="{fz.digest}">'
     label = f"Freeze the study as {fz.approver}"
     return (
-        _wrap(inner + str(html.form("/freeze", request.token, field, label)), True),
+        _wrap(
+            inner + str(html.form("/freeze", request.token, field, label)),
+            True,
+            steps=True,
+        ),
         True,
     )
 

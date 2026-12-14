@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- The heading of the block of the freeze names the press that it offers: "Next: Create the branch study", "Next: Hash the model file", or "Next: Freeze the study". A line below it names the steps of the freeze in their order (`freeze_pages.STEPS`, `freeze_pages._wrap`). The anchor `#freeze` and the links to it stay.
+- The git commands that write, commit, tag, and push run with `LC_ALL=C` and `LANGUAGE=C`, so a failed push says its reason in English on a machine with another language (`commit._env`, the one environment of `commit._git`). The rest of the environment stays. The read-only git calls of babregen (`babregen._git.run`) keep the language of the machine.
+- The table "What the interface found" has the row "agents" if the project has a `regen/agents.toml` with a command. It names the commands by their roles and says `ok` with "approved", or `missing` with the sentence that tells to stop the interface and approve on the terminal (`detected._agents`). It shows no command and writes no approval.
+- The bar reads "waits for the commit of Reproduce: N" while every file that is not committed is a file of the machine part of the study, and "not committed: N" for everything else (`web.not_committed`, with `studyfacts.study_changes`).
+
 ### Changed
 - The tutorial says to load the model before the start and shows two scripts that start a study from the source checkouts of babregen and babregen-slm (`#sec-tut-source`). The tutorial lists the `lms` commands that check, load, and serve the model. Getting started points to the model step and the scripts. The start page names babregen 0.16.0.
 

@@ -87,6 +87,10 @@ CHAINS = (("seal.toml", "rating-*.toml"), ("answers-own.toml", "answers-final.to
 of them in one commit."""
 
 _UNSET = ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")
+_ENGLISH = {"LC_ALL": "C", "LANGUAGE": "C"}
+"""The message locale of every git call of the interface: what git says reaches a page, and
+a page is English. ``LANGUAGE`` is read first by GNU gettext. Paths are not touched: the
+interface reads them as bytes of UTF-8 from ``-z`` output, which no locale changes."""
 _MOVING = (
     "MERGE_HEAD",
     "CHERRY_PICK_HEAD",
@@ -187,6 +191,7 @@ def _ssh_command(root: Path, env: dict[str, str]) -> str:
 
 def _env(root: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in _UNSET}
+    env.update(_ENGLISH)
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_SSH_COMMAND"] = _ssh_command(root, env)
     env["GCM_INTERACTIVE"] = "never"
@@ -217,7 +222,7 @@ def run_git(
     root: Path, *args: str, timeout: int | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Run ``git`` with the argument list `args` in `root`, as every call of this module
-    does: no shell, no terminal, no date variables, batch mode for ssh, and a time limit
+    does: no shell, no terminal, no date variables, English messages, batch mode for ssh, and a time limit
     (`COMMIT_TIMEOUT` unless `timeout` is given).
 
     Raises:

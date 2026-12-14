@@ -86,7 +86,8 @@ invariant = """
 After the commit the interface verifies the head, the paths, the content, the message and the
 file on disk. A hook that changes one of them, or rejects the commit, ends the job as failed with
 the reason; nothing is amended, reset or retried. A commit stops after the time limit. Git is
-never asked on a terminal and the variables that set dates are removed."""
+never asked on a terminal, the variables that set dates are removed, and the messages of git
+are English whatever the locale of the machine."""
 reason = """
 Hooks run and can change all four. The person must hear it when the commit is not what the page
 showed, and the interface must not fix it by rewriting history."""
@@ -97,6 +98,8 @@ evaluations = [
     "test_a_slow_commit_is_stopped",
     "test_git_gets_no_terminal_no_date_and_batch_ssh",
     "test_a_configured_ssh_command_is_kept_and_only_batch_mode_is_added",
+    "test_git_runs_with_english_messages_whatever_the_locale_of_the_machine",
+    "test_a_file_name_with_non_ascii_letters_survives_the_message_locale",
 ]
 decisions = ["interface-from-babregen"]
 

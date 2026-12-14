@@ -783,7 +783,7 @@ def test_the_block_of_the_hash_says_once_that_the_hash_is_not_computed(
         page = web.get("/").body
     shown = fp.text(fp.main_of(page))
     assert shown.count("not computed yet") == 2  # the row of the table and the block
-    block = shown.split("Next: Freeze the study")[1]
+    block = shown.split("Next: Hash the model file")[1]
     assert block.count("not computed yet") == 1
     assert (
         "The freeze waits for the hash of its file, which is not computed yet." in block

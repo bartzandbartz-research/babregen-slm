@@ -75,7 +75,8 @@ id = "UIRTE-3"
 scope = "the pages that show the study and the commit of the machine part"
 invariant = """
 The counter "not committed" of the bar counts what git status lists, so it agrees with the
-row of the study and returns to zero when everything is committed. A removed file of the
+row of the study and returns to zero when everything is committed. While every one of those
+files is a file of the machine part, the counter is called "waits for the commit of Reproduce". A removed file of the
 machine part is counted. A practice coding and the report are no machine part, a file that
 git ignores and the gate stay out of the commit, and a file that appears between the page and
 the button stops the commit. A run record or a mutation report of an odd shape, and a file
@@ -92,6 +93,8 @@ evaluations = [
     "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
     "test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same",
     "test_the_counter_returns_to_zero_when_everything_is_committed",
+    "test_the_bar_says_that_the_machine_part_waits_for_the_commit_of_reproduce",
+    "test_the_bar_keeps_not_committed_when_a_file_of_another_part_is_changed",
     "test_a_removed_file_of_the_machine_part_is_counted",
     "test_a_practice_coding_and_the_report_are_no_machine_part",
     "test_ignored_files_and_the_gate_stay_out_of_the_commit",
@@ -221,8 +224,9 @@ invariant = """
 The setup page shows one table, "What the interface found", with a row for each detected value in
 the order of a study: babregen, the project, the person, the package under study, the protocol
 record, the study directory, the plan, the model server, the model file with its hash and the
-freeze tag. A row has the name, the value, the source and a state, ok, missing or differs, with
-one sentence when it is not ok. A value that cannot be read is a row and never an error page. A
+freeze tag, and the agents if the project has a regen/agents.toml with a command. A row has the name, the value,
+the source and a state, ok, missing or differs, with one sentence when it is not ok. The row
+"agents" says whether the commands are approved on this machine and never shows a command. A value that cannot be read is a row and never an error page. A
 model server that is down is a row with the link "Check again". A file named mmproj- is never
 listed as a model file. The page computes no hash and writes nothing, and it shows the one next
 action of the study with exactly one highlighted control, the same action as the page Study."""
@@ -243,6 +247,10 @@ evaluations = [
     "test_the_rows_are_in_the_order_of_the_study",
     "test_the_coach_is_told_the_action_that_the_setup_page_shows",
     "test_a_page_with_a_field_is_not_reloaded_for_the_coach",
+    "test_a_project_without_agents_toml_has_no_row_agents",
+    "test_a_file_without_a_command_has_no_row_agents",
+    "test_the_row_agents_waits_for_the_approval_and_then_says_it_was_given",
+    "test_the_row_agents_for_a_file_that_does_not_load_gives_the_reason",
 ]
 decisions = ["interface-from-babregen"]
 

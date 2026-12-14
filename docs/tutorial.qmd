@@ -135,13 +135,15 @@ record", "study directory", and "plan" have the state `by the freeze`: the block
 writes them. The row "model server" names the model that the server has loaded and its
 context length. If the server does not answer, the row says so and offers "Check again".
 
-Below the table stands the block "Next: Freeze the study". It leads through the freeze with
-up to three presses. It always offers the one that is next.
+Below the table stands the block "Next: ...", with the name of the press that it offers
+now. It leads through the freeze with up to three presses and always offers the one that is
+next: "Create the branch study", "Hash the model file", and "Freeze the study". A line below
+the heading names the steps of the freeze in their order.
 
 ### Create the branch {#sec-tut-branch}
 
-The examples were cloned at a tag, so the head is detached. The block says so and offers
-"Create the branch study". The row "project" of the table has the state `by the freeze` and
+The examples were cloned at a tag, so the head is detached. The block, with the heading
+"Next: Create the branch study", says so and offers the press. The row "project" of the table has the state `by the freeze` and
 says that the freeze below creates the branch. The press runs `git switch -c study` and
 writes nothing else.
 The setup page comes back with the line "Last press: now on the branch study."
@@ -220,6 +222,9 @@ page of the freeze names them and says:
 > Stop the interface with Ctrl-C and run babregen-slm start again: it asks you to approve
 > the agents of regen/agents.toml on the terminal.
 
+The table "What the interface found" has the row "agents" from now on. It names the
+commands by their roles and has the state `missing` with the same sentence while one waits.
+
 A command of a repository runs only after a person approved it. The browser cannot
 approve one. Stop the server with Ctrl-C and start it again:
 
@@ -234,7 +239,8 @@ binds by their content. Then it asks `Approve this command for this project? [y/
 
 You decide for each command. An agent command runs with your rights and your environment,
 without a sandbox. A command that you do not approve is not run. The part that needs it
-stops and says so.
+stops and says so. After the approval, the row "agents" of the setup page has the state
+`ok` with the word "approved".
 
 ## The page "Study" {#sec-tut-study}
 

@@ -675,3 +675,40 @@ def test_a_project_that_was_never_frozen_keeps_the_form_and_its_post(git_repo):
         assert 'action="/project"' in web.get("/").body
         reply = web.post("/project", {"protocol": "why-add", "study": "study"})
         assert reply.status == 303
+
+
+# --- the heading names the press that the block offers --------------------------------
+
+STEPS = (
+    "A step of the freeze: the branch, then the hash of the model file, then the "
+    "freeze itself."
+)
+
+
+def test_the_heading_of_the_block_names_the_press_it_offers(project):
+    git(project, "checkout", "-q", "--detach")
+    with browsing(project) as web:
+        page = web.get("/").body
+        assert "<h2>Next: Create the branch study</h2>" in page
+        assert STEPS in text(main_of(page))
+        assert 'id="freeze"' in page
+        web.post("/freeze/branch", {"head": git(project, "rev-parse", "HEAD")})
+        after = web.get("/").body
+    assert "<h2>Next: Freeze the study</h2>" in after
+    assert "Next: Create the branch study" not in after
+    assert STEPS in text(main_of(after))
+
+
+def test_the_heading_of_the_hash_block_names_the_hash(project, tmp_path, monkeypatch):
+    (project / HASH_FILE).unlink()
+    place = tmp_path / "home" / ".lmstudio" / "models" / "maker" / "repo"
+    place.mkdir(parents=True)
+    (place / "model-q4.gguf").write_bytes(b"model bytes")
+    monkeypatch.setattr(
+        routes, "model_files", lambda: lmstudio.model_files(tmp_path / "home")
+    )
+    with browsing(project) as web:
+        page = web.get("/").body
+    assert "<h2>Next: Hash the model file</h2>" in page
+    assert "Next: Freeze the study" not in page
+    assert STEPS in text(main_of(page))

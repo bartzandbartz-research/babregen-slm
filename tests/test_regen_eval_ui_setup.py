@@ -12,17 +12,19 @@ from __future__ import annotations
 import re
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from babregen import studyplan
+from babregen.spec import toml_string
 from conftest import git
 from fake_server import FakeServer
 from machine_file import write_machine
 from ui_client import Client, running
 
 from babregen_slm import lmstudio
-from babregen_slm.ui import coach_pages, config, html, parts, routes, state
+from babregen_slm.ui import agents, coach_pages, config, html, parts, routes, state
 
 pytestmark = pytest.mark.regen
 
@@ -303,3 +305,66 @@ def test_a_page_with_a_field_is_not_reloaded_for_the_coach(browser):
     assert reply.status == 303 and reply.headers["location"] == "/#coach"
     page = browser.get("/").body
     assert '<body data-refresh="0">' in page
+
+
+# -- the row "agents": the approvals of the commands of regen/agents.toml
+
+
+def write_agents(root: Path, *roles: str) -> None:
+    argv = [sys.executable, "-c", "pass"]
+    entries = "".join(
+        f'\n[[agent]]\nrole = "{role}"\nargv = ['
+        + ", ".join(toml_string(a) for a in argv)
+        + "]\ntimeout_s = 60\n"
+        for role in roles
+    )
+    (root / "regen" / "agents.toml").write_text(
+        "format = 1\n" + entries, encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def approvals(tmp_path, monkeypatch):
+    home = tmp_path / "config-home"
+    home.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    return home
+
+
+def agents_row(web: Client) -> list[str] | None:
+    return table_rows(web.get("/").body).get("agents")
+
+
+def test_a_project_without_agents_toml_has_no_row_agents(browser, approvals):
+    assert agents_row(browser) is None
+
+
+def test_the_row_agents_waits_for_the_approval_and_then_says_it_was_given(
+    browser, git_repo, approvals
+):
+    write_agents(git_repo, "gate-propose", "coding-propose")
+    row = agents_row(browser)
+    assert row is not None
+    assert "2 commands of regen/agents.toml" in row[1]
+    assert "gate-propose" in row[1] and "coding-propose" in row[1]
+    assert row[2] == "regen/agents.toml, the approvals of this machine"
+    assert "missing" in row[3] and agents.RESTART_SENTENCE in row[3]
+    agents.approve(
+        git_repo, ask=lambda q: "y", out=lambda s: None, is_terminal=lambda: True
+    )
+    row = agents_row(browser)
+    assert row[3] == "ok approved"
+
+
+def test_a_file_without_a_command_has_no_row_agents(browser, git_repo, approvals):
+    write_agents(git_repo)
+    assert agents_row(browser) is None
+
+
+def test_the_row_agents_for_a_file_that_does_not_load_gives_the_reason(
+    browser, git_repo, approvals
+):
+    (git_repo / "regen" / "agents.toml").write_text("format = 1\nsurprise = 1\n")
+    row = agents_row(browser)
+    assert "missing" in row[3] and "agents.toml" in row[3]
+    assert "surprise" in row[3] or "unknown" in row[3]

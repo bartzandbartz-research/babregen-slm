@@ -112,13 +112,17 @@ scope = "create_branch"
 invariant = """
 A detached head is offered one press, git switch -c study, at the head that the page showed. It
 writes nothing else, and the freeze is offered after it. Until then the row "project" of the setup page
-has the state by the freeze and says that the freeze creates the branch, never the red state missing."""
+has the state by the freeze and says that the freeze creates the branch, never the red state missing.
+The heading of the block names the press that it offers now, and one line says that the freeze
+has up to three steps."""
 reason = """
 The clone of the tutorial is at a tag, and the freeze commit needs a branch."""
 evaluations = [
     "test_a_detached_head_is_given_the_branch_study_and_then_the_freeze",
     "test_a_detached_head_is_no_red_state_of_the_row_project",
     "test_the_branch_press_needs_the_head_that_was_shown",
+    "test_the_heading_of_the_block_names_the_press_it_offers",
+    "test_the_heading_of_the_hash_block_names_the_hash",
 ]
 decisions = ["interface-from-babregen"]
 

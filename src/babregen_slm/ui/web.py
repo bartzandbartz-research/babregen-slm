@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
-from babregen import studyplan
+from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 
 from babregen_slm.ui import html
@@ -169,13 +169,38 @@ def uncommitted(app: App) -> list[tuple[str, str]] | None:
     return [(e[:2], e[3:]) for e in done.stdout.split("\0") if len(e) > 3]
 
 
-def not_committed(app: App) -> str:
-    """How many files of the project git reports as new, changed or removed: the one
-    counter "not committed" of every page. It counts what ``git status`` lists below the
-    project, whoever wrote it, so it agrees with the row of the study and with a terminal.
+def _waits_for_reproduce(app: App, found: list[tuple[str, str]]) -> bool:
+    """Whether every file in `found` is a file of the machine part of the study that the
+    commit of the part Reproduce takes (`studyfacts.study_changes`, the rule of the row of
+    the study). ``False`` if there is no study or git cannot say."""
+    if not found:
+        return False
+    try:
+        study = studyplan.load_ui(app.project.root).study_dir
+        if not study:
+            return False
+        taken = studyfacts.study_changes(app.project.root, study, app.project.prefix)
+    except ConfigurationError:
+        return False
+    return {path.removeprefix(app.project.prefix) for _, path in found} == set(taken)
+
+
+def not_committed(app: App) -> tuple[str, str]:
+    """The one counter of the files that git reports as new, changed or removed below the
+    project, on every page: its label and its value. It counts what ``git status`` lists,
+    whoever wrote it, so it agrees with the row of the study and with a terminal.
+
+    The label is "not committed". It is "waits for the commit of Reproduce" if every one of
+    the files is a file of the machine part of the study, which that commit takes, so that
+    the bar does not read as a warning during the machine parts. The value is ``unknown`` if
+    git cannot say.
     """
     found = uncommitted(app)
-    return "unknown" if found is None else str(len(found))
+    if found is None:
+        return "not committed", "unknown"
+    if _waits_for_reproduce(app, found):
+        return "waits for the commit of Reproduce", str(len(found))
+    return "not committed", str(len(found))
 
 
 def bar(app: App) -> list[tuple[str, object]]:
@@ -183,7 +208,7 @@ def bar(app: App) -> list[tuple[str, object]]:
     running = app.store.current()
     return [
         ("running", running.title if running else "nothing"),
-        ("not committed", not_committed(app)),
+        not_committed(app),
     ]
 
 

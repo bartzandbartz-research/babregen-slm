@@ -115,11 +115,12 @@ def test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same(sub):
         web.login()
         page = web.get("/study").body
         other = web.get("/jobs").body
-    bar = int(re.search(r"not committed: (\d+)", text_of(page.split("<main>")[0]))[1])
+    counter = r"(?:not committed|waits for the commit of Reproduce): (\d+)"
+    bar = int(re.search(counter, text_of(page.split("<main>")[0]))[1])
     row = int(
         re.search(r"not committed: (\d+) files", study_table(page)[MACHINE][0])[1]
     )
-    assert f"not committed: {bar}" in text_of(other.split("<main>")[0])  # on every page
+    assert re.search(f"{counter}", text_of(other.split("<main>")[0]))[1] == str(bar)
     assert bar == row, f"the bar says {bar}, the row of the study says {row}"
 
 
@@ -446,3 +447,40 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
     page = routes.lead_html(request, st)  # type: ignore[arg-type]
     assert "Running: Prepare" in page and "step 1 of 2: run the tests" in page
     assert "Last step: One, done." in page
+
+
+def bar_of(page: str) -> str:
+    return text_of(page.split("<main>")[0])
+
+
+def test_the_bar_says_that_the_machine_part_waits_for_the_commit_of_reproduce(sub):
+    """The files of Prepare, Calibrate and Run go into the commit of Reproduce, so the bar
+    does not read as a warning while only they are not committed."""
+    name_the_study(sub)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "name the study")
+    run(sub, "core.calc-seed1-try1", accepted=True)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        page = web.get("/study").body
+        other = web.get("/jobs").body
+    row = int(
+        re.search(r"not committed: (\d+) files", study_table(page)[MACHINE][0])[1]
+    )
+    for shown in (bar_of(page), bar_of(other)):
+        assert f"waits for the commit of Reproduce: {row}" in shown
+        assert "not committed:" not in shown
+
+
+def test_the_bar_keeps_not_committed_when_a_file_of_another_part_is_changed(sub):
+    name_the_study(sub)
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "name the study")
+    run(sub, "core.calc-seed1-try1", accepted=True)
+    (sub / "notes.txt").write_text("a file that no part commits\n")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        shown = bar_of(web.get("/study").body)
+    assert "not committed: " in shown and "waits for the commit" not in shown
