@@ -69,6 +69,10 @@ cd ~/regen-example
 babregen-slm start --example
 ```
 
+The study needs a model server with the model of the study loaded. Load it before the
+start or when the setup page asks for it. [The tutorial](tutorial.qmd#sec-tut-start) names
+the model and shows two scripts that start a study from the two source checkouts.
+
 A directory that exists is never overwritten. If `./babregen-examples` exists, the command
 stops and says so. `--example DIR` names another directory. Later starts name the project,
 with `--root` or from its directory:

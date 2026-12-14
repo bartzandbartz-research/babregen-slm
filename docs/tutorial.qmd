@@ -27,6 +27,11 @@ written by the model.
 
 ## The start {#sec-tut-start}
 
+Load the model in LM Studio before the start: the model that clause (6) names, alone, with
+the context length 32768, and with the server of LM Studio running. The start does not
+need the model. The setup page waits for it, as [Load the model](#sec-tut-model) says, so a
+model that is loaded before the start saves one reload of the page.
+
 The examples are cloned into a new directory, so begin in an empty one:
 
 ```bash
@@ -54,6 +59,52 @@ the server.
 You decide here whether the two commands run. After any other answer nothing runs. The
 command names the two commands to run by hand.
 
+### Start from the two source checkouts {#sec-tut-source}
+
+The package is not on PyPI, so a study often runs from the checkouts of babregen and
+babregen-slm, as [Getting started](getting-started.qmd#sec-gs-install) shows. Two short
+scripts do the start then. Both stop before anything runs if the directory `src` of a
+checkout differs from the tag of its release, so that the study runs on released code. The
+names of the directories and of the tags are those of your machine and your releases.
+
+The first script is for the first start. It refuses a study directory that exists:
+
+```bash
+set -e
+B=$HOME/workspace/babregen
+M=$HOME/workspace/babregen-slm
+S=$HOME/regen-example
+test ! -e "$S"
+git -C "$B" diff --quiet v0.16.0 -- src
+git -C "$M" diff --quiet v0.5.0 -- src
+mkdir "$S"
+cd "$S"
+export PYTHONPATH=$M/src:$B/src
+exec "$B/.venv/bin/python" -m babregen_slm start --example
+```
+
+The second script is for every later start, after the server was stopped:
+
+```bash
+set -e
+B=$HOME/workspace/babregen
+M=$HOME/workspace/babregen-slm
+S=$HOME/regen-example
+git -C "$B" diff --quiet v0.16.0 -- src
+git -C "$M" diff --quiet v0.5.0 -- src
+cd "$S/babregen-examples/mathregen"
+export PYTHONPATH=$M/src:$B/src
+exec "$B/.venv/bin/python" -m babregen_slm start
+```
+
+Save each as a file and run it with `sh`. A script that ends without a line of the
+interface was stopped by one of its checks: the study directory exists, or a checkout
+differs from its tag. `git -C` with `diff --stat` and the tag shows the difference. A commit
+after the release that changes a page of the documentation also changes the corpus of the
+coach below `src`, so check out the tag of the release for a study.
+
+The questions of the terminal and the pages are the same as with the installed command.
+
 ## The setup page {#sec-tut-setup}
 
 The table "What the interface found" shows what the interface read from the project, from
@@ -73,7 +124,7 @@ says that the freeze below creates the branch. The press runs `git switch -c stu
 writes nothing else.
 The setup page comes back with the line "Last press: now on the branch study."
 
-### Load the model
+### Load the model {#sec-tut-model}
 
 The freeze names the model that the model server has loaded. The block waits, with the
 words "The freeze waits for the model server", until exactly one model is loaded with the

@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The tutorial says to load the model before the start and shows two scripts that start a study from the source checkouts of babregen and babregen-slm (`#sec-tut-source`). Getting started points to both. The start page names babregen 0.16.0.
+
 ## [0.5.0] - 2026-12-14
 
 ### Fixed
