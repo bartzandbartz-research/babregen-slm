@@ -21,6 +21,7 @@ evaluations = [
     "tests/test_regen_eval_ui_generator.py",
     "tests/test_regen_eval_ui_setup.py",
     "tests/test_regen_eval_ui_study_pages.py",
+    "tests/test_ui_study_finished.py",
 ]
 unit_tests = []
 
@@ -242,6 +243,30 @@ evaluations = [
     "test_the_rows_are_in_the_order_of_the_study",
     "test_the_coach_is_told_the_action_that_the_setup_page_shows",
     "test_a_page_with_a_field_is_not_reloaded_for_the_coach",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIRTE-12"
+scope = "a finished study, the git state of the files of a job"
+invariant = """
+When the report is written and committed and nothing waits for a push, the lead of the page Study and of the
+setup page reads "Done: the study is finished". It names the report and the commit that holds it, links the
+report files and the figures, and has no filled control, so no press runs a part again. A press of the part
+Report on a finished study is refused with 409 and one sentence, and nothing is written. A branch without an
+upstream gets one quiet sentence that the study is not published. The table "Files written" of a job page shows
+a file that git ignores as ignored, in the neutral style, with the note that it is not meant for a commit, and
+untracked only for a file that is new and not ignored. A job that ran no process shows no command block."""
+reason = """
+The study of 2026-12-14 was finished, and the page still offered the press of the last part, which a person
+pressed twice. A file that git ignores was shown in amber as untracked, which looked like something to commit."""
+evaluations = [
+    "test_a_finished_study_says_done_and_offers_no_press",
+    "test_the_finished_study_links_the_report_and_the_figures",
+    "test_without_an_upstream_the_finished_study_says_quietly_that_it_is_not_published",
+    "test_a_second_press_of_the_report_on_a_finished_study_is_refused",
+    "test_a_file_that_git_ignores_is_shown_as_ignored_and_not_as_untracked",
+    "test_a_job_that_started_no_program_shows_no_empty_command",
 ]
 decisions = ["interface-from-babregen"]
 

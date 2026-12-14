@@ -64,6 +64,7 @@ __all__ = [
     "plan_commit",
     "plan_files",
     "plan_push",
+    "publish_option",
     "push_block",
     "push_job",
     "repository",
@@ -922,6 +923,28 @@ def _first_push_block(request: Request, action: str) -> str:
             f"Publish the branch {plan.branch} as a new branch",
         )
         + f'<p class="note">{PUSH_NOTE}</p>'
+    )
+
+
+PUBLISH_NOTE = (
+    "Nothing waits for it: the study goes on without an upstream, and every part then "
+    "says that it does not push. If you publish the branch, the later commits of the "
+    "parts are pushed too."
+)
+"""What the block "Optional: publish the branch" says first."""
+
+
+def publish_option(request: Request, action: str) -> str:
+    """The quiet block "Optional: publish the branch" for the result of a commit on a
+    branch without an upstream: what nothing waits for, where the branch would go, and a
+    button that is not the highlighted control of the page. ``""`` if the branch has an
+    upstream or the page cannot know its remote."""
+    found = _first_push_block(request, action)
+    if not found:
+        return ""
+    return (
+        '<div class="about optional"><h2>Optional: publish the branch</h2>'
+        f"<p>{html.esc(PUBLISH_NOTE)}</p>{found}</div>"
     )
 
 

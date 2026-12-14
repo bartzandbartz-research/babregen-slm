@@ -20,7 +20,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.setitem(sys.modules, "babregen.studyplan", None)
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.11.1")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.15\.0"
+        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.16\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -30,7 +30,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.delattr(babregen.studyplan.Generator, "options")
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.14.0")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"0\.14\.0 .* needs babregen >=0\.15\.0"
+        preflight.UnsupportedBabregen, match=r"0\.14\.0 .* needs babregen >=0\.16\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -140,3 +140,16 @@ def test_a_server_without_a_list_of_loaded_models_is_asked_what_it_offers():
 
 def test_an_endpoint_that_is_not_of_this_machine_is_a_reason_and_no_error():
     assert "did not answer" in " ".join(preflight.ready("m", 1, "http://example.org"))
+
+
+def test_a_babregen_whose_pages_take_no_name_of_the_rater_is_refused(monkeypatch):
+    """A babregen before 0.16.0 has every part but ``strip_rater``."""
+    import babregen.review.page
+
+    monkeypatch.delattr(babregen.review.page, "strip_rater")
+    monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.15.0")
+    with pytest.raises(
+        preflight.UnsupportedBabregen,
+        match=r"0\.15\.0 .* no name of the rater. .* needs babregen >=0\.16\.0",
+    ):
+        preflight.require_babregen()

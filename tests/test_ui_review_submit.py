@@ -347,22 +347,46 @@ def test_a_push_that_fails_keeps_the_commit_and_offers_to_push_again(tmp_path):
     assert git(bare, "rev-parse", "main") == git(flow.root, "rev-parse", "HEAD")
 
 
-def test_without_an_upstream_the_commit_is_made_and_the_first_push_is_next(tmp_path):
-    """The branch has a remote and no upstream. The submission commits, tries no push, and
-    the one highlighted control of the result is the first push of the branch."""
+def test_without_an_upstream_the_commit_is_made_and_the_study_goes_on_without_a_push(
+    tmp_path,
+):
+    """The branch has a remote and no upstream. The submission commits and tries no push.
+    The lead of the result is the next action of the study, the same as on the page Study,
+    with its one filled control. The publication is an optional block below it, with an
+    outline button."""
     flow, bare = sealed(tmp_path, upstream="remote")
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
         job = wait_job(web, submit(web, flow, address, "blind", flow.export("blind")))
         page = web.get(f"/jobs/{job.id}").body
+        study = web.get("/study").body
     assert job.exit_class == "ok", job.summary
     assert [m for m, _ in commits_since(flow)][-1] == "gate(core.calc): rating"
     assert git(bare, "branch", "--list") == ""  # nothing was pushed
     one_lead(page)
-    assert "Publish the branch main as a new branch" in page
-    assert 'name="first" value="on"' in page and page.count('action="/push/') == 1
-    assert "no upstream" in text(page)
+    assert filled(page) == filled(study) and len(filled(page)) == 1, filled(page)
+    assert "Next: publish the branch" not in page
+    assert "goes on when the commit is on the remote" not in text(page)
+    assert "is the next action" not in text(page)
+    quiet = page.split('<div class="about optional">')[1].split("</div>")[0]
+    assert "Optional: publish the branch" in text(quiet)
+    assert "Publish the branch main as a new branch</button>" in quiet
+    assert 'name="first" value="on"' in quiet and page.count('action="/push/') == 1
+    assert "Nothing waits for it" in text(quiet)
+    assert "later commits of the parts are pushed too" in text(quiet)
+    assert "never written over" in text(quiet) and "never forced" in text(quiet)
+    assert page.index("Optional: publish the branch") > page.index('class="lead')
+
+
+def filled(page: str) -> list[str]:
+    """The controls that look like the one button of a page: a link of the class go and a
+    button inside a lead."""
+    main = page.split("<main>")[1]
+    found = re.findall(r'<a class="go" href="([^"]+)"', main)
+    for block in main.split('<div class="lead')[1:]:
+        found += re.findall(r"<button[^>]*>(.*?)</button>", block.split("</div>")[0])
+    return found
 
 
 # --- h: what the route serves -----------------------------------------------------------------
@@ -458,7 +482,7 @@ def test_the_page_that_leads_to_the_review_page_says_what_the_submission_does(tm
     assert job.body.count('class="go"') == 1
 
 
-def test_without_an_upstream_the_sentence_says_that_the_push_is_offered_afterwards(
+def test_without_an_upstream_the_sentence_says_that_publishing_is_an_option(
     tmp_path,
 ):
     flow, _ = sealed(tmp_path, upstream="remote")
@@ -468,7 +492,8 @@ def test_without_an_upstream_the_sentence_says_that_the_push_is_offered_afterwar
         page = web.get(address).body
     said = text(page)
     assert "commits rating-blind.toml and gate-blind.html on main." in said
-    assert "no upstream" in said and "push is offered afterwards" in said
+    assert "no upstream" in said and "offers to publish the branch" in said
+    assert "an option that nothing waits for" in said
     assert "pushes to" not in said
 
 

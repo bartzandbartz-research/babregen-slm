@@ -55,6 +55,7 @@ import pytest
 from babregen import cli, make_sample_repo, studyplan
 from babregen.judge import sha256, utc_now
 from babregen.review import dump, load
+from babregen.review.page import strip_rater
 from babregen.review.runs import read_run
 from conftest import BAD_CALC, GOOD_CALC
 from fake_server import FakeServer, fenced
@@ -1366,11 +1367,12 @@ def comparable(files: dict[str, bytes]) -> dict[str, str]:
     """The tree as text that two walks of one study must share: the times, the durations
     and the number of samples of lsof replaced (`normalised`), and every hash that follows
     from a time replaced by its name (`labels`), also where a page shows its first 16
-    digits."""
+    digits. The name of the person that the interface puts into the field of a served
+    page is taken out (`strip_rater`): the terminal builds a page without it."""
     named = labels(files)
     out = {}
     for name, data in files.items():
-        text = data.decode("utf-8", "replace")
+        text = strip_rater(data.decode("utf-8", "replace"))
         for digest, label in named.items():
             text = text.replace(digest, label).replace(digest[:16], label + "[:16]")
         out[name] = _NOISE.sub(r"\1<SAMPLES>", normalised(text.encode("utf-8")))

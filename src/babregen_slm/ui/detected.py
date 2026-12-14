@@ -131,9 +131,25 @@ def _written_by_setup(
     return 0
 
 
-def _project(app: App, repo: commit.Repository, ui: studyplan.UiConfig) -> Finding:
+def _project(
+    app: App,
+    repo: commit.Repository,
+    ui: studyplan.UiConfig,
+    freezing: freeze.Offer | None = None,
+) -> Finding:
     root, source = app.project.root, "git"
     if not repo.branch:
+        if freezing is not None and freezing.state == "detached":
+            # a clone at a tag, as `start --example` leaves it: the freeze below makes the
+            # branch, so nothing is wrong yet
+            return Finding(
+                "project",
+                f"{root}\ndetached head",
+                source,
+                BY_THE_FREEZE,
+                f"The head is detached, as in a clone at a tag. The freeze below creates "
+                f"the branch {freeze.BRANCH}.",
+            )
         return Finding("project", str(root), source, "missing", repo.problem)
     changed = uncommitted(app)
     upstream = f"upstream {repo.upstream}" if repo.upstream else "no upstream"
@@ -466,7 +482,7 @@ def findings(
     repo = commit.repository(root)
     return (
         _babregen(root),
-        _project(app, repo, ui),
+        _project(app, repo, ui, freezing),
         _person(repo),
         _package(root, loaded),
         _protocol(root, ui, ui_problem, freezing),

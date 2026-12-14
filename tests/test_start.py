@@ -199,7 +199,7 @@ def test_a_babregen_that_is_too_old_is_the_third_remedy(
     monkeypatch.setitem(sys.modules, "babregen.studyfacts", None)
     assert main(["--root", str(git_repo), "start"]) == 2
     io = capsys.readouterr()
-    assert "needs babregen >=0.15.0" in io.err and "ok uv" in io.out
+    assert "needs babregen >=0.16.0" in io.err and "ok uv" in io.out
     assert served == []
 
 
@@ -487,6 +487,23 @@ def test_the_notice_of_the_agents_stays_on_the_pages_after_the_freeze_until_they
             assert "wait for your approval" not in text(page), name
             assert "waits for your approval" not in text(page), name
             assert len(highlighted(page)) == 1, name
+
+
+def test_the_result_of_a_freeze_leads_with_the_approval_and_offers_the_push_quietly(
+    git_repo, bare, config_home
+):
+    """The freeze result showed two highlighted blocks, the push and the approval. The lead
+    is the approval on the terminal, which has no button. The push is a quiet block."""
+    templates_with_agents(git_repo)
+    with browsing(git_repo) as web:
+        done = job_of(web, press(web))
+    assert done.count('<div class="lead') == 1
+    assert "Next: approve the agents" in done
+    assert highlighted(done) == []
+    quiet = done.split('<div class="about optional">')[1].split("</div>")[0]
+    assert "Optional: publish the branch" in text(quiet)
+    assert "<button" in quiet and "Nothing waits for it" in text(quiet)
+    assert done.index("Next: approve the agents") < done.index("Optional: publish")
 
 
 def test_no_notice_before_the_freeze_without_agents_and_with_a_broken_file(

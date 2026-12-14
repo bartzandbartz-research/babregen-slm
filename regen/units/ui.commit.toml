@@ -29,6 +29,7 @@ public = [
     "plan_files",
     "plan_first_push",
     "plan_push",
+    "publish_option",
     "push_block",
     "push_job",
     "repository",

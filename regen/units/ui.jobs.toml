@@ -336,3 +336,8 @@ note = ""
 ref = "tests/test_pi_sandbox.py"
 kind = "test"
 note = ""
+
+[[consumers]]
+ref = "tests/test_ui_study_finished.py"
+kind = "test"
+note = "a job of the interface itself shows no command block"

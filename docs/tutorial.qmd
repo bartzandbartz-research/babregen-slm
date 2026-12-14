@@ -68,7 +68,9 @@ up to three presses. It always offers the one that is next.
 ### Create the branch {#sec-tut-branch}
 
 The examples were cloned at a tag, so the head is detached. The block says so and offers
-"Create the branch study". The press runs `git switch -c study` and writes nothing else.
+"Create the branch study". The row "project" of the table has the state `by the freeze` and
+says that the freeze below creates the branch. The press runs `git switch -c study` and
+writes nothing else.
 The setup page comes back with the line "Last press: now on the branch study."
 
 ### Load the model
@@ -126,14 +128,15 @@ setup page again and read the new preview.
 
 ### The push of the freeze {#sec-tut-push}
 
-The result page of the freeze offers "Push the branch and the tag my-study-v1 to origin".
-The branch `study` has no upstream, so the press would publish it as a new branch of the
-remote and then push the tag. Nothing is forced.
+The lead of the result page of the freeze is the next action of the study. Below it stands
+the quiet block "Optional: publish the branch" with the outline button "Push the branch and
+the tag my-study-v1 to origin". The branch `study` has no upstream, so the press would
+publish it as a new branch of the remote and then push the tag. Nothing is forced.
 
-You decide whether the study is published. The remote of the clone is the examples
-repository. A reader who may not push there leaves this press out. The study then stays on
-this machine. Every later part says that it does not push because `study` has no
-upstream.
+You decide whether the study is published. Nothing waits for it. The remote of the clone is
+the examples repository. A reader who may not push there leaves this press out. The study
+then stays on this machine. Every later part says that it does not push because `study`
+has no upstream. If the branch is published, the later commits of the parts are pushed too.
 
 ### Approve the agents {#sec-tut-approve}
 
@@ -268,13 +271,13 @@ file names, the branch, and the upstream:
 
 > Submitting the answers on that page takes them in, commits rating-blind.toml and
 > gate-blind.html on study. The branch has no upstream, so nothing is pushed by the
-> submission: the push is offered afterwards.
+> submission: the result offers to publish the branch, as an option that nothing waits for.
 
 The rating has these steps:
 
 1. Follow the link "Rate the survivors (stage 1)". The interface serves the rating page in
    a tab of its own. The tab of the interface stays as it is.
-2. Rate each mutant on the page. The browser keeps the answers while you work. Nothing
+2. Rate each mutant on the page. The field of the name starts with the name of the row "person" of the setup page, and you can change it. The browser keeps the answers while you work. Nothing
    is sent to the server.
 3. Press "Submit the answers" at the end of the page. The one press takes the rating in,
    commits the named files, and pushes if the branch has an upstream. If babregen refuses
@@ -325,6 +328,10 @@ The press "Report" runs
 `babregen report regen/runs/study --html --figures regen/runs/study/figures`. It writes
 `REPORT.md`, `REPORT.html`, and the figures below `figures/`. Then it commits these files
 and pushes if the branch has an upstream.
+
+Then the page "Study" says "Done: the study is finished". The block names the report and the
+commit that holds it, links the files, and offers no press. If the branch has no upstream,
+one quiet sentence says that the study is not published.
 
 To read the report, open `regen/runs/study/REPORT.html` in a browser. The report counts the
 controls, the mutants, the runs, the reproduction, the gate, and the coding against the

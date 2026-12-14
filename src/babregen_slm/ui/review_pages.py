@@ -42,6 +42,7 @@ from urllib.parse import quote
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen._tools import ConfigurationError
 from babregen.review import coding, gate
+from babregen.review.page import strip_rater
 from babregen.spec import RegenSpec
 
 from babregen_slm.ui import (
@@ -251,7 +252,7 @@ def submit_sentence(
         return f"{head} and pushes to {repo.upstream}."
     return (
         f"{head}. The branch has no upstream, so nothing is pushed by the submission: "
-        "the push is offered afterwards."
+        "the result offers to publish the branch, as an option that nothing waits for."
     )
 
 
@@ -612,7 +613,7 @@ def _verified(
     except (ConfigurationError, gate.Failed, OSError, ValueError, KeyError) as exc:
         return problem(request, 409, "Not served", plain(exc, root))
     data = path.read_bytes()
-    if data not in wanted:
+    if _without_name(data) not in wanted:
         rel = f"{info.path}/{name}.html"
         return problem(
             request, 409, "Not served",
@@ -623,6 +624,16 @@ def _verified(
             f'directory again and press "{reviews.rate_label(info, stage)}".',
         )  # fmt: skip
     return spec, info, stage, data
+
+
+def _without_name(data: bytes) -> bytes:
+    """The page file without the name of the person that the build put into its fields, as
+    the rebuild has it. A file that is no UTF-8 text is returned as it is and equals no
+    rebuild."""
+    try:
+        return strip_rater(data.decode("utf-8")).encode("utf-8")
+    except UnicodeDecodeError:
+        return data
 
 
 def serve_page(request: Request) -> Response:
@@ -721,7 +732,8 @@ def _commit_and_push(
 
     The commit is `reviews.commit_files` of the directory as it is now and the message of
     its commit button, made by `commit.run_plan` with the digest of the plan that was just
-    made. With no upstream no push is tried: the page of the result offers the first push.
+    made. With no upstream no push is tried: the page of the result offers to publish the branch, as
+    an option.
     A push that fails leaves the commit, and the result offers to push again.
     """
     root = app.project.root
@@ -820,12 +832,13 @@ OPEN_AND_ANSWER = (
 def page_work(app: App, spec: RegenSpec, info: status.ReviewDir):
     """The work of the job that builds the next page of `info` from the records."""
     root = app.project.root
+    rater = commit.repository(root).person or None
 
     def work() -> Outcome:
         if info.kind == "gate":
-            path, problems = gate.page(spec, root / info.path).path, []
+            path, problems = gate.page(spec, root / info.path, rater).path, []
         else:
-            made, problems = coding.page(root, root / info.path)
+            made, problems = coding.page(root, root / info.path, rater)
             path = made.path if made is not None else root
         if problems:
             return Outcome.problems(

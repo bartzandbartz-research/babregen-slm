@@ -39,6 +39,7 @@ depends_on = [
 evaluations = [
     "tests/test_regen_eval_ui_review.py",
     "tests/test_ui_review_submit.py",
+    "tests/test_ui_review_rater.py",
 ]
 unit_tests = []
 
@@ -70,7 +71,8 @@ decisions = ["interface-from-babregen"]
 id = "UIREV-2"
 scope = "serve_page, page_policy"
 invariant = """
-A review page is served only if its bytes equal what the engine rebuilds for that stage. A file that somebody
+A review page is served only if its bytes equal what the engine rebuilds for that stage, after the name of the
+person in the field of the name (the row "person", built into the page by page_work) was taken out. A file that somebody
 placed there, a page that differs by one byte, a page of a stage that is not reached, and a page of a directory
 of another version are not served. A served page is byte for byte the file, with a policy for this route
 alone that allows exactly its own inline style and script by their hashes, and the form of the page to post
@@ -88,6 +90,11 @@ evaluations = [
     "test_a_coding_page_whose_records_changed_is_a_409_with_no_path_in_it",
     "test_a_directory_of_another_version_refuses_every_post_with_its_version_text",
     "test_the_served_page_is_the_file_with_a_policy_of_hashes",
+    "test_a_built_gate_page_carries_the_name_of_the_person_escaped",
+    "test_a_built_coding_page_carries_the_name_of_the_person_escaped",
+    "test_the_page_with_a_name_is_served_and_its_submission_is_taken_in",
+    "test_a_page_that_was_altered_elsewhere_is_still_refused",
+    "test_without_a_user_name_the_field_is_empty_and_everything_works",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -240,9 +247,10 @@ The form of a served review page posts to the address of the page. One job takes
 exactly the files that the commit button of that step would commit with the same message, and pushes to the
 upstream of the branch. The page that leads to the review page says so before it is opened, with the real file
 names, the branch and the upstream, in the highlighted block that holds the one link to the page; without an
-upstream it says that the push is offered afterwards. A refusal of the intake commits nothing and leads back
-to the page. A push that fails keeps the commit and offers Push again. Without an upstream no push is tried
-and the first push of the branch is the next control. The request needs the session cookie and the own origin
+upstream it says that nothing is pushed and that publishing the branch is an option. A refusal of the intake commits nothing and leads back
+to the page. A push that fails keeps the commit and offers Push again. Without an upstream no push is tried:
+the next control is the next action of the study, and the publication of the branch is an optional block
+below it. The request needs the session cookie and the own origin
 and no token, the page hash of the file, the page of the open stage and the intake as the next step. Only the
 page files of the stages are served, and nothing below sealed/ or proposals/."""
 reason = """
@@ -259,11 +267,11 @@ evaluations = [
     "test_a_page_that_is_not_the_open_stage_takes_no_answers",
     "test_answers_that_babregen_refuses_commit_nothing_and_lead_back_to_the_page",
     "test_a_push_that_fails_keeps_the_commit_and_offers_to_push_again",
-    "test_without_an_upstream_the_commit_is_made_and_the_first_push_is_next",
+    "test_without_an_upstream_the_commit_is_made_and_the_study_goes_on_without_a_push",
     "test_the_route_serves_no_other_file_than_the_page_of_the_open_stage",
     "test_a_page_of_a_stage_that_is_not_open_is_not_served",
     "test_the_page_that_leads_to_the_review_page_says_what_the_submission_does",
-    "test_without_an_upstream_the_sentence_says_that_the_push_is_offered_afterwards",
+    "test_without_an_upstream_the_sentence_says_that_publishing_is_an_option",
     "test_the_rating_button_of_a_stage_is_one_press_that_builds_the_page",
 ]
 decisions = ["interface-from-babregen"]

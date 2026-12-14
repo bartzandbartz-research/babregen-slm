@@ -35,6 +35,7 @@ from freeze_project import (
     highlighted,
     job_of,
     main_of,
+    optional,
     press,
     snapshot,
     strict_check,
@@ -388,6 +389,18 @@ def test_a_detached_head_is_given_the_branch_study_and_then_the_freeze(project):
     assert git(project, "rev-parse", "study") == git(project, "rev-parse", "HEAD")
 
 
+def test_a_detached_head_is_no_red_state_of_the_row_project(project):
+    """Study of 2026-12-14: a clone at a tag showed the red state ``missing`` with "check
+    out a branch first" while the block below offered the branch. The freeze makes the
+    branch, so the row says so; a head that no freeze can mend stays red."""
+    git(project, "checkout", "-q", "--detach")
+    with browsing(project) as web:
+        row = rows(web.get("/").body)["project"]
+    assert "by the freeze" in row[3] and "missing" not in row[3], row
+    assert "The freeze below creates the branch study" in row[3]
+    assert "check out a branch first" not in row[3]
+
+
 def test_the_branch_press_needs_the_head_that_was_shown(project):
     git(project, "checkout", "-q", "--detach")
     with browsing(project) as web:
@@ -514,12 +527,19 @@ def pushed_refs(bare: Path) -> set[str]:
 def test_with_an_upstream_the_result_offers_the_push_of_branch_and_tag(
     project, upstream
 ):
+    """The push is optional: the lead of the result is the next action of the study, the
+    same as on the page Study, and the push is a quiet block below it."""
     branch = branch_of(project)
     git(project, "push", "-q", "-u", "origin", branch)
     with browsing(project) as web:
         done = job_of(web, press(web))
         label = f"Push the branch and the tag {TAG} to origin"
-        assert highlighted(done) == [f"button {label}"], highlighted(done)
+        assert highlighted(done) == highlighted(web.get("/study").body) != []
+        assert label not in " ".join(highlighted(done))
+        assert "Next: push the branch and the tag" not in text(done)
+        quiet = optional(done)
+        assert "Optional: push the branch and the tag" in text(quiet)
+        assert f">{label}</button>" in quiet and "Nothing waits for it" in text(quiet)
         action = re.search(r'action="(/push/[^"]+)"', done).group(1)
         head = re.search(r'name="head" value="([0-9a-f]{40})"', done).group(1)
         result = web.get(web.post(action, {"head": head}).headers["location"]).body
@@ -537,7 +557,16 @@ def test_without_an_upstream_the_first_push_publishes_the_tag_too(project, upstr
     with browsing(project) as web:
         done = job_of(web, press(web))
         label = f"Push the branch and the tag {TAG} to origin"
-        assert highlighted(done) == [f"button {label}"], highlighted(done)
+        assert highlighted(done) == highlighted(web.get("/study").body) != []
+        assert label not in " ".join(highlighted(done))
+        quiet = optional(done)
+        assert "Optional: publish the branch" in text(quiet)
+        assert f">{label}</button>" in quiet
+        assert "Nothing waits for it" in text(quiet)
+        assert "later commits of the parts are pushed too" in text(quiet)
+        assert "goes on when" not in text(done) and "is the next action" not in text(
+            done
+        )
         action = re.search(r'action="(/push/[^"]+)"', done).group(1)
         fields = dict(re.findall(r'name="(head|url|first)" value="([^"]*)"', done))
         result = web.get(web.post(action, fields).headers["location"]).body

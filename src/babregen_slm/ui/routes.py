@@ -56,16 +56,17 @@ from babregen_slm.ui import (
 from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Busy, Job, Outcome, Runner
 from babregen_slm.ui.project import below_project, load, plain
 from babregen_slm.ui.web import (
+    IGNORED_NOTE,
     App,
     Handler,
     Request,
     Response,
     Route,
     busy,
-    file_states,
     problem,
     redirect,
     render,
+    shown_states,
     start,
     state_badge,
     unreadable,
@@ -501,7 +502,7 @@ def _gate_dir(st: state.StudyState) -> tuple[status.ReviewDir | None, str]:
 def _kind(st: state.StudyState) -> str:
     """What the chain does at the state `st`: the key of the executor, ``""`` if the next
     action is the person's."""
-    if st.part < 0:
+    if st.part < 0 or st.finished:
         return ""
     last = parts.REPORT
     if st.part == parts.GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
@@ -903,6 +904,8 @@ def post_part(request: Request) -> Response:
     """``POST /study/part``: start the chain of the part that the page showed, if the study
     is still where the page saw it."""
     st = state.of_request(request)
+    if st is not None and st.finished:
+        return problem(request, 409, "The part", FINISHED_REFUSAL)
     if st is None or not _kind(st):
         return problem(
             request,
@@ -1148,6 +1151,50 @@ def _rating_action(app: App, st: state.StudyState) -> guide.Action:
     return st.action
 
 
+FINISHED_REFUSAL = (
+    "The study is finished: its report is written and committed, and no part is left to "
+    "press. Nothing was written."
+)
+"""What a press of a part says on a study that is finished."""
+
+
+def _finished_lead(request: Request, st: state.StudyState) -> str:
+    """The block "Done: the study is finished": the report, the commit that holds it, the
+    way to open it, and no control that runs a part again. A branch without an upstream
+    gets one quiet sentence that the study is not published."""
+    root, study = request.app.project.root, st.ui.study_dir
+    held = commit.run_git(
+        root, "--literal-pathspecs", "log", "-1", "--format=%h %s", "--",
+        f"{study}/REPORT.md",
+    )  # fmt: skip
+    made = held.stdout.strip() if held.returncode == 0 else ""
+    where = f", committed in {html.esc(made)}" if made else ""
+    opened = [
+        html.editor_link(root / study / name, text=f"{study}/{name}")
+        for name in ("REPORT.md", "REPORT.html")
+        if (root / study / name).is_file()
+    ]
+    if (root / study / "figures").is_dir():
+        opened.append(
+            html.editor_link(root / study / "figures", text=f"{study}/figures")
+        )
+    links = "".join(f"<li>{link}</li>" for link in opened)
+    branch = st.words.get("branch", "the branch")
+    quiet = (
+        ""
+        if st.words.get("upstream")
+        else f'<p class="note">The branch {html.esc(branch)} has no upstream, so the study '
+        "is not published. Nothing waits for that. To publish it, run "
+        f"<code>git push -u REMOTE {html.esc(branch)}</code> in a terminal.</p>"
+    )
+    return (
+        '<div class="lead done"><h2>Done: the study is finished</h2>'
+        f'<p class="note">{html.esc(guide.WHO["nobody"])}</p>'
+        f"<p>The report of the study is <code>{html.esc(study)}/REPORT.md</code>"
+        f"{where}. It opens in the editor:</p><ul>{links}</ul>{quiet}</div>"
+    )
+
+
 def lead_html(request: Request, st: state.StudyState) -> str:
     """The one highlighted block of a page: the running chain with its stop control, the
     press of the current part, or, where the next action is the person's, that action.
@@ -1155,6 +1202,8 @@ def lead_html(request: Request, st: state.StudyState) -> str:
     app = request.app
     if (running := app.chain) is not None:
         return _running_lead(request, st, running)
+    if st.finished:
+        return _finished_lead(request, st)
     if _kind(st):
         return _press_lead(request, st)
     return _ended_html(app, st) + _action_html(
@@ -1884,8 +1933,8 @@ def _result_cell(value: object, root: Path) -> object:
 
 
 PUSH_FIRST = (
-    "The commit is made, and the upstream does not hold it yet. Press Push: it is the "
-    "next action. The study goes on when the commit is on the upstream."
+    "The commit is made, and the upstream does not hold it yet. The button sends it, with "
+    "every other commit that the upstream lacks."
 )
 """What the page of a commit says above its push button while the upstream lacks it."""
 
@@ -1905,18 +1954,10 @@ def _committed(job: Job) -> bool:
 
 
 PUSH_AGAIN = (
-    "The commit is made, and the push did not go through. The upstream does not hold the "
-    "commit yet. Press Push again: it is the next action. The study goes on when the "
-    "commit is on the upstream."
+    "The commit is made, and the push did not go through, so the upstream does not hold "
+    "the commit yet. The button tries the push again."
 )
 """What the page of a submission whose push failed says above its button."""
-
-FIRST_PUSH = (
-    "The commit is made. The branch has no upstream, so nothing was pushed. The button "
-    "publishes the branch: it is the next action. The study goes on when the commit is "
-    "on the remote."
-)
-"""What the page of a submission on a branch without an upstream says above the first push."""
 
 
 def _push_lead(request: Request, job: Job, again: bool = False) -> str:
@@ -1925,34 +1966,19 @@ def _push_lead(request: Request, job: Job, again: bool = False) -> str:
     nothing is to push. With `again` the page is that of a push that failed, and the
     block offers the push once more.
 
-    A submission of a review page that has no upstream gets the first push of its branch in
-    the block, because the commit and the push belong together there: its page names no
-    other control. For a commit button without an upstream the page keeps the push below.
+    A branch without an upstream has no such block: nothing waits for a push there, and
+    `_publish_option` offers the publication quietly. The push of a freeze is always that
+    quiet block, because the study goes on before the tag and the branch are on a remote.
     """
-    if job.kind == "freeze":
-        return freeze_pages.push_lead(request, job)
-    if not _committed(job):
+    if job.kind == "freeze" or not _committed(job):
         return ""
     root = request.app.project.root
-    submitted = job.kind == "review-submit"
     try:
         if commit.plan_push(root).count == 0:
             return ""
     except ConfigurationError:
-        if not submitted and not again:
-            return ""
-        try:
-            commit.plan_first_push(root)
-        except ConfigurationError:
-            return ""  # no remote that the page could name: the study goes on
-        return (
-            '<div class="lead"><h2>Next: publish the branch</h2>'
-            f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
-            f"<p>{html.esc(FIRST_PUSH)}</p>"
-            + commit.push_block(request, f"/push/{job.id}")
-            + "</div>"
-        )
-    again = again or (submitted and job.exit_class == "failed")
+        return ""  # no upstream: the study goes on without a push
+    again = again or (job.kind == "review-submit" and job.exit_class == "failed")
     return (
         '<div class="lead"><h2>Next: push this commit</h2>'
         f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
@@ -1962,6 +1988,29 @@ def _push_lead(request: Request, job: Job, again: bool = False) -> str:
         )
         + "</div>"
     )
+
+
+def _publish_option(request: Request, job: Job) -> str:
+    """The quiet block "Optional: publish the branch" of the result of a freeze or of a
+    rating that committed on a branch without an upstream, and again on the page of a push
+    of such a commit that failed; ``""`` where there is nothing to offer. It is never a
+    lead: the lead of the page is the next action of the study. The page of a commit button
+    has its push block in the section "Push" and needs none."""
+    if job.kind == "push" and job.exit_class == "failed":
+        origin = request.app.store.get(str(job.inputs.get("job", "")))
+        return "" if origin is None else _publication_of(request, origin)
+    if job.kind in ("freeze", "review-submit"):
+        return _publication_of(request, job)
+    return ""
+
+
+def _publication_of(request: Request, committed: Job) -> str:
+    """The block of `_publish_option` for the commit job `committed`."""
+    if not _committed(committed):
+        return ""
+    if committed.kind == "freeze":
+        return freeze_pages.push_option(request, committed)
+    return commit.publish_option(request, f"/push/{committed.id}")
 
 
 def _push_again(request: Request, job: Job) -> str:
@@ -2023,6 +2072,15 @@ def _of_study(root: Path, job: Job) -> bool:
         and job.kind in ("mutate", "score", "local", "rescore")
         and any(name.startswith(study + "/") for name in job.files)
     )
+
+
+def _git_cell(state: str) -> html.Html:
+    """The cell "git" of a file of a job: the state, and for a file that git ignores the
+    note that no commit is meant for it."""
+    badge = state_badge(state)
+    if state == "ignored":
+        return html.Html(f"{badge} {html.esc(IGNORED_NOTE)}")
+    return badge
 
 
 def _elapsed(job: Job) -> str:
@@ -2196,16 +2254,23 @@ def job_page(request: Request) -> Response:
     if not push and job.kind == "push" and job.exit_class == "failed":
         push = _push_again(request, job)
     lead = "" if job.running else _result_lead(app.store.result(job.id))
+    approval = freeze_pages.approval_lead(request, job)
     if push:
-        # the push comes before the next action of the study, and its button is the one
-        # highlighted control of the page
+        # a push that waits for an upstream comes before the next action of the study, and
+        # its button is the one highlighted control of the page
         blocks.append(push)
+    elif approval:
+        # the approval of the agents is typed on the terminal: it is the lead, and it has
+        # no control
+        blocks.append(approval)
     elif back and not lead and job.inputs.get("phase") != "preview":
         # a preview has one control, its Start button: a link back above it led in a loop;
         # a result with a way of its own (the link back to a review page whose answers were
-        # refused) is the one highlighted control instead
+        # refused) is the one highlighted control instead. Otherwise the lead is the next
+        # action of the study, the same block as on the page Study.
         blocks.append(_next_of_study(request))
-    blocks.append(freeze_pages.approval_lead(request, job))
+    if not job.running:
+        blocks.append(_publish_option(request, job))
     if job.kind == "push" and not job.running:
         blocks.append(freeze_pages.approval_notice(root))
     blocks.append(lead)
@@ -2247,10 +2312,10 @@ def job_page(request: Request) -> Response:
                     str(follow.get("button", "Go")),
                 )
             )
-    states = file_states(app, job.files)  # one git call for the page
+    states = shown_states(app, job.files)  # one or two git calls for the page
     if job.files:
         rows = [
-            [html.editor_link(root / n, text=n), state_badge(states[n])]
+            [html.editor_link(root / n, text=n), _git_cell(states[n])]
             for n in job.files
         ]
         blocks.append("<h2>Files written</h2>" + html.table(["file", "git"], rows))

@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "HTML",
+    "IGNORED_NOTE",
     "App",
     "Handler",
     "Request",
@@ -40,6 +41,7 @@ __all__ = [
     "problem",
     "redirect",
     "render",
+    "shown_states",
     "start",
     "state_badge",
     "uncommitted",
@@ -247,8 +249,14 @@ def redirect(location: str) -> Response:
     return Response(303, b"", location=location)
 
 
+IGNORED_NOTE = "not meant for a commit"
+"""What the table of the files of a job says of a file that git ignores."""
+
+
 def state_badge(state: str) -> html.Html:
-    return html.badge(state, "ok" if state == "clean" else "result")
+    """The label of a git state: ``clean`` green, ``ignored`` neutral, any other amber."""
+    kind = {"clean": "ok", "ignored": ""}.get(state, "result")
+    return html.badge(state, kind)
 
 
 def unreadable(request: Request, loaded: Loaded) -> str:
@@ -275,6 +283,22 @@ def file_states(app: App, names: list[str] | tuple[str, ...]) -> dict[str, str]:
     good = [n for n in names if below_project(n)]
     found = _git.states(app.project.root, good, app.project.prefix)
     return {n: found.get(n, "unreadable") for n in names}
+
+
+def shown_states(app: App, names: list[str] | tuple[str, ...]) -> dict[str, str]:
+    """`file_states`, with ``ignored`` for a file that git ignores and that no commit
+    holds: a table of files says so, where git status itself lists it with the untracked
+    ones. One more git call, and only if a file is untracked."""
+    found = file_states(app, names)
+    loose = [n for n, state in found.items() if state == "untracked"]
+    if not loose:
+        return found
+    done = _git.run(
+        app.project.root, "-c", "core.quotepath=off", "check-ignore", "--", *loose
+    )  # exit 1: none of them is ignored
+    if done.returncode == 0:
+        found |= {n: "ignored" for n in done.stdout.splitlines() if n in found}
+    return found
 
 
 def busy(request: Request, exc: Busy) -> Response:

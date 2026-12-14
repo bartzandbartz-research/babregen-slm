@@ -14,7 +14,7 @@ This page leads from a checkout to the first page in the browser. The
 | requirement | why |
 |:--|:--|
 | Python 3.13 or newer | the package requires it |
-| babregen 0.15.0 or newer | the one runtime dependency, `babregen>=0.15.0` |
+| babregen 0.16.0 or newer | the one runtime dependency, `babregen>=0.16.0` |
 | git | a study is a chain of commits. The interface keeps its state below the git directory |
 | uv | it creates the environment of the project and runs its test suite |
 | a model server on this machine | the freeze names the model that it has loaded. The canary, the runs, and the proposals ask it |
@@ -51,8 +51,10 @@ shows.
 
 Every command checks the installed babregen first. The check looks at what babregen has
 and not at its number. If babregen is missing or lacks a part that this package calls, the
-command stops with one line and the exit code 2. These parts exist from babregen 0.15.0 on.
-A newer babregen is accepted.
+command stops with one line and the exit code 2. These parts exist from babregen 0.16.0 on.
+A newer babregen is accepted. The rating pages that the interface serves start with the
+field of the name filled with the name of the row "person" of the setup page, and you can
+change it.
 
 ## One command {#sec-gs-start}
 

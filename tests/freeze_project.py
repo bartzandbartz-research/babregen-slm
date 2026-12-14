@@ -167,6 +167,12 @@ def highlighted(page: str) -> list[str]:
     return found
 
 
+def optional(page: str) -> str:
+    """The block "Optional: ..." of a page: a quiet block, never a lead."""
+    assert page.count('<div class="about optional">') == 1, page.count("optional")
+    return page.split('<div class="about optional">')[1].split("</div>")[0]
+
+
 def digest_of(page: str) -> str:
     return re.search(r'name="digest" value="([0-9a-f]{64})"', page).group(1)
 

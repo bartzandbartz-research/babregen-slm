@@ -40,7 +40,7 @@ __all__ = [
     "leads_back",
     "offer",
     "press",
-    "push_lead",
+    "push_option",
     "push_press",
 ]
 
@@ -420,9 +420,10 @@ def approval_notice(root: Path) -> str:
     )
 
 
-def push_lead(request: Request, job: Job) -> str:
-    """The block "Next" of the result of a freeze: the push of the branch and the tag, its
-    one control; ``""`` if the job did not end ``ok`` or there is nothing to push to."""
+def push_option(request: Request, job: Job) -> str:
+    """The quiet block "Optional" of the result of a freeze: the push of the branch and the
+    tag, with its button, which is not the highlighted control of the page. Nothing waits
+    for it. ``""`` if the job did not end ``ok`` or there is nothing to push to."""
     if job.kind != "freeze" or job.exit_class != "ok":
         return ""
     root = request.app.project.root
@@ -438,19 +439,28 @@ def push_lead(request: Request, job: Job) -> str:
         for name, value in fields.items()
     )
     label = f"Push the branch and the tag {tag} to {remote}"
+    first = "first" in fields
     where = (
         f"The branch has no upstream, so the press publishes it as a new branch of {remote} "
         "first (git push -u, after asking the remote whether the name is free) and then "
         f"pushes the tag {tag}."
-        if "first" in fields
+        if first
         else f"The press runs git push of the branch to {remote} and then git push of "
         f"refs/tags/{tag}."
     )
+    waits = (
+        "Nothing waits for it: the study goes on without an upstream. If you publish the "
+        "branch, the later commits of the parts are pushed too."
+        if first
+        else "Nothing waits for it: the study goes on without it. The parts push the later "
+        "commits of the branch by themselves, and only this press pushes the tag."
+    )
+    heading = "publish the branch" if first else "push the branch and the tag"
     return (
-        '<div class="lead"><h2>Next: push the branch and the tag</h2>'
-        f'<p class="note">{html.esc(guide.WHO["browser"])}</p>'
+        f'<div class="about optional"><h2>Optional: {heading}</h2>'
         f"<p>The freeze is committed and tagged here, and {html.esc(remote)} does not "
-        f"hold it yet. {html.esc(where)} Nothing is forced.</p>"
+        f"hold it yet. {html.esc(waits)}</p>"
+        f"<p>{html.esc(where)} Nothing is forced.</p>"
         + str(html.form(f"/push/{job.id}", request.token, hidden, label))
         + "</div>"
     )

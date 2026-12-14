@@ -111,11 +111,13 @@ id = "UIFRZ-4"
 scope = "create_branch"
 invariant = """
 A detached head is offered one press, git switch -c study, at the head that the page showed. It
-writes nothing else, and the freeze is offered after it."""
+writes nothing else, and the freeze is offered after it. Until then the row "project" of the setup page
+has the state by the freeze and says that the freeze creates the branch, never the red state missing."""
 reason = """
 The clone of the tutorial is at a tag, and the freeze commit needs a branch."""
 evaluations = [
     "test_a_detached_head_is_given_the_branch_study_and_then_the_freeze",
+    "test_a_detached_head_is_no_red_state_of_the_row_project",
     "test_the_branch_press_needs_the_head_that_was_shown",
 ]
 decisions = ["interface-from-babregen"]
@@ -144,10 +146,11 @@ decisions = ["interface-from-babregen"]
 id = "UIFRZ-6"
 scope = "publish"
 invariant = """
-The result of a freeze offers, as its one highlighted control, the push of the branch and the tag
-to the remote, as two git commands with argument lists, never forced. A branch without an upstream
-is published first, as the first push does, and then the tag is pushed. Without a remote nothing is
-offered."""
+The result of a freeze offers the push of the branch and the tag to the remote as an optional block below
+its lead, with a button that is not highlighted. The lead of the page is the next action of the study, or
+the approval of the agents on the terminal while one waits. The push is two git commands with argument
+lists, never forced. A branch without an upstream is published first, as the first push does, and then the
+tag is pushed. The block says that nothing waits for the push. Without a remote nothing is offered."""
 reason = """
 The tutorial publishes the branch and the tag after the freeze. The freeze press pushes nothing,
 because a push cannot be undone."""

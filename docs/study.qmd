@@ -104,7 +104,7 @@ press at a time, in this order.
 | state of the project | what the block offers |
 |:--|:--|
 | git has no name for you | no press, and the sentence that names `git config user.name` |
-| the head is detached | "Create the branch study", which runs `git switch -c study` |
+| the head is detached | "Create the branch study", which runs `git switch -c study`. The row "project" of the table says `by the freeze` |
 | the model server does not give one model with the context length of the plan | no press, and the reason |
 | the hash of the model file is not computed | "Hash the model file and write model-sha256.txt" |
 | something stops the freeze | no press, and the sentence that names the cause |
@@ -246,11 +246,15 @@ another base.
 
 Every push goes to the upstream of the branch and is never forced. A branch without an
 upstream is not pushed. The sentence of the press then says "does not push because" with
-the name of the branch. The page of a commit offers the first push of the branch.
+the name of the branch. The result pages of the freeze and of a rating offer to publish
+the branch as an option below their lead. Nothing waits for it. Once the branch is
+published, the later commits of the parts are pushed too.
 
 A commit holds exactly the files that the page named. The interface never amends, rebases,
 or pulls. If a push is refused, the commit is kept, the page shows the words of git. Its
 one control is "Push again".
+
+The field of the name on a rating page or a coding page starts with the name of the row "person" of the setup page, and you can change it.
 
 A submission of a rating page or a coding page says beforehand what it does. The block that
 links the page names the files, the branch, and the upstream, for example:

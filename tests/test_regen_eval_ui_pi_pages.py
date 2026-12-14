@@ -792,8 +792,9 @@ def test_a_second_caller_of_stop_for_work_returns_only_when_pi_is_dead(
     web, fake, monkeypatch
 ):
     """Seen to fail with the old ``stop``: ``stop_for_work`` returned at once because the
-    turn thread was already stopping the stubborn pi."""
-    monkeypatch.setattr(pi, "GRACE_SECONDS", 0.5)
+    turn thread was already stopping the stubborn pi. The grace is long enough that a
+    loaded machine does not pass it before the test looks."""
+    monkeypatch.setattr(pi, "GRACE_SECONDS", 3.0)
     session, _ = start_hanging(web, fake, mode="stubborn")
     pid = session.process.pid
     app = web.server.app
