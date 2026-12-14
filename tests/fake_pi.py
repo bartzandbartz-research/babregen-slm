@@ -80,10 +80,12 @@ def turn(b):
     say({"type": "message_update", "assistantMessageEvent":
          {"type": "text_delta", "contentIndex": 0, "delta": b.get("more", "<b>done</b>")}})  # fmt: skip
     if mode == "hang":
+        note(b.get("log"), {"hanging": mode})
         while True:
             time.sleep(0.1)
     if mode == "stubborn":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        note(b.get("log"), {"hanging": mode})  # from here on the signal is ignored
         while True:
             time.sleep(0.1)
     if mode == "exit":

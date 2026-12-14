@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### Fixed
 - The finished study opens its HTML report in the browser. `routes.report_page` serves `GET /study/report.html`: the file `REPORT.html` of the configured study, byte for byte, only if it is a regular file below the project that is committed and unchanged against HEAD (a 409 page says why otherwise, a 404 page says that there is none). The route has a policy of its own, `review_pages.report_policy`: `default-src 'none'` and the style block by its SHA-256 hash, nothing else. The block "Done: the study is finished" has this link first, in a tab of its own, and the editor links for `REPORT.md` and the figures below it.
 - The table "Files written" shows a listed file that is gone and that HEAD does not hold as `removed` (neutral), where it said `untracked` for the `.gitignore` that babregen removes after the last stage of a gate. A commit that takes in files below `sealed/` says how many in its result (`commit.run_plan`), with no name and no content.
@@ -15,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The sentence on the files below `sealed/` that a commit took in names their count once.
 - After a submit the page no longer repeats "stopped at" for the action that the person has just done. A failed step is still said until a new press ends.
 - With several remotes the sentence before a rating page no longer promises an option to publish, which the result cannot offer there.
+- The file `stderr.log` of pi fills while pi runs (`read1` in the reader of the standard error). It was filled only at a full block of 64 KiB or at the end of pi, so two tests that waited for a line of the fake pi waited in vain, and one of them failed on a loaded machine.
 - Counts of one use the singular: "1 rating", "1 run", "1 survivor", "1 file". One helper, `html.counted`, replaces `status._some` and `state._plural`.
 
 ### Changed

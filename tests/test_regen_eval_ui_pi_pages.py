@@ -517,6 +517,14 @@ def start_hanging(web, fake, mode="hang"):
     while time.monotonic() < end and not alive(desk.session):
         time.sleep(0.02)
     assert alive(desk.session)
+    # The fake says when it hangs. A stop that comes before that line meets a pi that has
+    # not yet set its signals, which ends at the first signal whatever its mode is.
+    log = web.server.app.project.state_dir / "pi" / "stderr.log"
+    while time.monotonic() < end and not (
+        log.is_file() and '"hanging"' in log.read_text(encoding="utf-8")
+    ):
+        time.sleep(0.02)
+    assert '"hanging"' in log.read_text(encoding="utf-8")
     return desk.session, job_id
 
 

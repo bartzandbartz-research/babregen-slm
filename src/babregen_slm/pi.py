@@ -948,7 +948,9 @@ class Session:
             if log is not None:
                 handle = log.open("ab")
                 kept = handle.tell()
-            while chunk := stream.read(1 << 16):
+            # `read1` returns what is there, so the log fills while pi runs. `read` would
+            # wait for a full block or the end of pi.
+            while chunk := stream.read1(1 << 16):
                 if handle is not None and kept < MAX_STDERR:
                     part = chunk[: MAX_STDERR - kept]
                     handle.write(part)
