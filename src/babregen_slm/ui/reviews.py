@@ -49,6 +49,7 @@ __all__ = [
     "next_stage",
     "rate_label",
     "run_names",
+    "stage_words",
     "submit_files",
     "unit_label",
 ]
@@ -301,10 +302,16 @@ def rate_label(info: ReviewDir, stage: str) -> str:
     """
     if info.kind != "gate":
         return f"Code the rejected runs ({stage} answers)"
+    return f"Rate the survivors ({stage_words(info, stage)})"
+
+
+def stage_words(info: ReviewDir, stage: str) -> str:
+    """``stage 2 of 3`` for the stage `stage` of a gate: the number of its stage, and the
+    total if the status knows it."""
     number = vocab.GATE_STAGES.index(stage) + 1
     drawn = info.raw.drawn if info.raw is not None else None
     total = "" if drawn is None else f" of {3 if drawn else 2}"
-    return f"Rate the survivors (stage {number}{total})"
+    return f"stage {number}{total}"
 
 
 _GATE_START = ("gate.toml", "BRIEF-first.md", "BRIEF-second.md")

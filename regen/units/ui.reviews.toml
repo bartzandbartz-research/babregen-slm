@@ -25,6 +25,7 @@ public = [
     "commit_files",
     "next_stage",
     "rate_label",
+    "stage_words",
     "run_names",
     "submit_files",
     "unit_label",

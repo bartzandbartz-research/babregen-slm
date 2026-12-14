@@ -77,6 +77,7 @@ __all__ = [
     "page_policy",
     "page_work",
     "prepare_agent",
+    "report_policy",
 ]
 
 _ID = r"((?:gate|coding)-[0-9a-f]{10})"
@@ -155,6 +156,26 @@ def page_policy(page: bytes) -> str:
     )
 
 
+def report_policy(page: bytes) -> str:
+    """The content security policy of the report page of a study, from the bytes that are
+    served.
+
+    The report is one file without a script: it holds one ``<style>`` element and inline
+    ``<svg>`` charts, which load nothing and whose presentation attributes no policy governs.
+    The policy allows the style by its SHA-256 hash (as `page_policy` does, with the same
+    reading of the text of the element) and nothing else: ``default-src 'none'`` covers the
+    script, the image, the font and the connection, and no form may post.
+    """
+    parser = _Inline()
+    parser.feed(page.decode("utf-8"))
+    parser.close()
+    styles = " ".join(_hash(t) for t in parser.styles) or "'none'"
+    return (
+        f"default-src 'none'; style-src {styles}; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'none'"
+    )
+
+
 # --- finding the directory ----------------------------------------------------------------------
 
 
@@ -224,7 +245,7 @@ def _names(files: list[str]) -> str:
     ]
     held = len(files) - len(shown)
     if held:
-        shown.append(f"{held} files below sealed/")
+        shown.append(f"{html.counted(held, 'file')} below sealed/")
     if len(shown) < 3:
         return " and ".join(shown)
     return ", ".join(shown[:-1]) + ", and " + shown[-1]
@@ -250,6 +271,17 @@ def submit_sentence(
     head = f"Submitting the answers on that page takes them in, commits {files} on {repo.branch}"
     if repo.upstream:
         return f"{head} and pushes to {repo.upstream}."
+    if not repo.remotes:
+        return (
+            f"{head}. The branch has no upstream and the project has no remote, so "
+            "nothing is pushed."
+        )
+    try:
+        commit.plan_first_push(root)
+    except (
+        ConfigurationError
+    ):  # several remotes: the result cannot know where to publish
+        return f"{head}. The branch has no upstream, so nothing is pushed."
     return (
         f"{head}. The branch has no upstream, so nothing is pushed by the submission: "
         "the result offers to publish the branch, as an option that nothing waits for."
@@ -973,7 +1005,7 @@ def _intake(
         return refused([p.format() for p in found])
     rel = got.path.resolve().relative_to(root.resolve()).as_posix()
     texts = ({"title": "Both answers", "text": got.summary},) if got.summary else ()
-    message = f"Taken in: the {got.stage} answers, {got.runs} runs."
+    message = f"Taken in: the {got.stage} answers, {html.counted(got.runs, 'run')}."
     return Outcome(
         "ok",
         f"taken in: {got.stage}",
@@ -988,7 +1020,9 @@ def _taken_gate(
     taken: gate.Intaken, info: status.ReviewDir, back: tuple[dict[str, str], ...]
 ) -> Outcome:
     written = [f"{info.path}/rating-{taken.stage}.toml"]
-    message = f"Taken in: the {taken.stage} stage, {taken.ratings} ratings."
+    message = (
+        f"Taken in: the {taken.stage} stage, {html.counted(taken.ratings, 'rating')}."
+    )
     if taken.verdicts is not None:
         written.append(f"{info.path}/verdicts.toml")
         message += (

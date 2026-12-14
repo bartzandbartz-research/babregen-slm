@@ -141,6 +141,16 @@ def stop_after(app: App) -> None:
         app.chain.stopping = True
 
 
+def _how(job: Job) -> str:
+    """How a step ended, for the sentence of the page: ``failed (the reason)``, and for a run
+    that ended with the summary ``aborted: network``, ``aborted (network)``: it is the machine
+    that failed, and the run is recorded as aborted."""
+    abort = job.summary.removeprefix("aborted: ")
+    if abort != job.summary:
+        return f"aborted ({abort})"
+    return f"{job.exit_class} ({job.summary})"
+
+
 def _loop(app: App, chain: Chain, advance: Advance) -> None:
     name = parts.PARTS[chain.part].name
     ended = Ended(chain.part, "")
@@ -180,8 +190,7 @@ def _loop(app: App, chain: Chain, advance: Advance) -> None:
                 chain.last = f"{job.title}, {job.summary or job.exit_class}."
                 if job.exit_class not in got.accept:
                     ended = end(
-                        f"{job.title} ended {job.exit_class} ({job.summary}), so "
-                        "nothing after it has run.",
+                        f"{job.title} ended {_how(job)}, so nothing after it has run.",
                         True,
                         now.action.state,
                     )

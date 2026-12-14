@@ -530,7 +530,7 @@ def test_a_partial_reproduction_goes_on_where_it_stopped(sub):
     run_toml(sub / STUDY / "rescore" / "core.calc-seed1-try1", accepted=True)
     action = act(sub)
     assert action.state == "reproduction"
-    assert action.title == "score the 1 runs again that have no copy yet"
+    assert action.title == "score the 1 run again that have no copy yet"
 
 
 def test_the_machine_part_is_committed_once_after_the_check(sub):

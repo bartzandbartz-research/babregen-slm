@@ -21,7 +21,7 @@ from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui import commit, config, guide, parts, results, status
+from babregen_slm.ui import commit, config, guide, html, parts, results, status
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import Request
@@ -92,18 +92,14 @@ def review_dir(
     return next((r for r in reviews if r.path == f"{study}/{name}"), None)
 
 
-def _plural(n: int, one: str) -> str:
-    return f"{n} {one}" if n == 1 else f"{n} {one}s"
-
-
 def _words(root: Path, ui: studyplan.UiConfig, changed: int) -> dict[str, str]:
     plan = ui.plan
     where = commit.repository(root)
     return {
-        "controls": _plural(len(plan.controls) if plan else 0, "control"),
-        "units": _plural(len(plan.units) if plan else 0, "unit"),
-        "runs": _plural(plan.planned if plan else 0, "run"),
-        "files": _plural(changed, "file"),
+        "controls": html.counted(len(plan.controls) if plan else 0, "control"),
+        "units": html.counted(len(plan.units) if plan else 0, "unit"),
+        "runs": html.counted(plan.planned if plan else 0, "run"),
+        "files": html.counted(changed, "file"),
         "branch": where.branch or "the branch",
         "upstream": where.upstream or "",
     }

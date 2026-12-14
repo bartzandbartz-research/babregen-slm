@@ -1019,7 +1019,10 @@ def _reports(c: Context) -> list[tuple[str, str]]:
         planted, killed = data.get("planted"), data.get("killed")
         if type(planted) is int and type(killed) is int and killed < planted:
             listed.append(
-                (rel, f"{rel}: {data.get('unit')}, {planted - killed} survivors")
+                (
+                    rel,
+                    f"{rel}: {data.get('unit')}, {html.counted(planted - killed, "survivor")}",
+                )
             )
     return listed
 
@@ -1095,7 +1098,7 @@ def _gate_start(c: Context, v: Values, phase: str) -> Outcome:
         for n in ("gate.toml", "BRIEF-first.md", "BRIEF-second.md", ".gitignore")
     )
     return Outcome(
-        "ok", f"{done.survivors} survivors in {done.reports} reports",
+        "ok", f"{html.counted(done.survivors, 'survivor')} in {html.counted(done.reports, 'report')}",
         message=f"The gate directory is {rel}. It is started and not prepared: the proposals "
         "and the seal are still to come. The page Study has the step Prepare the gate, which "
         "takes it on from here.",
@@ -1112,7 +1115,7 @@ def _coding_start(c: Context, v: Values, phase: str) -> Outcome:
     rel = where.relative_to(c.root).as_posix()
     files = tuple(f for f in written if (c.root / f).is_file())
     return Outcome(
-        "ok", f"{len(picked)} runs opened",
+        "ok", f"{html.counted(len(picked), 'run')} opened",
         message=f"The coding directory is {rel}. Build the first page from its page.",
         files=files, next=({"text": "Open the coding", "href": f"/review/{status.review_id('coding', rel)}/"},),
     )  # fmt: skip

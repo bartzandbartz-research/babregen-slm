@@ -75,3 +75,8 @@ kind = "doc"
 ref = "tests/test_regen_eval_ui_pi_pages.py"
 kind = "test"
 note = ""
+
+[[consumers]]
+ref = "tests/test_ui_fifth_look.py"
+kind = "test"
+note = "the fifth look at a whole scratch study: the wording of the parts and of the stop of the runs, the sealed count of a commit"

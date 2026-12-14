@@ -231,8 +231,12 @@ The action that is yours
 The study that is finished
 :   When the report is written and committed and nothing waits for a push, the heading
     reads "Done: the study is finished". The block names the report and the commit that
-    holds it. It links `REPORT.md`, `REPORT.html`, and the directory of the figures, which
-    open in the editor. It has no filled control, so the press of the part Report is not
+    holds it. Its main link opens `REPORT.html` in a tab of its own: the interface serves
+    that file at `/study/report.html`, byte for byte, with a policy that allows its one
+    style block by hash and nothing else, and only while the file is committed and
+    unchanged against HEAD (otherwise the page says why it is not served). `REPORT.md` and
+    the directory of the figures are linked below it and open in the editor. Without a
+    `REPORT.html` the block has the editor links only. It has no filled control, so the press of the part Report is not
     offered again. A second press that arrives anyway is refused with one sentence, and
     nothing is written. If the branch has no upstream, one quiet sentence says that the
     study is not published and how to publish it in a terminal. The setup page shows the
@@ -332,7 +336,9 @@ with the real file names, the branch, and the upstream:
 > gate-blind.html on main and pushes to origin/main.
 
 For a branch without an upstream it says that nothing is pushed by the submission and that
-the result offers to publish the branch, as an option that nothing waits for.
+the result offers to publish the branch, as an option that nothing waits for. If the project
+has no remote at all it says that nothing is pushed and that the project has no remote, and
+the result offers nothing to publish.
 
 The browser keeps the answers while the person works, for the address of the server.
 Nothing is sent to the server before the submission. The button "Submit the answers" at the
@@ -353,7 +359,16 @@ with three steps.
    once the branch is published.
 
 After the submission the press "Continue: Gate" of the page "Study" builds the page of the
-next stage.
+next stage, and its text names that stage ("builds the page of stage 2 of 3"). When the page
+of a stage is built, the button of the page "Study" opens the rating page itself, in a tab of
+its own, at the same address as the button of the directory page. A quiet link leads to the
+page of the directory. After a press has begun a part, its text says what the press does
+next: for the coding it lets the agents write and check the proposals, checks every
+quotation, and builds the page of the final answers.
+
+When a run ended aborted, the page "Study" says "ended aborted (network)" and under it what
+the press "Continue: Run" does: it runs this seed again as a new attempt and then the runs
+that are left. The aborted attempt stays in the records and is counted as aborted.
 
 Everything stays in the project folder. No file dialog opens. No file goes to a folder
 of downloads.
@@ -474,7 +489,11 @@ project has exactly one remote. A name that the remote holds is never written ov
 
 The table "Files written" gives the git state of each file. A file that git ignores has the
 state `ignored`, in the neutral style, and the note "not meant for a commit". The state
-`untracked` stays for a file that is new and not ignored.
+`untracked` stays for a file that is new and not ignored. A listed file that is not on the
+disk and that HEAD does not hold, such as the `.gitignore` that babregen removes after the
+last stage of a gate, has the state `removed`, in the neutral style. A commit that takes in
+files below `sealed/` says how many, and names no file and no content. Counts of one use the
+singular ("1 rating", "1 run").
 
 The page "History" lists the jobs with their results.
 

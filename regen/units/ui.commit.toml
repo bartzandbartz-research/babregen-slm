@@ -288,3 +288,8 @@ note = "the unpushed commits"
 ref = "CHANGELOG.md"
 kind = "doc"
 note = "names the module that took over the blocks of the commit"
+
+[[consumers]]
+ref = "tests/test_ui_fifth_look.py"
+kind = "test"
+note = "the fifth look at a whole scratch study: the wording of the parts and of the stop of the runs, the sealed count of a commit"

@@ -252,7 +252,8 @@ scope = "a finished study, the git state of the files of a job"
 invariant = """
 When the report is written and committed and nothing waits for a push, the lead of the page Study and of the
 setup page reads "Done: the study is finished". It names the report and the commit that holds it, links the
-report files and the figures, and has no filled control, so no press runs a part again. A press of the part
+HTML report first (served at /study/report.html in a tab of its own, only while REPORT.html is committed and
+unchanged) and then REPORT.md and the figures for the editor, and has no filled control, so no press runs a part again. A press of the part
 Report on a finished study is refused with 409 and one sentence, and nothing is written. A branch without an
 upstream gets one quiet sentence that the study is not published. The table "Files written" of a job page shows
 a file that git ignores as ignored, in the neutral style, with the note that it is not meant for a commit, and

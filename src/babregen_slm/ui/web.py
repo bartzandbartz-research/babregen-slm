@@ -8,6 +8,7 @@ job. `babregen_slm.ui.routes` and `babregen_slm.ui.review_pages` hold the pages 
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -254,8 +255,9 @@ IGNORED_NOTE = "not meant for a commit"
 
 
 def state_badge(state: str) -> html.Html:
-    """The label of a git state: ``clean`` green, ``ignored`` neutral, any other amber."""
-    kind = {"clean": "ok", "ignored": ""}.get(state, "result")
+    """The label of a git state: ``clean`` green, ``ignored`` and ``removed`` neutral, any
+    other amber."""
+    kind = {"clean": "ok", "ignored": "", "removed": ""}.get(state, "result")
     return html.badge(state, kind)
 
 
@@ -288,8 +290,17 @@ def file_states(app: App, names: list[str] | tuple[str, ...]) -> dict[str, str]:
 def shown_states(app: App, names: list[str] | tuple[str, ...]) -> dict[str, str]:
     """`file_states`, with ``ignored`` for a file that git ignores and that no commit
     holds: a table of files says so, where git status itself lists it with the untracked
-    ones. One more git call, and only if a file is untracked."""
+    ones. One more git call, and only if a file is untracked.
+
+    A listed path that is not on disk and that ``HEAD`` does not hold is ``removed``: a
+    file that babregen deleted and that a commit took out (``_git.states`` calls it
+    ``untracked``, as it does for a path that never existed). A deletion that no commit
+    holds yet keeps the state that git gives it, ``modified``."""
     found = file_states(app, names)
+    root = app.project.root
+    for n, state in found.items():
+        if state == "untracked" and below_project(n) and not os.path.lexists(root / n):
+            found[n] = "removed"
     loose = [n for n, state in found.items() if state == "untracked"]
     if not loose:
         return found

@@ -698,7 +698,9 @@ def test_files_below_sealed_are_committed_once_the_ignore_file_is_gone_and_never
         git(clone, "show", "--name-only", "--format=", "HEAD").splitlines()
     ) == sorted(files)
     assert done.files == (".gitignore",)  # the sealed files are committed, not listed
-    assert "SEALEDMARK" not in repr(done) and "sealed" not in done.message
+    assert "SEALEDMARK" not in repr(done)
+    assert "first" not in done.message and "key" not in done.message  # no file is named
+    assert "2 files below sealed/" in done.message  # the count and the directory only
 
 
 def test_a_sealed_file_that_is_still_ignored_cannot_be_staged_and_no_name_is_shown(

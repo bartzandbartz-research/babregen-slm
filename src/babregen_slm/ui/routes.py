@@ -63,6 +63,7 @@ from babregen_slm.ui.web import (
     Response,
     Route,
     busy,
+    file_states,
     problem,
     redirect,
     render,
@@ -992,7 +993,7 @@ def _action_html(
     if start:
         blocks.append(start)
     elif action.href:
-        go = html.link(action.href, action.label)
+        go = html.link(action.href, action.label, new_tab=action.new_tab)
         if lead:
             go = str(go).replace("<a ", '<a class="go" ', 1)
         blocks.append(f"<p>{go}</p>")
@@ -1100,6 +1101,25 @@ def _tests_note(app: App, st: state.StudyState) -> str:
     return ""
 
 
+def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
+    """What the press of the current part does: the whole text of the part before it has
+    begun, and from the step that is open, or from an aborted run, on, what it does next.
+    """
+    root = request.app.project.root
+    fields: dict[str, object] = {**st.words, "tests": _tests_words(root)}
+    key = ""
+    if began:
+        key = "aborted" if st.action.state == "aborted" else st.step
+        if st.part == parts.GATE:
+            mine = _gate_dir(st)[0]
+            stage = reviews.next_stage(st.spec, mine) if mine is not None else ""
+            if not stage:
+                key = ""
+            else:
+                fields["stage"] = reviews.stage_words(mine, stage)
+    return parts.sentence(st.part, key, **fields)
+
+
 def _press_lead(request: Request, st: state.StudyState) -> str:
     """The lead that offers the press of the current part."""
     part = parts.PARTS[st.part]
@@ -1110,8 +1130,8 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     began = index >= part.fresh or bool(m and int(m.group(0)) > 0)
     label = f"Continue: {part.name}" if began else part.name
     title = label if began else f"Next: {label}"
-    root = request.app.project.root
     note = _ended_html(request.app, st)
+    said = _press_words(request, st, began)
     tests = _tests_note(request.app, st)
     if tests:
         note += f'<p class="error">{html.esc(tests)}</p>'
@@ -1122,7 +1142,7 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     )
     return (
         f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
-        f"<p>{html.esc(parts.sentence(st.part, **st.words, tests=_tests_words(root)))}</p>"
+        f"<p>{html.esc(said)}</p>"
         + str(html.form("/study/part", request.token, fields, label))
         + "</div>"
     )
@@ -1144,11 +1164,60 @@ def _rating_action(app: App, st: state.StudyState) -> guide.Action:
             app, mine, reviews.next_stage(st.spec, mine)
         )
         if said:
+            stage = reviews.next_stage(st.spec, mine)
             return replace(
                 st.action,
                 text=f"The page of this stage is built and waits for the answers. {said}",
+                href=f"/review/{mine.id}/{mine.kind}-{stage}.html",
+                new_tab=True,
+                also=(("the page of the directory", f"/review/{mine.id}/"),),
             )
     return st.action
+
+
+REPORT_PAGE = "/study/report.html"
+"""The address at which the interface serves the HTML report of the study."""
+
+
+def report_page(request: Request) -> Response:
+    """``GET /study/report.html``: the file ``REPORT.html`` of the study directory, byte for
+    byte, with a policy of its own (`review_pages.report_policy`).
+
+    No path comes from the request: the file is the one of the configured study. It is served
+    only if it is a regular file below the project, and a file that is committed and
+    unchanged against HEAD: a report that somebody changed after its commit is not the report
+    of the study. A refusal says why.
+    """
+    root = request.app.project.root
+    try:
+        study = studyplan.load_ui(root).study_dir
+    except ConfigurationError:
+        study = ""
+    rel = f"{study}/REPORT.html"
+    if not study or not below_project(rel):
+        return problem(request, 404, "Report", "No study directory is named.")
+    path = root / rel
+    if path.is_symlink() or not path.is_file():
+        if path.is_symlink() or path.exists():
+            return problem(request, 409, "Report", f"{rel} is not a regular file.")
+        return problem(
+            request, 404, "Report", f"There is no REPORT.html in {study} yet."
+        )
+    try:
+        held = file_states(request.app, [rel])[rel]
+    except ConfigurationError as exc:
+        return problem(request, 409, "Report", plain(exc, root))
+    if held != "clean":
+        why = "changed since its commit" if held == "modified" else "not committed"
+        return problem(
+            request, 409, "Report",
+            f"{rel} is {why}. The page is served only from a file that is committed and "
+            "unchanged: commit the report, or write it again with the part Report.",
+        )  # fmt: skip
+    data = path.read_bytes()
+    return Response(
+        200, data, "text/html; charset=utf-8", policy=review_pages.report_policy(data)
+    )
 
 
 FINISHED_REFUSAL = (
@@ -1169,16 +1238,24 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
     )  # fmt: skip
     made = held.stdout.strip() if held.returncode == 0 else ""
     where = f", committed in {html.esc(made)}" if made else ""
-    opened = [
-        html.editor_link(root / study / name, text=f"{study}/{name}")
-        for name in ("REPORT.md", "REPORT.html")
-        if (root / study / name).is_file()
-    ]
+    opened = (
+        [html.editor_link(root / study / "REPORT.md", text=f"{study}/REPORT.md")]
+        if (root / study / "REPORT.md").is_file()
+        else []
+    )
     if (root / study / "figures").is_dir():
         opened.append(
             html.editor_link(root / study / "figures", text=f"{study}/figures")
         )
     links = "".join(f"<li>{link}</li>" for link in opened)
+    page = (root / study / "REPORT.html").is_file()
+    main = (
+        f"<p>{html.link(REPORT_PAGE, 'Open the report in the browser', new_tab=True)} "
+        f"(<code>{html.esc(study)}/REPORT.html</code>, in a tab of its own).</p>"
+        if page
+        else ""
+    )
+    way = "These open in the editor:" if page else "It opens in the editor:"
     branch = st.words.get("branch", "the branch")
     quiet = (
         ""
@@ -1191,7 +1268,7 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
         '<div class="lead done"><h2>Done: the study is finished</h2>'
         f'<p class="note">{html.esc(guide.WHO["nobody"])}</p>'
         f"<p>The report of the study is <code>{html.esc(study)}/REPORT.md</code>"
-        f"{where}. It opens in the editor:</p><ul>{links}</ul>{quiet}</div>"
+        f"{where}.</p>{main}<p>{way}</p><ul>{links}</ul>{quiet}</div>"
     )
 
 
@@ -1475,7 +1552,7 @@ def _home_work(app: App, study: str, free: tuple[str, ...]):
         links = ", ".join(f"{study}/{name}" for name in skipped)
         return Outcome(
             "failed" if skipped else "ok",
-            f"home directory replaced in {len(changed)} files"
+            f"home directory replaced in {html.counted(len(changed), 'file')}"
             + (f"; {len(skipped)} symbolic links were not followed" if skipped else ""),
             message=f"{guide.REPLACED} stands in the place of the home directory. "
             "Nothing was committed: the commit of the machine part takes the files."
@@ -1793,7 +1870,7 @@ def study_commit_page(request: Request) -> Response:
         return problem(request, 400, "Commit the machine part of the study", str(exc))
     body = (
         f'<p class="note">{html.esc(STUDY_NOTE)}</p>'
-        f"<p>{len(files)} files of {html.esc(study)} are new or changed.</p>"
+        f"<p>{html.counted(len(files), 'file')} of {html.esc(study)} {'is' if len(files) == 1 else 'are'} new or changed.</p>"
         + commit.commit_block(request, plan, "/study/commit", root)
     )
     return render(request, "Commit the machine part of the study", body)
@@ -2141,7 +2218,7 @@ def _process_section(request: Request, job: Job) -> str:
             for x in runner.tail(job.id, 100000, 1 << 20).splitlines()
             if re.match(r"M[0-9]+ ", x)
         )
-        blocks.append(f"<p>{done} mutants done.</p>")
+        blocks.append(f"<p>{html.counted(done, 'mutant')} done.</p>")
     shown = runner.tail(job.id, reveal=job.kind in HIDDEN_LOG_KINDS)
     blocks.append(f'<h2>Log</h2><pre class="log">{html.esc(shown)}</pre>')
     if job.running:
@@ -2607,6 +2684,7 @@ ROUTES: tuple[Route, ...] = (
     _route("GET", r"/study", study_page),
     _route("POST", r"/study/part", post_part),
     _route("POST", r"/study/chain", post_chain),
+    _route("GET", r"/study/report\.html", report_page),
     _route("GET", r"/study/setup", study_setup_page),
     _route("POST", r"/study/setup", post_study_setup),
     _route("GET", r"/study/home", study_home_page),

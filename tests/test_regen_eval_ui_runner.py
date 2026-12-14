@@ -499,7 +499,7 @@ def test_the_job_page_of_a_running_job_shows_time_log_progress_and_cancel(
             time.sleep(0.02)
         page = browser.get(f"/jobs/{job.id}").body
         assert 'data-refresh="3"' in page and "running: Mutation analysis" in page
-        assert "<dt>elapsed</dt>" in page and "1 mutants done." in page
+        assert "<dt>elapsed</dt>" in page and "1 mutant done." in page
         assert "M001 killed (x)" in page and f'action="/jobs/{job.id}/cancel"' in page
         assert "<h2>Command</h2>" in page
         other = browser.post("/jobs/20260101T000000Z-abcdef/cancel", {})

@@ -284,7 +284,8 @@ The rating has these steps:
    the answers, nothing is committed. The result links back to the page, where the
    answers are still kept.
 4. Go back to the page "Study" and press "Continue: Gate". It builds the page of the next
-   stage, which shows the proposals. Rate and submit as before. A third stage follows if
+   stage, which shows the proposals. Its text says which page it builds. When the page is
+   built, the button of the page "Study" opens the rating page in a tab of its own. Rate and submit as before. A third stage follows if
    the gate drew a mutant for it.
 
 No file dialog opens and nothing goes to a folder of downloads. Every file stays in the
@@ -333,7 +334,8 @@ Then the page "Study" says "Done: the study is finished". The block names the re
 commit that holds it, links the files, and offers no press. If the branch has no upstream,
 one quiet sentence says that the study is not published.
 
-To read the report, open `regen/runs/study/REPORT.html` in a browser. The report counts the
+To read the report, open the first link of that block: it shows `REPORT.html` in a tab of its
+own. The file is `regen/runs/study/REPORT.html`. The report counts the
 controls, the mutants, the runs, the reproduction, the gate, and the coding against the
 protocol record and lists every deviation.
 

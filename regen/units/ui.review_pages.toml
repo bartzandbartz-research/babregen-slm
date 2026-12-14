@@ -15,6 +15,7 @@ public = [
     "AgentRefused",
     "commit_work",
     "page_policy",
+    "report_policy",
     "page_work",
     "prepare_agent",
     "submit_sentence",

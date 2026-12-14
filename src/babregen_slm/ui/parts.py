@@ -43,12 +43,17 @@ class Part:
         says (str): What the press does, one sentence with the fields of `sentence`.
         fresh (int): How many of its first steps may be open while the part has not begun:
             from the step with this index on, the press reads "Continue".
+        goes_on (tuple[tuple[tuple[str, ...], str], ...]): What a press does once the part
+            has begun, for the keys that it applies to: a key is the step that is open, or
+            for the part Run the state ``aborted``. The text has the fields of `sentence`
+            and, for the part Gate, ``stage``.
     """
 
     name: str
     steps: tuple[tuple[str, str], ...]
     says: str
     fresh: int = 1
+    goes_on: tuple[tuple[tuple[str, ...], str], ...] = ()
 
 
 PARTS = (
@@ -80,6 +85,15 @@ PARTS = (
         (("runs", "run the runs of the plan"),),
         "starts the {runs} of the plan one after the other and counts them. It stops at "
         "the first run that does not complete. Nothing is committed.",
+        goes_on=(
+            (
+                ("aborted",),
+                (
+                    "runs this seed again as a new attempt and then the runs that are left. "
+                    "The aborted attempt stays in the records and is counted as aborted."
+                ),
+            ),
+        ),
     ),
     Part(
         "Reproduce",
@@ -104,6 +118,26 @@ PARTS = (
         ),
         "prepares the gate with the proposer, commits the seal on {branch}, pushes to "
         "{upstream} and builds the blind page. It stops where the rating is yours.",
+        goes_on=(
+            (
+                ("seal",),
+                (
+                    "commits the seal on {branch}, pushes to {upstream} and builds the page "
+                    "of {stage}. It stops where the rating is yours."
+                ),
+            ),
+            (
+                ("push",),
+                (
+                    "pushes the seal to {upstream} and builds the page of {stage}. It stops "
+                    "where the rating is yours."
+                ),
+            ),
+            (
+                ("page",),
+                "builds the page of {stage}. It stops where the rating is yours.",
+            ),
+        ),
     ),
     Part(
         "Coding",
@@ -121,6 +155,23 @@ PARTS = (
         "check the proposals, checks every quotation and builds the page of the final "
         "answers. Submitting a page takes its answers in, commits them on {branch} as "
         "'coding: own answers' or 'coding: final answers' and pushes to {upstream}.",
+        goes_on=(
+            (
+                ("own",),
+                (
+                    "builds the page of your own answers, where the press stops: the answers "
+                    "are yours, and no proposal exists yet."
+                ),
+            ),
+            (
+                ("propose", "review", "check", "final"),
+                (
+                    "lets the agents of regen/agents.toml write and check the proposals, "
+                    "checks every quotation, and builds the page of the final answers. It "
+                    "stops where the answers are yours."
+                ),
+            ),
+        ),
     ),
     Part(
         "Report",
@@ -248,13 +299,17 @@ def step_of(state: str, missing: tuple[str, ...] = ()) -> str:
     return _STEP_OF_STATE.get(state, "")
 
 
-def sentence(index: int, **fields: object) -> str:
+def sentence(index: int, key: str = "", **fields: object) -> str:
     """What the press of the part `index` does, as one sentence that begins with the name
     of the part. `fields` fill the counts and the names that the sentence holds: ``controls``,
-    ``units``, ``runs``, ``files``, ``branch``, ``upstream`` and ``tests`` (the command of the
-    test suite, for the part Prepare)."""
+    ``units``, ``runs``, ``files``, ``branch``, ``upstream``, ``stage`` (the stage of a gate
+    that is built next) and ``tests`` (the command of the test suite, for the part Prepare).
+
+    With `key`, the step that is open or the state ``aborted``, a part that has begun says
+    what the press does from there (`Part.goes_on`), and the whole text of the part otherwise.
+    """
     part = PARTS[index]
-    says = part.says
+    says = next((text for keys, text in part.goes_on if key in keys), part.says)
     if not fields.get("upstream"):
         says = says.replace(
             "pushes to {upstream}", "does not push because {branch} has no upstream"

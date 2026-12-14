@@ -470,7 +470,7 @@ def test_the_coding_started_by_the_link_of_the_page_study_codes_no_control(
         control = f"{A}/controls/calc-negative"
         assert web.post("/step/coding-start", {"runs": [control]}).status == 400
         started = wait_job(web, web.post("/step/coding-start", {"runs": offered}))
-        assert started.summary == "1 runs opened"
+        assert started.summary == "1 run opened"
 
 
 def test_the_report_names_a_coded_control_of_an_older_study(machine_part, tmp_path):
@@ -670,7 +670,7 @@ def test_a_gate_started_by_the_step_start_a_gate_is_prepared_by_the_same_press(
             offered = re.findall(r'name="reports" value="([^"]+)"', form)
             assert offered == [f"{A}/mutation/{STEM}.toml"]
             started = wait_job(web, web.post("/step/gate-start", {"reports": offered}))
-            assert started.summary == "2 survivors in 1 reports"
+            assert started.summary == "2 survivors in 1 report"
             Clicks(web, root, walk).commit_of_result_page(started)
             assert "<h2>Next: prepare the gate again</h2>" in web.get("/study").body
             browser_gate(web, root, tmp_path / "downloads", walk)

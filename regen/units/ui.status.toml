@@ -26,6 +26,7 @@ public = [
     "study_stages",
 ]
 depends_on = [
+    "babregen_slm.ui",
     "babregen_slm.ui.project.project_modules",
 ]
 evaluations = ["tests/test_regen_eval_ui_status.py"]

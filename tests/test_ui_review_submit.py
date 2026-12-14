@@ -41,12 +41,14 @@ REL = f"{STUDY}/gate"
 STAGES = ("gate-blind", "gate-second", "gate-third")
 
 
-def sealed(tmp: Path, *, upstream: str = "tracked") -> tuple[ManyFlow, Path]:
+def sealed(
+    tmp: Path, *, upstream: str = "tracked", survivors: int = 2
+) -> tuple[ManyFlow, Path]:
     """A sealed gate of a study whose machine part is committed, with two survivors.
     `upstream` is ``tracked`` (the branch has an upstream), ``remote`` (a remote, no
     upstream) or ``none``."""
-    flow = ManyFlow(tmp, survivors=2)
-    machine_part(flow.root)
+    flow = ManyFlow(tmp, survivors=survivors)
+    machine_part(flow.root, survivors=survivors)
     bare = tmp / "upstream.git"
     if upstream == "tracked":
         flow.upstream()
@@ -182,7 +184,8 @@ def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path
     # stage; the job page offers no step of it
     one_lead(page)
     assert re.search(r"<h2>(Next|Continue): Gate</h2>", page), text(page)[:600]
-    assert "builds the blind page" in text(page) and 'class="go"' not in page
+    assert "builds the page of stage 2" in text(page) and 'class="go"' not in page
+    assert "builds the blind page" not in text(page)
 
 
 def test_line_ends_of_a_textarea_are_taken_as_the_file_that_babregen_wrote(tmp_path):

@@ -30,6 +30,7 @@ __all__ = [
     "Wide",
     "badge",
     "cell",
+    "counted",
     "editor_link",
     "esc",
     "external",
@@ -132,6 +133,11 @@ def esc(value: object) -> str:
 def cell(value: object) -> str:
     """`value` as the content of a table cell: `Html` as it is, anything else escaped."""
     return value if isinstance(value, Html) else esc(value)
+
+
+def counted(n: int, noun: str, plural: str | None = None) -> str:
+    """A count with its noun in the right number: ``1 run``, ``0 runs``, ``2 runs``."""
+    return f"{n} {noun if n == 1 else plural or noun + 's'}"
 
 
 def link(

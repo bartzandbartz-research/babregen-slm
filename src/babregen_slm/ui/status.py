@@ -40,6 +40,7 @@ from babregen.studyfacts import (
 )
 from babregen.studyplan import StudyPlan
 
+from babregen_slm.ui import html
 from babregen_slm.ui.project import below_project, plain, project_modules, unit_stem
 
 __all__ = [
@@ -260,11 +261,6 @@ class Stage:
     next: bool = False
 
 
-def _some(n: int, one: str, many: str = "") -> str:
-    """``1 run`` or ``3 runs``; `many` is the plural if it is not `one` with an s."""
-    return f"{n} {one if n == 1 else many or one + 's'}"
-
-
 def _counted(rows: list[list[str]], *words: str) -> str:
     """``3 accepted, 1 rejected``: how many results of `rows` end in each of `words`."""
     counts = [(sum(1 for r in rows if r[3].endswith(w)), w) for w in words]
@@ -344,7 +340,7 @@ def study_stages(
             )  # fmt: skip
         if not needed:
             return Stage(kind, none)
-        holds = f"not started: {_some(needed, *what)}"
+        holds = f"not started: {html.counted(needed, *what)}"
         if not recorded:
             return Stage(
                 kind, f"{holds}. It starts after the commit of the machine part"
@@ -371,12 +367,12 @@ def study_stages(
     units_done = len(per_unit)
     if part["mutation"]:
         of = (
-            f" for {units_done} of {_some(len(plan.units), 'unit')}"
+            f" for {units_done} of {html.counted(len(plan.units), 'unit')}"
             if plan and plan.units
             else ""
         )
         mutation = (
-            f"{_some(len(part['mutation']), 'report')}{of}, {_some(survivors, 'survivor')}"
+            f"{html.counted(len(part['mutation']), 'report')}{of}, {html.counted(survivors, 'survivor')}"
             + (f" ({repeated})" if repeated else "")
         )
     else:
@@ -386,12 +382,12 @@ def study_stages(
     completed = len(facts.done) + len(facts.repeated)
     if runs:
         of = f"{completed} of {planned} runs completed, " if planned else ""
-        said = f"{of}{_some(runs, 'run')}: {_counted(part['run'], 'accepted', 'rejected', 'aborted')}"
+        said = f"{of}{html.counted(runs, 'run')}: {_counted(part['run'], 'accepted', 'rejected', 'aborted')}"
     else:
         said = f"none of {planned}" if planned else "none"
     if facts.empty:
         said += (
-            f". {_some(len(facts.empty), 'directory', 'directories')} without a record, "
+            f". {html.counted(len(facts.empty), 'directory', 'directories')} without a record, "
             f"which is no result: {', '.join(facts.empty)}"
         )
     if len(facts.bases) > 1:
@@ -406,7 +402,9 @@ def study_stages(
         reproduction = "not rescored"
     else:
         reproduction = (
-            f"{kept} of {_some(needed, 'run')} rescored" if kept else "not rescored"
+            f"{kept} of {html.counted(needed, 'run')} rescored"
+            if kept
+            else "not rescored"
         )
         if facts.differ:
             reproduction += f". Not reproduced: {', '.join(facts.differ)}"
@@ -428,7 +426,7 @@ def study_stages(
         gate_none = "none needed: no mutant survived"
     elif analysed:
         gate_none = (
-            f"not known yet: {analysed} of {_some(len(units), 'unit')} have a mutation "
+            f"not known yet: {analysed} of {html.counted(len(units), 'unit')} have a mutation "
             "report"
         )
     else:
@@ -461,7 +459,7 @@ def study_stages(
         Stage("reproduction", reproduction, rescore, "/step/rescore"),
         Stage(
             "commit of the machine part",
-            f"not committed: {_some(changed, 'file')}" if changed else "nothing to commit",
+            f"not committed: {html.counted(changed, 'file')}" if changed else "nothing to commit",
             "commit the machine part" if changed and facts.closed else "", "/study/commit",
         ),
         reviewed("gate", survivors, ("survivor", ""), gate_none),
@@ -564,11 +562,11 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
                 continue
             facts = []
             if s.survivors is not None:
-                facts.append(f"{s.survivors} survivors")
+                facts.append(html.counted(s.survivors, "survivor"))
             if s.drawn is not None:
                 facts.append(f"{s.drawn} drawn")
             if s.runs is not None:
-                facts.append(f"{s.runs} runs")
+                facts.append(html.counted(s.runs, "run"))
             if s.proposals is not None:
                 facts.append("a proposal is present" if s.proposals else "no proposal")
             if s.proposals_pass is not None:

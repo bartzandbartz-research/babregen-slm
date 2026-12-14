@@ -460,6 +460,11 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
             time.sleep(0.02)
         session = desk.session
         assert session is not None and session.process.poll() is None
+        # the fake writes to its standard error at its start: wait for that line, so that
+        # the stop below does not come before it
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not (log.is_file() and log.read_text()):
+            time.sleep(0.02)
         # the press of the gate stops pi first
         started = wait_job(web, web.post("/step/gate-start", {"reports": report}))
         ok(started)

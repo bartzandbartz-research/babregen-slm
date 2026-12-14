@@ -407,12 +407,15 @@ class Repository:
             progress, or git that cannot be run); ``""`` with a branch.
         upstream (str | None): The upstream of the branch, if it has one.
         person (str): ``git config user.name``; ``""`` if none is set.
+        remotes (tuple[str, ...]): The names of the remotes of the project; empty if it
+            has none.
     """
 
     branch: str
     problem: str
     upstream: str | None
     person: str
+    remotes: tuple[str, ...] = ()
 
 
 def repository(root: Path) -> Repository:
@@ -426,9 +429,10 @@ def repository(root: Path) -> Repository:
     try:
         upstream = _upstream(root) if branch else None
         person = _text(root, "config", "--get", "user.name") or ""
+        remotes = tuple((_text(root, "remote") or "").split())
     except ConfigurationError as exc:
         return Repository(branch, problem or str(exc), None, "")
-    return Repository(branch, problem, upstream, person)
+    return Repository(branch, problem, upstream, person, remotes)
 
 
 def _mask(rel: str) -> str:
@@ -550,11 +554,18 @@ def run_plan(root: Path, plan: Plan, offered: str) -> Outcome:
             f"committed {head[:12]}, but the commit is not as shown: {problems}. "
             "Nothing was undone; look at the commit in a terminal."
         )
+    shown = tuple(p for p in paths if "sealed" not in PurePosixPath(p).parts)
+    held = len(paths) - len(shown)
+    kept = (
+        f" The commit also took in {held} {html.counted(held, 'file')} below sealed/."
+        if held
+        else ""
+    )
     return Outcome(
         "ok",
         f"committed {head[:12]}",
-        message=f"{plan.message} ({head[:12]}) on {plan.branch}.",
-        files=tuple(p for p in paths if "sealed" not in PurePosixPath(p).parts),
+        message=f"{plan.message} ({head[:12]}) on {plan.branch}.{kept}",
+        files=shown,
         next=({"text": "Back to the study", "href": "/study"},),
     )
 
@@ -855,7 +866,9 @@ def commit_block(request: Request, plan: Plan, action: str, root: Path) -> str:
         [html.editor_link(root / f, text=f), h[:16] + "..."] for f, h in shown
     ]
     if held:
-        rows.append([f"{held} files below sealed/", "held back, not displayed"])
+        rows.append(
+            [f"{html.counted(held, 'file')} below sealed/", "held back, not displayed"]
+        )
     upstream = (
         f"{plan.branch} -> {plan.upstream}"
         if plan.upstream

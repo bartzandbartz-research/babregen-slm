@@ -34,7 +34,7 @@ from babregen.spec import RegenSpec, module_path
 from babregen.studyplan import Control, StudyPlan, UiConfig
 
 from babregen_slm.preflight import generator_gap, scan_home_leaks, setup_hash_gap
-from babregen_slm.ui import agents, freeze, status
+from babregen_slm.ui import agents, freeze, html, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
@@ -205,6 +205,8 @@ class Action:
         also (tuple[tuple[str, str], ...]): More links, as text and address, for a state
             that has two ways on.
         subject (str): What a stopped action is about.
+        new_tab (bool): Whether the link opens in a tab of its own: the rating page, which a
+            person rates while this page stays as it is.
         post (str): The address that a button of the page posts to, with the token only, in the
             place of the link: the build of a review page, which the page Study takes in one
             press; ``""`` if the action has no such button.
@@ -222,6 +224,7 @@ class Action:
     subject: str = ""
     after: str = ""
     post: str = ""
+    new_tab: bool = False
 
 
 def _step(name: str, **values: object) -> str:
@@ -1193,7 +1196,7 @@ def next_action(
         return Action(
             "reproduction",
             (
-                f"score the {left} runs again that have no copy yet"
+                f"score the {html.counted(left, 'run')} again that have no copy yet"
                 if facts.kept
                 else "score every final candidate again"
             ),
