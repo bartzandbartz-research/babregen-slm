@@ -31,8 +31,15 @@ interface reads the model files below `~/.lmstudio/models` and asks the server a
 
 ## Install {#sec-gs-install}
 
-The package is private and not on PyPI. The classifier `Private :: Do Not Upload` in
-`pyproject.toml` guards against an upload. Clone the repository:
+The package is on PyPI. Install it into an environment with Python 3.13 or newer:
+
+```bash
+uv pip install babregen-slm
+babregen-slm --version
+```
+
+The installer takes babregen from PyPI as well. To run unreleased code, clone the
+repository instead:
 
 ```bash
 git clone git@maans04.gm.fh-koeln.de:bartzbeielstein/babregen-slm.git

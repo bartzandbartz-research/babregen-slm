@@ -3,8 +3,11 @@
 The graphical interface of [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/) in the
 browser, with a small local language model as coach.
 
-The repository is private and the package is not on PyPI. The classifier
-`Private :: Do Not Upload` in `pyproject.toml` guards against an upload.
+The package is on PyPI and needs Python 3.13 or newer:
+
+```bash
+uv pip install babregen-slm
+```
 
 ## Roles
 

@@ -6,11 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
 ### Added
 - The page "Tutorial: a study on spanregen, from zero" (`docs/tutorial-spanregen.qmd`) walks a whole study on the example project `spanregen`, whose four units build on each other, from an empty directory to the report. It names every command and every press, the counts and the times of a walk of 2026-12-15, and a table of what can go wrong. The examples are cloned at the tag `babregen-v0.16.0-spanregen`.
 
 ### Fixed
 - Two messages of `babregen-slm start --example` named the command `babregen-slm start --root DIR`, which the parser refuses. They name `babregen-slm --root DIR start`: the option stands before the command (`start._example`).
+
+### Changed
+- The package goes to PyPI. The classifier `Private :: Do Not Upload` is removed, the repository is public, and the pages install the package with `uv pip install babregen-slm` (`README.md`, `index.qmd`, `docs/getting-started.qmd`, `docs/study.qmd`, `docs/tutorial.qmd`). `docs/releasing.qmd` describes a release on PyPI. The link to the issues is removed from `[project.urls]`.
 
 ## [0.5.1] - 2026-12-14
 

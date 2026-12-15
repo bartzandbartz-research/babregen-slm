@@ -1,22 +1,11 @@
 ---
 title: "Hosting and publishing"
-subtitle: "The guards of a private repository, the upload of this site, and a checklist for a public release"
+subtitle: "The upload of this site, the corpus of the coach, and a release on PyPI"
 ---
 
-This page covers three things: what keeps the package private, how this site is built and
-uploaded to `{{< var site_url >}}`, and what a public release would need.
-
-## What keeps the package private
-
-The repository at `{{< var repo_url >}}` is private. `pyproject.toml` carries the classifier
-`Private :: Do Not Upload`:
-
-```toml
-"Private :: Do Not Upload",
-```
-
-PyPI and TestPyPI reject an upload that carries this classifier. A local build with
-`make build` is not affected.
+This page covers three things: how this site is built and uploaded to
+`{{< var site_url >}}`, how the corpus of the coach is rebuilt, and how a release goes to
+PyPI. The repository at `{{< var repo_url >}}` is public.
 
 ## Build and upload this site
 
@@ -64,17 +53,15 @@ make corpus BABREGEN_SRC=../babregen/src
 `BABREGEN_SRC` names the checkout of babregen, which holds its pages. For a release, the version is set first, then `make corpus` runs, and then
 `make verify`.
 
-## A public release, later
+## A release on PyPI
 
-These steps are taken only after the decision to publish the package.
+1. Set the version in `pyproject.toml` and move the entries of `[Unreleased]` in
+   `CHANGELOG.md` under it.
+2. Build the corpus and verify: `make corpus BABREGEN_SRC=../babregen/src`, then
+   `make verify`.
+3. Commit, tag the release (`vX.Y.Z`), and push the commit and the tag.
+4. Build with `make build` and upload `dist/*` with `uv publish` or `twine upload`. The
+   token lives in `~/.pypirc` or in `UV_PUBLISH_TOKEN` and is never committed.
+5. Upload this site with `make doc-publish`.
 
-1. Check the content and the history of the repository for private notes and paths.
-2. Remove the classifier `Private :: Do Not Upload` from `pyproject.toml`.
-3. Remove the sentences on the private state from `README.md`, `index.qmd` and
-   `docs/getting-started.qmd`, and state the install command of the release there.
-4. Make sure that the dependency can be installed where this package is published. The
-   package needs babregen 0.16.0 or later.
-5. Set the visibility of the repository to public.
-6. Tag the release and push the tag.
-7. Build with `make build`, rehearse the upload on TestPyPI, and then publish. A token is
-   never committed.
+A version on PyPI cannot be uploaded twice, not even after it was deleted.

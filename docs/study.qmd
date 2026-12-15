@@ -75,7 +75,7 @@ go on. So the interface is installed into the environment of the project:
 
 ```bash
 cd my-project
-uv add --dev "babregen-slm @ git+ssh://git@maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm.git"
+uv add --dev babregen-slm
 uv run babregen --version
 uv run babregen-slm --version
 git commit -m "chore: the interface of the study" pyproject.toml uv.lock

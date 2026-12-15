@@ -1,12 +1,12 @@
 [project]
 name = "babregen-slm"
-version = "0.5.1"
+version = "0.6.0"
 description = "The graphical interface of babregen, with a small local language model as coach"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [
-    { name = "bartzbeielstein", email = "32470350+bartzbeielstein@users.noreply.github.com" },
+    { name = "bartzbeielstein", email = "bartzbeielstein@gmail.com" },
 ]
 keywords = [
     "babregen",
@@ -17,9 +17,6 @@ keywords = [
     "reproducibility",
 ]
 classifiers = [
-    # Safety rail while the repository is private; PyPI rejects uploads carrying this
-    # classifier. Remove it only when ready to publish the first public release.
-    "Private :: Do Not Upload",
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Environment :: Web Environment",
@@ -41,7 +38,6 @@ dependencies = ["babregen>=0.16.0"]
 [project.urls]
 Homepage = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
 Repository = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
-Issues = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/issues"
 Documentation = "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
 Changelog = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/blob/main/CHANGELOG.md"
 
