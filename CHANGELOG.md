@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
 ### Fixed
 - The result page of a run shows the skipped counts. The rule `accept/2` of babregen 0.17.0 rejects a run in which an evaluation was skipped, and such a run appeared as rejected with no failure and no error. The table "Attempts" has the column `skipped`, and the table "Final module" the column `unit_tests_skipped`. A run record of an older release has no such count, and its cell is empty (`ui/results.py`).
 
