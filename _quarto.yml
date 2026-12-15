@@ -46,6 +46,8 @@ website:
         file: docs/getting-started.qmd
       - text: "Tutorial: the example study in the interface"
         file: docs/tutorial.qmd
+      - text: "Tutorial: a study on spanregen, from zero"
+        file: docs/tutorial-spanregen.qmd
       - text: "A study of your own project"
         file: docs/study.qmd
       - text: "The interface"

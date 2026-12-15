@@ -4,7 +4,9 @@ subtitle: "The install, one command, what the terminal asks, and a first look at
 ---
 
 This page leads from a checkout to the first page in the browser. The
-[tutorial](tutorial.qmd) then walks the example study press by press.
+[tutorial](tutorial.qmd) then walks the example study press by press. The
+[tutorial on spanregen](tutorial-spanregen.qmd) starts from zero and has every command on
+one page.
 [A study of your own project](study.qmd) does the same for another project.
 [The interface](interface.qmd) is the reference of the pages. The
 [reference](reference.qmd) lists the options of every command.

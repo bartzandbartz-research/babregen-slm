@@ -49,6 +49,8 @@ and which commit and push it ends with.
 - [Getting started](docs/getting-started.qmd): the install, `babregen-slm start --example`,
   what the terminal asks, and a first look at the setup page.
 - [Tutorial](docs/tutorial.qmd): the example study on `mathregen`, press by press.
+- [Tutorial on spanregen](docs/tutorial-spanregen.qmd): a study on four units that build on
+  each other, from zero.
 - [A study of your own project](docs/study.qmd): the same walk for another project, and
   what is committed and pushed when.
 - [The interface](docs/interface.qmd): the reference of the pages, the guards of the

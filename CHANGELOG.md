@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- The page "Tutorial: a study on spanregen, from zero" (`docs/tutorial-spanregen.qmd`) walks a whole study on the example project `spanregen`, whose four units build on each other, from an empty directory to the report. It names every command and every press, the counts and the times of a walk of 2026-12-15, and a table of what can go wrong. The examples are cloned at the tag `babregen-v0.16.0-spanregen`.
+
+### Fixed
+- Two messages of `babregen-slm start --example` named the command `babregen-slm start --root DIR`, which the parser refuses. They name `babregen-slm --root DIR start`: the option stands before the command (`start._example`).
+
 ## [0.5.1] - 2026-12-14
 
 ### Fixed

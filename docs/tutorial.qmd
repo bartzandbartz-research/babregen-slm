@@ -453,6 +453,8 @@ configuration directory of your user. Each approval is bound to the project.
 
 ## Where to go on
 
+- [The tutorial on spanregen](tutorial-spanregen.qmd) walks a project of four units that
+  build on each other, from an empty directory, with every command on one page.
 - [A study of your own project](study.qmd) says what a project needs for the same walk and
   what is committed and pushed when.
 - [The interface](interface.qmd) describes every page, the guards of the server, and the

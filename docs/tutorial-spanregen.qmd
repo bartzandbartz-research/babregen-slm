@@ -1,0 +1,476 @@
+---
+title: "Tutorial: a study on spanregen, from zero"
+subtitle: "Four units that build on each other, from an empty directory to the report, with every command and every press"
+---
+
+This page walks through a whole study with the interface, on the example project
+`spanregen`. It starts with nothing but the tools and ends with a report. It stands alone:
+every command and every press is on this page. [The tutorial on mathregen](tutorial.qmd)
+walks a simpler project and says more about each page.
+
+The walk was done on 2026-12-15 with babregen 0.16.0, babregen-slm 0.5.1, and the model
+Qwen4-35B-A3B. The numbers of this page are those of that day. The runs of a model differ
+from day to day, so your counts of accepted and rejected runs can differ.
+
+No file is typed in an editor. Every file of the study is written by a press or copied
+from a template.
+
+## What the project is {#sec-span-project}
+
+`spanregen` stores sets of integers as spans. A span is a closed interval, so `Span(1, 3)`
+holds 1, 2, and 3. The package has four units:
+
+| unit | public names | builds on |
+|:--|:--|:--|
+| `spanregen.span` | `Span(lo, hi)` | nothing |
+| `spanregen.spanset` | `normalize(spans)` | `span` |
+| `spanregen.algebra` | `union`, `intersection`, `difference` | `span`, `spanset` |
+| `spanregen.notation` | `parse(text)`, `render(spans)` | `span`, `spanset` |
+
+: The units of `spanregen`. {#tbl-span-units}
+
+This is what is new against `mathregen`, whose two units are independent. A model that
+writes `algebra` again is given a bundle of text. The bundle holds the intent of the unit,
+its public contract, and its durable evaluations. For the two units that `algebra` builds
+on, the bundle has the section "Contracts of dependencies": the signatures and the
+docstrings of `span` and `spanset`, without the bodies. The model sees what it may call and
+not how it is written. No other file is passed.
+
+The study asks one question for each unit: does the model, given the bundle alone, write a
+module that passes the durable evaluations?
+
+## The plan of the study {#sec-span-plan}
+
+The project brings the templates of a study in `templates/study/`. They name:
+
+- 8 controls: for each unit the module of the tag, which must be accepted, and its
+  docstring alone, which must be rejected,
+- the mutation analysis of the four units,
+- one canary run,
+- 21 runs: the seeds 1 to 5 for each unit, and seed 1 of `span` a second time.
+
+The interface writes the protocol record and the plan from these templates. You approve
+the protocol once, before the first run.
+
+## What is needed {#sec-span-needs}
+
+| tool | check | what it should print |
+|:--|:--|:--|
+| git | `git --version` | a version number |
+| uv | `uv --version` | a version number |
+| LM Studio with its command `lms` | `lms ls` | the models on your disk |
+| babregen-slm | `babregen-slm --version` | 0.5.1 or newer |
+
+: The tools and how to check each. {#tbl-span-tools}
+
+[Getting started](getting-started.qmd#sec-gs-install) shows how babregen-slm is installed
+and how it runs from two source checkouts. Part 1 of
+[the setup page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html)
+shows how the model is fetched.
+
+The study needs the model Qwen4-35B-A3B, a file of about 37 GB, and as much free memory.
+
+## Step 1: load the model {#sec-span-model}
+
+Look at what LM Studio has loaded:
+
+```bash
+lms ps
+```
+
+The study needs exactly one row: the model `qwen4-35b-a3b` with `CONTEXT` 32768 and
+`PARALLEL` 1. If the row is there, go on with step 2. If the list is empty, load the model
+and start the server:
+
+```bash
+lms load qwen4-35b-a3b --context-length 32768 --parallel 1
+lms server start
+lms ps
+```
+
+The last command must show the row.
+
+| you see | do this |
+|:--|:--|
+| another model in the list | `lms unload` with its identifier, then load as above |
+| the model with another context length | unload it, then load as above |
+| a row `qwen4-35b-a3b:2` | the model was loaded twice. Unload the second copy |
+| `lms load` does not know the name | `lms ls` lists the identifiers on your disk |
+
+: What `lms ps` can show. {#tbl-span-lms}
+
+## Step 2: fetch the project {#sec-span-fetch}
+
+Begin in a new directory. The examples are cloned at a tag, so that the study starts from
+a state that was checked against babregen 0.16.0:
+
+```bash
+mkdir ~/regen-span
+cd ~/regen-span
+git clone --branch babregen-v0.16.0-spanregen https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
+cd babregen-examples/spanregen
+uv sync
+```
+
+git says that the head is detached. That is expected: a tag is no branch. The interface
+creates the branch of the study in step 4. `uv sync` creates the environment of the project
+in `.venv`, with babregen 0.16.0.
+
+Check the project before the interface touches it:
+
+```bash
+uv run babregen check --strict
+```
+
+It prints `regen check: 4 units, 0 errors, 0 warnings`.
+
+## Step 3: start the interface {#sec-span-start}
+
+Start in the directory of the project:
+
+```bash
+cd ~/regen-span/babregen-examples/spanregen
+babregen-slm start
+```
+
+The command prints one `ok` line each for git, uv, babregen, and the project, and the
+address of the interface. It serves on `127.0.0.1` only and opens the setup page in the
+browser. Leave this terminal open. Ctrl-C stops the server.
+
+| you see | do this |
+|:--|:--|
+| "is no babregen project" | you are not in `spanregen`. Change to the directory above |
+| "uv.lock of the project pins babregen" with another number | the interface runs another babregen than the project. Use babregen 0.16.0 |
+| an error that names the port | another interface runs on it. Stop that one, or add `--port 8770` |
+
+: What the start can say. {#tbl-span-start}
+
+From two source checkouts the start is a short script. It stops before anything runs if a
+checkout differs from its release:
+
+```bash
+set -e
+B=$HOME/workspace/babregen
+M=$HOME/workspace/babregen-slm
+git -C "$B" diff --quiet v0.16.0 -- src
+git -C "$M" diff --quiet v0.5.1 -- src
+cd "$HOME/regen-span/babregen-examples/spanregen"
+export PYTHONPATH=$M/src:$B/src
+exec "$B/.venv/bin/python" -m babregen_slm start
+```
+
+Save it as a file and run it with `sh`.
+
+## Step 4: the setup page and the freeze {#sec-span-setup}
+
+The table "What the interface found" shows what the interface read. It changed nothing.
+Check these rows:
+
+| row | what it should say |
+|:--|:--|
+| project | the path of `spanregen`, "detached head" |
+| person | your name, from `git config user.name` |
+| package under study | spanregen, 4 modules |
+| model server | `qwen4-35b-a3b`, context length 32768 |
+
+: The rows to check before the freeze. {#tbl-span-rows}
+
+If the row "person" is empty, set your name with `git config --global user.name`, followed
+by the name, and reload the page. If the row "model server" says that the server does not
+answer, go back to step 1 and press "Check again".
+
+Below the table stands the block "Next". Its heading names the press that it offers now.
+A line below the heading names the three steps of the freeze in their order.
+
+### Press 1: Create the branch study {#sec-span-branch}
+
+The heading reads "Next: Create the branch study". Press the button. It runs
+`git switch -c study` and writes nothing else. The page comes back with the line "Last
+press: now on the branch study."
+
+### Press 2: Hash the model file {#sec-span-hash}
+
+The heading reads "Next: Hash the model file". The block lists the model files on your
+disk, with the file of the loaded model chosen. Press "Hash the model file and write
+model-sha256.txt". The press reads the whole file, which took under a minute for 37 GB on
+the tested machine. It writes `regen/runs/study/setup/model-sha256.txt` and nothing else.
+
+The page comes back with "Last press: regen/runs/study/setup/model-sha256.txt written" and
+the first digits of the hash.
+
+### Press 3: Freeze the study {#sec-span-freeze}
+
+The heading reads "Next: Freeze the study". The block now shows everything that the freeze
+writes, before any press: the record with its title, your name as the approver, the model,
+and the hash, then the decision text, the generator of the plan, and the six files of the
+commit.
+
+Read the section "The decision text that you approve". It is the protocol of the study in
+thirteen clauses. Clause (2) names the four units. Clause (8) names the 21 runs. The press
+approves the text in your name.
+
+Then press "Freeze the study as", followed by your name. The press copies three template
+files, writes the record and the plan, runs the strict check, makes one commit with the
+message `study: protocol my-study and plan`, and sets the tag `my-study-v1` on it. It
+pushes nothing.
+
+### The push, which you can leave out {#sec-span-push}
+
+The result page of the freeze has the quiet block "Optional: publish the branch" with the
+button "Push the branch and the tag my-study-v1 to origin". The remote of your clone is the
+examples repository, where you may not push. Leave this press out. The study then stays on
+your machine. Every later part says that it does not push because `study` has no
+upstream.
+
+If you want the pushes, give the clone a remote of your own before step 3.
+
+### Approve the three agent commands {#sec-span-approve}
+
+The freeze copied `regen/agents.toml`. It holds three commands that let the model write
+proposals: `gate-propose`, `coding-propose`, and `coding-check`. A command of a repository
+runs only after a person approved it, and the browser cannot approve one. The setup table
+now has the row "agents" with the state `missing`.
+
+1. Stop the server with Ctrl-C in the terminal.
+2. Start it again:
+
+```bash
+cd ~/regen-span/babregen-examples/spanregen
+babregen-slm start
+```
+
+3. For each of the three commands the terminal shows the role, the program, the time
+   limit, and every argument. It asks `Approve this command for this project? [y/N]`.
+   Type `y` three times.
+
+The row "agents" of the setup page now has the state `ok` with the word "approved". Every
+row of the table is `ok`. The row "plan" says "The plan has 8 controls, 4 units and 5
+seeds. It asks for 21 completed runs."
+
+You decide for each command. An agent command runs with your rights, without a sandbox.
+
+## Step 5: the page "Study" {#sec-span-study}
+
+Open "Study" in the bar. The page lists the seven parts: Prepare, Calibrate, Run,
+Reproduce, Gate, Coding, and Report. Below the list stands one block with one filled
+button, the press of the part that is next. A part never goes on into the next part by
+itself.
+
+While a part runs, the page reloads itself and names the step that runs. During the first
+three parts the bar reads "waits for the commit of Reproduce", followed by a count that
+grows. That is expected: these parts commit nothing.
+
+### Prepare {#sec-span-prepare}
+
+Press "Prepare". It runs the test suite of the project, writes
+`regen/runs/study/setup/pytest.log`, and compares the hash of the model file with the hash
+of the plan. It took a few seconds.
+
+### Calibrate {#sec-span-calibrate}
+
+Press "Calibrate". It has four steps:
+
+1. It writes the eight candidates of the controls from the package.
+2. It scores them. Four must be accepted and four rejected.
+3. It runs the mutation analysis of the four units.
+4. It runs the canary, which shows that the model server answers as the plan says.
+
+The part took about half a minute. On the tested day all eight controls came out as
+expected, and the mutation analysis gave these counts:
+
+| unit | mutants | killed | survived |
+|:--|--:|--:|--:|
+| `spanregen.span` | 20 | 19 | 1 |
+| `spanregen.spanset` | 14 | 13 | 1 |
+| `spanregen.algebra` | 27 | 26 | 1 |
+| `spanregen.notation` | 14 | 14 | 0 |
+
+: The mutation analysis of the four units with babregen 0.16.0. {#tbl-span-mutation}
+
+A mutant is a copy of a module with one small fault. A killed mutant was caught by the
+durable evaluations. A survivor was not. The three survivors are what you rate in the
+gate.
+
+If a control comes out against its expectation, the part stops and no run starts. You
+decide nothing in this part.
+
+### Run {#sec-span-run}
+
+Press "Run". It starts the 21 runs one after the other and counts them, as in "Run: 8 of
+21". The order follows the plan: `span`, then `spanset`, then `algebra`, then `notation`,
+and the repetition of `span` last. Each run takes its options from the plan. Nothing is
+typed.
+
+A run gives the model up to three attempts. It ends accepted or rejected. Both are
+results. On the tested day the part took 19 minutes. A run took between 28 and 91
+seconds:
+
+| unit | runs | accepted | rejected |
+|:--|--:|--:|--:|
+| `spanregen.span` | 6 | 6 | 0 |
+| `spanregen.spanset` | 5 | 3 | 2 |
+| `spanregen.algebra` | 5 | 3 | 2 |
+| `spanregen.notation` | 5 | 5 | 0 |
+| all | 21 | 17 | 4 |
+
+: The runs of the tested day. {#tbl-span-runs}
+
+"Stop after this step" ends the part after the run that runs now. After Ctrl-C and a new
+start the page offers "Continue: Run" and goes on with the first run that is missing. A
+completed run is never repeated.
+
+### Reproduce {#sec-span-reproduce}
+
+Press "Reproduce". It scores every final candidate again, replaces your home directory in
+the logs, runs the strict check, and commits the files of the machine part. It calls no
+model and took 20 seconds. The commit held 383 files. All 21 runs were reproduced.
+
+This is the first commit after the freeze. The bar goes back to "not committed: 0".
+
+### Gate {#sec-span-gate}
+
+Three mutants survived, so the study has a gate. Each survivor gets one verdict from you.
+
+Press "Gate". It prepares the gate with `babregen gate prepare`: the model writes two
+proposals for each survivor. babregen seals them. The preparation took 5 minutes. Then
+the part commits the seal and builds the blind page. Its job page shows counts only.
+
+Do not open anything below `regen/runs/study/gate/sealed/` before the last rating is taken
+in. The first rating is blind on purpose.
+
+The rating has three stages:
+
+1. Follow the link that begins with "Rate the survivors (stage 1". The rating page "Gate,
+   stage 1 of 3: blind" opens in a tab of its own, with your name filled in. For each survivor it shows
+   the source and the change. Choose a verdict, give a reason in one line, and save the
+   rating. After the third survivor press "Submit the answers". The one press takes the
+   rating in and commits it.
+2. Go back to the page "Study" and press "Continue: Gate". It builds the page of the
+   second stage, which shows the proposals. Rate the three survivors again and submit as
+   before.
+3. Press "Continue: Gate" once more. The third stage shows the mutants that the gate drew
+   for it. On the tested day that was one mutant. Rate and submit.
+
+The verdict has three values: `equivalent`, `gap`, and `output`. The report explains two of
+them. An equivalent mutant cannot be detected by any evaluation through the public names. A
+gap means that a promise is not guarded, so that an accepted rebuild may break it. On the
+tested day the verdicts were `equivalent` for the survivor of `span` and `gap` for those of
+`spanset` and `algebra`.
+
+From the start of the gate until its last rating, the panel of the coach says that a gate
+is blinded and takes no question.
+
+### Coding {#sec-span-coding}
+
+Four runs were rejected, so the study has a coding. Each rejected run gets a category that
+says why it failed. With no rejected run the list shows "Coding: not needed" and Report is
+next.
+
+Your own answers come first, so that no proposal can shape them:
+
+1. Press "Coding". It opens the coding of the four runs and builds the page of your own
+   answers.
+2. Follow the link "Code the rejected runs (own answers)". The page begins with the
+   categories, the rules, and the procedure. For each run it shows the failing evaluations
+   and the files with line numbers. Answer the four questions of a run: the category, your
+   confidence, whether the gap report names the dominant cause, and a reason in one line.
+   Save each answer. After the fourth run press "Submit the answers".
+3. Press "Continue: Coding". The model writes a proposal for each run, a second request
+   checks every quotation of it. babregen checks them once more. This took 10 minutes.
+   Then the page of the final answers is built.
+4. Follow the link "Code the rejected runs (final answers)". For each run the page shows
+   your own answer and the proposal of the model. Give the final category, the final
+   confidence, and a reason, and submit.
+
+The page offers five categories: missing knowledge, ambiguous knowledge, generator error,
+harness error, and byte-level pinning. On the tested day three runs were coded as a
+generator error and one as ambiguous knowledge, which means that the records allow two
+readings.
+
+### Report {#sec-span-report}
+
+Press "Report". It writes `REPORT.md`, `REPORT.html`, and the figures, and commits them.
+It took a second. The page then says "Done: the study is finished".
+
+Open the first link of that block. It shows `regen/runs/study/REPORT.html` in a tab of its
+own. The report has a section for each part of this page: the controls, the mutation
+analysis, the runs and their reproduction, the gate, and the coding. Two more sections
+close it:
+
+- "Deviations" lists what the files show against the protocol. Here it names the second
+  run of `span` with seed 1, which clause (8) of the protocol plans.
+- "Recommendations" lists where a change is due, each from a fixed rule. A gap of the gate
+  points to the unit record and the evaluations of its unit. The tool acts on none of
+  them.
+
+## What the study says {#sec-span-reading}
+
+The two units with rejected runs, `spanset` and `algebra`, are also the two with a gap in
+the gate. A gap means that a promise of the unit is not guarded by an evaluation. The
+report names the files where the promise would be written down. It does not say that the
+gaps caused the rejections.
+
+A study of five seeds is small. It shows that the walk works on units that build on each
+other. A claim about the model needs more seeds, which is one number in
+`templates/study/plan.toml` before the freeze.
+
+## How long it takes {#sec-span-time}
+
+The walk of 2026-12-15 took 63 minutes from the first press to the report, on a machine
+with the model in memory:
+
+| part | time |
+|:--|:--|
+| the three presses of the freeze | 1 minute |
+| Prepare and Calibrate | 1 minute |
+| Run, 21 runs | 19 minutes |
+| Reproduce | 20 seconds |
+| Gate: preparation by the model | 5 minutes |
+| Gate: three ratings by the person | 12 minutes |
+| Coding: proposals and checks by the model | 10 minutes |
+| Coding: two rounds of answers by the person | 14 minutes |
+| Report | 1 second |
+
+: The times of the tested walk. {#tbl-span-times}
+
+Another model or machine gives other times.
+
+## If something goes wrong {#sec-span-wrong}
+
+| you see | what it means | do this |
+|:--|:--|:--|
+| the block says that the freeze waits for the model server | no model, two models, or another context length | step 1, then reload the page |
+| a part reads "Stop" and names an agent | the command is not approved | Ctrl-C, `babregen-slm start`, approve on the terminal |
+| a run ends "aborted" | the model server did not answer in time | press "Continue: Run". It runs the same seed again |
+| a press is refused after a long wait | the state changed since the page was shown | reload the page and read it again |
+| a job page shows "failed" | one step did not end well | press "Explain this failure" in the panel of the coach |
+
+: What can go wrong and the way on. {#tbl-span-wrong}
+
+The panel of the coach stands beside every page. "Explain this step" asks about the next
+action without typing. The coach explains and decides nothing.
+
+If something happens that the protocol does not say, write it down when it occurs. The
+link "Write down a deviation" of the panel opens a form that appends one block to
+`regen/runs/study/deviations.toml`.
+
+## Clean up {#sec-span-clean}
+
+Stop the server with Ctrl-C. Free the memory of the model:
+
+```bash
+lms unload qwen4-35b-a3b
+```
+
+The study is one directory. Removing it removes the study:
+
+```bash
+rm -rf ~/regen-span
+```
+
+## Where to go on {#sec-span-next}
+
+- [The tutorial on mathregen](tutorial.qmd) says more about each page and each press.
+- [A study of your own project](study.qmd) says what a project needs for the same walk.
+- [The interface](interface.qmd) is the reference of the pages.
+- [The coach](coach.qmd) describes what the model is given and when it is not asked.
