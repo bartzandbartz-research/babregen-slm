@@ -208,7 +208,8 @@ def _example(console: Console, target: Path) -> Path:
     if target.exists():
         raise ConfigurationError(
             f"{target} exists already, and nothing is overwritten or deleted: name "
-            "another directory with --example DIR, or start your project with --root."
+            "another directory with --example DIR, or start your project with "
+            "`babregen-slm --root DIR start`."
         )
     project = target / EXAMPLE_PROJECT
     tag = f"babregen-v{version}"
@@ -217,7 +218,7 @@ def _example(console: Console, target: Path) -> Path:
     _confirm_commands(
         console,
         [(clone, Path.cwd()), (["uv", "sync"], project)],
-        f"then run babregen-slm start --root {project}",
+        f"then run babregen-slm --root {project} start",
     )
     return project
 

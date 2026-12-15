@@ -351,6 +351,26 @@ def test_example_without_a_terminal_names_the_commands_and_runs_none(
     assert "not a terminal" in io.err and not target.exists() and served == []
 
 
+def test_the_commands_that_the_example_names_are_ones_the_parser_takes(
+    tmp_path, served, monkeypatch, capsys
+):
+    """``--root`` stands before the command. A message that puts it after ``start`` names
+    a command that the parser refuses."""
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    target = tmp_path / "examples"
+    assert main(["--root", str(tmp_path), "start", "--example", str(target)]) == 2
+    io = capsys.readouterr()
+    said = io.out + io.err
+    assert "start --root" not in said
+    assert f"babregen-slm --root {target / 'mathregen'} start" in said
+    args = build_parser().parse_args(["--root", str(target / "mathregen"), "start"])
+    assert args.root == str(target / "mathregen")
+    target.mkdir()
+    assert main(["start", "--example", str(target)]) == 2
+    again = capsys.readouterr().err
+    assert "babregen-slm --root DIR start" in again and served == []
+
+
 def test_example_defaults_to_the_directory_babregen_examples():
     args = build_parser().parse_args(["start", "--example"])
     assert args.example == "babregen-examples"
