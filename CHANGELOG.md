@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-14
+
 ### Fixed
 - The heading of the block of the freeze names the press that it offers: "Next: Create the branch study", "Next: Hash the model file", or "Next: Freeze the study". A line below it names the steps of the freeze in their order (`freeze_pages.STEPS`, `freeze_pages._wrap`). The anchor `#freeze` and the links to it stay.
 - The git commands that write, commit, tag, and push run with `LC_ALL=C` and `LANGUAGE=C`, so a failed push says its reason in English on a machine with another language (`commit._env`, the one environment of `commit._git`). The rest of the environment stays. The read-only git calls of babregen (`babregen._git.run`) keep the language of the machine.
