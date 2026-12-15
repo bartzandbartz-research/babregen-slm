@@ -126,13 +126,16 @@ scope = "the results of the long steps"
 invariant = """
 The result page shows tables read from the files that the command wrote: the mutation report with killed
 of planted and the survivors with their diffs, and for score and local the attempts, the final module, the
-accepted verdict or the reason of the abort; it lists the written files for the commit button. An exit
+accepted verdict or the reason of the abort; it lists the written files for the commit button.
+The attempts and the final module show the skipped counts that babregen 0.17.0 records, for
+which its rule accept/2 rejects a run; a run record without them has an empty cell. An exit
 code 1 is a result. The commands run to the end in a project that lies below the top of its repository."""
 reason = """
 A result must not depend on terminal text, and it must be found again from the files after a restart."""
 evaluations = [
     "test_the_mutation_report_becomes_tables_and_diffs",
     "test_a_run_becomes_tables_and_lists_every_file_it_wrote",
+    "test_a_run_rejected_for_a_skipped_evaluation_shows_the_count",
     "test_an_aborted_local_run_says_why_and_only_new_directories_count",
     "test_a_run_with_more_files_than_the_commit_button_handles_lists_none_and_says_so",
     "test_a_job_without_listed_files_offers_no_commit_button",

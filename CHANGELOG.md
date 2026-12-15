@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- The result page of a run shows the skipped counts. The rule `accept/2` of babregen 0.17.0 rejects a run in which an evaluation was skipped, and such a run appeared as rejected with no failure and no error. The table "Attempts" has the column `skipped`, and the table "Final module" the column `unit_tests_skipped`. A run record of an older release has no such count, and its cell is empty (`ui/results.py`).
+
 ### Changed
 - The two tutorials name the current releases. "Tutorial: a study on spanregen, from zero" installs babregen-slm 0.6.0 from PyPI into an environment of its own, clones the examples at the tag `babregen-v0.17.0`, and starts the interface from that environment. Its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1, and the page says so. The start scripts of both tutorials check the checkouts against `v0.17.0` and `v0.6.0` (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
 

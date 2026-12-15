@@ -152,9 +152,13 @@ def _run_tables(data: dict) -> tuple[dict, ...]:
             "rows": head,
         }
     ]
+    # The skipped count exists from babregen 0.17.0 on, whose rule accept/2 rejects a run for
+    # it: without the column such a run is rejected with no visible reason. A run record of an
+    # older release has no such key, and its cell stays empty.
     attempts = [
         [a.get("n"), a.get("wrote_module"), a.get("evaluations_passed", ""),
-         a.get("evaluations_failed", ""), a.get("evaluations_errors", "")]
+         a.get("evaluations_failed", ""), a.get("evaluations_errors", ""),
+         a.get("evaluations_skipped", "")]
         for a in data.get("attempt", [])
     ]  # fmt: skip
     if attempts:
@@ -167,6 +171,7 @@ def _run_tables(data: dict) -> tuple[dict, ...]:
                     "evaluations passed",
                     "failed",
                     "errors",
+                    "skipped",
                 ],
                 "rows": attempts,
             }
@@ -202,7 +207,7 @@ def _run_tables(data: dict) -> tuple[dict, ...]:
     final = data.get("final")
     if final:
         keys = ("attempt", "unit_tests_passed", "unit_tests_failed", "unit_tests_errors",
-                "dependents_passed", "dependents_failed")  # fmt: skip
+                "unit_tests_skipped", "dependents_passed", "dependents_failed")  # fmt: skip
         tables.append(
             {
                 "title": "Final module",

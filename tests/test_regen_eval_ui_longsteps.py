@@ -188,12 +188,46 @@ def test_a_run_becomes_tables_and_lists_every_file_it_wrote(sub):
         "False",
         "accept/1",
     ]
-    assert attempts["rows"] == [[1, True, 3, 1, 0]] and final["rows"][0][1:3] == [2, 0]
+    assert attempts["rows"] == [[1, True, 3, 1, 0, ""]] and final["rows"][0][1:3] == [
+        2,
+        0,
+    ]
     assert outcome.summary == "rejected"
     assert outcome.files == (
         "regen/runs/2026-01-01-calc-score-x/candidate.py",
         "regen/runs/2026-01-01-calc-score-x/run.toml",
     )
+
+
+def test_a_run_rejected_for_a_skipped_evaluation_shows_the_count(sub):
+    """accept/2 of babregen 0.17.0 rejects a run for a skip, and the tables say so."""
+    name = "regen/runs/2026-01-01-calc-score-skip"
+    run_toml(sub / name, rule="accept/2")
+    record = sub / name / "run.toml"
+    text = record.read_text()
+    text = text.replace("evaluations_failed = 1", "evaluations_failed = 0")
+    text = text.replace(
+        "evaluations_errors = 0", "evaluations_errors = 0\nevaluations_skipped = 2"
+    )
+    text = text.replace(
+        "unit_tests_errors = 0", "unit_tests_errors = 0\nunit_tests_skipped = 1"
+    )
+    record.write_text(text)
+    outcome = results.collect_score(sub, name)(1)
+    run, attempts, final = outcome.tables
+    assert (
+        run["rows"][0][3:5] == ["False", "accept/2"] and outcome.summary == "rejected"
+    )
+    assert attempts["headers"][-1] == "skipped" and attempts["rows"] == [
+        [1, True, 3, 0, 0, 2]
+    ]
+    at = final["headers"].index("unit_tests_skipped")
+    assert final["headers"][at - 1] == "unit_tests_errors" and final["rows"][0][at] == 1
+    # a run record of a release before 0.17.0 has no such key: the cell is empty
+    old = "regen/runs/2026-01-01-calc-score-old"
+    run_toml(sub / old)
+    _, attempts, final = results.collect_score(sub, old)(1).tables
+    assert attempts["rows"][0][-1] == "" and final["rows"][0][at] == ""
 
 
 def test_an_aborted_local_run_says_why_and_only_new_directories_count(sub):
