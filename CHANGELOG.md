@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The two tutorials name the current releases. "Tutorial: a study on spanregen, from zero" installs babregen-slm 0.6.0 from PyPI into an environment of its own, clones the examples at the tag `babregen-v0.17.0`, and starts the interface from that environment. Its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1, and the page says so. The start scripts of both tutorials check the checkouts against `v0.17.0` and `v0.6.0` (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

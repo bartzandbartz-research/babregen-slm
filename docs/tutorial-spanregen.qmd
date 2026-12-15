@@ -8,9 +8,11 @@ This page walks through a whole study with the interface, on the example project
 every command and every press is on this page. [The tutorial on mathregen](tutorial.qmd)
 walks a simpler project and says more about each page.
 
-The walk was done on 2026-12-15 with babregen 0.16.0, babregen-slm 0.5.1, and the model
-Qwen4-35B-A3B. The numbers of this page are those of that day. The runs of a model differ
-from day to day, so your counts of accepted and rejected runs can differ.
+The commands of this page are for babregen 0.17.0 and babregen-slm 0.6.0. They were
+checked with these versions from an empty directory up to the setup page. The whole walk
+was done on 2026-12-15 with babregen 0.16.0, babregen-slm 0.5.1, and the model
+Qwen4-35B-A3B. The numbers and the times of this page are those of that walk. The runs of
+a model differ from day to day, so your counts of accepted and rejected runs can differ.
 
 No file is typed in an editor. Every file of the study is written by a press or copied
 from a template.
@@ -59,12 +61,10 @@ the protocol once, before the first run.
 | git | `git --version` | a version number |
 | uv | `uv --version` | a version number |
 | LM Studio with its command `lms` | `lms ls` | the models on your disk |
-| babregen-slm | `babregen-slm --version` | 0.5.1 or newer |
 
 : The tools and how to check each. {#tbl-span-tools}
 
-[Getting started](getting-started.qmd#sec-gs-install) shows how babregen-slm is installed
-and how it runs from two source checkouts. Part 1 of
+Python 3.13 and the two packages are fetched by uv in step 2. Part 1 of
 [the setup page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html)
 shows how the model is fetched.
 
@@ -99,22 +99,37 @@ The last command must show the row.
 
 : What `lms ps` can show. {#tbl-span-lms}
 
-## Step 2: fetch the project {#sec-span-fetch}
+## Step 2: fetch the interface and the project {#sec-span-fetch}
 
-Begin in a new directory. The examples are cloned at a tag, so that the study starts from
-a state that was checked against babregen 0.16.0:
+Begin in a new directory. The interface gets an environment of its own, named `tool`:
 
 ```bash
 mkdir ~/regen-span
 cd ~/regen-span
-git clone --branch babregen-v0.16.0-spanregen https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
+uv venv --python 3.13 tool
+uv pip install --python tool/bin/python babregen-slm
+tool/bin/babregen-slm --version
+```
+
+The last command prints `babregen-slm 0.6.0` or a newer version. The installer takes
+babregen from PyPI as well.
+
+The examples are cloned at a tag, so that the study starts from a state that was checked
+against babregen 0.17.0:
+
+```bash
+cd ~/regen-span
+git clone --branch babregen-v0.17.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
 cd babregen-examples/spanregen
 uv sync
 ```
 
 git says that the head is detached. That is expected: a tag is no branch. The interface
 creates the branch of the study in step 4. `uv sync` creates the environment of the project
-in `.venv`, with babregen 0.16.0.
+in `.venv`, with babregen 0.17.0.
+
+The tag follows the version of babregen. With a newer babregen, clone the tag of that
+version.
 
 Check the project before the interface touches it:
 
@@ -130,7 +145,7 @@ Start in the directory of the project:
 
 ```bash
 cd ~/regen-span/babregen-examples/spanregen
-babregen-slm start
+~/regen-span/tool/bin/babregen-slm start
 ```
 
 The command prints one `ok` line each for git, uv, babregen, and the project, and the
@@ -140,20 +155,21 @@ browser. Leave this terminal open. Ctrl-C stops the server.
 | you see | do this |
 |:--|:--|
 | "is no babregen project" | you are not in `spanregen`. Change to the directory above |
-| "uv.lock of the project pins babregen" with another number | the interface runs another babregen than the project. Use babregen 0.16.0 |
+| "uv.lock of the project pins babregen" with another number | the interface runs another babregen than the project. Clone the examples at the tag of the babregen that step 2 installed |
 | an error that names the port | another interface runs on it. Stop that one, or add `--port 8770` |
 
 : What the start can say. {#tbl-span-start}
 
-From two source checkouts the start is a short script. It stops before anything runs if a
-checkout differs from its release:
+A developer can start from two source checkouts instead of the environment `tool`. The
+start is then a short script. It stops before anything runs if a checkout differs from
+its release:
 
 ```bash
 set -e
 B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
-git -C "$B" diff --quiet v0.16.0 -- src
-git -C "$M" diff --quiet v0.5.1 -- src
+git -C "$B" diff --quiet v0.17.0 -- src
+git -C "$M" diff --quiet v0.6.0 -- src
 cd "$HOME/regen-span/babregen-examples/spanregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start
@@ -236,7 +252,7 @@ now has the row "agents" with the state `missing`.
 
 ```bash
 cd ~/regen-span/babregen-examples/spanregen
-babregen-slm start
+~/regen-span/tool/bin/babregen-slm start
 ```
 
 3. For each of the three commands the terminal shows the role, the program, the time
@@ -285,7 +301,7 @@ expected, and the mutation analysis gave these counts:
 | `spanregen.algebra` | 27 | 26 | 1 |
 | `spanregen.notation` | 14 | 14 | 0 |
 
-: The mutation analysis of the four units with babregen 0.16.0. {#tbl-span-mutation}
+: The mutation analysis of the four units. babregen 0.16.0 and 0.17.0 give the same counts. {#tbl-span-mutation}
 
 A mutant is a copy of a module with one small fault. A killed mutant was caught by the
 durable evaluations. A survivor was not. The three survivors are what you rate in the
@@ -440,7 +456,7 @@ Another model or machine gives other times.
 | you see | what it means | do this |
 |:--|:--|:--|
 | the block says that the freeze waits for the model server | no model, two models, or another context length | step 1, then reload the page |
-| a part reads "Stop" and names an agent | the command is not approved | Ctrl-C, `babregen-slm start`, approve on the terminal |
+| a part reads "Stop" and names an agent | the command is not approved | Ctrl-C, start again as in step 3, approve on the terminal |
 | a run ends "aborted" | the model server did not answer in time | press "Continue: Run". It runs the same seed again |
 | a press is refused after a long wait | the state changed since the page was shown | reload the page and read it again |
 | a job page shows "failed" | one step did not end well | press "Explain this failure" in the panel of the coach |
@@ -462,7 +478,8 @@ Stop the server with Ctrl-C. Free the memory of the model:
 lms unload qwen4-35b-a3b
 ```
 
-The study is one directory. Removing it removes the study:
+The study and the environment of the interface are one directory. Removing it removes
+both:
 
 ```bash
 rm -rf ~/regen-span
