@@ -410,14 +410,18 @@ It took a second. The page then says "Done: the study is finished".
 
 Open the first link of that block. It shows `regen/runs/study/REPORT.html` in a tab of its
 own. The report has a section for each part of this page: the controls, the mutation
-analysis, the runs and their reproduction, the gate, and the coding. Two more sections
-close it:
+analysis, the runs and their reproduction, the gate, and the coding. Near its top it
+states the four research questions of a study, and a section that answers one opens with a
+line that names it. Since babregen 0.19.0 the section "Drafts of the unit records" answers
+the first question: the command drafts every unit record anew from the code of the base
+commit and compares the draft with the record. Three more sections close the report:
 
 - "Deviations" lists what the files show against the protocol. Here it names the second
   run of `span` with seed 1, which clause (8) of the protocol plans.
 - "Recommendations" lists where a change is due, each from a fixed rule. A gap of the gate
   points to the unit record and the evaluations of its unit. The tool acts on none of
   them.
+- "Limits" says what the counts of the report do not show.
 
 ## What the study says {#sec-span-reading}
 

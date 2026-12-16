@@ -418,6 +418,14 @@ own. The file is `regen/runs/study/REPORT.html`. The report counts the
 controls, the mutants, the runs, the reproduction, the gate, and the coding against the
 protocol record and lists every deviation.
 
+Near its top the report states the four research questions of a study, RQ1 to RQ4. A
+section that answers one opens with a line that names it. The section "Drafts of the unit
+records" answers RQ1. For it the command deletes each unit record in a temporary worktree
+of the base commit, drafts it anew from the code, and compares the draft with the record
+field by field. The table shows how many fields the draft fills and which checks the draft
+fails. Your working tree is not touched. `babregen redraft` prints the same comparison
+without a study.
+
 ## How long the parts take
 
 No measured time of the study of 41 runs is on record. The only measured numbers come from

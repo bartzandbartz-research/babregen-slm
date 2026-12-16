@@ -11,6 +11,7 @@ one lacks them.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import tomllib
 from importlib import metadata
@@ -33,7 +34,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (0, 16, 0)
+MINIMUM_BABREGEN = (0, 19, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -155,7 +156,9 @@ def require_babregen() -> str:
     ``babregen.studyplan`` and ``babregen.studyfacts``, which exist from 0.12.0 on, and the
     generator of a plan and ``add-deviation``, which exist from 0.13.0 on, and the
     sampling of that generator, which exists from 0.15.0 on, and the name of the rater in a
-    page and ``strip_rater``, which exist from 0.16.0 on. The check looks at what
+    page and ``strip_rater``, which exist from 0.16.0 on, and the module
+    ``babregen.redraft``, whose comparison the report of a study holds from 0.19.0 on. The
+    check looks at what
     is there and not at the number, so that a checkout of babregen before its release
     is accepted too.
 
@@ -193,6 +196,11 @@ def require_babregen() -> str:
         raise UnsupportedBabregen(
             f"babregen {text} is installed, and its pages take no name of the rater. "
             f"This package needs babregen {_range()}."
+        )
+    if importlib.util.find_spec("babregen.redraft") is None:  # from 0.19.0 on
+        raise UnsupportedBabregen(
+            f"babregen {text} is installed, and its report compares no draft of a unit "
+            f"record. This package needs babregen {_range()}."
         )
     return text
 

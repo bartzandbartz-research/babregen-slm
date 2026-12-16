@@ -52,7 +52,7 @@ The package `ui` has one module per concern.
 
 ## What is called from babregen
 
-The package has one runtime dependency, `babregen>=0.16.0`. Everything else is the standard
+The package has one runtime dependency, `babregen>=0.19.0`. Everything else is the standard
 library, and `make guard` fails if the list of dependencies names anything else. Four parts
 of babregen are called and never copied:
 
@@ -77,9 +77,9 @@ functions states where a study stands, for the terminal and for the interface.
 `babregen_slm.preflight.require_babregen` runs at every start of the command line. It
 refuses a missing babregen and one that lacks the module `babregen.studyplan`, the module
 `babregen.studyfacts`, the command `add-deviation`, the sampling of the generator of a
-plan, or the name of the rater in a page. The check looks at what babregen has and not at
-its number. These parts exist from
-babregen 0.16.0 on, and a newer babregen is accepted.
+plan, the name of the rater in a page, or the module `babregen.redraft`, whose comparison
+the report of a study holds. The check looks at what babregen has and not at its number.
+These parts exist from babregen 0.19.0 on, and a newer babregen is accepted.
 
 ## The rules of the server
 

@@ -255,7 +255,10 @@ ABOUT: dict[str, str] = {
     "verdict with the recorded one. This is the reproduction of the study.",
     "report": "Reads the study directory and writes what it holds: the numbers, the "
     "deviations and what follows, as REPORT.md and as one page REPORT.html in the study "
-    "directory. A report that is there is replaced.",
+    "directory. The report states the four research questions of a study, and a section "
+    "that answers one names it. For the first question it drafts every unit record anew "
+    "from the code of the base commit and compares the draft with the record. A report "
+    "that is there is replaced.",
     "gate-prepare": "Takes the gate of the study to its seal in one command: it starts the gate, "
     "lets the proposer of regen/agents.toml write the first proposals, draws the assignment, "
     "lets it write the second proposals and seals the gate. A step whose file exists is not "

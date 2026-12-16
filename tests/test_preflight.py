@@ -20,7 +20,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.setitem(sys.modules, "babregen.studyplan", None)
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.11.1")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.16\.0"
+        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.19\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -30,7 +30,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.delattr(babregen.studyplan.Generator, "options")
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.14.0")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"0\.14\.0 .* needs babregen >=0\.16\.0"
+        preflight.UnsupportedBabregen, match=r"0\.14\.0 .* needs babregen >=0\.19\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -150,6 +150,22 @@ def test_a_babregen_whose_pages_take_no_name_of_the_rater_is_refused(monkeypatch
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.15.0")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.15\.0 .* no name of the rater. .* needs babregen >=0\.16\.0",
+        match=r"0\.15\.0 .* no name of the rater. .* needs babregen >=0\.19\.0",
+    ):
+        preflight.require_babregen()
+
+
+def test_a_babregen_whose_report_compares_no_draft_is_refused(monkeypatch):
+    """A babregen before 0.19.0 has every part but the module ``babregen.redraft``."""
+    real = preflight.importlib.util.find_spec
+    monkeypatch.setattr(
+        preflight.importlib.util,
+        "find_spec",
+        lambda name, *rest: None if name == "babregen.redraft" else real(name, *rest),
+    )
+    monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.18.0")
+    with pytest.raises(
+        preflight.UnsupportedBabregen,
+        match=r"0\.18\.0 .* compares no draft of a unit record. .* >=0\.19\.0",
     ):
         preflight.require_babregen()

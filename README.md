@@ -20,7 +20,7 @@ the next action. babregen-slm drives babregen and never replaces its checks.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.16.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.19.0`.
 Everything else is the standard library.
 
 ```bash
