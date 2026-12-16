@@ -1,4 +1,4 @@
-# babregen-slm - local test, documentation, verification, build, and scp deploy workflow.
+# babregen-slm - local test, documentation, verification, build, PyPI upload, and scp deploy workflow.
 #
 # Self-contained Makefile modeled on babregen's conventions (no cross-repo includes).
 
@@ -14,11 +14,16 @@ DEPLOY_HOST    ?= advm1.gm.fh-koeln.de
 DEPLOY_PATH    ?= /home/bartz/public_html/babregen-slm
 DEPLOY_URL     ?= https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/
 
+# The section of ~/.pypirc that holds the upload token of this project (twine reads the
+# variable). Override it for a rehearsal: make publish TWINE_REPOSITORY=testpypi
+TWINE_REPOSITORY ?= babregen-slm
+export TWINE_REPOSITORY
+
 # Use bash so `set -eo pipefail` works reliably on macOS (GNU Make 3.81 ignores .SHELLFLAGS).
 SHELL          := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help test test-fast lint format guard records corpus syntax-check check-quarto doc doc-check doc-preview doc-publish verify verify-log build clean
+.PHONY: help test test-fast lint format guard records corpus syntax-check check-quarto doc doc-check doc-preview doc-publish verify verify-log build publish clean
 
 # How Python is run. The default is the environment of this project (uv sync). To work
 # against a checkout of babregen that is not released yet, name its source directory:
@@ -117,6 +122,63 @@ verify-log:  ## verify with its output in verify.log; exits with the exit code o
 build: guard  ## Build sdist and wheel into dist/ via uv build
 	rm -rf dist
 	uv build
+
+# The upload of a release (docs/releasing.qmd, step 4). It comes after the commit, the tag
+# and `make build`, and it refuses what would put something else on PyPI than the tag holds:
+# files of another version in dist/, a version without its tag, a source tree that differs
+# from the tag, and a version that PyPI already has. A version cannot be uploaded twice.
+publish:  ## Upload dist/ to PyPI with twine (token from ~/.pypirc; DRY_RUN=1 checks and uploads nothing)
+	@test -n "$$TWINE_PASSWORD" || \
+	grep -qE '^\[$(TWINE_REPOSITORY)\]' $(HOME)/.pypirc 2>/dev/null || { \
+		echo "FAILED: no [$(TWINE_REPOSITORY)] section in ~/.pypirc, and TWINE_PASSWORD is unset."; \
+		echo "  Without one, twine stops and asks for a token by hand."; \
+		echo "  Fix: make a token for this project at"; \
+		echo "       https://pypi.org/manage/project/$(PKG)/settings/"; \
+		echo "  then add to ~/.pypirc (chmod 600):"; \
+		echo ""; \
+		echo "      [$(TWINE_REPOSITORY)]"; \
+		echo "      repository = https://upload.pypi.org/legacy/"; \
+		echo "      username = __token__"; \
+		echo "      password = pypi-<the token>"; \
+		echo ""; \
+		echo "  and add '$(TWINE_REPOSITORY)' to index-servers under [distutils]."; \
+		exit 1; }
+	@set -eo pipefail; \
+	ver=$$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2); \
+	ls dist/*.whl >/dev/null 2>&1 && ls dist/*.tar.gz >/dev/null 2>&1 || { \
+		echo "FAILED: dist/ does not hold a wheel and a source distribution."; \
+		echo "  Fix: make build"; exit 1; }; \
+	stale=$$(ls dist/ | grep -vF -- "-$$ver" || true); \
+	if [ -n "$$stale" ]; then \
+		echo "FAILED: dist/ holds files that are not version $$ver:"; \
+		printf '%s\n' "$$stale" | sed 's/^/      /'; \
+		echo "  Fix: make build    # removes dist/ and builds again"; \
+		exit 1; \
+	fi; \
+	git rev-parse -q --verify "refs/tags/v$$ver" >/dev/null || { \
+		echo "FAILED: there is no tag v$$ver. The upload comes after the commit and the tag."; \
+		echo "  Fix: git tag -a v$$ver -m '$(PKG) $$ver', then push the commit and the tag"; \
+		exit 1; }; \
+	git diff --quiet "v$$ver" -- src pyproject.toml || { \
+		echo "FAILED: src/ or pyproject.toml differ from the tag v$$ver:"; \
+		git --no-pager diff --stat "v$$ver" -- src pyproject.toml | sed 's/^/      /'; \
+		echo "  What is uploaded as $$ver must be what the tag holds."; \
+		echo "  Fix: set a new version for the change, or build from a checkout of v$$ver"; \
+		exit 1; }; \
+	if curl -fsS -o /dev/null "https://pypi.org/pypi/$(PKG)/$$ver/json" 2>/dev/null; then \
+		echo "FAILED: $(PKG) $$ver is already on PyPI. A version cannot be uploaded twice."; \
+		echo "  Fix: set a new version in pyproject.toml and src/babregen_slm/__init__.py"; \
+		exit 1; \
+	fi
+	uvx twine check dist/*
+	@if [ -n "$(DRY_RUN)" ]; then \
+		echo "DRY_RUN: uvx twine upload dist/*    # repository $(TWINE_REPOSITORY), nothing is uploaded"; \
+	else \
+		echo "uvx twine upload dist/*"; \
+		uvx twine upload dist/*; \
+		echo ""; \
+		echo "==> Next: make doc-publish    # the site names the new version"; \
+	fi
 
 clean:  ## Remove local Quarto, build, and cache outputs
 	rm -rf $(SITE) .quarto _variables.yml _inv dist build

@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- `make publish` uploads `dist/` to PyPI with twine and the token of the section `[babregen-slm]` of `~/.pypirc`. Before the upload it refuses files of another version in `dist/`, a version without its tag, a `src/` or `pyproject.toml` that differs from the tag, and a version that PyPI already has. `make publish DRY_RUN=1` runs the checks and uploads nothing (`Makefile`).
+
 ## [0.6.1] - 2026-12-16
 
 ### Fixed
