@@ -6,12 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-16
+
 ### Added
 - `make publish` uploads `dist/` to PyPI with twine and the token of the section `[babregen-slm]` of `~/.pypirc`. Before the upload it refuses files of another version in `dist/`, a version without its tag, a `src/` or `pyproject.toml` that differs from the tag, and a version that PyPI already has. `make publish DRY_RUN=1` runs the checks and uploads nothing (`Makefile`).
 
 ### Changed
-- The two tutorials name the current releases. They are for babregen 0.17.1 and babregen-slm 0.6.1, clone the examples at the tag `babregen-v0.17.1`, and their start scripts check the checkouts against `v0.17.1` and `v0.6.1`. The spanregen page was walked with these releases from an empty directory up to the setup page on 2026-12-16. Its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
-- `docs/releasing.qmd` names `make publish` for the upload of a release. The corpus is built again from babregen 0.17.1.
+- The coach answers from the pages of the current releases. The corpus is built again from the pages of babregen 0.17.1, whose tutorials clone the examples at `babregen-v0.17.1`, and from the pages of this release. The corpus of 0.6.1 held the pages of babregen 0.17.0 and tutorials that named babregen-slm 0.6.0 (`src/babregen_slm/data/corpus.json`).
+- The two tutorials name the current releases. They are for babregen 0.17.1 and babregen-slm 0.6.2, clone the examples at the tag `babregen-v0.17.1`, and their start scripts check the checkouts against `v0.17.1` and `v0.6.2`. The spanregen page was walked with these releases from an empty directory up to the setup page on 2026-12-16. Its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
+- `docs/releasing.qmd` names `make publish` for the upload of a release.
 
 ## [0.6.1] - 2026-12-16
 

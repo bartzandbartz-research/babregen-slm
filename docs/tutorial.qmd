@@ -98,7 +98,7 @@ M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
 test ! -e "$S"
 git -C "$B" diff --quiet v0.17.1 -- src
-git -C "$M" diff --quiet v0.6.1 -- src
+git -C "$M" diff --quiet v0.6.2 -- src
 mkdir "$S"
 cd "$S"
 export PYTHONPATH=$M/src:$B/src
@@ -113,7 +113,7 @@ B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
 git -C "$B" diff --quiet v0.17.1 -- src
-git -C "$M" diff --quiet v0.6.1 -- src
+git -C "$M" diff --quiet v0.6.2 -- src
 cd "$S/babregen-examples/mathregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start
