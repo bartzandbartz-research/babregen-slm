@@ -21,7 +21,7 @@ explains. It runs no command, chooses no option, and writes no file.
 ## Install
 
 The package is on PyPI (`uv pip install babregen-slm`). It needs Python 3.13 or newer and has one runtime
-dependency, babregen 0.19.0 or newer (`babregen>=0.19.0`). Everything else is the standard
+dependency, babregen 0.20.0 or newer (`babregen>=0.20.0`). Everything else is the standard
 library. [Getting started](docs/getting-started.qmd) gives the commands.
 
 ## Start

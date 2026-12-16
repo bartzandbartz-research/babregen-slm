@@ -34,7 +34,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (0, 19, 0)
+MINIMUM_BABREGEN = (0, 20, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -157,8 +157,9 @@ def require_babregen() -> str:
     generator of a plan and ``add-deviation``, which exist from 0.13.0 on, and the
     sampling of that generator, which exists from 0.15.0 on, and the name of the rater in a
     page and ``strip_rater``, which exist from 0.16.0 on, and the module
-    ``babregen.redraft``, whose comparison the report of a study holds from 0.19.0 on. The
-    check looks at what
+    ``babregen.redraft``, whose comparison the report of a study holds from 0.19.0 on, and
+    ``read_deviations`` in ``babregen.studyfacts``, which the report that checks the hashes of
+    the archive against the plan uses from 0.20.0 on. The check looks at what
     is there and not at the number, so that a checkout of babregen before its release
     is accepted too.
 
@@ -201,6 +202,13 @@ def require_babregen() -> str:
         raise UnsupportedBabregen(
             f"babregen {text} is installed, and its report compares no draft of a unit "
             f"record. This package needs babregen {_range()}."
+        )
+    import babregen.studyfacts
+
+    if not hasattr(babregen.studyfacts, "read_deviations"):  # from 0.20.0 on
+        raise UnsupportedBabregen(
+            f"babregen {text} is installed, and its report checks no hash of the "
+            f"archive. This package needs babregen {_range()}."
         )
     return text
 

@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+### Changed
+- The package needs babregen 0.20.0 or newer (`babregen>=0.20.0`), and `preflight.MINIMUM_BABREGEN` is 0.20.0. This is a breaking change for the babregen that is needed. The report of a study has eleven sections since that release. The new section "Integrity of the archive" recomputes the SHA-256 of the archived bundle, of the kept module of each attempt, and of the final candidate, compares the hashes of the inputs and of the scoring environment across the records, and gives the order of the stages in time. The section "Deviations" compares the completed runs with the plan of `regen/ui.toml`, so a repetition that the plan names is no deviation. `preflight.require_babregen` refuses a babregen whose `babregen.studyfacts` has no `read_deviations`. The text of the step "Report", the two tutorials, and the pages on the installation say so (`pyproject.toml`, `src/babregen_slm/preflight.py`, `src/babregen_slm/ui/steps.py`, `docs/architecture.qmd`, `docs/tutorial.qmd`, `docs/tutorial-spanregen.qmd`, `tests/test_preflight.py`, `tests/test_cli.py`, `tests/test_start.py`).
+- The coach answers from the pages of babregen 0.20.0, which describe the eleven sections of the report. The corpus is built again from them and from the pages of this release (`src/babregen_slm/data/corpus.json`).
+- The two tutorials name the current releases. They are for babregen 0.20.0 and babregen-slm 0.7.1, clone the examples at the tag `babregen-v0.20.0`, and their start scripts check the checkouts against `v0.20.0` and `v0.7.1`. The spanregen page was not walked again: its commands were checked up to the setup page with babregen 0.18.0 and babregen-slm 0.6.3, and its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

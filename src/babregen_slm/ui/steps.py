@@ -257,8 +257,10 @@ ABOUT: dict[str, str] = {
     "deviations and what follows, as REPORT.md and as one page REPORT.html in the study "
     "directory. The report states the four research questions of a study, and a section "
     "that answers one names it. For the first question it drafts every unit record anew "
-    "from the code of the base commit and compares the draft with the record. A report "
-    "that is there is replaced.",
+    "from the code of the base commit and compares the draft with the record. The section "
+    '"Integrity of the archive" recomputes the hashes of the archived files and compares '
+    'them with the records. The section "Deviations" compares the runs with the plan. '
+    "A report that is there is replaced.",
     "gate-prepare": "Takes the gate of the study to its seal in one command: it starts the gate, "
     "lets the proposer of regen/agents.toml write the first proposals, draws the assignment, "
     "lets it write the second proposals and seals the gate. A step whose file exists is not "

@@ -250,7 +250,7 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     assert "Report: runs" not in said["study at the end"]
     assert said["check --strict"].startswith("exit 0")
     assert said["git status --short"] == ""
-    assert said["report"].endswith("report: 5 runs, 1 deviations, 4 recommendations\n")
+    assert said["report"].endswith("report: 5 runs, 0 deviations, 3 recommendations\n")
     names = [message for message, _ in walks["browser"].commits]
     assert names == [
         "chore(regen): record the controls, the mutation analysis and the runs of the study",
@@ -416,7 +416,13 @@ def test_a_repeated_step_of_a_study_is_refused(study, tmp_path):
         stages["mutation analysis"]["holds"] == "1 report for 1 of 1 unit, 2 survivors"
     )
     _, report = report_of(study, tmp_path)
-    assert section(report, "Mutation analysis").count("| samplepkg.core.calc |") == 1
+    # one row of the unit in the table of the scores; each survivor has a row of its own
+    rows = section(report, "Mutation analysis").count("| samplepkg.core.calc |")
+    assert (
+        rows - section(report, "Mutation analysis").count("| samplepkg.core.calc | M")
+        == 1
+    )
+    assert "mutation reports" not in section(report, "Deviations")
 
 
 def test_the_report_names_a_repeated_result_of_an_older_study(study, tmp_path):
