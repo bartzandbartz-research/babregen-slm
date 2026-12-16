@@ -228,6 +228,7 @@ def block(
         )
         return said, False
     if state == "frozen":
+        assert found.template is not None  # the offer "frozen" has read the templates
         said = (
             f"<p>The study is frozen: the record of {html.esc(found.template.id)} is "
             f"committed at {html.esc(found.commit[:10])}, and the tag "
@@ -295,6 +296,7 @@ def press(request: Request) -> Response:
     found = offer(app)
     if found.state == "frozen":
         template = found.template
+        assert template is not None  # the offer "frozen" has read the templates
         return start(
             request, "freeze", FREEZE_TITLE, {"tag": template.tag},
             lambda: freeze.already(root, template), True,

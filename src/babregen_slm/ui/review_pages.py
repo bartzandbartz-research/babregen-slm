@@ -33,7 +33,7 @@ import hashlib
 import os
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
@@ -878,7 +878,7 @@ def page_work(app: App, spec: RegenSpec, info: status.ReviewDir):
             )
         rel = path.resolve().relative_to(root.resolve()).as_posix()
         name = Path(rel).name
-        opens: tuple[dict[str, object], ...] = ()
+        opens: tuple[Mapping[str, str | bool], ...] = ()
         if re.fullmatch(rf"{_PAGE}\.html", name):
             now = next((i for i in status.review_dirs(spec) if i.id == info.id), info)
             stage = name.removesuffix(".html").partition("-")[2]

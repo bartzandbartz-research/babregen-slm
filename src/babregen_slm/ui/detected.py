@@ -326,13 +326,13 @@ def _plan(
         f"{_some(len(plan.seeds), 'seed', 'seeds')}. It asks for "
         f"{_some(plan.planned, 'completed run', 'completed runs')}."
     )
-    words = {
-        "detail": "\n".join(studyplan.plan_words(plan)),
-        "detail_title": "The plan in words",
-    }
+    detail = "\n".join(studyplan.plan_words(plan))
+    title = "The plan in words"
     if gap := generator_gap(plan):
-        return Finding("plan", value, source, "missing", gap, **words)
-    return Finding("plan", value, source, "ok", **words)
+        return Finding(
+            "plan", value, source, "missing", gap, detail=detail, detail_title=title
+        )
+    return Finding("plan", value, source, "ok", detail=detail, detail_title=title)
 
 
 def _server(

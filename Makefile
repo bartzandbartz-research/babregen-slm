@@ -42,10 +42,15 @@ test:  ## Run the whole test suite (no model is loaded: a fake server and a mock
 test-fast:  ## Run the tests without the slow end-to-end ones
 	PYTHONPATH=$(PYPATH) $(PY) -m pytest -q -m "not slow"
 
-lint:  ## ruff, isort and black, checking only
+lint:  ## ruff, isort and black, checking only; reports the ty count (STRICT=1 blocks)
 	$(PY) -m ruff check src tests
 	$(PY) -m isort --check-only -q src tests
 	$(PY) -m black --check -q src tests
+	@ty_out=$$($(PY) -m ty check src/ $(if $(BABREGEN_SRC),--extra-search-path $(abspath $(BABREGEN_SRC))) 2>&1 || true); \
+	ty_n=$$(printf '%s\n' "$$ty_out" | sed -n 's/^Found \([0-9][0-9]*\) diagnostic.*/\1/p' | tail -1); \
+	ty_n=$${ty_n:-0}; \
+	echo "  ty   : $$ty_n findings  (detail: $(PY) -m ty check src/)"; \
+	if [ -n "$(STRICT)" ] && [ "$$ty_n" -gt 0 ]; then echo "  FAILED: STRICT=1 and ty reports findings."; exit 1; fi; true
 
 format:  ## Apply isort and black
 	$(PY) -m isort -q src tests

@@ -23,7 +23,7 @@ import threading
 import time
 import tomllib
 import traceback
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -136,7 +136,8 @@ class Outcome:
         message (str): A short paragraph on the result page.
         tables (tuple[dict, ...]): Tables to show, each ``{"title", "headers", "rows"}``.
         files (tuple[str, ...]): The files written, as POSIX paths below the project root.
-        next (tuple[dict, ...]): Links to the next steps, each ``{"text", "href"}``.
+        next (tuple[Mapping[str, str | bool], ...]): Links to the next steps, each
+            ``{"text", "href"}``.
         recorded (bool): Whether `summary` is what the command itself recorded about an
             end that is no verdict, for example ``aborted: network`` from ``run.toml``.
             Such a summary is kept when the exit code fails the job, and it is added to
@@ -149,7 +150,7 @@ class Outcome:
     message: str = ""
     tables: tuple[dict[str, Any], ...] = ()
     files: tuple[str, ...] = ()
-    next: tuple[dict[str, str], ...] = ()
+    next: tuple[Mapping[str, str | bool], ...] = ()
     texts: tuple[dict[str, str], ...] = ()
     form: dict[str, Any] = field(default_factory=dict)
     recorded: bool = False
@@ -411,7 +412,7 @@ class JobStore:
         return jobs
 
     @contextmanager
-    def quiet(self) -> Iterator[bool]:
+    def quiet(self) -> Generator[bool]:
         """Hold the project still for the length of the block.
 
         Yields ``True`` if no action ran and none can begin until the block ends (a job

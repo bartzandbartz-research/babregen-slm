@@ -599,9 +599,9 @@ def fill(words: tuple[str, ...], **fields: object) -> tuple[str, ...]:
             if all(fields.get(name) not in (None, "", ()) for name in names):
                 out.extend(fill(tuple(word[1:-1].split(" ")), **fields))
         elif (alone := PLACEHOLDER.fullmatch(word)) and isinstance(
-            fields.get(alone.group(1)), (list, tuple)
+            listed := fields.get(alone.group(1)), (list, tuple)
         ):
-            out.extend(str(x) for x in fields[alone.group(1)])  # type: ignore[union-attr]
+            out.extend(str(x) for x in listed)
         else:
             out.append(PLACEHOLDER.sub(lambda m: str(fields[m.group(1)]), word))
     return tuple(out)

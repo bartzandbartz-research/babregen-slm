@@ -985,7 +985,12 @@ def _review(
         )
     st = mine.raw
     stage_now = next_stage(spec, mine) if st is not None else ""
-    if stage_now and st.next_step in ("page", "intake") and not st.blocked:
+    if (
+        st is not None
+        and stage_now
+        and st.next_step in ("page", "intake")
+        and not st.blocked
+    ):
         label = rate_label(mine, stage_now)
         building = st.next_step == "page"
         return Action(

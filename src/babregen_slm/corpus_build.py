@@ -33,7 +33,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from dataclasses import asdict
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -291,11 +291,9 @@ def chunks_of(text: str, source: str, fallback_title: str = "") -> list[Chunk]:
 
 
 def _parsers(
-    parser, words: tuple[str, ...] = ()
-) -> Iterator[tuple[tuple[str, ...], object]]:
+    parser: argparse.ArgumentParser, words: tuple[str, ...] = ()
+) -> Iterator[tuple[tuple[str, ...], argparse.ArgumentParser]]:
     """Every parser of a command line with its command words, depth first."""
-    import argparse
-
     yield words, parser
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
@@ -307,7 +305,7 @@ def _parsers(
 
 
 @contextlib.contextmanager
-def _fixed_terminal() -> Iterator[None]:
+def _fixed_terminal() -> Generator[None]:
     saved = {k: os.environ.get(k) for k in ("COLUMNS", "NO_COLOR")}
     os.environ["COLUMNS"], os.environ["NO_COLOR"] = HELP_COLUMNS, "1"
     try:
@@ -320,7 +318,9 @@ def _fixed_terminal() -> Iterator[None]:
                 os.environ[key] = value
 
 
-def help_chunks(parser, program: str) -> tuple[list[Chunk], dict[str, str]]:
+def help_chunks(
+    parser: argparse.ArgumentParser, program: str
+) -> tuple[list[Chunk], dict[str, str]]:
     """The chunks and the hashes of the ``--help`` text of a command line.
 
     Args:

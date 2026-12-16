@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import io
 import json
 import os
 import pwd
@@ -941,7 +942,8 @@ class Session:
     def _drain(self, log: Path | None) -> None:
         """Read the standard error until it ends and keep the first `MAX_STDERR` bytes."""
         stream = self.process.stderr
-        assert stream is not None
+        # `Popen` with the default buffer size opens a pipe as a `BufferedReader`.
+        assert isinstance(stream, io.BufferedReader)
         handle = None
         kept = 0
         try:
@@ -998,8 +1000,10 @@ class Session:
         """
         turn = Turn()
         deadline = time.monotonic() + timeout
+        stdin = self.process.stdin
+        assert stdin is not None
         try:
-            send(self.process.stdin, {"id": "turn", "type": "prompt", "message": prompt})  # type: ignore[arg-type]
+            send(stdin, {"id": "turn", "type": "prompt", "message": prompt})
         except (OSError, ValueError):
             turn.end, turn.detail = "exited", "pi was gone before it got the prompt"
             return turn

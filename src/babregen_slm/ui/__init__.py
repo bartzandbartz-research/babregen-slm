@@ -28,6 +28,7 @@ import time
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
+from types import FrameType
 
 from babregen import studyplan
 from babregen._tools import ConfigurationError
@@ -236,7 +237,7 @@ def serve(
         return
     server.app.mock_model = mock_model
     stopping = threading.Event()
-    previous: dict[int, object] = {}
+    previous: dict[int, Callable[[int, FrameType | None], object] | int | None] = {}
 
     def renew() -> None:
         _write_launch_file(project.state_dir, server.renew_launch())
@@ -304,4 +305,4 @@ def serve(
         server.server_close()
         forget()
         for number, handler in previous.items():
-            signal.signal(number, handler)  # type: ignore[arg-type]
+            signal.signal(number, handler)

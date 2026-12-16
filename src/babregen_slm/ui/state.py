@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen import studyfacts, studyplan
@@ -177,4 +178,5 @@ def of_request(request: Request) -> StudyState | None:
         request.memo["study"] = study_state(
             request.app.project, request.app.store.current()
         )
-    return request.memo["study"]  # type: ignore[return-value]
+    # the memo holds what any page made; this key holds only the state of the study
+    return cast("StudyState | None", request.memo["study"])

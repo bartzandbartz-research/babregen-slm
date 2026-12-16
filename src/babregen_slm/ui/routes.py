@@ -526,7 +526,7 @@ def _kind(st: state.StudyState) -> str:
     return ""
 
 
-def _in_chain(st: state.StudyState, key: str) -> dict[str, object]:
+def _in_chain(st: state.StudyState, key: str) -> dict[str, int | str]:
     """The inputs that tell a job that it is a step of a part."""
     return {"part": st.part + 1, "step": key}
 
@@ -1116,7 +1116,7 @@ def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
         if st.part == parts.GATE:
             mine = _gate_dir(st)[0]
             stage = reviews.next_stage(st.spec, mine) if mine is not None else ""
-            if not stage:
+            if mine is None or not stage:
                 key = ""
             else:
                 fields["stage"] = reviews.stage_words(mine, stage)

@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - `Part.steps` holds `Step` objects in the place of pairs of key and title. `Part.keys` and `Part.title_of` give the two lists that the pages read.
+- The type checker ty reports no finding in `src/` any more: precise annotations (`Outcome.next` holds read-only mappings; the signal handlers, the argument parsers and the generators have their types) and checks in the place of silenced lines. `make lint` prints the number of ty findings, and `STRICT=1` makes it block (`Makefile`, `src/babregen_slm`).
 
 ## [0.6.3] - 2026-12-16
 
