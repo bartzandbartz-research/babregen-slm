@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Every step of the seven parts carries the command that it runs, as words with named places such as `{study}`, in `babregen_slm.ui.parts` (`Step`, `PARTS`). `parts.table()` returns one row for every step with the part, the step, its title, its kind and the command, so that an article can print the table while it renders and the table cannot drift from the interface. The steps `rescore`, `gate prepare` and `report` build their argument lists from these words. For every other step that runs a subprocess a test builds the real argument list and compares it with the words. A step that no subprocess runs says so in its description (`src/babregen_slm/ui/parts.py`, `src/babregen_slm/ui/steps.py`, `tests/test_regen_eval_ui_parts_commands.py`).
+
+### Changed
+- `Part.steps` holds `Step` objects in the place of pairs of key and title. `Part.keys` and `Part.title_of` give the two lists that the pages read.
+
 ## [0.6.3] - 2026-12-16
 
 ### Changed

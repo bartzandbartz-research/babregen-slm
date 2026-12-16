@@ -2,28 +2,36 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 summary = """
-The seven parts of a study as a fixed table: the name of each part, its steps, the one sentence
-that its press says (what it commits and pushes, with the real file count, the branch and the
-upstream), and which part a state of the guide belongs to."""
+The seven parts of a study as a fixed table: the name of each part, its steps with the command
+that each runs, the one sentence that its press says (what it commits and pushes, with the real
+file count, the branch and the upstream), and which part a state of the guide belongs to."""
 pace = "medium"
 public = [
     "CALIBRATE",
     "CODING",
     "GATE",
     "GATE_STEPS",
+    "KINDS",
     "PARTS",
     "PREPARE",
     "REPORT",
     "REPRODUCE",
     "RUN",
     "Part",
+    "Step",
     "coding_step",
+    "fill",
     "part_of",
     "sentence",
+    "step",
     "step_of",
+    "table",
 ]
 depends_on = []
-evaluations = ["tests/test_regen_eval_ui_parts.py"]
+evaluations = [
+    "tests/test_regen_eval_ui_parts.py",
+    "tests/test_regen_eval_ui_parts_commands.py",
+]
 unit_tests = []
 
 [[intent]]
@@ -42,6 +50,36 @@ evaluations = [
     "test_the_single_steps_are_in_the_details_and_never_highlighted",
 ]
 decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIPRT-2"
+scope = "Step, table, fill"
+invariant = """
+Every step of every part carries the command that it runs, as words with named places, and
+`table` lists them all without starting anything. A step that runs a subprocess either builds
+its argument list from these words (`fill`) or has a test that builds the real argument list
+and compares it with the words. A step that no subprocess runs says so in its description."""
+reason = """
+An article prints the table of the parts and their commands while it renders. If the words
+lived only in the functions that build the argument lists, the table could say what the
+interface no longer does."""
+evaluations = [
+    "test_the_table_has_a_row_with_a_command_for_every_step_of_every_part",
+    "test_every_step_is_covered_by_the_table_or_by_a_description",
+    "test_a_step_without_a_command_or_with_an_unknown_kind_is_refused",
+    "test_fill_puts_the_words_of_a_list_in_place_and_leaves_out_what_is_open",
+    "test_the_test_suite_runs_as_the_table_says",
+    "test_mutate_runs_as_the_table_says",
+    "test_score_runs_as_the_table_says",
+    "test_local_runs_as_the_table_says",
+    "test_the_steps_that_the_table_builds_run_as_it_says",
+    "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/chain.py"

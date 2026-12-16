@@ -1027,7 +1027,7 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
     that ends the chain after it. The caller read the chain once; a chain that ends meanwhile
     is no reason for an error."""
     part = parts.PARTS[running.part]
-    keys = [k for k, _ in part.steps]
+    keys = part.keys
     place = (
         f", step {keys.index(running.key) + 1} of {len(keys)}: {running.title}"
         if running.key in keys
@@ -1126,9 +1126,7 @@ def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
 def _press_lead(request: Request, st: state.StudyState) -> str:
     """The lead that offers the press of the current part."""
     part = parts.PARTS[st.part]
-    index = (
-        [k for k, _ in part.steps].index(st.step) if st.step in dict(part.steps) else 0
-    )
+    index = part.keys.index(st.step) if st.step in part.keys else 0
     m = re.match(r"[0-9]+", st.count)
     began = index >= part.fresh or bool(m and int(m.group(0)) > 0)
     label = f"Continue: {part.name}" if began else part.name
@@ -2289,10 +2287,10 @@ def _in_part_html(job: Job) -> str:
     if not isinstance(n, int) or not 1 <= n <= len(parts.PARTS):
         return ""
     part = parts.PARTS[n - 1]
-    keys = [k for k, _ in part.steps]
+    keys = part.keys
     step = job.inputs.get("step")
     place = (
-        f", step {keys.index(step) + 1} of {len(keys)}: {dict(part.steps)[step]}"
+        f", step {keys.index(step) + 1} of {len(keys)}: {part.title_of(step)}"
         if step in keys
         else ""
     )

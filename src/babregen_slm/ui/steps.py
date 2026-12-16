@@ -51,7 +51,7 @@ from babregen.write import (
 )
 
 from babregen_slm.preflight import generator_gap, setup_hash_gap
-from babregen_slm.ui import agents, html, results, reviews, status
+from babregen_slm.ui import agents, html, parts, results, reviews, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
@@ -666,6 +666,14 @@ def _command(c: Context, *words: str) -> list[str]:
     return [sys.executable, "-m", "babregen", "--root", str(c.root), *words]
 
 
+def _from_data(c: Context, part: str, key: str, **fields: object) -> list[str]:
+    """The command of the step `key` of the part `part`, from the table of
+    `babregen_slm.ui.parts`, with its places filled: the interface runs the words that the
+    table shows."""
+    words = parts.fill(parts.step(part, key).commands[0], **fields)
+    return _command(c, *words[1:])
+
+
 def _stem(c: Context, unit: str) -> str:
     return unit_stem(c.records, resolve_unit(c.records, unit).name)
 
@@ -953,7 +961,7 @@ def _plan_rescore(c: Context, v: Values) -> Plan:
             f"{c.study} holds no completed run with a final candidate, so there is "
             "nothing to score again"
         )
-    argv = _command(c, "rescore", c.study, "--out", out)
+    argv = _from_data(c, "Reproduce", "rescore", study=c.study)
     return Plan(tuple(argv), out, lambda: results.collect_rescore(c.root, c.study, out))
 
 
@@ -982,7 +990,9 @@ def _plan_gate_prepare(c: Context, v: Values) -> Plan:
         c.root, agents.GATE_ROLE, {"model": made.model if made is not None else ""}
     )
     out = f"{c.study}/gate"
-    argv = _command(c, "gate", "prepare", out, *reports, "--", *proposer)
+    argv = _from_data(
+        c, "Gate", "prepare", study=c.study, reports=reports, proposer=proposer
+    )
     return Plan(
         tuple(argv), out, lambda: results.collect_gate_prepare(out),
         timeout=2 * agent.timeout_s, results=False,
@@ -993,7 +1003,7 @@ def _plan_report(c: Context, v: Values) -> Plan:
     """``report`` reads the study directory and writes ``REPORT.md`` and ``REPORT.html``
     into it, in the place of a report that is there, and the charts as SVG and PDF into
     its directory ``figures``."""
-    argv = _command(c, "report", c.study, "--html", "--figures", f"{c.study}/figures")
+    argv = _from_data(c, "Report", "report", study=c.study)
     return Plan(
         tuple(argv),
         f"{c.study}/REPORT.md",

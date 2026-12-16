@@ -13,6 +13,7 @@ with. It decides nothing about a study: `babregen_slm.ui.guide` does, and
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 __all__ = [
@@ -20,17 +21,100 @@ __all__ = [
     "CODING",
     "GATE",
     "GATE_STEPS",
+    "KINDS",
     "PARTS",
     "PREPARE",
     "REPORT",
     "REPRODUCE",
     "RUN",
     "Part",
+    "Step",
     "coding_step",
+    "fill",
     "part_of",
     "sentence",
+    "step",
     "step_of",
+    "table",
 ]
+
+KINDS = ("run", "git", "agent", "call")
+"""How a step runs: ``run`` is a subprocess that the server starts (babregen, or the test
+suite), ``git`` is git that the server runs, ``agent`` is the command of a role of
+``regen/agents.toml``, and ``call`` is no subprocess: the server does the work in its own
+process, and the words of the step are a plain description."""
+
+PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
+"""A named place in the words of a command: ``{study}``, ``{unit}``."""
+
+
+@dataclass(frozen=True)
+class Step:
+    """One step of a part, and the command that it runs.
+
+    The words of a command are the argument list that the server runs, without the
+    interpreter prefix of babregen (``python -m babregen --root ROOT``), which `babregen`
+    stands for. A word holds named places such as ``{study}``. A word that is only a place
+    takes a list of words (``{files}``). A word in brackets, such as ``[--seed {seed}]``, is
+    left out if one of its places has no value. `fill` does this.
+
+    Attributes:
+        key (str): The key of the step in its part.
+        title (str): What the step does, in words.
+        commands (tuple[tuple[str, ...], ...]): The commands in the order in which the step
+            runs them. Git commands that only read (``rev-parse``, ``log``) and the checks
+            after a commit or a push are not listed. For a step of kind ``call`` there is one
+            command of one word, the description.
+        kind (str): One of `KINDS`.
+    """
+
+    key: str
+    title: str
+    commands: tuple[tuple[str, ...], ...]
+    kind: str = "run"
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS or not self.commands or not all(self.commands):
+            raise ValueError(
+                f"the step {self.key!r} needs a kind of KINDS and a command"
+            )
+
+    @property
+    def command(self) -> str:
+        """The commands as one text: the words of each joined by a blank, a word that holds
+        a blank in single quotes, the commands joined by `` then ``. For a step of kind
+        ``call`` the description."""
+        if self.kind == "call":
+            return " ".join(self.commands[0])
+        return " then ".join(
+            " ".join(f"'{w}'" if " " in w else w for w in words)
+            for words in self.commands
+        )
+
+
+def _commit(message: str) -> tuple[tuple[str, ...], ...]:
+    """The two git commands that commit the files `{files}` and nothing else."""
+    return (
+        ("git", "--literal-pathspecs", "add", "--", "{files}"),
+        (
+            "git",
+            "--literal-pathspecs",
+            "commit",
+            "--only",
+            "-m",
+            message,
+            "--",
+            "{files}",
+        ),
+    )
+
+
+_PUSH = (("git", "push", "--", "{remote}", "{head}:{ref}"),)
+_LOCAL = (
+    "babregen", "local", "{unit}", "{generator}", "--protocol", "{protocol}",
+    "--endpoint", "{endpoint}", "[--attempts {attempts}]", "[--seed {seed}]",
+)  # fmt: skip
+_AGENT = (("{agent_command}",),)
 
 
 @dataclass(frozen=True)
@@ -39,7 +123,8 @@ class Part:
 
     Attributes:
         name (str): The label of its press, such as ``Prepare``.
-        steps (tuple[tuple[str, str], ...]): The steps in order, as key and title.
+        steps (tuple[Step, ...]): The steps in order, each with its key, its title and
+            the command that it runs.
         says (str): What the press does, one sentence with the fields of `sentence`.
         fresh (int): How many of its first steps may be open while the part has not begun:
             from the step with this index on, the press reads "Continue".
@@ -50,18 +135,40 @@ class Part:
     """
 
     name: str
-    steps: tuple[tuple[str, str], ...]
+    steps: tuple[Step, ...]
     says: str
     fresh: int = 1
     goes_on: tuple[tuple[tuple[str, ...], str], ...] = ()
+
+    @property
+    def keys(self) -> list[str]:
+        """The keys of the steps in order."""
+        return [one.key for one in self.steps]
+
+    def title_of(self, key: str) -> str:
+        """The title of the step `key`; ``""`` if the part has none of this key."""
+        return next((one.title for one in self.steps if one.key == key), "")
 
 
 PARTS = (
     Part(
         "Prepare",
         (
-            ("pytest", "run the tests and write pytest.log"),
-            ("model", "hash the model file and write model-sha256.txt"),
+            Step(
+                "pytest",
+                "run the tests and write pytest.log",
+                (("uv", "run", "pytest", "-q", "-p", "no:cacheprovider"),),
+            ),
+            Step(
+                "model",
+                "hash the model file and write model-sha256.txt",
+                (
+                    (
+                        "the server hashes the model file with SHA-256 and writes model-sha256.txt",
+                    ),
+                ),
+                "call",
+            ),
         ),
         "runs the test suite with {tests} and writes pytest.log, hashes the model file and "
         "writes model-sha256.txt, and compares the hash with the hash of the plan. Nothing is "
@@ -70,10 +177,48 @@ PARTS = (
     Part(
         "Calibrate",
         (
-            ("candidates", "write the candidates of the controls"),
-            ("controls", "score the controls"),
-            ("mutation", "run the mutation analysis"),
-            ("canary", "run the canary"),
+            Step(
+                "candidates",
+                "write the candidates of the controls",
+                (("the server writes the candidate files of the controls",),),
+                "call",
+            ),
+            Step(
+                "controls",
+                "score the controls",
+                (
+                    (
+                        "babregen",
+                        "score",
+                        "{unit}",
+                        "{candidate}",
+                        "--base",
+                        "{base}",
+                        "--out",
+                        "{study}/controls/{control}",
+                    ),
+                ),
+            ),
+            Step(
+                "mutation",
+                "run the mutation analysis",
+                (
+                    (
+                        "babregen",
+                        "mutate",
+                        "{unit}",
+                        "--out",
+                        "{study}/mutation/{stem}.toml",
+                        "[--max {max}]",
+                        "[--timeout {timeout}]",
+                    ),
+                ),
+            ),
+            Step(
+                "canary",
+                "run the canary",
+                ((*_LOCAL, "--canary", "--out", "{study}/canary"),),
+            ),
         ),
         "writes and scores the {controls}, runs the mutation analysis of the "
         "{units} and runs the canary. It stops at a control whose verdict is not the "
@@ -82,7 +227,13 @@ PARTS = (
     ),
     Part(
         "Run",
-        (("runs", "run the runs of the plan"),),
+        (
+            Step(
+                "runs",
+                "run the runs of the plan",
+                ((*_LOCAL, "--out", "{study}/{stem}-seed{seed}-try{k}"),),
+            ),
+        ),
         "starts the {runs} of the plan one after the other and counts them. It stops at "
         "the first run that does not complete. Nothing is committed.",
         goes_on=(
@@ -98,11 +249,33 @@ PARTS = (
     Part(
         "Reproduce",
         (
-            ("rescore", "score every final candidate again"),
-            ("home", "replace the home directory in the logs"),
-            ("check", "check the records strictly"),
-            ("commit", "commit the machine part"),
-            ("push", "push the commit"),
+            Step(
+                "rescore",
+                "score every final candidate again",
+                (("babregen", "rescore", "{study}", "--out", "{study}/rescore"),),
+            ),
+            Step(
+                "home",
+                "replace the home directory in the logs",
+                (("the server replaces the home directory in the logs of the study",),),
+                "call",
+            ),
+            Step(
+                "check",
+                "check the records strictly",
+                (("the server checks the records as babregen check --strict does",),),
+                "call",
+            ),
+            Step(
+                "commit",
+                "commit the machine part",
+                _commit(
+                    "chore(regen): record the controls, the mutation analysis and the "
+                    "runs of the study"
+                ),
+                "git",
+            ),
+            Step("push", "push the commit", _PUSH, "git"),
         ),
         "scores every final candidate again, replaces the home directory in the logs, "
         "checks the records strictly, commits the {files} of the machine part on "
@@ -111,10 +284,29 @@ PARTS = (
     Part(
         "Gate",
         (
-            ("prepare", "prepare the gate"),
-            ("seal", "commit the seal"),
-            ("push", "push the seal"),
-            ("page", "build the blind page"),
+            Step(
+                "prepare",
+                "prepare the gate",
+                (
+                    (
+                        "babregen",
+                        "gate",
+                        "prepare",
+                        "{study}/gate",
+                        "{reports}",
+                        "--",
+                        "{proposer}",
+                    ),
+                ),
+            ),
+            Step("seal", "commit the seal", _commit("{message}"), "git"),
+            Step("push", "push the seal", _PUSH, "git"),
+            Step(
+                "page",
+                "build the blind page",
+                (("the server builds the blind page of the gate from the records",),),
+                "call",
+            ),
         ),
         "prepares the gate with the proposer, commits the seal on {branch}, pushes to "
         "{upstream} and builds the blind page. It stops where the rating is yours.",
@@ -142,12 +334,49 @@ PARTS = (
     Part(
         "Coding",
         (
-            ("start", "start the coding"),
-            ("own", "build the page of your own answers"),
-            ("propose", "let the proposing agent write the proposals"),
-            ("review", "let the checking agent review them"),
-            ("check", "check every quotation"),
-            ("final", "build the page of the final answers"),
+            Step(
+                "start",
+                "start the coding",
+                (
+                    (
+                        "the server starts the coding of the rejected runs, as babregen coding start does",
+                    ),
+                ),
+                "call",
+            ),
+            Step(
+                "own",
+                "build the page of your own answers",
+                (("the server builds the page of your own answers from the records",),),
+                "call",
+            ),
+            Step(
+                "propose",
+                "let the proposing agent write the proposals",
+                _AGENT,
+                "agent",
+            ),
+            Step("review", "let the checking agent review them", _AGENT, "agent"),
+            Step(
+                "check",
+                "check every quotation",
+                (
+                    (
+                        "the server compares every quotation with its file, as babregen coding check does",
+                    ),
+                ),
+                "call",
+            ),
+            Step(
+                "final",
+                "build the page of the final answers",
+                (
+                    (
+                        "the server builds the page of the final answers from the records",
+                    ),
+                ),
+                "call",
+            ),
         ),
         "starts the coding of the rejected runs and builds the page of your own answers, "
         "where the press stops: the answers are yours, and no proposal exists yet. Once "
@@ -176,9 +405,27 @@ PARTS = (
     Part(
         "Report",
         (
-            ("report", "write the report with its figures"),
-            ("commit", "commit the report"),
-            ("push", "push the commit"),
+            Step(
+                "report",
+                "write the report with its figures",
+                (
+                    (
+                        "babregen",
+                        "report",
+                        "{study}",
+                        "--html",
+                        "--figures",
+                        "{study}/figures",
+                    ),
+                ),
+            ),
+            Step(
+                "commit",
+                "commit the report",
+                _commit("docs(study): write the report of the study"),
+                "git",
+            ),
+            Step("push", "push the commit", _PUSH, "git"),
         ),
         "writes the report with its figures, commits the report files on {branch} and "
         "pushes to {upstream}.",
@@ -315,3 +562,67 @@ def sentence(index: int, key: str = "", **fields: object) -> str:
             "pushes to {upstream}", "does not push because {branch} has no upstream"
         )
     return f"{part.name}: {says.format(**fields)}"
+
+
+def step(part: str, key: str) -> Step:
+    """The step `key` of the part named `part`, such as ``step("Report", "report")``.
+
+    Raises:
+        KeyError: If the part has no such step.
+    """
+    found = next((p for p in PARTS if p.name == part), None)
+    for one in found.steps if found is not None else ():
+        if one.key == key:
+            return one
+    raise KeyError(f"no step {key!r} in the part {part!r}")
+
+
+def fill(words: tuple[str, ...], **fields: object) -> tuple[str, ...]:
+    """The words of a command with its named places filled.
+
+    A word that is only a place, such as ``{files}``, takes a list or tuple of words in
+    its place. A word in brackets, such as ``[--seed {seed}]``, becomes the words inside if
+    every place in it has a value that is not empty, and nothing otherwise. Any other word
+    has its places replaced by the text of the value.
+
+    Args:
+        words: The words of a command, as in `Step.commands`.
+        **fields: The value of each place.
+
+    Raises:
+        KeyError: Naming the place that has no value.
+    """
+    out: list[str] = []
+    for word in words:
+        if word.startswith("[") and word.endswith("]"):
+            names = PLACEHOLDER.findall(word)
+            if all(fields.get(name) not in (None, "", ()) for name in names):
+                out.extend(fill(tuple(word[1:-1].split(" ")), **fields))
+        elif (alone := PLACEHOLDER.fullmatch(word)) and isinstance(
+            fields.get(alone.group(1)), (list, tuple)
+        ):
+            out.extend(str(x) for x in fields[alone.group(1)])  # type: ignore[union-attr]
+        else:
+            out.append(PLACEHOLDER.sub(lambda m: str(fields[m.group(1)]), word))
+    return tuple(out)
+
+
+def table() -> list[dict[str, str]]:
+    """One row for every step of every part, in the order of the study.
+
+    Returns:
+        list[dict[str, str]]: The rows with the keys ``part``, ``step`` (the key),
+        ``title``, ``kind`` and ``command`` (`Step.command`, the places written as they
+        stand in the words). Nothing is started: the rows are read from `PARTS`.
+    """
+    return [
+        {
+            "part": part.name,
+            "step": one.key,
+            "title": one.title,
+            "kind": one.kind,
+            "command": one.command,
+        }
+        for part in PARTS
+        for one in part.steps
+    ]

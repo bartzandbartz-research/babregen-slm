@@ -168,3 +168,8 @@ note = "writes machine.toml for the fake server"
 ref = "src/babregen_slm/ui/state.py"
 kind = "code"
 note = "the study directory"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_parts_commands.py"
+kind = "test"
+note = "the commands of the table of the parts are compared with the real ones"

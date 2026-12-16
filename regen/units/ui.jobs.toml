@@ -346,3 +346,8 @@ note = "a job of the interface itself shows no command block"
 ref = "tests/test_ui_fifth_look.py"
 kind = "test"
 note = "the fifth look at a whole scratch study: the wording of the parts and of the stop of the runs, the sealed count of a commit"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_parts_commands.py"
+kind = "test"
+note = "the commands of the table of the parts are compared with the real ones"
