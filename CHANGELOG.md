@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-16
+
+### Changed
+- The coach answers from the pages of babregen 0.18.0. The corpus is built again from them and from the pages of this release. They describe the time limit of a git call (60 seconds, and 600 for the checkout of the scoring worktree), and their tutorials clone the examples at `babregen-v0.18.0` (`src/babregen_slm/data/corpus.json`).
+- The two tutorials name the current releases. They are for babregen 0.18.0 and babregen-slm 0.6.3, clone the examples at the tag `babregen-v0.18.0`, and their start scripts check the checkouts against `v0.18.0` and `v0.6.3`. The spanregen page was walked with these releases from an empty directory up to the setup page on 2026-12-16. Its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
+
 ## [0.6.2] - 2026-12-16
 
 ### Added
