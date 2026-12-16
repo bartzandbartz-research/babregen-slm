@@ -16,6 +16,7 @@ make verify                  # the dependency, syntax, lint, records, tests, thi
 make doc-preview             # serve the site locally with live reload
 make doc-publish DRY_RUN=1   # print the ssh and scp commands and transfer nothing
 make doc-publish             # render, check and upload _site/ with scp
+make publish DRY_RUN=1       # check a built release and upload nothing
 ```
 
 `make doc` runs `docs/pre-render.py`, which writes the version and the addresses of
@@ -60,8 +61,11 @@ make corpus BABREGEN_SRC=../babregen/src
 2. Build the corpus and verify: `make corpus BABREGEN_SRC=../babregen/src`, then
    `make verify`.
 3. Commit, tag the release (`vX.Y.Z`), and push the commit and the tag.
-4. Build with `make build` and upload `dist/*` with `uv publish` or `twine upload`. The
-   token lives in `~/.pypirc` or in `UV_PUBLISH_TOKEN` and is never committed.
+4. Build with `make build` and upload with `make publish`. The target uploads `dist/*`
+   with twine and the token of the section `[babregen-slm]` of `~/.pypirc`, which is never
+   committed. Before the upload it refuses files of another version in `dist/`, a version
+   without its tag, a `src/` or `pyproject.toml` that differs from the tag, and a version
+   that PyPI already has. `make publish DRY_RUN=1` runs these checks and uploads nothing.
 5. Upload this site with `make doc-publish`.
 
 A version on PyPI cannot be uploaded twice, not even after it was deleted.

@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - `make publish` uploads `dist/` to PyPI with twine and the token of the section `[babregen-slm]` of `~/.pypirc`. Before the upload it refuses files of another version in `dist/`, a version without its tag, a `src/` or `pyproject.toml` that differs from the tag, and a version that PyPI already has. `make publish DRY_RUN=1` runs the checks and uploads nothing (`Makefile`).
 
+### Changed
+- The two tutorials name the current releases. They are for babregen 0.17.1 and babregen-slm 0.6.1, clone the examples at the tag `babregen-v0.17.1`, and their start scripts check the checkouts against `v0.17.1` and `v0.6.1`. The spanregen page was walked with these releases from an empty directory up to the setup page on 2026-12-16. Its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
+- `docs/releasing.qmd` names `make publish` for the upload of a release. The corpus is built again from babregen 0.17.1.
+
 ## [0.6.1] - 2026-12-16
 
 ### Fixed
