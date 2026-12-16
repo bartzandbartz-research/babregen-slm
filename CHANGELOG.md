@@ -6,11 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 ### Added
 - Every step of the seven parts carries the command that it runs, as words with named places such as `{study}`, in `babregen_slm.ui.parts` (`Step`, `PARTS`). `parts.table()` returns one row for every step with the part, the step, its title, its kind and the command, so that an article can print the table while it renders and the table cannot drift from the interface. The steps `rescore`, `gate prepare` and `report` build their argument lists from these words. For every other step that runs a subprocess a test builds the real argument list and compares it with the words. A step that no subprocess runs says so in its description (`src/babregen_slm/ui/parts.py`, `src/babregen_slm/ui/steps.py`, `tests/test_regen_eval_ui_parts_commands.py`).
 
 ### Changed
 - The package needs babregen 0.19.0 or newer (`babregen>=0.19.0`), and `preflight.MINIMUM_BABREGEN` is 0.19.0. This is a breaking change for the babregen that is needed. The report of a study that the part "Report" writes states the four research questions since that release, and its section "Drafts of the unit records" compares a new draft of every unit record with the record of the base commit. `preflight.require_babregen` refuses a babregen without the module `babregen.redraft`. The text of the step "Report", the two tutorials, and the pages on the installation say so (`pyproject.toml`, `src/babregen_slm/preflight.py`, `src/babregen_slm/ui/steps.py`, `docs/tutorial.qmd`, `docs/tutorial-spanregen.qmd`, `tests/test_preflight.py`).
+- The coach answers from the pages of babregen 0.19.0, which describe the command `redraft`, the research questions of a study, and the ten sections of its report. The corpus is built again from them and from the pages of this release (`src/babregen_slm/data/corpus.json`).
+- The two tutorials name the current releases. They are for babregen 0.19.0 and babregen-slm 0.7.0, clone the examples at the tag `babregen-v0.19.0`, and their start scripts check the checkouts against `v0.19.0` and `v0.7.0`. The spanregen page was not walked again: its commands were checked up to the setup page with babregen 0.18.0 and babregen-slm 0.6.3, and its counts and times stay those of the walk with babregen 0.16.0 and babregen-slm 0.5.1 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
 - `Part.steps` holds `Step` objects in the place of pairs of key and title. `Part.keys` and `Part.title_of` give the two lists that the pages read.
 - The type checker ty reports no finding in `src/` any more: precise annotations (`Outcome.next` holds read-only mappings; the signal handlers, the argument parsers and the generators have their types) and checks in the place of silenced lines. `make lint` prints the number of ty findings, and `STRICT=1` makes it block (`Makefile`, `src/babregen_slm`).
 

@@ -1,6 +1,6 @@
 [project]
 name = "babregen-slm"
-version = "0.6.3"
+version = "0.7.0"
 description = "The graphical interface of babregen, with a small local language model as coach"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
