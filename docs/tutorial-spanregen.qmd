@@ -8,15 +8,35 @@ This page walks through a whole study with the interface, on the example project
 every command and every press is on this page. [The tutorial on mathregen](tutorial.qmd)
 walks a simpler project and says more about each page.
 
-The commands of this page are for babregen 0.20.0 and babregen-slm 0.7.1. They were
-checked from an empty directory up to the setup page with babregen 0.18.0 and
-babregen-slm 0.6.3. The whole walk
-was done on 2026-12-15 with babregen 0.16.0, babregen-slm 0.5.1, and the model
+The commands of this page are for babregen 0.20.0 and babregen-slm 0.7.1. The whole walk
+was done from an empty directory on 2026-12-17 with these two releases and the model
 Qwen4-35B-A3B. The numbers and the times of this page are those of that walk. The runs of
 a model differ from day to day, so your counts of accepted and rejected runs can differ.
 
 No file is typed in an editor. Every file of the study is written by a press or copied
 from a template.
+
+## The walk in pictures {#sec-span-pictures}
+
+@fig-span-walk shows the walk of 2026-12-17 as 21 pictures, one for each state of the
+page after a press. Each picture stays for a few seconds, and the row repeats. The bar on
+top of a picture names the step of this page that it belongs to.
+
+![The walk of this page in 21 pictures, from the setup page to the finished study. The pictures were taken in a browser with a dark theme, so the colours differ from those of a plain start. The name of the person and the home directory are replaced by `you`.](walkthrough-spanregen.webp){#fig-span-walk fig-alt="An animated row of 21 pictures of the interface: the setup page, the three presses of the freeze, the seven parts of the page Study, the rating pages of the gate and of the coding, and the page that says that the study is finished."}
+
+The pictures in their order:
+
+1. Step 4: the setup page, the branch, the freeze before the press, the result of the
+   freeze, and the setup page with every row `ok` (pictures 1 to 5).
+2. Step 5: Prepare, Calibrate, Run, and Reproduce (pictures 6 to 9).
+3. Step 5: the gate with its sealed proposals, the blind rating page, and the three
+   ratings taken in (pictures 10 to 16).
+4. Step 5: the coding with the page of the own answers and both rounds taken in
+   (pictures 17 to 20).
+5. Step 5: the report and the page that says "Done: the study is finished" (picture 21).
+
+No picture shows a proposal of the model. The rating pages of the second and third stage
+of the gate and the page of the final answers of the coding are left out for that reason.
 
 ## What the project is {#sec-span-project}
 
@@ -308,7 +328,7 @@ expected, and the mutation analysis gave these counts:
 | `spanregen.algebra` | 27 | 26 | 1 |
 | `spanregen.notation` | 14 | 14 | 0 |
 
-: The mutation analysis of the four units. babregen 0.16.0 and 0.17.0 give the same counts. {#tbl-span-mutation}
+: The mutation analysis of the four units. {#tbl-span-mutation}
 
 A mutant is a copy of a module with one small fault. A killed mutant was caught by the
 durable evaluations. A survivor was not. The three survivors are what you rate in the
@@ -325,7 +345,7 @@ and the repetition of `span` last. Each run takes its options from the plan. Not
 typed.
 
 A run gives the model up to three attempts. It ends accepted or rejected. Both are
-results. On the tested day the part took 19 minutes. A run took between 28 and 91
+results. On the tested day the part took 19 minutes. A run took between 28 and 96
 seconds:
 
 | unit | runs | accepted | rejected |
@@ -346,7 +366,7 @@ completed run is never repeated.
 
 Press "Reproduce". It scores every final candidate again, replaces your home directory in
 the logs, runs the strict check, and commits the files of the machine part. It calls no
-model and took 20 seconds. The commit held 383 files. All 21 runs were reproduced.
+model and took 22 seconds. The commit held 383 files. All 21 runs were reproduced.
 
 This is the first commit after the freeze. The bar goes back to "not committed: 0".
 
@@ -355,7 +375,7 @@ This is the first commit after the freeze. The bar goes back to "not committed: 
 Three mutants survived, so the study has a gate. Each survivor gets one verdict from you.
 
 Press "Gate". It prepares the gate with `babregen gate prepare`: the model writes two
-proposals for each survivor. babregen seals them. The preparation took 5 minutes. Then
+proposals for each survivor. babregen seals them. The preparation took 3 minutes. Then
 the part commits the seal and builds the blind page. Its job page shows counts only.
 
 Do not open anything below `regen/runs/study/gate/sealed/` before the last rating is taken
@@ -399,31 +419,28 @@ Your own answers come first, so that no proposal can shape them:
    confidence, whether the gap report names the dominant cause, and a reason in one line.
    Save each answer. After the fourth run press "Submit the answers".
 3. Press "Continue: Coding". The model writes a proposal for each run, a second request
-   checks every quotation of it. babregen checks them once more. This took 10 minutes.
+   checks every quotation of it. babregen checks them once more. This took 7 minutes.
    Then the page of the final answers is built.
 4. Follow the link "Code the rejected runs (final answers)". For each run the page shows
    your own answer and the proposal of the model. Give the final category, the final
    confidence, and a reason, and submit.
 
 The page offers five categories: missing knowledge, ambiguous knowledge, generator error,
-harness error, and byte-level pinning. On the tested day three runs were coded as a
-generator error and one as ambiguous knowledge, which means that the records allow two
-readings.
+harness error, and byte-level pinning. On the tested day all four runs were coded as
+ambiguous knowledge, which means that the records allow two readings. The rater gave each
+of them a low confidence.
 
 ### Report {#sec-span-report}
 
 Press "Report". It writes `REPORT.md`, `REPORT.html`, and the figures, and commits them.
 It took a second. The page then says "Done: the study is finished".
 
-The description of the report below is for babregen 0.20.0. The walk of 2026-12-15 was
-made with babregen 0.16.0, whose report had other closing sections, so no count of this
-page comes from these sections.
-
 Open the first link of that block. It shows `regen/runs/study/REPORT.html` in a tab of its
 own. The report has a section for each part of this page: the controls, the mutation
 analysis, the runs and their reproduction, the gate, and the coding. The section on the
 runs has a row for each repeated seed, here seed 1 of `span`, which it compares with the run
-that started first. Near its top it
+that started first. On the tested day the two runs had the same first prompt, the same
+first reply, the same final module, and the same verdict. Near its top it
 states the four research questions of a study, and a section that answers one opens with a
 line that names it. Since babregen 0.19.0 the section "Drafts of the unit records" answers
 the first question: the command drafts every unit record anew from the code of the base
@@ -432,10 +449,11 @@ commit and compares the draft with the record. Four sections close the report:
 - "Integrity of the archive" recomputes the SHA-256 of the archived bundle, of the kept
   module of each attempt, and of the final candidate. It compares the hashes of the inputs
   and of the scoring environment across the records and gives the order of the stages in
-  time. A difference is a deviation.
+  time. A difference is a deviation. On the tested day every hash agreed.
 - "Deviations" compares the completed runs with the plan of `regen/ui.toml` and lists the
   blocks of `deviations.toml`. A repetition that the plan names is no deviation. The
-  section names what the rules found.
+  section names what the rules found. On the tested day they found none: the plan names
+  20 runs and 1 repetition, and the study held 21 completed runs.
 - "Recommendations" lists where a change is due, each from a fixed rule. A gap of the gate
   points to the unit record and the evaluations of its unit. The tool acts on none of
   them.
@@ -454,19 +472,20 @@ other. A claim about the model needs more seeds, which is one number in
 
 ## How long it takes {#sec-span-time}
 
-The walk of 2026-12-15 took 63 minutes from the first press to the report, on a machine
-with the model in memory:
+The walk of 2026-12-17 took 79 minutes from the first press to the report, on a machine
+with the model in memory. The parts of the table add up to 62 minutes. The rest was
+waiting between the presses:
 
 | part | time |
 |:--|:--|
-| the three presses of the freeze | 1 minute |
+| the three presses of the freeze | 2 minutes |
 | Prepare and Calibrate | 1 minute |
 | Run, 21 runs | 19 minutes |
-| Reproduce | 20 seconds |
-| Gate: preparation by the model | 5 minutes |
-| Gate: three ratings by the person | 12 minutes |
-| Coding: proposals and checks by the model | 10 minutes |
-| Coding: two rounds of answers by the person | 14 minutes |
+| Reproduce | 22 seconds |
+| Gate: preparation by the model | 3 minutes |
+| Gate: three ratings by the person | 20 minutes |
+| Coding: proposals and checks by the model | 7 minutes |
+| Coding: two rounds of answers by the person | 10 minutes |
 | Report | 1 second |
 
 : The times of the tested walk. {#tbl-span-times}
