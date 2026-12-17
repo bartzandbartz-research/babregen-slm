@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+A decision text as safe HTML for reading: paragraphs, one ordered list of numbered clauses, and the
+inline marks bold, italic and code. It is a pure function of a string, and the freeze block of the
+setup page shows the decision text through it."""
+pace = "slow"
+public = ["render"]
+depends_on = ["babregen_slm.ui.html"]
+evaluations = ["tests/test_regen_eval_ui_prose.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIPRS-1"
+scope = "render"
+invariant = """
+Every piece of the text is escaped, so that no tag, link or attribute of the text reaches the page and
+only p, ol, li, strong, em and code are produced. A clause starts at the start of a paragraph or after the
+end of a sentence, with a number in parentheses and a label that starts with a capital letter and ends
+with a colon. The list is made only if the numbers found are exactly 1 to n with n of 2 or more, else the
+text is paragraphs. Blank lines separate paragraphs and a single break is a space. Double asterisks, single
+asterisks and backticks give strong, em and code, nothing is interpreted inside a code span, and a lone or
+unclosed marker, an option such as --top-p and a name such as model_sha256 stay as written. The function is
+total, deterministic and uses no regular expression on the text."""
+reason = """
+The decision text of a protocol is one long paragraph of clauses. A person approves what they can read,
+and a text that the person did not write must never put markup of its own on the page."""
+evaluations = [
+    "test_thirteen_clauses_give_thirteen_items_in_order_with_their_labels",
+    "test_a_mention_of_a_clause_inside_a_sentence_does_not_split_it",
+    "test_clause_numbers_that_are_not_one_to_n_give_no_list",
+    "test_text_before_the_first_clause_is_a_paragraph_above_the_list",
+    "test_blank_lines_separate_paragraphs_and_single_breaks_are_spaces",
+    "test_the_empty_text_is_total",
+    "test_inline_markup_renders",
+    "test_inside_a_code_span_nothing_is_interpreted",
+    "test_options_names_and_unclosed_markers_stay_as_they_are",
+    "test_the_text_is_escaped_and_only_six_tags_can_appear",
+    "test_it_is_deterministic_and_fast_on_hostile_input",
+    "test_a_mark_whose_partner_is_far_away_stays_a_character",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIPRS-2"
+scope = "the freeze block of the setup page"
+invariant = """
+The decision text of the freeze is shown in a div of the class prose inside the open block, as a list of
+clauses, with one sentence that says that the page formats it. The block "The record as babregen writes it"
+keeps the raw text in a pre. The style sheet has rules for prose and for ol.clauses, and the page has no
+inline style and no inline script."""
+reason = """
+The person approves the text, so the record in its written form stays on the page beside the formatted
+reading."""
+evaluations = [
+    "test_the_freeze_page_shows_the_list_and_still_the_raw_text",
+    "test_the_style_sheet_has_the_rules_and_the_page_stays_without_inline_style",
+]
+decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the decision text of the freeze block"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_prose.py"
+kind = "test"
+note = ""
+
+[[consumers]]
+ref = "CHANGELOG.md"
+kind = "doc"
+note = "names the module in the entry of the change"

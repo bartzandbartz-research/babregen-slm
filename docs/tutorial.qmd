@@ -175,7 +175,8 @@ Now the block shows everything that the freeze writes, before any press:
   date, model, hash, and branch,
 - what the record assumes and its evidence,
 - the open section "The decision text that you approve", with the model and the hash
-  filled in,
+  filled in, formatted for reading (the section "The record as babregen writes it" holds
+  the text as written),
 - the table `[plan.generator]` as it will be written into `regen/ui.toml`, with the model
   and the hash of this machine and the other values of the template,
 - the files of the commit.

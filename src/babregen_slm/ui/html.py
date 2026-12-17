@@ -55,6 +55,12 @@ dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margi
 dl.facts dt{font-weight:600}dl.facts dd{margin:0}
 .log{font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap}
 .note{color:#555;font-size:.9rem}
+.prose{max-width:46rem;line-height:1.6}
+.prose p{margin:.5rem 0}
+ol.clauses{list-style:none;margin:.5rem 0;padding:0}
+ol.clauses li{position:relative;margin:0 0 .7rem;padding-left:3rem}
+ol.clauses li::before{content:"(" attr(value) ")";position:absolute;left:0;color:#555;font-variant-numeric:tabular-nums}
+.prose code{font:.9em ui-monospace,Menlo,monospace;background:#eeeee8;padding:0 .2rem;border-radius:.2rem}
 .lead{border:1px solid #1f3a5f;border-left-width:.4rem;border-radius:.3rem;padding:.2rem 1rem .6rem;margin:1rem 0;background:#fff}
 .lead.stop{border-color:#a01818}.lead.done{border-color:#1d6b2f}
 .lead h2{margin-top:.6rem}

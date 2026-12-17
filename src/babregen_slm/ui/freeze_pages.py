@@ -24,7 +24,16 @@ from babregen import studyplan
 from babregen._tools import ConfigurationError
 
 from babregen_slm.preflight import setup_hash
-from babregen_slm.ui import agents, commit, config, detected, freeze, guide, html
+from babregen_slm.ui import (
+    agents,
+    commit,
+    config,
+    detected,
+    freeze,
+    guide,
+    html,
+    prose,
+)
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.web import App, Request, Response, Route, problem, start
 
@@ -144,7 +153,9 @@ def _preview(fz: freeze.Freeze) -> str:
         f"<p>It assumes:</p>{_items(fz.assumes)}"
         f"<p>Its evidence:</p>{_items(t.evidence)}"
         "<details open><summary>The decision text that you approve</summary>"
-        f"{_pre(fz.decision)}</details>"
+        f'<section class="prose">{prose.render(fz.decision)}</section>'
+        '<p class="note">The page formats this text for reading. The record holds it as '
+        'written: see "The record as babregen writes it" below.</p></details>'
         "<h3>The generator in the plan</h3>"
         "<p>Model and hash are the values that the model server and the setup gave. "
         "The other values are those of the template.</p>"

@@ -155,12 +155,23 @@ def main_of(page: str) -> str:
     return page.split("<main>", 1)[1].split("</main>", 1)[0]
 
 
+def until_closed(block: str) -> str:
+    """The text of a div up to the tag that closes it, after the start tag: a div inside
+    (the formatted decision text) does not end it."""
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b", block):
+        depth += -1 if tag.group(1) else 1
+        if depth == 0:
+            return block[: tag.start()]
+    return block
+
+
 def highlighted(page: str) -> list[str]:
     """The controls that look like the one button of the page: a link of the class go and a
     button inside a block of the class lead."""
     found = re.findall(r'<a class="go" href="([^"]+)"', main_of(page))
     for block in main_of(page).split('<div class="lead')[1:]:
-        inside = block.split("</div>")[0]
+        inside = until_closed(block)
         found += [
             f"button {b}" for b in re.findall(r"<button[^>]*>(.*?)</button>", inside)
         ]

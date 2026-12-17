@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The block "The decision text that you approve" of the freeze on the setup page shows the text for reading, through the new module `babregen_slm.ui.prose`. The clauses `(1)` to `(n)` are a list with the label of each clause in bold, paragraphs are separated by blank lines, and `**bold**`, `*italic*` and backtick spans are rendered. Everything is escaped first, so no tag, link or attribute of the text reaches the page, and a mention such as "clause (6)" inside a sentence does not start a clause. One sentence below the text says that the page formats it. The block "The record as babregen writes it" keeps the raw text in a `<pre>` (`src/babregen_slm/ui/prose.py`, `src/babregen_slm/ui/freeze_pages.py`, `src/babregen_slm/ui/html.py`, `regen/units/ui.prose.toml`, `tests/test_regen_eval_ui_prose.py`, `tests/freeze_project.py`).
+- A bold or italic span of that text is at most 400 characters long, so a text of many marks costs no quadratic time.
+- The spanregen tutorial says that the terminal asks for no approval if the machine holds the approvals of an earlier walk in the same directory (`docs/tutorial-spanregen.qmd`).
+
 ## [0.7.1] - 2026-12-16
 
 ### Changed

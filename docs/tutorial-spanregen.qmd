@@ -260,6 +260,12 @@ cd ~/regen-span/babregen-examples/spanregen
    limit, and every argument. It asks `Approve this command for this project? [y/N]`.
    Type `y` three times.
 
+The terminal asks nothing if this machine already holds the approvals. An approval is bound
+to the path of the project, the command, its program, and the files that the command names.
+A second walk in the same directory with the same files is therefore approved already. The
+row "agents" then reads `ok` with the word "approved" right after the freeze. Go on with
+step 5.
+
 The row "agents" of the setup page now has the state `ok` with the word "approved". Every
 row of the table is `ok`. The row "plan" says "The plan has 8 controls, 4 units and 5
 seeds. It asks for 21 completed runs."
