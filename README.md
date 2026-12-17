@@ -52,7 +52,7 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.22.0` for babregen 0.22.0, and
+of babregen at the tag of the installed version, `babregen-v0.22.1` for babregen 0.22.1, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
