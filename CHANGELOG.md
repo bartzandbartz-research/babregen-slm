@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-17
+
+### Changed
+- The two tutorials name the current releases. They are for babregen 0.23.0 and babregen-slm 0.7.6, clone the examples at the tag `babregen-v0.23.0`, and their start scripts check the checkouts against `v0.23.0` and `v0.7.6`. The spanregen page says that `babregen coding report` prints the answers beside the proposals since babregen 0.23.0 (`docs/tutorial-spanregen.qmd`, `docs/tutorial.qmd`, `docs/getting-started.qmd`, `README.md`).
+- The coach answers from the pages of babregen 0.23.0. The corpus is built again (`src/babregen_slm/data/corpus.json`).
+
 ## [0.7.5] - 2026-12-17
 
 ### Changed
