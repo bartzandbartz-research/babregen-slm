@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-18
+
+### Fixed
+- The block "Next: approve the agents" on the result page of the freeze did not look like a stop, and the link "Back to the study" below it invited to go on in the browser. The block is now a warning with a red border. It opens with "Warning: leave the browser now", lists the four steps with the directory of the project, and says that Prepare, Calibrate, Run and Reproduce need no agent while the Gate and the Coding do not start without the approval (`ui.freeze_pages`, `ui.html`).
+
+### Not in this release
+- The approval is still asked on the terminal only. The standing notice on the other pages is unchanged.
+
 ## [0.12.0] - 2026-12-18
 
 ### Added
