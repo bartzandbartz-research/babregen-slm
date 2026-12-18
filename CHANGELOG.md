@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
+### Added
+- Two steps for the record graph of babregen 0.24.0, linked on the setup page. "Nodes of a bundle" (`/step/why`) lists the nodes behind the bundle of a unit, each with the start of its hash, and marks the nodes that differ from those that the newest run of the unit recorded. "Stale units" (`/step/stale`) lists the units whose records, contracts or module changed since their newest run, with the nodes that differ, in the order in which to regenerate them (`ui.steps`, with `babregen.graph`).
+
+### Changed
+- babregen-slm needs babregen 0.24.0 or newer (`pyproject.toml`).
+- The two tutorials name the current releases. They are for babregen 0.24.0 and babregen-slm 0.8.0, clone the examples at the tag `babregen-v0.24.0`, and their start scripts check the checkouts against `v0.24.0` and `v0.8.0`.
+- The coach answers from the pages of babregen 0.24.0, which describe the commands `graph`, `why` and `stale` and name `babregen-slm start`. The corpus is built again (`src/babregen_slm/data/corpus.json`).
+
 ## [0.7.6] - 2026-12-17
 
 ### Changed
