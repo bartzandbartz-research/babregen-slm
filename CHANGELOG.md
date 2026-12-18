@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-18
+
+### Added
+- The command `babregen-slm suggest UNIT [--count N] [--write] [--mock-model]`. It asks the model of the plan, on this machine, for intent items of one unit. The model is sent the source of the module and the invariants that the unit has, and no evaluation file and no file of a study. Without `--write` the suggestions are printed. With `--write` babregen writes each as a suggestion record below `regen/suggestions/` (`babregen.write.add_suggestion`), which is no part of the regeneration bundle. The origin of a record names the model, this package with its version and a hash of the request (`suggest`, `cli`).
+- The step "Suggest intent items" (`/step/suggest`), linked on the setup page. The first press shows the request and what the model is told first, and it sends nothing. The second press asks the model once, and babregen writes the suggestion records (`ui.steps`).
+- The step "Add an intent item" has the field "Suggestion to accept". It accepts one suggestion record through `babregen add intent` with a suggestion. A field that is left empty takes the suggested text, a field that is filled replaces it, and the record is marked as accepted. No step accepts several suggestions.
+- The decision record `suggestions-by-the-model`. It replaces the rule of release 0.3.0 for intent items: the model may suggest, babregen writes, and a person accepts each item. The commands `draft-decision` and `suggest-evals` stay removed.
+- The unit record `regen/units/suggest.toml` with three intent items and their evaluations (`tests/test_regen_eval_suggest.py`).
+
+### Changed
+- babregen-slm needs babregen 0.28.0 or newer (`pyproject.toml`). `preflight.MINIMUM_BABREGEN` is 0.28.0, and `preflight.require_babregen` refuses a babregen without `add_suggestion` in `babregen.write`. The pages and the README name this bound. Before, they named 0.20.0 while the dependency was already higher.
+- The two tutorials name the current releases. They are for babregen 0.28.0 and babregen-slm 0.12.0, clone the examples at the tag `babregen-v0.28.0`, and their start scripts check the checkouts against `v0.28.0` and `v0.12.0`.
+- The coach answers from the pages of babregen 0.28.0, which describe the suggestion records. The corpus is built again (`src/babregen_slm/data/corpus.json`).
+
+### Not in this release
+- The model that suggests is the model of the plan, so a project without a study plan has no model to ask.
+- The suggestions were tested with fixed replies and the mock model. No test asks a real model, and the quality of the suggestions of a small model was not measured.
+- A suggestion is rejected by a line in its record. The interface has no button for it.
+
 ## [0.11.0] - 2026-12-18
 
 ### Added

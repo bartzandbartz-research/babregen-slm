@@ -1,6 +1,6 @@
 [project]
 name = "babregen-slm"
-version = "0.11.0"
+version = "0.12.0"
 description = "The graphical interface of babregen, with a small local language model as coach"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -33,7 +33,7 @@ requires-python = ">=3.13"
 # One runtime dependency: babregen, the core that this package drives. The plan of a study,
 # the facts of a study directory, the review engine and the writers of records are called,
 # not copied. Everything else is the standard library (make guard: only-babregen).
-dependencies = ["babregen>=0.27.0"]
+dependencies = ["babregen>=0.28.0"]
 
 [project.urls]
 Homepage = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
