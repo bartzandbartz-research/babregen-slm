@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-18
+
+### Added
+- The command `babregen-slm export-otel RUN [-o FILE] [--endpoint URL] [--remote]`. It turns `events.jsonl` of a run directory into one trace in the JSON encoding of the OpenTelemetry protocol (OTLP). Without an option the trace is printed, `-o` writes it as one line, and `--endpoint` posts it to a collector with OTLP over HTTP (the path `/v1/traces` is added). A collector that is not this machine is refused without `--remote`. Every event is one span, the ids are derived from the run, and the attributes carry the prefix `babregen.`. The command needs no package of OpenTelemetry, so babregen stays the one runtime dependency (new module `babregen_slm.otel`).
+- The step "Add an observation" (`/step/add-evidence`), linked on the setup page. It writes an evidence record of babregen 0.27.0 below `regen/evidence/`: one observation about an intent item of a unit. The first request shows the text and writes nothing (`ui.steps`, with `babregen.write.add_evidence`).
+
+### Changed
+- babregen-slm needs babregen 0.27.0 or newer (`pyproject.toml`).
+- The two tutorials name the current releases. They are for babregen 0.27.0 and babregen-slm 0.11.0, clone the examples at the tag `babregen-v0.27.0`, and their start scripts check the checkouts against `v0.27.0` and `v0.11.0`.
+- The coach answers from the pages of babregen 0.27.0, which describe the evidence records. The corpus is built again (`src/babregen_slm/data/corpus.json`).
+
+### Not in this release
+- The export was checked against the published encoding and with a local HTTP server that stands in for a collector. It was not opened in a trace viewer.
+- A part in which the model drafts intent items is not built. Release 0.3.0 removed the draft commands on purpose, and the maintainer decides whether they come back.
+
 ## [0.10.0] - 2026-12-18
 
 ### Changed
