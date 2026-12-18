@@ -78,7 +78,7 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UISTP-3"
-scope = "new-unit, add-intent, add-consumer, new-decision"
+scope = "unit, add-intent, add-consumer, add-decision, add-evidence"
 invariant = """
 The first request shows what would be written and writes nothing; the follow-up form holds the
 same fields and writes. The interface does what the writer does: it creates a record or
@@ -90,6 +90,7 @@ evaluations = [
     "test_new_unit_previews_then_writes",
     "test_add_intent_and_add_consumer_append_to_the_record",
     "test_new_decision_previews_then_writes",
+    "test_add_evidence_previews_then_writes",
     "test_a_writer_does_not_touch_the_source_or_other_records",
 ]
 decisions = ["interface-from-babregen"]

@@ -514,10 +514,12 @@ The page "History" lists the jobs with their results.
 ## The single steps {#sec-ui-steps}
 
 The setup page links the steps that belong to no unit: `check`, `compact`, `measures`,
-`stale`, `why`, `add-decision`, `schema`, `help`, and `example`. `stale` lists the units
+`stale`, `why`, `trace`, `add-decision`, `add-evidence`, `schema`, `help`, and `example`. `stale` lists the units
 whose records, contracts or module changed since their newest run, in the order in which
 to regenerate them. `why` lists the nodes behind the bundle of one unit with their hashes
-and marks those that differ from the newest run (both need babregen 0.24.0). `trace` shows the steps of one run as a tree with their seconds, read from `events.jsonl` of the run directory, and the ten slowest tests (babregen 0.25.0). The table of the modules links the
+and marks those that differ from the newest run (both need babregen 0.24.0). `trace` shows the steps of one run as a tree with their seconds, read from `events.jsonl` of the run directory, and the ten slowest tests (babregen 0.25.0). `add-evidence` writes an evidence record: one
+observation about an intent item of a unit. An observation is no part of the regeneration
+bundle and changes no verdict (babregen 0.27.0). The table of the modules links the
 steps of a unit. A step is a form at `/step/<name>`. Every value of a form comes from a
 list that the server made or is a number within a limit. No form takes a path or a command
 line. A long step first shows its command line and starts on a second press, which sends

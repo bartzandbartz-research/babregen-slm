@@ -66,8 +66,8 @@ The command prints `ok` lines for git, uv, and babregen. Then it shows the two c
 that fetch the examples and asks before it runs them:
 
 ```text
-The examples of babregen 0.26.0 are fetched with:
-  git clone --branch babregen-v0.26.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git /Users/you/regen-example/babregen-examples    (in /Users/you/regen-example)
+The examples of babregen 0.27.0 are fetched with:
+  git clone --branch babregen-v0.27.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git /Users/you/regen-example/babregen-examples    (in /Users/you/regen-example)
   uv sync    (in /Users/you/regen-example/babregen-examples/mathregen)
 Run them? [y/N]
 ```
@@ -97,8 +97,8 @@ B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
 test ! -e "$S"
-git -C "$B" diff --quiet v0.26.0 -- src
-git -C "$M" diff --quiet v0.10.0 -- src
+git -C "$B" diff --quiet v0.27.0 -- src
+git -C "$M" diff --quiet v0.11.0 -- src
 mkdir "$S"
 cd "$S"
 export PYTHONPATH=$M/src:$B/src
@@ -112,8 +112,8 @@ set -e
 B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
-git -C "$B" diff --quiet v0.26.0 -- src
-git -C "$M" diff --quiet v0.10.0 -- src
+git -C "$B" diff --quiet v0.27.0 -- src
+git -C "$M" diff --quiet v0.11.0 -- src
 cd "$S/babregen-examples/mathregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start

@@ -312,6 +312,7 @@ def message_for(job: Job) -> str | None:
         "add-intent": lambda: f"feat(regen): add an intent item to {_one_line(i['unit'])}",
         "add-consumer": lambda: f"feat(regen): add a consumer to {_one_line(i['unit'])}",
         "add-decision": lambda: f"docs(regen): add the decision {_one_line(i['id'])}",
+        "add-evidence": lambda: f"docs(regen): add an observation about {_one_line(i['unit'])}",
         "context": lambda: f"chore(regen): save the regeneration bundle of {_one_line(i['unit'])}",
         "schema": lambda: f"chore(regen): save the schema of {_one_line(i['kind'])}",
         "mutate": lambda: f"chore(regen): record the mutation analysis of {_one_line(i['unit'])}",

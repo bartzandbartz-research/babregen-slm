@@ -272,6 +272,27 @@ def test_add_intent_and_add_consumer_append_to_the_record(client, git_repo):
     )
 
 
+def test_add_evidence_previews_then_writes(client, git_repo):
+    fields = {
+        "unit": "samplepkg.core.calc",
+        "intent": "C-1",
+        "origin": "a report of a user",
+        "statement": "add(2, True) returned 3.",
+        "date": "2026-12-01",
+        "review_after": "2099-01-01",
+    }
+    target = git_repo / "regen" / "evidence" / "2026-12-01-calc-c-1.toml"
+    preview = run(client, "add-evidence", {**fields, "phase": "preview"})
+    assert "add(2, True) returned 3." in preview and not target.exists()
+    run(client, "add-evidence", {**fields, "phase": "write"})
+    record = load_spec(git_repo).evidence["2026-12-01-calc-c-1"]
+    assert (record.intent, record.status) == ("C-1", "observed")
+    # an item that the unit does not have is refused by the writer, and nothing is written
+    unknown = run(client, "add-evidence", {**fields, "intent": "C-9", "phase": "write"})
+    assert 'class="badge failed"' in unknown and "has no intent item" in unknown
+    assert sorted(p.name for p in target.parent.iterdir()) == [target.name]
+
+
 def test_new_decision_previews_then_writes(client, git_repo):
     fields = {
         "id": "why-more",

@@ -12,6 +12,7 @@ babregen-slm [--version] [--root DIR] COMMAND ...
 | [`start`](#sec-ref-start) | the interface: the checks, the environment, the approval of the agents, then the pages of the study |
 | [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
 | [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
+| [`export-otel`](#sec-ref-export-otel) | write the events of a run as an OpenTelemetry trace |
 
 : The commands of babregen-slm. {#tbl-ref-commands}
 
@@ -78,6 +79,45 @@ If a server of the project runs already, a second `babregen-slm start` starts no
 The running server makes a new launch address, which is opened or printed. It keeps its
 sessions and its long step. Ctrl-C, a terminate signal and a closed terminal stop the
 server and the long step that runs.
+
+## export-otel {#sec-ref-export-otel}
+
+```text
+babregen-slm export-otel RUN [-o FILE] [--endpoint URL] [--remote]
+```
+
+babregen writes one event for each step of a run into `events.jsonl` of the run directory
+(from babregen 0.25.0 on). `export-otel` turns these events into one trace in the JSON
+encoding of the OpenTelemetry protocol (OTLP). `RUN` is a run directory or its event file.
+The command needs no package of OpenTelemetry.
+
+| option | meaning |
+|:--|:--|
+| none | the trace is printed: one line of JSON with the object `resourceSpans`. |
+| `-o FILE` | the line is written to `FILE`. This is the file format of the protocol for traces. |
+| `--endpoint URL` | the trace is posted to a collector with OTLP over HTTP, for example `http://127.0.0.1:4318`. The path `/v1/traces` is added when the address has none. |
+| `--remote` | allows a collector that is not this machine. Without it a host other than `127.0.0.1`, `localhost` or `::1` is refused with exit code 2. |
+
+: The options of `export-otel`. {#tbl-ref-export-otel}
+
+Every event is one span. The span of the first event is the root, and every other span
+names the span of its parent event. The ids are derived from the name of the run and the
+number of the event, so two exports of one run are the same trace. A session with the model
+server has the span kind client, and every other step has the kind internal. A step that
+ended with an exception has the status error. The attributes of an event become attributes
+with the prefix `babregen.`, for example `babregen.unit` and `babregen.completion_tokens`.
+The resource has the service name `babregen`.
+
+An event holds the seconds, the counts and hashes of a step. It holds no prompt and no
+reply, so a trace holds no text of a study.
+
+```bash
+babregen-slm export-otel regen/runs/study/fibonacci-seed1-try1 -o trace.jsonl
+babregen-slm export-otel regen/runs/study/fibonacci-seed1-try1 --endpoint http://127.0.0.1:4318
+```
+
+The export was checked against the published encoding and with a local HTTP server that
+stands in for a collector. It was not opened in a trace viewer.
 
 ## The file regen/agents.toml {#sec-ref-agents}
 

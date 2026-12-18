@@ -52,7 +52,7 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.26.0` for babregen 0.26.0, and
+of babregen at the tag of the installed version, `babregen-v0.27.0` for babregen 0.27.0, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
@@ -71,6 +71,7 @@ the person.
 | `start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]` | the interface: the checks, the environment, the approval of the agents, then the pages of the study |
 | `ask QUESTION` | ask the coach about the next action of the study |
 | `diagnose [FILE]` | let the coach explain the output of a failed command |
+| `export-otel RUN [-o FILE] [--endpoint URL] [--remote]` | write the events of a run as an OpenTelemetry trace |
 
 `--root DIR` before the command names the project. A problem of the input is printed as
 `babregen-slm: <message>` with exit code 2. No command runs a step of a study. The

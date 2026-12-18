@@ -52,6 +52,7 @@ from babregen.spec import (
 from babregen.studyplan import DEFAULT_PROTOCOL, Generator, StudyPlan
 from babregen.write import (
     add_consumer,
+    add_evidence,
     add_intent,
     new_decision,
     scaffold_unit,
@@ -301,6 +302,10 @@ ABOUT: dict[str, str] = {
     "unit changes.",
     "add-decision": "Writes a decision record below regen/decisions/. The protocol of a "
     "study is such a record.",
+    "add-evidence": "Writes an evidence record below regen/evidence/: one observation about "
+    "an intent item of a unit, something that a running system or a user showed. An "
+    "observation is no part of the regeneration bundle and changes no verdict. A person "
+    "promotes or dismisses it later in the record.",
 }
 """What each step does, in one or two sentences, for the head of its form."""
 
@@ -1438,6 +1443,16 @@ def _add_consumer(spec: RegenSpec, v: Values, dry: bool):
     return done.path, done.text, done.next, done.findings
 
 
+@_writer("add-evidence", "Write the record")
+def _add_evidence(spec: RegenSpec, v: Values, dry: bool):
+    done = add_evidence(
+        spec, str(v["unit"]), str(v["intent"]).strip(), origin=str(v["origin"]),
+        statement=str(v["statement"]), observed_on=_day(v["date"]),
+        review_after=_day(v["review_after"]), dry_run=dry,
+    )  # fmt: skip
+    return done.path, done.text, done.next, done.findings
+
+
 @_writer("add-decision", "Write the record")
 def _new_decision(spec: RegenSpec, v: Values, dry: bool):
     options, reasons = _lines(v["alt_option"]), _lines(v["alt_reason"])
@@ -1500,6 +1515,7 @@ STEPS: dict[str, Step] = {
         Step("unit", "New unit", _fields("module|Module|select|unrecorded", "pace|Pace|select|paces"), _new_unit, writes=True),
         Step("add-intent", "Add an intent item", _fields(_UNIT, "scope|Scope", "invariant|Invariant|area", "reason|Reason|area", "id|Id|text||*", "evaluations|Evaluations (one test name per line)|area||*", "decisions|Decisions|pick|decisions|*"), _add_intent, writes=True),
         Step("add-consumer", "Add a consumer", _fields(_UNIT, "ref|Reference (a repository path, or text for external)", "kind|Kind|select|kinds|*", "note|Note|text||*"), _add_consumer, writes=True),
+        Step("add-evidence", "Add an observation", _fields(_UNIT, "intent|Intent item (its id, for example C-1)", "origin|Where the observation comes from|area", "statement|What was observed|area", "date|Date (YYYY-MM-DD, empty: today)|text||*", "review_after|Review after (YYYY-MM-DD)|text||*"), _add_evidence, writes=True),
         Step("add-decision", "New decision", _fields("id|Id (the file name without .toml)", "title|Title", "driver|Driver|area", "decision|Decision|area", "approved_by|Approved by", "date|Date (YYYY-MM-DD, empty: today)|text||*", "status|Status|select|statuses", "review_after|Review after (YYYY-MM-DD)|text||*", "evidence|Evidence (one reference per line)|area||*", "assumes|Assumes (one per line)|area||*", "alt_option|Rejected options (one per line)|area||*", "alt_reason|Reasons (one per line, same order)|area||*", "cite|Cite the record in the list decisions of regen/architecture.toml|check||*| For a record of the whole package, such as the protocol of a study. A record of one unit is cited from an intent item."), _new_decision, writes=True),
     )
 }

@@ -15,7 +15,7 @@ from babregen_slm.cli import build_parser, main
 
 def test_the_commands_are_the_interface_and_the_coach():
     choices = build_parser()._subparsers._group_actions[0].choices
-    assert list(choices) == ["start", "ask", "diagnose"]
+    assert list(choices) == ["start", "ask", "diagnose", "export-otel"]
 
 
 @pytest.mark.parametrize(

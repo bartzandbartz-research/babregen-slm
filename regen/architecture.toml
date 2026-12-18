@@ -42,13 +42,15 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 # inside the OS sandbox and checks what it did, and proposal copies the project for pi, reads
 # what pi changed and applies it; both run git in the clone and nothing else, and only
 # ui.pi_pages and ui.server call them (start only looks for pi and the sandbox on PATH).
+# otel turns the events of a run into a trace of OpenTelemetry; only cli calls it.
 [allowed]
 "__init__" = []
 "__main__" = ["cli"]
-cli = ["__init__", "lmstudio", "preflight", "start", "ui"]
+cli = ["__init__", "lmstudio", "otel", "preflight", "start", "ui"]
 corpus = []
 corpus_build = ["__init__", "cli", "corpus"]
 lmstudio = []
+otel = ["__init__"]
 coach = ["corpus", "lmstudio"]
 pi = []
 proposal = ["pi"]
