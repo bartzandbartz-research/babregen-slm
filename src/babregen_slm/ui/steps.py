@@ -28,6 +28,7 @@ from babregen import studyfacts
 from babregen.checks import CHECKS, Finding, exit_code, run_checks, summary_line
 from babregen.compact import compaction_report, compaction_summary
 from babregen.context import build_context
+from babregen.events import EVENTS_FILE, read_events
 from babregen.explain import EXAMPLES, example_text, explain_text
 from babregen.graph import (
     changed_nodes,
@@ -227,6 +228,7 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "gate_dirs": lambda c: _dirs(c, "gate"),
     "coding_dirs": lambda c: _dirs(c, "coding"),
     "bases": lambda c: _bases(c.root),
+    "event_runs": lambda c: _pairs(_event_runs(c)),
     "paces": lambda c: _pairs(PACES),
     "kinds": lambda c: _pairs(CONSUMER_KINDS),
     "statuses": lambda c: _pairs(DECISION_STATUSES),
@@ -249,6 +251,10 @@ ABOUT: dict[str, str] = {
     "stale": "Lists the units whose records, contracts or module changed since their "
     "newest run, with the nodes that differ, in the order in which to regenerate them. "
     "Nothing is written.",
+    "trace": "Shows the steps of one run as a tree, each with its seconds: the attempts, "
+    "the sessions with the model, the calls of pytest and the slowest evaluations. The "
+    "steps are read from events.jsonl of the run directory, which babregen writes from "
+    "0.25.0 on. Nothing is written.",
     "measures": "Shows the pace, the intent coverage and the size of the specification "
     "of every unit. Nothing is written.",
     "schema": "Prints the JSON Schema of a kind of record, for an editor.",
@@ -643,6 +649,73 @@ def _why(c: Context, v: Values, phase: str) -> Outcome:
     return Outcome(
         "result" if differ else "ok", summary, message=message, tables=(table,)
     )
+
+
+def _event_runs(c: Context) -> list[str]:
+    """The run directories below regen/runs that hold an event file, newest name first."""
+    runs = c.root / "regen" / "runs"
+    found = [p.parent.relative_to(c.root).as_posix() for p in runs.rglob(EVENTS_FILE)]
+    return sorted(found, reverse=True)
+
+
+_SLOWEST = 10
+
+
+def _trace(c: Context, v: Values, phase: str) -> Outcome:
+    chosen = str(v["run"])
+    events = read_events(c.root / chosen)
+    known = {e.id for e in events}
+    level: dict[int, int] = {}
+    rows = []
+    for found in events:  # sorted by id, so a parent comes before its children
+        level[found.id] = level[found.parent] + 1 if found.parent in known else 0
+        if found.name in ("evaluation", "dependent"):
+            continue
+        shown = ", ".join(f"{key}={value}" for key, value in found.attributes.items())
+        rows.append(
+            [
+                "\u00b7 " * level[found.id] + found.name,
+                f"{found.seconds:.3f}",
+                found.status,
+                shown if len(shown) <= 120 else shown[:117] + "...",
+            ]
+        )
+    tests = sorted(
+        (e for e in events if e.name == "evaluation"),
+        key=lambda e: e.seconds,
+        reverse=True,
+    )
+    slow = [
+        [
+            str(e.attributes.get("id", "")),
+            f"{e.seconds:.3f}",
+            str(e.attributes.get("outcome", "")),
+        ]
+        for e in tests[:_SLOWEST]
+    ]
+    total = events[0].seconds if events else 0.0
+    sessions = sum(e.seconds for e in events if e.name == "session")
+    summary = (
+        f"{len(events)} events of {chosen}: {total:.1f} s in all, "
+        f"{sessions:.1f} s in sessions with the model, {len(tests)} test outcomes"
+    )
+    tables = [
+        {
+            "title": "Steps",
+            "headers": ["step", "seconds", "status", "attributes"],
+            "rows": rows,
+        }
+    ]
+    if slow:
+        tables.append(
+            {
+                "title": "Slowest tests",
+                "headers": ["test", "seconds", "outcome"],
+                "rows": slow,
+            }
+        )
+    failed = any(e.status != "ok" for e in events)
+    return Outcome("result" if failed else "ok", summary, tables=tuple(tables))
 
 
 def _stale(c: Context, v: Values, phase: str) -> Outcome:
@@ -1415,6 +1488,7 @@ STEPS: dict[str, Step] = {
         Step("measures", "Measures", (), _measures),
         Step("why", "Nodes of a bundle", _fields(_UNIT), _why),
         Step("stale", "Stale units", (), _stale),
+        Step("trace", "Timeline of a run", _fields("run|Run|select|event_runs||A run directory below regen/runs that holds events.jsonl."), _trace),
         Step("schema", "Schema", _fields("kind|Kind|select|schemas", "write|Write it to regen/schemas/ (never overwrites)|check||*"), _schema, needs_spec=False),
         Step("explain", "Explain", _fields("id|Check|select|checks"), _explain, needs_spec=False),
         Step("example", "Example", _fields("kind|Kind|select|examples"), _example, needs_spec=False),

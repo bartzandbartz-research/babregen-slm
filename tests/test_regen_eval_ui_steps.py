@@ -14,6 +14,7 @@ import re
 
 import pytest
 from babregen import load_spec, studyplan
+from babregen.events import EVENTS_FILE, event, recording, span, step
 from babregen.graph import unit_nodes
 from conftest import UNIT_FILE, git
 from ui_client import Client, running
@@ -131,6 +132,29 @@ def test_why_and_stale_show_the_nodes_and_the_stale_units(client, git_repo):
     assert "stale: 1, current: 0" in page and "changed: decision:why-add" in page
     page = run(client, "why", {"unit": "samplepkg.core.calc"})
     assert "1 differ from the newest run" in page and "changed" in page
+
+
+def test_trace_shows_the_steps_of_a_run_and_its_slowest_tests(client, git_repo):
+    reply = client.post("/step/trace", {"run": "regen/runs/none"})
+    assert reply.status != 303 and "choose from the list" in reply.body
+    out = git_repo / "regen" / "runs" / "2026-10-02-a"
+    out.mkdir(parents=True)
+    with recording(out / EVENTS_FILE), span("run", unit="samplepkg.core.calc"):
+        step("attempt", n=1, kind="generate")
+        event("session", 2.5, kind="generate", completion_tokens=40)
+        with span("pytest", tests=["tests/test_a.py"]):
+            event("evaluation", 0.25, id="tests/test_a.py::test_slow", outcome="passed")
+            event(
+                "evaluation", 0.01, id="tests/test_a.py::test_<fast>", outcome="failed"
+            )
+    page = run(client, "trace", {"run": "regen/runs/2026-10-02-a"})
+    assert "6 events of regen/runs/2026-10-02-a" in page
+    assert "2.5 s in sessions with the model, 2 test outcomes" in page
+    assert "\u00b7 attempt" in page and "\u00b7 \u00b7 pytest" in page
+    assert "kind=generate, completion_tokens=40" in page
+    # the slowest test comes first, and a test id is escaped
+    assert page.index("test_slow") < page.index("test_&lt;fast&gt;")
+    assert "test_<fast>" not in page
 
 
 def test_schema_explain_and_example(client, git_repo):

@@ -1363,6 +1363,9 @@ def labels(files: dict[str, bytes]) -> dict[str, str]:
     return named
 
 
+_EVENT_TIMES = re.compile(r'"(start|seconds)": (?:"[^"]*"|[0-9.eE+-]+)')
+
+
 def comparable(files: dict[str, bytes]) -> dict[str, str]:
     """The tree as text that two walks of one study must share: the times, the durations
     and the number of samples of lsof replaced (`normalised`), and every hash that follows
@@ -1375,6 +1378,8 @@ def comparable(files: dict[str, bytes]) -> dict[str, str]:
         text = strip_rater(data.decode("utf-8", "replace"))
         for digest, label in named.items():
             text = text.replace(digest, label).replace(digest[:16], label + "[:16]")
+        if name.endswith("events.jsonl"):  # the start and the seconds of every step
+            text = _EVENT_TIMES.sub(r'"\1": "<TIME>"', text)
         out[name] = _NOISE.sub(r"\1<SAMPLES>", normalised(text.encode("utf-8")))
     return out
 
