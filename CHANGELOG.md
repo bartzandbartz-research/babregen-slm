@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
+### Changed
+- babregen-slm needs babregen 0.26.0 or newer (`pyproject.toml`). That release removed twelve command names, so babregen-slm 0.9.0 does not work with it.
+- Four steps have the name of the command of babregen 0.26.0, and so have their addresses: `/step/run` (was `/step/local`), `/step/unit` (was `/step/new-unit`), `/step/add-decision` (was `/step/new-decision`) and `/step/help` (was `/step/explain`). A regeneration starts `babregen run`. The kind of a job in the job list follows the step (`ui.steps`, `ui.parts`, `ui.routes`).
+- The command lines and the texts that the interface shows use the commands of babregen 0.26.0: `babregen run`, `babregen unit`, `babregen add decision|intent|consumer|deviation`, `babregen help`, `babregen check --compact|--measures` and `babregen why --bundle`.
+- A project without an architecture record is told to run `babregen init`, which drafts the file from the source tree (`ui.web`).
+- The two tutorials name the current releases. They are for babregen 0.26.0 and babregen-slm 0.10.0, clone the examples at the tag `babregen-v0.26.0`, and their start scripts check the checkouts against `v0.26.0` and `v0.10.0`.
+- The coach answers from the pages of babregen 0.26.0. The corpus is built again (`src/babregen_slm/data/corpus.json`).
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
