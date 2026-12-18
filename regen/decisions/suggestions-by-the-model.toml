@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The model may suggest intent items, and babregen writes each as a suggestion record that a
+person accepts"""
+date = 2026-12-18
+status = "active"
+driver = """
+Release 0.3.0 removed the commands draft-intent, draft-decision and suggest-evals with the rule
+that a record is written by babregen and not by this package. Since then a new user writes every
+intent item from an empty page, which is the costliest step. The owner decided on 2026-12-18
+that the model may draft intent items again, in a narrow form. babregen 0.28.0 has the record
+for it: a suggestion record below regen/suggestions/, which is no part of the regeneration
+bundle."""
+decision = """
+The module suggest asks the model of the plan, on this machine, for intent items of one unit. It
+is sent the source of the module and the invariants that the unit has, and no evaluation file
+and no file of a study. The module writes nothing. The command suggest and the step suggest hand
+each suggestion to babregen.write.add_suggestion, so babregen stays the only writer of records,
+and the origin of the record names the model, this package and a hash of the request. The
+interface shows the request before it is sent. A person accepts one suggestion at a time through
+babregen add intent with a suggestion, in a terminal or in the step of the intent item, and may
+change the words while accepting. No command and no step accepts several suggestions. The
+decision protects this: no text of a model enters a unit record unseen, and the records show
+which intent items began as a suggestion. The commands draft-decision and suggest-evals stay
+removed."""
+approved_by = "Thomas Bartz-Beielstein, 2026-12-18"
+evidence = ["file:src/babregen_slm/suggest.py", "file:CHANGELOG.md"]
+assumes = [
+    "babregen keeps suggestion records outside the regeneration bundle",
+    """
+    a study that needs intent written by a person leaves out the items that began as a
+    suggestion""",
+]
+review_after = 2027-06-18
+
+[[alternatives]]
+option = """
+bring back draft-intent as it was, with a write into the unit record after an approval on the
+terminal"""
+rejected_because = """
+the draft then stands in the unit record, inside the bundle, and nothing records where it came
+from"""
+
+[[alternatives]]
+option = "keep the rule of 0.3.0 and let the coach explain how to write an intent item"
+rejected_because = """
+the coach is told nothing about the module, so it cannot name an invariant of it"""
+
+[[alternatives]]
+option = "a step that accepts every open suggestion of a unit"
+rejected_because = "accepting in bulk is how a plausible but wrong item passes unread"

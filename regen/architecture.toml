@@ -19,6 +19,7 @@ conventions = [
     "nothing below sealed/ or proposals/ is opened, and the coach is given the words of the page Study, what the person types and excerpts of a fixed corpus of documentation, never a file of a study",
     "the server binds 127.0.0.1 only; every request passes the checks of ui.server before a page function runs",
     "no test loads a model: a fake server and a mock client answer",
+    "a text of the model enters a record only as a suggestion record, which babregen writes outside the regeneration bundle; suggest is given the source of one module and the invariants of its unit, never an evaluation file or a file of a study",
 ]
 
 open_choices = [
@@ -43,17 +44,21 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 # what pi changed and applies it; both run git in the clone and nothing else, and only
 # ui.pi_pages and ui.server call them (start only looks for pi and the sandbox on PATH).
 # otel turns the events of a run into a trace of OpenTelemetry; only cli calls it.
+# suggest asks the model for intent items of one unit and reads the reply. It writes nothing:
+# cli and ui.steps hand each suggestion to the writer of babregen (decision
+# suggestions-by-the-model).
 [allowed]
 "__init__" = []
 "__main__" = ["cli"]
-cli = ["__init__", "lmstudio", "otel", "preflight", "start", "ui"]
+cli = ["__init__", "lmstudio", "otel", "preflight", "start", "suggest", "ui"]
 corpus = []
 corpus_build = ["__init__", "cli", "corpus"]
 lmstudio = []
 otel = ["__init__"]
+suggest = ["__init__", "lmstudio"]
 coach = ["corpus", "lmstudio"]
 pi = []
 proposal = ["pi"]
 preflight = ["lmstudio"]
 start = ["pi", "preflight", "ui"]
-ui = ["coach", "lmstudio", "pi", "preflight", "proposal"]
+ui = ["coach", "lmstudio", "pi", "preflight", "proposal", "suggest"]

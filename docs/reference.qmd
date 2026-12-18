@@ -12,6 +12,7 @@ babregen-slm [--version] [--root DIR] COMMAND ...
 | [`start`](#sec-ref-start) | the interface: the checks, the environment, the approval of the agents, then the pages of the study |
 | [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
 | [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
+| [`suggest`](#sec-ref-suggest) | ask the local model for intent items of one unit |
 | [`export-otel`](#sec-ref-export-otel) | write the events of a run as an OpenTelemetry trace |
 
 : The commands of babregen-slm. {#tbl-ref-commands}
@@ -25,7 +26,7 @@ it in a terminal.
 the first directory upwards that holds a record, else the current directory. `--version`
 prints the version.
 
-Every start checks the installed babregen first. The package needs babregen 0.20.0 or
+Every start checks the installed babregen first. The package needs babregen 0.28.0 or
 later. The check refuses a missing babregen and one that lacks the module
 `babregen.studyplan` or `babregen.studyfacts`.
 
@@ -37,7 +38,7 @@ later. The check refuses a missing babregen and one that lacks the module
 
 : The exit codes. {#tbl-ref-exit}
 
-The option `--mock-model` of `start`, `ask` and `diagnose` answers with a fixed
+The option `--mock-model` of `start`, `ask`, `diagnose` and `suggest` answers with a fixed
 text and asks no model server.
 
 ## start {#sec-ref-start}
@@ -79,6 +80,51 @@ If a server of the project runs already, a second `babregen-slm start` starts no
 The running server makes a new launch address, which is opened or printed. It keeps its
 sessions and its long step. Ctrl-C, a terminate signal and a closed terminal stop the
 server and the long step that runs.
+
+## suggest {#sec-ref-suggest}
+
+```text
+babregen-slm [--root DIR] suggest UNIT [--count N] [--write] [--mock-model]
+```
+
+`suggest` asks the model of the plan for intent items of one unit. The model server is the
+one of this machine, as for the coach. The model is sent the source of the module and the
+invariants that the unit already has. It is sent no evaluation file and no file of a study.
+
+| option | meaning |
+|:--|:--|
+| none | the suggestions are printed, and nothing is written. |
+| `--count N` | how many suggestions are asked for, from 1 to 5. The default is 3. |
+| `--write` | babregen writes each suggestion as a record below `regen/suggestions/`. |
+| `--mock-model` | one fixed suggestion is given, and no model server is asked. |
+
+: The options of `suggest`. {#tbl-ref-suggest}
+
+A suggestion is no intent item. A suggestion record is no part of the regeneration bundle, so
+it changes no run and no verdict. Its key `origin` names the model, this package with its
+version and a hash of the request. A person reads each record and then accepts or rejects it:
+
+```bash
+babregen-slm suggest core.calc --write
+babregen why core.calc                                   # lists the open suggestions
+babregen add intent core.calc --suggestion 2026-12-18-calc --reason "my own words"
+```
+
+`babregen add intent UNIT --suggestion ID` accepts one suggestion. An option that is given
+replaces the suggested text. The command appends the intent item to the unit record and marks
+the suggestion record as accepted. No command accepts several suggestions at once. A person
+rejects a suggestion by appending `status = "rejected"` to its record.
+
+An element of the reply that cannot become a record is left out, and the command says how
+many were left out. A reply without any readable suggestion ends the command with exit code 2.
+The model that suggests is the model of the plan (`regen/ui.toml`, table `[plan.generator]`),
+so a project without a plan has no model to ask. The command steps back while the interface
+of the project runs. The interface has the same function as the step "Suggest intent items".
+
+The quality of a suggestion depends on the model. A small model tends to retell the code.
+Treat a suggestion as a question about the module, not as its specification. A study that
+needs intent written by a person leaves out the items that `babregen why` lists as begun
+from a suggestion. Since version 0.12.0, with babregen 0.28.0.
 
 ## export-otel {#sec-ref-export-otel}
 

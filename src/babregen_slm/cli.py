@@ -7,13 +7,16 @@
                  [--example [DIR]]
     babregen-slm [--root DIR] ask QUESTION [--mock-model]
     babregen-slm [--root DIR] diagnose [FILE] [--mock-model]
+    babregen-slm [--root DIR] suggest UNIT [--count N] [--write] [--mock-model]
     babregen-slm export-otel RUN [-o FILE] [--endpoint URL] [--remote]
 
 ``start`` is the one command for the graphical interface: it checks the tools and the
 project, prepares the environment, asks for the approval of the agents on the terminal and
 serves the pages of a study on this machine. ``ask`` and ``diagnose`` are the coach for a
-terminal. ``export-otel`` writes the events of a run as an OpenTelemetry trace. No command
-runs a step of a study; the interface does that by a button, and
+terminal. ``suggest`` asks the local model for intent items of one unit and, with
+``--write``, lets babregen write each as a suggestion record, which is no part of the
+regeneration bundle. ``export-otel`` writes the events of a run as an OpenTelemetry trace.
+No command runs a step of a study; the interface does that by a button, and
 babregen does it in a terminal. A problem of the input is printed as
 ``babregen-slm: <message>`` with exit code 2, never as a traceback.
 """
@@ -26,13 +29,14 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from babregen._tools import ConfigurationError, ExternalToolError
-from babregen.spec import SpecError, find_repo_root
+from babregen.spec import SpecError, find_repo_root, load_spec, resolve_unit
 
 from babregen_slm import __version__
-from babregen_slm.lmstudio import NonLocalEndpointError
+from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NonLocalEndpointError
 from babregen_slm.otel import export_file, post_trace
 from babregen_slm.preflight import UnsupportedBabregen, require_babregen
 from babregen_slm.start import DEFAULT_EXAMPLES, start
+from babregen_slm.suggest import MAX_COUNT, suggest_intent
 
 __all__ = ["USER_ERRORS", "build_parser", "main"]
 
@@ -42,6 +46,7 @@ USER_ERRORS = (
     ConfigurationError,
     ExternalToolError,
     NonLocalEndpointError,
+    LmStudioError,
     UnsupportedBabregen,
     ValueError,
 )
@@ -108,6 +113,51 @@ def _ask(args: argparse.Namespace) -> int:
         args.question, pages.situation_of(project, busy=False)
     )
     print(f"[{reply.source} / {reply.model}]\n{reply.content}")
+    return 0
+
+
+def _suggest(args: argparse.Namespace) -> int:
+    from babregen.write import add_suggestion  # from babregen 0.28.0 on
+
+    project, pages = _project(args)
+    spec = load_spec(project.root)
+    unit = resolve_unit(spec, args.unit)
+    model, endpoint, _ = pages.local_model(project)
+    client = LmStudioClient(endpoint, mock=args.mock_model)
+    got = suggest_intent(
+        client,
+        model or ("mock-model" if args.mock_model else ""),
+        unit.name,
+        (project.root / unit.path).read_text(encoding="utf-8"),
+        [item.invariant for item in unit.intent],
+        args.count,
+    )
+    print(f"{len(got.drafts)} suggestions for {unit.name} ({got.origin})")
+    if got.dropped:
+        print(f"left out: {got.dropped} elements of the reply that cannot be used")
+    for number, draft in enumerate(got.drafts, 1):
+        print(f"\n[{number}] scope: {draft.scope}")
+        print(f"    invariant: {draft.invariant}")
+        print(f"    reason: {draft.reason}")
+        if args.write:
+            done = add_suggestion(
+                load_spec(project.root),
+                unit.name,
+                origin=got.origin,
+                scope=draft.scope,
+                invariant=draft.invariant,
+                reason=draft.reason,
+            )
+            print(f"    wrote {done.path.relative_to(project.root).as_posix()}")
+    if args.write:
+        print(
+            "\nnext: read each record, then accept one with babregen add intent "
+            f"{unit.name} --suggestion ID, or reject it in the record"
+        )
+    else:
+        print(
+            "\nnothing is written: --write lets babregen write the suggestion records"
+        )
     return 0
 
 
@@ -219,6 +269,32 @@ def build_parser() -> argparse.ArgumentParser:
     )
     model(diagnose)
     diagnose.set_defaults(handler=_diagnose)
+
+    suggest = sub.add_parser(
+        "suggest",
+        help="ask the local model for intent items of one unit; a suggestion is no "
+        "intent item until a person accepts it",
+        description="Send the source of one module and the invariants that its unit has "
+        "to the model server on this machine and print the intent items that the model "
+        "suggests. With --write babregen writes each as a suggestion record below "
+        "regen/suggestions/, which is no part of the regeneration bundle. A person "
+        "accepts one suggestion at a time: babregen add intent UNIT --suggestion ID.",
+    )
+    suggest.add_argument("unit", help="unit name or unique suffix, e.g. core.calc")
+    suggest.add_argument(
+        "--count",
+        type=int,
+        default=3,
+        metavar="N",
+        help=f"how many suggestions to ask for, from 1 to {MAX_COUNT} (default: 3)",
+    )
+    suggest.add_argument(
+        "--write",
+        action="store_true",
+        help="let babregen write each suggestion as a record below regen/suggestions/",
+    )
+    model(suggest)
+    suggest.set_defaults(handler=_suggest)
 
     export = sub.add_parser(
         "export-otel",

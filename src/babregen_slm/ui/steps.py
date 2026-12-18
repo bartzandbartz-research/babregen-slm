@@ -47,6 +47,7 @@ from babregen.spec import (
     FIELDS,
     PACES,
     RegenSpec,
+    load_spec,
     resolve_unit,
 )
 from babregen.studyplan import DEFAULT_PROTOCOL, Generator, StudyPlan
@@ -54,12 +55,15 @@ from babregen.write import (
     add_consumer,
     add_evidence,
     add_intent,
+    add_suggestion,
     new_decision,
     scaffold_unit,
     write_unit,
 )
 
+from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.preflight import generator_gap, setup_hash_gap
+from babregen_slm.suggest import MAX_COUNT, SYSTEM_PROMPT, request_text, suggest_intent
 from babregen_slm.ui import agents, html, parts, results, reviews, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
@@ -233,6 +237,11 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "paces": lambda c: _pairs(PACES),
     "kinds": lambda c: _pairs(CONSUMER_KINDS),
     "statuses": lambda c: _pairs(DECISION_STATUSES),
+    "open_suggestions": lambda c: [
+        (s.id, f"{s.id} ({s.unit}): {s.invariant[:90]}")
+        for _, s in sorted(c.records.suggestions.items())
+        if s.status == "suggested"
+    ],
 }
 """The lists that the server makes from the project, by name."""
 
@@ -302,6 +311,12 @@ ABOUT: dict[str, str] = {
     "unit changes.",
     "add-decision": "Writes a decision record below regen/decisions/. The protocol of a "
     "study is such a record.",
+    "suggest": "Asks the model of the plan, on this machine, for intent items of one unit. "
+    "The model is sent the source of the module and the invariants that the unit has. Each "
+    "suggestion becomes a suggestion record below regen/suggestions/, which is no part of "
+    "the regeneration bundle and changes no verdict. A suggestion is no intent item: you "
+    "accept one at a time in the step Add an intent item, where you can change its words, "
+    "or you reject it in the record.",
     "add-evidence": "Writes an evidence record below regen/evidence/: one observation about "
     "an intent item of a unit, something that a running system or a user showed. An "
     "observation is no part of the regeneration bundle and changes no verdict. A person "
@@ -1426,12 +1441,75 @@ def _new_unit(spec: RegenSpec, v: Values, dry: bool):
 
 @_writer("add-intent", "Append the item")
 def _add_intent(spec: RegenSpec, v: Values, dry: bool):
+    accepted = str(v["suggestion"]) or None
+
+    def prose(name: str) -> str | None:
+        # with a suggestion, an empty field takes the suggested text
+        return str(v[name]) or None if accepted else str(v[name])
+
     done = add_intent(
-        spec, str(v["unit"]), scope=str(v["scope"]), invariant=str(v["invariant"]),
-        reason=str(v["reason"]), item_id=str(v["id"]) or None,
-        evaluations=_lines(v["evaluations"]), decisions=list(v["decisions"]), dry_run=dry,
+        spec, str(v["unit"]), scope=prose("scope"), invariant=prose("invariant"),
+        reason=prose("reason"), item_id=str(v["id"]) or None,
+        evaluations=_lines(v["evaluations"]), decisions=list(v["decisions"]),
+        suggestion=accepted, dry_run=dry,
     )  # fmt: skip
-    return done.path, done.text, done.next, done.findings
+    also = (f"regen/suggestions/{accepted}.toml",) if accepted else ()
+    return done.path, done.text, done.next, done.findings, also
+
+
+def _suggest(c: Context, v: Values, phase: str) -> Outcome:
+    """Ask the model of the plan for intent items of a unit; babregen writes each as a
+    suggestion record. The first request shows what would be sent and sends nothing."""
+    unit = resolve_unit(c.records, str(v["unit"]))
+    count = int(str(v["count"]))
+    model = c.generator.model if c.generator else ""
+    if not model:
+        raise ValueError(
+            "the plan names no model: the table [plan.generator] of regen/ui.toml names "
+            "the model that suggests"
+        )
+    source = (c.root / unit.path).read_text(encoding="utf-8")
+    have = [item.invariant for item in unit.intent]
+    if phase != "write":
+        return Outcome(
+            "ok",
+            f"preview: suggestions for {unit.name}",
+            message=f"This is what the model {model} on this machine would be sent. "
+            "Nothing is sent and nothing is written yet.",
+            texts=(
+                {"title": "What the model is told first", "text": SYSTEM_PROMPT},
+                {
+                    "title": "Request",
+                    "text": request_text(unit.name, source, have, count),
+                },
+            ),
+            form={
+                "action": "/step/suggest",
+                "fields": {**v, "phase": "write"},
+                "button": "Ask the model",
+            },
+        )
+    client = LmStudioClient(c.machine.local.endpoint or DEFAULT_ENDPOINT)
+    got = suggest_intent(client, model, unit.name, source, have, count)
+    files, texts = [], []
+    for draft in got.drafts:
+        done = add_suggestion(
+            load_spec(c.root), unit.name, origin=got.origin, scope=draft.scope,
+            invariant=draft.invariant, reason=draft.reason,
+        )  # fmt: skip
+        rel = done.path.resolve().relative_to(c.root.resolve()).as_posix()
+        files.append(rel)
+        texts.append({"title": rel, "text": done.text})
+    left = f" {got.dropped} elements of the reply were left out." if got.dropped else ""
+    return Outcome(
+        "ok",
+        f"wrote {len(files)} suggestion records for {unit.name}",
+        message="next: read each suggestion. Accept one in the step Add an intent item, "
+        "where you can change its words, or reject it in the record (append "
+        'status = "rejected").' + left,
+        texts=tuple(texts),
+        files=tuple(files),
+    )
 
 
 @_writer("add-consumer", "Append the consumer")
@@ -1513,7 +1591,8 @@ STEPS: dict[str, Step] = {
         Step("rescore", "Score the runs of the study again", (), _never, plan=_plan_rescore, blockers=_study_missing),
         Step("report", "Write the report of the study", (), _never, plan=_plan_report, blockers=_study_missing),
         Step("unit", "New unit", _fields("module|Module|select|unrecorded", "pace|Pace|select|paces"), _new_unit, writes=True),
-        Step("add-intent", "Add an intent item", _fields(_UNIT, "scope|Scope", "invariant|Invariant|area", "reason|Reason|area", "id|Id|text||*", "evaluations|Evaluations (one test name per line)|area||*", "decisions|Decisions|pick|decisions|*"), _add_intent, writes=True),
+        Step("suggest", "Suggest intent items", _fields(_UNIT, f"count|How many suggestions|int|1:{MAX_COUNT}"), _suggest, writes=True),
+        Step("add-intent", "Add an intent item", _fields(_UNIT, "suggestion|Suggestion to accept|select|open_suggestions|*|A suggestion record of this unit. Its text fills every field below that you leave empty, and the record is marked as accepted.", "scope|Scope|text||*", "invariant|Invariant|area||*", "reason|Reason|area||*", "id|Id|text||*", "evaluations|Evaluations (one test name per line)|area||*", "decisions|Decisions|pick|decisions|*"), _add_intent, writes=True),
         Step("add-consumer", "Add a consumer", _fields(_UNIT, "ref|Reference (a repository path, or text for external)", "kind|Kind|select|kinds|*", "note|Note|text||*"), _add_consumer, writes=True),
         Step("add-evidence", "Add an observation", _fields(_UNIT, "intent|Intent item (its id, for example C-1)", "origin|Where the observation comes from|area", "statement|What was observed|area", "date|Date (YYYY-MM-DD, empty: today)|text||*", "review_after|Review after (YYYY-MM-DD)|text||*"), _add_evidence, writes=True),
         Step("add-decision", "New decision", _fields("id|Id (the file name without .toml)", "title|Title", "driver|Driver|area", "decision|Decision|area", "approved_by|Approved by", "date|Date (YYYY-MM-DD, empty: today)|text||*", "status|Status|select|statuses", "review_after|Review after (YYYY-MM-DD)|text||*", "evidence|Evidence (one reference per line)|area||*", "assumes|Assumes (one per line)|area||*", "alt_option|Rejected options (one per line)|area||*", "alt_reason|Reasons (one per line, same order)|area||*", "cite|Cite the record in the list decisions of regen/architecture.toml|check||*| For a record of the whole package, such as the protocol of a study. A record of one unit is cited from an intent item."), _new_decision, writes=True),

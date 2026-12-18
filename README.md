@@ -20,7 +20,7 @@ the next action. babregen-slm drives babregen and never replaces its checks.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.20.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.28.0`.
 Everything else is the standard library.
 
 ```bash
@@ -52,7 +52,7 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.27.0` for babregen 0.27.0, and
+of babregen at the tag of the installed version, `babregen-v0.28.0` for babregen 0.28.0, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
@@ -71,6 +71,7 @@ the person.
 | `start [--port N] [--no-browser] [--check] [--mock-model] [--example [DIR]]` | the interface: the checks, the environment, the approval of the agents, then the pages of the study |
 | `ask QUESTION` | ask the coach about the next action of the study |
 | `diagnose [FILE]` | let the coach explain the output of a failed command |
+| `suggest UNIT [--count N] [--write]` | ask the local model for intent items of one unit; babregen writes each as a suggestion record, which a person accepts or rejects |
 | `export-otel RUN [-o FILE] [--endpoint URL] [--remote]` | write the events of a run as an OpenTelemetry trace |
 
 `--root DIR` before the command names the project. A problem of the input is printed as

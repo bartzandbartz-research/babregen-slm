@@ -170,6 +170,7 @@ def _tools_html() -> str:
             "trace",
             "add-decision",
             "add-evidence",
+            "suggest",
             "schema",
             "help",
             "example",

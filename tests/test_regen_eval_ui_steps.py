@@ -376,3 +376,54 @@ def test_a_second_action_at_the_same_time_answers_409(client, git_repo):
     worker.join(5)
     assert reply.status == 409 and "A slow job" in reply.body
     assert client.post("/step/check", {}).status == 303
+
+
+def test_suggest_previews_then_writes_suggestion_records_only(git_repo, monkeypatch):
+    """UISTP-3: the first request sends nothing; the second asks the model once, and
+    babregen writes suggestion records, never an intent item."""
+    from babregen_slm.lmstudio import ChatReply, LmStudioClient
+
+    asked = []
+
+    def chat(self, model, system, user, **_):
+        asked.append(model)
+        reply = [{"scope": "add", "invariant": "add(x, 0) == x", "reason": "identity"}]
+        return ChatReply(content=json.dumps(reply), model=model, source="lmstudio")
+
+    monkeypatch.setattr(LmStudioClient, "chat", chat)
+    generator = studyplan.Generator("plan-model", "ab" * 32, 8192, "qwen4", "off")
+    plan = studyplan.StudyPlan(units=(), generator=generator)
+    studyplan.write_ui(git_repo, studyplan.UiConfig(study="study", plan=plan))
+    record = (git_repo / UNIT_FILE).read_bytes()
+    with running(git_repo) as srv:
+        client = Client(srv)
+        client.login()
+        fields = {"unit": "samplepkg.core.calc", "count": "2"}
+        preview = run(client, "suggest", {**fields, "phase": "preview"})
+        assert "Nothing is sent" in preview and "def add" in preview and not asked
+        done = run(client, "suggest", {**fields, "phase": "write"})
+        assert asked == ["plan-model"] and "wrote 1 suggestion records" in done
+        (made,) = load_spec(git_repo).suggestions.values()
+        assert made.status == "suggested" and "model plan-model" in made.origin
+        assert (git_repo / UNIT_FILE).read_bytes() == record
+        # the person accepts it in the step of the intent item and changes one text
+        accept = {
+            "unit": "samplepkg.core.calc",
+            "suggestion": made.id,
+            "reason": "a caller adds an empty batch",
+        }
+        assert "add(x, 0) == x" in run(
+            client, "add-intent", {**accept, "phase": "preview"}
+        )
+        assert load_spec(git_repo).suggestions[made.id].status == "suggested"
+        run(client, "add-intent", {**accept, "phase": "write"})
+    spec = load_spec(git_repo)
+    item = spec.units["samplepkg.core.calc"].intent[-1]
+    assert (item.invariant, item.reason) == (
+        "add(x, 0) == x",
+        "a caller adds an empty batch",
+    )
+    assert (spec.suggestions[made.id].status, spec.suggestions[made.id].became) == (
+        "accepted",
+        item.id,
+    )

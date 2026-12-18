@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+Suggested intent items: the local model reads one module and suggests what must hold. The
+module asks the model and reads its reply. It writes nothing."""
+pace = "slow"
+public = [
+    "MAX_COUNT",
+    "MAX_SOURCE",
+    "SYSTEM_PROMPT",
+    "Draft",
+    "Suggested",
+    "parse_reply",
+    "request_text",
+    "suggest_intent",
+]
+depends_on = ["babregen_slm", "babregen_slm.lmstudio"]
+evaluations = ["tests/test_regen_eval_suggest.py"]
+unit_tests = []
+
+[[intent]]
+id = "SUG-1"
+scope = "request_text"
+invariant = """
+The request holds the name of the unit, the source of its module, the invariants that the unit
+has and the number of suggestions that are asked for. A module longer than MAX_SOURCE characters
+is cut there, and the request says so. A number outside 1 to MAX_COUNT is a ValueError. The
+request holds nothing else of the project."""
+reason = """
+The person sees the request before it is sent and must be able to trust that it is all the
+model gets. A small model has a small context, so the module has a limit."""
+evaluations = ["test_the_request_holds_the_module_the_invariants_and_the_number"]
+decisions = ["suggestions-by-the-model"]
+
+[[intent]]
+id = "SUG-2"
+scope = "parse_reply"
+invariant = """
+A suggestion is read from a JSON array in the reply, alone, in a fence or inside a sentence.
+An element is kept only if it is an object whose scope, invariant and reason are texts that are
+not empty and not longer than 600 characters. An element whose invariant the unit has, or that
+the reply gave before, is left out, and so is every element beyond the number that was asked.
+Each element that is left out is counted. A reply without such an array gives no suggestion and
+is no error of this function."""
+reason = """
+A small model answers in many shapes. What cannot become a record must not reach the writer,
+and the person should learn that something was left out."""
+evaluations = [
+    "test_a_reply_is_read_from_plain_json_and_from_text_around_it",
+    "test_what_cannot_be_a_record_is_left_out_and_counted",
+]
+decisions = ["suggestions-by-the-model"]
+
+[[intent]]
+id = "SUG-3"
+scope = "suggest_intent"
+invariant = """
+suggest_intent sends one request with SYSTEM_PROMPT to the named model and returns the
+suggestions of the reply with an origin. The origin names the model, this package with its
+version and a hash of the request, so two different requests have two origins. A reply without
+a readable suggestion and a missing model name are a ValueError. With the mock client no
+request is made and one fixed suggestion is returned. The function writes no file."""
+reason = """
+The origin is what a suggestion record keeps about where its text came from. A reply without a
+suggestion must not look like a success. Writing is the part of babregen alone."""
+evaluations = [
+    "test_the_model_is_asked_once_and_the_origin_names_it_and_the_request",
+    "test_a_reply_without_a_suggestion_and_a_missing_model_are_errors",
+    "test_the_mock_client_gives_a_fixed_suggestion_and_asks_nothing",
+]
+decisions = ["suggestions-by-the-model"]
+
+[[consumers]]
+ref = "src/babregen_slm/cli.py"
+kind = "code"
+note = "the command suggest asks with suggest_intent and bounds --count with MAX_COUNT"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
+note = "the step suggest shows request_text and SYSTEM_PROMPT, then asks with suggest_intent"
+
+[[consumers]]
+ref = "tests/test_regen_eval_suggest.py"
+kind = "test"

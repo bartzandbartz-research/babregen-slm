@@ -23,7 +23,12 @@ public = [
     "rejected_runs",
 ]
 depends_on = [
+    "babregen_slm.lmstudio.LmStudioClient",
     "babregen_slm.preflight",
+    "babregen_slm.suggest.MAX_COUNT",
+    "babregen_slm.suggest.SYSTEM_PROMPT",
+    "babregen_slm.suggest.request_text",
+    "babregen_slm.suggest.suggest_intent",
     "babregen_slm.ui",
     "babregen_slm.ui.config.MachineConfig",
     "babregen_slm.ui.jobs.Outcome",
@@ -83,7 +88,8 @@ invariant = """
 The first request shows what would be written and writes nothing; the follow-up form holds the
 same fields and writes. The interface does what the writer does: it creates a record or
 appends to a unit record, validates names with the same functions, edits no source file and
-no other record, and reports a refusal of the writer as a failed job."""
+no other record, and reports a refusal of the writer as a failed job. The one other record
+that a write may append to is the suggestion record that add-intent accepts."""
 reason = """
 The person sees the text before it exists, and the interface stays a front of the commands."""
 evaluations = [
@@ -326,3 +332,20 @@ note = "the press of the step Prepare the gate: the page Study, the job and what
 ref = "tests/test_regen_eval_ui_parts_commands.py"
 kind = "test"
 note = "the commands of the table of the parts are compared with the real ones"
+
+[[intent]]
+id = "UISTP-12"
+scope = "suggest, add-intent with a suggestion"
+invariant = """
+The first request of suggest shows the request and what the model is told first, and it sends
+nothing and writes nothing. The second request asks the model of the plan once, and the writer
+of babregen creates one suggestion record for each suggestion. suggest appends no intent item
+and changes no unit record. Without a model in the plan the step is refused. add-intent with a
+suggestion accepts exactly that one suggestion through the writer of babregen: a field that is
+left empty takes the suggested text, a field that is filled replaces it, and the suggestion
+record is marked as accepted. No step accepts several suggestions."""
+reason = """
+A text of a model must not enter a unit record unseen. The person sees what is sent before it is
+sent, reads each suggestion as a record of its own, and decides item by item."""
+evaluations = ["test_suggest_previews_then_writes_suggestion_records_only"]
+decisions = ["suggestions-by-the-model"]

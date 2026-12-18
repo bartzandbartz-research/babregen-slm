@@ -15,7 +15,7 @@ from babregen_slm.cli import build_parser, main
 
 def test_the_commands_are_the_interface_and_the_coach():
     choices = build_parser()._subparsers._group_actions[0].choices
-    assert list(choices) == ["start", "ask", "diagnose", "export-otel"]
+    assert list(choices) == ["start", "ask", "diagnose", "suggest", "export-otel"]
 
 
 @pytest.mark.parametrize(
@@ -65,7 +65,7 @@ def test_a_babregen_that_is_too_old_stops_every_command(git_repo, capsys, monkey
 
     monkeypatch.setitem(sys.modules, "babregen.studyfacts", None)
     assert main(["--root", str(git_repo), "start", "--check"]) == 2
-    assert "This package needs babregen >=0.20.0" in capsys.readouterr().err
+    assert "This package needs babregen >=0.28.0" in capsys.readouterr().err
 
 
 def test_diagnose_opens_nothing_below_sealed_or_proposals(git_repo, capsys):
@@ -119,3 +119,28 @@ def test_the_coach_of_the_terminal_gives_excerpts_and_lists_their_sources(
     out = capsys.readouterr().out
     assert out.startswith("[mock / ") and "[Excerpt 1] " in out
     assert "From:\n- babregen gate prepare --help" in out
+
+
+def test_suggest_prints_and_writes_only_suggestion_records(git_repo, capsys):
+    from babregen import load_spec
+    from babregen.context import build_context
+
+    unit = "samplepkg.core.calc"
+    record = (git_repo / "regen/units/core.calc.toml").read_bytes()
+    bundle = build_context(load_spec(git_repo), unit)
+    assert main(["--root", str(git_repo), "suggest", "core.calc", "--mock-model"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "1 suggestions for samplepkg.core.calc" in out and "nothing is written" in out
+    )
+    assert not (git_repo / "regen/suggestions").exists()
+    call = ["--root", str(git_repo), "suggest", "core.calc", "--mock-model", "--write"]
+    assert main(call) == 0
+    assert "wrote regen/suggestions/" in capsys.readouterr().out
+    spec = load_spec(git_repo)
+    (made,) = spec.suggestions.values()
+    assert made.status == "suggested" and made.origin.startswith("model mock-model")
+    # no intent item is written, and the bundle of the unit is the same
+    assert (git_repo / "regen/units/core.calc.toml").read_bytes() == record
+    assert build_context(spec, unit) == bundle
+    assert main(["--root", str(git_repo), "suggest", "core.calc", "--count", "9"]) == 2
