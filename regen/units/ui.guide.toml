@@ -7,7 +7,6 @@ regen/ui.toml (with its generator), the endpoint of this machine and the job tha
 it, where, the words for the page, and a link or a command line."""
 pace = "medium"
 public = [
-    "changed_files",
     "FREEZE_HREF",
     "freeze_action",
     "SETUP_HREF",
@@ -341,3 +340,8 @@ note = "one call of next_action for a request"
 [[consumers]]
 ref = "tests/test_regen_eval_ui_state.py"
 kind = "test"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/changes.py"
+kind = "code"
+note = "the actions of the part Change and the home directory in its files"

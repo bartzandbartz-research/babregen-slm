@@ -21,7 +21,7 @@ explains. It runs no command, chooses no option, and writes no file.
 ## Install
 
 The package is on PyPI (`uv pip install babregen-slm`). It needs Python 3.13 or newer and has one runtime
-dependency, babregen 0.28.0 or newer (`babregen>=0.28.0`). Everything else is the standard
+dependency, babregen 0.29.0 or newer (`babregen>=0.29.0`). Everything else is the standard
 library. [Getting started](docs/getting-started.qmd) gives the commands.
 
 ## Start
@@ -37,11 +37,12 @@ the interface, and opens the setup page in the browser. Ctrl-C stops it. Without
 `babregen-slm start --example` fetches the examples of babregen and starts the project
 `mathregen`.
 
-## A study in seven parts
+## A study in eight parts
 
 The setup page shows every value that the interface found and freezes the study by presses.
-The page "Study" then leads through seven parts: Prepare, Calibrate, Run, Reproduce, Gate,
-Coding, and Report. One press does a part. The sentence beside the press names what it runs
+The page "Study" then leads through eight parts: Prepare, Calibrate, Run, Reproduce, Gate,
+Coding, Report, and Change. The last part exists only if the plan names changes after the
+runs. One press does a part. The sentence beside the press names what it runs
 and which commit and push it ends with.
 
 ## Pages

@@ -26,7 +26,7 @@ it in a terminal.
 the first directory upwards that holds a record, else the current directory. `--version`
 prints the version.
 
-Every start checks the installed babregen first. The package needs babregen 0.28.0 or
+Every start checks the installed babregen first. The package needs babregen 0.29.0 or
 later. The check refuses a missing babregen and one that lacks the module
 `babregen.studyplan` or `babregen.studyfacts`.
 

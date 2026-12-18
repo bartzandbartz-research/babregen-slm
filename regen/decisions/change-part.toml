@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The changes after the runs are an eighth part of a study, which a person starts with a commit
+and one press takes from there"""
+date = 2026-12-18
+status = "active"
+driver = """
+babregen 0.29.0 reads the changes after the runs for the report: the plan names each change
+with the units that it must make stale, and the folder change/<name>/ of the study holds what
+babregen stale named and the regenerated units. The interface ended with the part Report. A
+person who used the browser alone got a report whose row of the fifth research question said
+not done, and the changes of the mathregen study of 2026-12-18 were made with a function of the
+shell."""
+decision = """
+The page Study gets the part Change after the part Report. It exists only if the plan names
+changes. The change itself stays with the person: the interface writes no record of the
+project, because only the protocol record says what a change is. A change counts as made once a
+commit follows the last commit of the report or of a change and no file outside the study
+directory waits for a commit. One press then stores the output of babregen stale as
+stale.json, regenerates every unit that the file names once with the first seed of the plan,
+commits the folder of the change and pushes. The part judges nothing: a list that differs from
+the plan and a rejected candidate are results, which the report states. An aborted regeneration
+stops the part until a deviation names its directory. After the last change the same press
+writes the report again, commits it and pushes. The files below change/ are no files of the
+machine part. This adds to the record part-by-press, whose rules for a press hold for the new
+part."""
+approved_by = "the maintainer asked for this part and for release 0.13.0 on 2026-12-18, in the session that built it"
+evidence = ["file:regen/decisions/part-by-press.toml", "file:src/babregen_slm/ui/changes.py"]
+
+[[alternatives]]
+option = "The interface makes the change itself, from a patch in the plan"
+rejected_because = """
+The plan would hold text that becomes a record of the project without a person writing it, and
+a change is specific to the project."""
+
+[[alternatives]]
+option = "The report is written again after every change"
+rejected_because = """
+The protocol writes it once more after the last change. Three more commits of the report would
+say nothing new."""
+
+[[alternatives]]
+option = "The changes stay a task of the terminal"
+rejected_because = """
+The browser path then covers four of the five research questions, and the names of the folders
+and the commits depend on a function that a person types."""

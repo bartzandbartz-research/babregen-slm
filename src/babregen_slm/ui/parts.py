@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The seven parts of a study and the steps of each.
+"""The eight parts of a study and the steps of each.
 
 A person does a study in parts, and one press does a part: the page Study offers the press of
 the current part, and the server takes the steps of that part one after the other. This module
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 __all__ = [
     "CALIBRATE",
+    "CHANGE",
     "CODING",
     "GATE",
     "GATE_STEPS",
@@ -430,9 +431,89 @@ PARTS = (
         "writes the report with its figures, commits the report files on {branch} and "
         "pushes to {upstream}.",
     ),
+    Part(
+        "Change",
+        (
+            Step(
+                "stale",
+                "store what babregen stale names after the change",
+                (("babregen", "stale", "--order", "--format", "json"),),
+            ),
+            Step(
+                "runs",
+                "regenerate every unit that it names",
+                ((*_LOCAL, "--out", "{study}/change/{change}/{stem}"),),
+            ),
+            Step(
+                "home",
+                "replace the home directory in the files of the change",
+                (
+                    (
+                        "the server replaces the home directory in the files of the change",
+                    ),
+                ),
+                "call",
+            ),
+            Step(
+                "commit",
+                "commit the folder of the change",
+                _commit(
+                    "study: change {change}, what was stale and the regenerated units"
+                ),
+                "git",
+            ),
+            Step("push", "push the commit", _PUSH, "git"),
+            Step(
+                "report",
+                "write the report again",
+                (
+                    (
+                        "babregen",
+                        "report",
+                        "{study}",
+                        "--html",
+                        "--figures",
+                        "{study}/figures",
+                    ),
+                ),
+            ),
+            Step(
+                "report-commit",
+                "commit the report",
+                _commit("docs(study): write the report of the study"),
+                "git",
+            ),
+            Step("report-push", "push the commit", _PUSH, "git"),
+        ),
+        "takes the change {change} ({position} of {total}), which you made and committed: "
+        "it stores what babregen stale names in {study}/change/{change}/stale.json, "
+        "regenerates every unit that it names once with seed {seed}, commits the folder "
+        "of the change on {branch} and pushes to {upstream}. It stops where the next "
+        "change is yours. After the last change it writes the report again and commits "
+        "it.",
+        goes_on=(
+            (
+                ("runs", "home", "commit", "push"),
+                (
+                    "goes on with the change {change} ({position} of {total}): it "
+                    "regenerates every unit that babregen stale named and has no run yet, "
+                    "once with seed {seed}, commits the folder of the change on {branch} "
+                    "and pushes to {upstream}. It stops where the next change is yours."
+                ),
+            ),
+            (
+                ("report", "report-commit", "report-push"),
+                (
+                    "writes the report of the study again, now with what babregen stale "
+                    "named after each change, commits the report files on {branch} and "
+                    "pushes to {upstream}."
+                ),
+            ),
+        ),
+    ),
 )
 """The parts of a study in order. The freeze comes before the first and is done on the setup
-page."""
+page. The part Change exists only if the plan names changes after the runs."""
 
 
 def _index(name: str) -> int:
@@ -459,7 +540,11 @@ CODING = _index("Coding")
 """The index of the part Coding."""
 
 REPORT = _index("Report")
-"""The index of the last part, Report."""
+"""The index of the part Report, the last part of a study whose plan names no change."""
+
+CHANGE = _index("Change")
+"""The index of the part Change: the changes after the runs that the plan names. A state of
+the guide never names it. `babregen_slm.ui.state` enters it once the report is published."""
 
 _OF_STATE = {
     "setup": PREPARE,
@@ -550,7 +635,8 @@ def sentence(index: int, key: str = "", **fields: object) -> str:
     """What the press of the part `index` does, as one sentence that begins with the name
     of the part. `fields` fill the counts and the names that the sentence holds: ``controls``,
     ``units``, ``runs``, ``files``, ``branch``, ``upstream``, ``stage`` (the stage of a gate
-    that is built next) and ``tests`` (the command of the test suite, for the part Prepare).
+    that is built next), ``tests`` (the command of the test suite, for the part Prepare) and,
+    for the part Change, ``change``, ``position``, ``total``, ``seed`` and ``study``.
 
     With `key`, the step that is open or the state ``aborted``, a part that has begun says
     what the press does from there (`Part.goes_on`), and the whole text of the part otherwise.

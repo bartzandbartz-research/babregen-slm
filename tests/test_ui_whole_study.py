@@ -203,9 +203,21 @@ def report_of(root: Path, where: Path) -> tuple[str, str]:
 
 
 def section(report: str, name: str) -> str:
-    part = report.split(f"\n## {name}\n", 1)
-    assert len(part) == 2, f"the report has no section {name}"
-    return part[1].split("\n## ", 1)[0].strip()
+    """The section or the part of the report whose title is `name`, or begins with it
+    after the mark of a research question (``RQ2: Mutation analysis and gate``), with the
+    parts below it. The layout is that of babregen 0.29.0."""
+    lines = report.splitlines()
+    for i, line in enumerate(lines):
+        found = re.fullmatch(r"(#{2,3}) (?:RQ[0-9]: )?(.*)", line)
+        if found and (found[2] == name or found[2].startswith(f"{name} ")):
+            level = len(found[1])
+            rest = lines[i + 1 :]
+            end = next(
+                (k for k, x in enumerate(rest) if re.match(rf"#{{2,{level}}} ", x)),
+                len(rest),
+            )
+            return "\n".join(rest[:end]).strip()
+    raise AssertionError(f"the report has no section {name}")
 
 
 # --- goal (i) c: one walk of a whole study in the browser ------------------------------------

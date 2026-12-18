@@ -90,7 +90,7 @@ def test_the_launch_lands_on_the_setup_page_whether_or_not_a_study_is_named(sub)
 
 def test_the_parts_stand_above_the_action_and_on_the_page_of_a_result(sub):
     """The stages stood in a table below the block, and nothing on the page of a job said
-    how far the study was. The line is the seven parts, on the study page and on the page
+    how far the study was. The line is the eight parts, on the study page and on the page
     of a result alike; the ten stages are the table of the details."""
     from study_walk import press_the_block, wait_job
 
@@ -105,7 +105,8 @@ def test_the_parts_stand_above_the_action_and_on_the_page_of_a_result(sub):
     for body in (first, result):
         strip = body.split('<ol class="steps parts">')[-1].split("</ol>")[0]
         assert '<li class="here" aria-current="step">Calibrate' in strip
-        assert strip.count("<li") == 7 and "Report" in strip
+        assert strip.count("<li") == 8 and "Report" in strip
+        assert "Change: not needed" in strip
         assert '<ol class="steps">' not in body  # the ten stages are no second line
     assert first.index('<ol class="steps parts">') < first.index("<details>")
     assert "1 of 2" in result.split('<ol class="steps parts">')[-1].split("</ol>")[0]

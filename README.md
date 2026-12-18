@@ -20,7 +20,7 @@ the next action. babregen-slm drives babregen and never replaces its checks.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.28.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.29.0`.
 Everything else is the standard library.
 
 ```bash
@@ -52,14 +52,15 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.28.0` for babregen 0.28.0, and
+of babregen at the tag of the installed version, `babregen-v0.29.0` for babregen 0.29.0, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
 ## A study in the browser
 
 The setup page shows what the interface found and freezes the study by presses. The page
-"Study" then shows seven parts: Prepare, Calibrate, Run, Reproduce, Gate, Coding, and Report.
+"Study" then shows eight parts: Prepare, Calibrate, Run, Reproduce, Gate, Coding, Report, and Change.
+The part Change exists only if the plan names changes after the runs.
 One press does a part. The sentence beside the press names what it runs and which commit
 and push it ends with. The rating of the gate and the answers of the coding are the steps of
 the person.

@@ -349,3 +349,13 @@ A text of a model must not enter a unit record unseen. The person sees what is s
 sent, reads each suggestion as a record of its own, and decides item by item."""
 evaluations = ["test_suggest_previews_then_writes_suggestion_records_only"]
 decisions = ["suggestions-by-the-model"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/changes.py"
+kind = "code"
+note = "the context and the plan of a long step"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_changes.py"
+kind = "test"
+note = ""

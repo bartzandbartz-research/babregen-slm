@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
+### Added
+- The part Change, the eighth part of the page "Study". It exists if the plan names changes after the runs (`[[plan.changes]]` of `regen/ui.toml`, babregen 0.29.0). A change is made and committed by a person. One press then stores the output of `babregen stale --order --format json` as `<study>/change/<name>/stale.json`, regenerates every unit that the file names once with the first seed of the plan, commits the folder of the change with the message `study: change <name>, what was stale and the regenerated units`, and pushes. After the last change the same press writes the report again, commits it and pushes (`ui.changes`, `ui.parts`, `ui.state`, `ui.routes`).
+- The page offers the press only after a commit follows the last commit of the report or of a change, and while no file outside the study directory is new or changed without a commit. Until then it names the change, the units that the plan expects, and the files that wait.
+- An aborted regeneration stops the part with a block "Stop". It goes on once a deviation names the run directory. A run directory without a record stops it until a person removes the directory.
+- The decision record `change-part` and the unit record `regen/units/ui.changes.toml` with five intent items and their evaluations (`tests/test_regen_eval_ui_changes.py`).
+- The page "A study of your own project" has the section "The changes after the runs", and the tutorial on mathregen has the section "Change".
+
+### Changed
+- babregen-slm needs babregen 0.29.0 or newer (`pyproject.toml`). `preflight.MINIMUM_BABREGEN` is 0.29.0, and `preflight.require_babregen` refuses a babregen without `Change` in `babregen.studyplan`.
+- A study whose plan names changes is no longer finished after the part Report. A plan without changes is finished there as before, and the list of the parts shows "Change: not needed".
+- The pages count eight parts: a running part reads "Part 2 of 8".
+- A file below `<study>/change/` is no file of the machine part. It does not count for the commit of the part Reproduce and brings no stage back (`ui.changes.machine_changes`).
+- The two tutorials name the current releases. They are for babregen 0.29.0 and babregen-slm 0.13.0 and clone the examples at the tag `babregen-v0.29.0`. Their paragraphs on the report describe the order of babregen 0.29.0: the summary first, then the recommendations, one section for each research question, the archive and the appendix.
+- The coach answers from the pages of babregen 0.29.0 (`src/babregen_slm/data/corpus.json`).
+
+### Fixed
+- The commit of a report that was written again failed if a chart did not change, or if the new report no longer drew a chart of the old one: the commit named files that it did not hold. The commit of a report now takes the report files that differ from HEAD, with the removal of a chart (`ui.changes.report_changes`). The part Report uses the same rule.
+
+### Removed
+- `ui.guide.changed_files`. The state of the study counts the files of the machine part with `ui.changes.machine_changes`.
+- `ui.state.report_files`.
+
+### Not in this release
+- The interface does not make a change. It writes no record of the project.
+- The tests of the part Change use fixture studies, and a script stands in the place of `babregen run` in the one test that presses through a regeneration. The three changes of the example study were walked once with the model Qwen4-35B-A3B, on 2026-12-18, on a copy of the mathregen study of that day: a script made the three commits and pressed the part, and no person clicked in a browser. `babregen stale` named the same units and nodes as in the archive of that study, the three regenerated candidates were accepted, and the report read "3 of 3". That study was made with babregen 0.28.1, so the version rule of its gate was switched off for this walk.
+- A study uses one version of babregen. If the gate of a study was built by another version, the page leads to the gate and not to the part Change, as before this release.
+- The pictures of the tutorial on spanregen are those of 2026-12-17 and show seven parts.
+
 ## [0.12.1] - 2026-12-18
 
 ### Fixed

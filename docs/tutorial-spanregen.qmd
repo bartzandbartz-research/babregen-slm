@@ -8,7 +8,7 @@ This page walks through a whole study with the interface, on the example project
 every command and every press is on this page. [The tutorial on mathregen](tutorial.qmd)
 walks a simpler project and says more about each page.
 
-The commands of this page are for babregen 0.28.0 and babregen-slm 0.12.1. The whole walk
+The commands of this page are for babregen 0.29.0 and babregen-slm 0.13.0. The whole walk
 was done from an empty directory on 2026-12-17 with babregen 0.20.0, babregen-slm 0.7.1,
 and the model Qwen4-35B-A3B. Release 0.7.2 changes how the freeze shows the decision text
 and no command of the walk. babregen 0.21.0 changes the layout of the two coding pages and
@@ -134,15 +134,15 @@ uv pip install --python tool/bin/python babregen-slm
 tool/bin/babregen-slm --version
 ```
 
-The last command prints `babregen-slm 0.12.1` or a newer version. The installer takes
+The last command prints `babregen-slm 0.13.0` or a newer version. The installer takes
 babregen from PyPI as well.
 
 The examples are cloned at a tag, so that the study starts from a state that was checked
-against babregen 0.28.0:
+against babregen 0.29.0:
 
 ```bash
 cd ~/regen-span
-git clone --branch babregen-v0.28.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
+git clone --branch babregen-v0.29.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git
 cd babregen-examples/spanregen
 uv sync
 ```
@@ -191,8 +191,8 @@ its release:
 set -e
 B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
-git -C "$B" diff --quiet v0.28.0 -- src
-git -C "$M" diff --quiet v0.12.1 -- src
+git -C "$B" diff --quiet v0.29.0 -- src
+git -C "$M" diff --quiet v0.13.0 -- src
 cd "$HOME/regen-span/babregen-examples/spanregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start
@@ -296,8 +296,10 @@ You decide for each command. An agent command runs with your rights, without a s
 
 ## Step 5: the page "Study" {#sec-span-study}
 
-Open "Study" in the bar. The page lists the seven parts: Prepare, Calibrate, Run,
-Reproduce, Gate, Coding, and Report. Below the list stands one block with one filled
+Open "Study" in the bar. The page lists the eight parts: Prepare, Calibrate, Run,
+Reproduce, Gate, Coding, Report, and Change. The plan of `spanregen` names no change after
+the runs, so the list shows "Change: not needed" (the pictures of the walk are older and
+show seven parts). Below the list stands one block with one filled
 button, the press of the part that is next. A part never goes on into the next part by
 itself.
 
@@ -440,28 +442,30 @@ Press "Report". It writes `REPORT.md`, `REPORT.html`, and the figures, and commi
 It took a second. The page then says "Done: the study is finished".
 
 Open the first link of that block. It shows `regen/runs/study/REPORT.html` in a tab of its
-own. The report has a section for each part of this page: the controls, the mutation
-analysis, the runs and their reproduction, the gate, and the coding. The section on the
-runs has a row for each repeated seed, here seed 1 of `span`, which it compares with the run
-that started first. On the tested day the two runs had the same first prompt, the same
-first reply, the same final module, and the same verdict. Near its top it
-states the four research questions of a study, and a section that answers one opens with a
-line that names it. Since babregen 0.19.0 the section "Drafts of the unit records" answers
-the first question: the command drafts every unit record anew from the code of the base
-commit and compares the draft with the record. Four sections close the report:
+own. The walk of 2026-12-17 read the report of babregen 0.20.0. Since babregen 0.29.0 the
+report has another order, and this paragraph describes that order. It opens with the
+section "Summary": one paragraph, a table with one row for each research question and for
+the controls, the reproduction, the integrity of the archive and the deviations, and a grid
+with one mark for each run. Then come these sections:
 
-- "Integrity of the archive" recomputes the SHA-256 of the archived bundle, of the kept
-  module of each attempt, and of the final candidate. It compares the hashes of the inputs
-  and of the scoring environment across the records and gives the order of the stages in
-  time. A difference is a deviation. On the tested day every hash agreed.
-- "Deviations" compares the completed runs with the plan of `regen/ui.toml` and lists the
-  blocks of `deviations.toml`. A repetition that the plan names is no deviation. The
-  section names what the rules found. On the tested day they found none: the plan names
-  20 runs and 1 repetition, and the study held 21 completed runs.
 - "Recommendations" lists where a change is due, each from a fixed rule. A gap of the gate
   points to the unit record and the evaluations of its unit. The tool acts on none of
   them.
 - "Limits" says what the counts of the report do not show.
+- "RQ1:" to "RQ5:" answer one research question each. For the first question the command
+  drafts every unit record anew from the code of the base commit and compares the draft
+  with the record. The section of the third question compares each repeated seed, here
+  seed 1 of `span`, with the run that started first. On the tested day the two runs had
+  the same first prompt, the same first reply, the same final module, and the same
+  verdict. The plan of `spanregen` names no change after the runs, so the section of the
+  fifth question says so.
+- "The archive" holds the deviations and the integrity of the archive. It recomputes the
+  SHA-256 of the archived bundle, of the kept module of each attempt, and of the final
+  candidate, and it compares the completed runs with the plan of `regen/ui.toml`. A
+  repetition that the plan names is no deviation. On the tested day every hash agreed and
+  the rules found no deviation: the plan names 20 runs and 1 repetition, and the study
+  held 21 completed runs.
+- The appendix holds the tables with one row for each run.
 
 ## What the study says {#sec-span-reading}
 

@@ -21,7 +21,7 @@ from babregen import studyplan
 from conftest import git, git_available
 from ui_longhelp import UNIT, context, values
 
-from babregen_slm.ui import agents, commit, config, parts, routes, steps
+from babregen_slm.ui import agents, changes, commit, config, parts, routes, steps
 from babregen_slm.ui.jobs import Job
 
 pytestmark = pytest.mark.regen
@@ -50,13 +50,26 @@ DRIFT = {
     ("Report", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
     ("Report", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Report", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Change", "stale"): "test_the_steps_of_a_change_run_as_the_table_says",
+    ("Change", "runs"): "test_the_steps_of_a_change_run_as_the_table_says",
+    ("Change", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Change", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Change", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
+    (
+        "Change",
+        "report-commit",
+    ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    (
+        "Change",
+        "report-push",
+    ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
 }
 """The steps that run a subprocess, and the test that builds their real argument list."""
 
 CALLS = {
     ("Prepare", "model"), ("Calibrate", "candidates"), ("Reproduce", "home"),
     ("Reproduce", "check"), ("Gate", "page"), ("Coding", "start"), ("Coding", "own"),
-    ("Coding", "check"), ("Coding", "final"),
+    ("Coding", "check"), ("Coding", "final"), ("Change", "home"),
 }  # fmt: skip
 """The steps that no subprocess runs: the server does the work, and the table describes it."""
 
@@ -90,7 +103,7 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
     rows = parts.table()
     expected = [(p.name, s.key) for p in parts.PARTS for s in p.steps]
     assert [(r["part"], r["step"]) for r in rows] == expected
-    assert len(rows) == len(set(expected)) == 25
+    assert len(rows) == len(set(expected)) == 33
     for row in rows:
         assert set(row) == {"part", "step", "title", "kind", "command"}
         assert row["command"].strip() and row["title"].strip(), row
@@ -243,6 +256,33 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
     assert real(report.argv, sub) == parts.fill(
         parts.step("Report", "report").commands[0], study=STUDY
     )
+    # the part Change writes the report again with the same step and the same words
+    assert parts.step("Change", "report").commands == (
+        parts.step("Report", "report").commands
+    )
+
+
+def test_the_steps_of_a_change_run_as_the_table_says(sub):
+    """``stale`` and the regeneration of a unit take their words from the table."""
+    change = studyplan.Change("2-unit", (UNIT,))
+    plan = studyplan.StudyPlan(
+        units=(UNIT,), seeds=(5, 6), attempts=2, generator=GENERATOR, changes=(change,)
+    )
+    machine = config.MachineConfig(None, config.LocalOptions(ENDPOINT))
+    ctx = planned(sub, plan=plan, machine=machine)
+    assert real(changes.stale_command(sub), sub) == parts.fill(
+        parts.step("Change", "stale").commands[0]
+    )
+    assert real(changes.stale_command(sub), sub) == (
+        "babregen", "stale", "--order", "--format", "json"
+    )  # fmt: skip
+    run = changes.plan_regeneration(ctx, "2-unit", UNIT)
+    assert real(run.argv, sub) == parts.fill(
+        parts.step("Change", "runs").commands[0], unit=UNIT,
+        generator=GENERATOR.options(), protocol="why-add", endpoint=ENDPOINT,
+        attempts=2, seed=5, study=STUDY, change="2-unit", stem=STEM,
+    )  # fmt: skip
+    assert run.out == f"{STUDY}/change/2-unit/{STEM}"
 
 
 @pytest.fixture
@@ -294,6 +334,8 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
         ("Reproduce", "commit", routes.STUDY_MESSAGE),
         ("Gate", "seal", "gate(study): seal"),
         ("Report", "commit", "docs(study): write the report of the study"),
+        ("Change", "commit", changes.message("2-unit")),
+        ("Change", "report-commit", "docs(study): write the report of the study"),
     )
     for part, key, message in kinds:
         commands = parts.step(part, key).commands
@@ -301,14 +343,22 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
         seen.clear()
         commit.run_plan(clone, plan, plan.digest)
         assert writing(seen) == [
-            parts.fill(c, files=files, message=message) for c in commands
+            parts.fill(c, files=files, message=message, change="2-unit")
+            for c in commands
         ]
         for name in files:  # something to commit next
             (clone / name).write_text(f"x = {len(message)}\n")
     # the fixed messages of the interface are the messages of the table
     report = Job("-", "report", "", {}, "", files=("a",), exit_class="ok")
     assert commit.message_for(report) == kinds[2][2]
-    for part, key in (("Reproduce", "push"), ("Gate", "push"), ("Report", "push")):
+    assert changes.message("2-unit") == (
+        "study: change 2-unit, what was stale and the regenerated units"
+    )
+    pushes = (
+        ("Reproduce", "push"), ("Gate", "push"), ("Report", "push"),
+        ("Change", "push"), ("Change", "report-push"),
+    )  # fmt: skip
+    for part, key in pushes:
         seen.clear()
         plan = commit.plan_push(clone)
         commit.run_push(clone, plan.head)

@@ -1,16 +1,19 @@
 ---
 title: "Tutorial: the example study in the interface"
-subtitle: "The study on mathregen as a walk through the presses, from the first start to the report"
+subtitle: "The study on mathregen as a walk through the presses, from the first start to the report and the changes after it"
 ---
 
 This page walks through the example study of babregen with the interface. The project is
 `mathregen`, a small package with two units, `mathregen.fibonacci` and `mathregen.primes`.
 Its templates name a study of seven controls, the mutation analysis of both units, one
-canary, and 41 runs: twenty seeds for each unit and one repetition.
+canary, and 41 runs: twenty seeds for each unit and one repetition. From the tag
+`babregen-v0.29.0` on they also name three changes of the records that are made after the
+report.
 
 The walk follows the presses in their order. For each press the page says what it runs and
-what you decide. No file is typed in an editor: every file of the study is written by a
-press or copied from a template.
+what you decide. Up to the report no file is typed in an editor: every file of the study is
+written by a press or copied from a template. The three changes after the report are yours
+to make (@sec-tut-change).
 
 ## What is needed
 
@@ -66,8 +69,8 @@ The command prints `ok` lines for git, uv, and babregen. Then it shows the two c
 that fetch the examples and asks before it runs them:
 
 ```text
-The examples of babregen 0.28.0 are fetched with:
-  git clone --branch babregen-v0.28.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git /Users/you/regen-example/babregen-examples    (in /Users/you/regen-example)
+The examples of babregen 0.29.0 are fetched with:
+  git clone --branch babregen-v0.29.0 https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git /Users/you/regen-example/babregen-examples    (in /Users/you/regen-example)
   uv sync    (in /Users/you/regen-example/babregen-examples/mathregen)
 Run them? [y/N]
 ```
@@ -97,8 +100,8 @@ B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
 test ! -e "$S"
-git -C "$B" diff --quiet v0.28.0 -- src
-git -C "$M" diff --quiet v0.12.1 -- src
+git -C "$B" diff --quiet v0.29.0 -- src
+git -C "$M" diff --quiet v0.13.0 -- src
 mkdir "$S"
 cd "$S"
 export PYTHONPATH=$M/src:$B/src
@@ -112,8 +115,8 @@ set -e
 B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
-git -C "$B" diff --quiet v0.28.0 -- src
-git -C "$M" diff --quiet v0.12.1 -- src
+git -C "$B" diff --quiet v0.29.0 -- src
+git -C "$M" diff --quiet v0.13.0 -- src
 cd "$S/babregen-examples/mathregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start
@@ -250,8 +253,8 @@ stops and says so. After the approval, the row "agents" of the setup page has th
 
 ## The page "Study" {#sec-tut-study}
 
-Open "Study" in the bar. The page shows the seven parts as a short list: Prepare,
-Calibrate, Run, Reproduce, Gate, Coding, and Report. The part that is next is marked, with
+Open "Study" in the bar. The page shows the eight parts as a short list: Prepare,
+Calibrate, Run, Reproduce, Gate, Coding, Report, and Change. The part that is next is marked, with
 a count where there is one, such as "Run: 17 of 41".
 
 Below the list stands one highlighted block with one filled button, the press of the part
@@ -415,31 +418,81 @@ The press "Report" runs
 `REPORT.md`, `REPORT.html`, and the figures below `figures/`. Then it commits these files
 and pushes if the branch has an upstream.
 
+The plan of this study names three changes, so the study is not finished yet: the page
+"Study" goes on with the part Change (@sec-tut-change). For a plan without changes the page
+says "Done: the study is finished" here.
+
+To read the report, open `regen/runs/study/REPORT.html` in a browser. The report of
+babregen 0.29.0 opens with the section "Summary": one paragraph, a table with one row for
+each research question and for the controls, the reproduction, the integrity of the
+archive and the deviations, and a grid with one mark for each run. Each row has a status,
+`clear`, `look at this` or `not done`. Before the changes the row of RQ5 says `not done`.
+The sections "Recommendations" and "Limits" follow: where a change is due, and what the
+counts do not show.
+
+Then one section answers each research question, "RQ1:" to "RQ5:". For RQ1 the command
+deletes each unit record in a temporary worktree of the base commit, drafts it anew from
+the code, and compares the draft with the record field by field. Your working tree is not
+touched. `babregen redraft` prints the same comparison without a study. The section "The
+archive" holds the deviations, the integrity of the archive, the order of the stages in
+time, and the protocol with its freeze. It recomputes the SHA-256 of the archived bundle,
+of the kept module of each attempt, and of the final candidate. A difference is a
+deviation. A repetition that the plan names is no deviation. The appendix holds the tables
+with one row for each run.
+
+### Change {#sec-tut-change}
+
+The part Change answers the fifth research question: when one record changes, does the
+tool name exactly the units that must be regenerated? Clause (14) of the protocol record
+plans three changes, and the plan names for each the units that it must make stale.
+
+| change | what you change | the plan expects as stale |
+|:--|:--|:--|
+| `1-outside` | an evidence record about FIB-3 of `fibonacci` is added | no unit |
+| `2-unit` | the intent item FIB-4 of `fibonacci` is added with one evaluation | `mathregen.fibonacci` |
+| `3-shared` | one convention is added to `regen/architecture.toml` | both units |
+
+: The three changes of the example study. {#tbl-tut-changes}
+
+Each change has the same three steps.
+
+1. The page says "Next: make the change 1-outside and commit it (1 of 3)". The change is
+   yours: the interface writes no record of the project. The tutorial of babregen gives
+   the commands of each change in its section
+   [Change and regeneration]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-terminal.html#sec-fw-change).
+   Type the lines that edit the records and the line that commits them, in a second
+   terminal. Do not type the function `change` of that page or a line that calls it: the
+   press of the next step does its work.
+2. Load the page "Study" again. It now offers the press "Change". Its sentence names the
+   change, the file `regen/runs/study/change/1-outside/stale.json`, the seed, and the
+   commit and the push that the press ends with.
+3. Press "Change". It stores what `babregen stale --order --format json` names,
+   regenerates every unit that the file names once with seed 1, the first seed of the
+   plan, commits the folder of the change, and pushes if the branch has an upstream. Then
+   it stops and names the next change.
+
+The model must be loaded as for the runs, because the second and the third change
+regenerate units. After the third change the same press goes on: it writes the report
+again, commits it, and pushes. The section "RQ5: Changes and regeneration" of the report
+then has one row for each change, with the units that the plan expects, the units that
+the tool named, and whether the regenerated candidates were accepted.
+
 Then the page "Study" says "Done: the study is finished". The block names the report and the
-commit that holds it, links the files, and offers no press. If the branch has no upstream,
-one quiet sentence says that the study is not published.
+commit that holds it, links the files, and offers no press. Its first link shows
+`REPORT.html` in a tab of its own. If the branch has no upstream, one quiet sentence says
+that the study is not published.
 
-To read the report, open the first link of that block: it shows `REPORT.html` in a tab of its
-own. The file is `regen/runs/study/REPORT.html`. The report counts the
-controls, the mutants, the runs, the reproduction, the gate, and the coding against the
-protocol record. The section on the runs has a row for each repeated seed, which it compares
-with the run that started first.
+The part judges nothing. If the tool names other units than the plan expects, or a
+regenerated candidate is rejected, the press goes on, and the report states it. If a
+regeneration is aborted, the block reads "Stop": write down a deviation that names the run
+directory and commit it ([a study of your own project](study.qmd#sec-run-change)).
 
-Four sections close the report. "Integrity of the archive" recomputes the SHA-256 of the
-archived bundle, of the kept module of each attempt, and of the final candidate, compares the
-hashes of the inputs and of the scoring environment across the records, and gives the order
-of the stages in time. A difference is a deviation. "Deviations" compares the completed runs
-with the plan of `regen/ui.toml` and lists the blocks of `deviations.toml`. A repetition that
-the plan names is no deviation. "Recommendations" lists where a change is due, and "Limits"
-says what the counts do not show.
-
-Near its top the report states the four research questions of a study, RQ1 to RQ4. A
-section that answers one opens with a line that names it. The section "Drafts of the unit
-records" answers RQ1. For it the command deletes each unit record in a temporary worktree
-of the base commit, drafts it anew from the code, and compares the draft with the record
-field by field. The table shows how many fields the draft fills and which checks the draft
-fails. Your working tree is not touched. `babregen redraft` prints the same comparison
-without a study.
+The three changes were walked once with the model Qwen4-35B-A3B, on 2026-12-18, on a copy
+of a finished study of this example. A script made the three commits and pressed the part.
+No person clicked in a browser. `babregen stale` named no unit, then `mathregen.fibonacci`,
+then both units, and the three regenerated candidates were accepted. The second press took
+34 seconds and the third, with two regenerations and the report, 69 seconds. Another model
+or machine gives other times.
 
 ## How long the parts take
 

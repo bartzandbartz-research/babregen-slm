@@ -22,7 +22,7 @@ run of a step, with an address that still works after the server was restarted.
 | page | address | what it holds |
 |:--|:--|:--|
 | Setup | `/` | the table of the detected values, the block of the freeze, and the tables of the project |
-| Study | `/study` | the seven parts, the one press of the part that is next, and the details |
+| Study | `/study` | the eight parts, the one press of the part that is next, and the details |
 | History | `/jobs` | every action that the interface took, each with its result |
 | a job | `/jobs/<id>` | the result of one action |
 | a gate or coding directory | `/review/<id>/` | the stage of the directory and its next action |
@@ -207,7 +207,7 @@ record. While the study is not frozen, the page leads to the block of the freeze
 
 ### The parts and the press {#sec-ui-chain}
 
-The seven parts stand as a short list: the parts that are done, the part that is next with
+The eight parts stand as a short list: the parts that are done, the part that is next with
 its count, such as "Run: 17 of 41", and the parts to come. A part that the study does not
 need reads "not needed".
 
@@ -220,6 +220,7 @@ need reads "not needed".
 | Gate | prepare the gate, commit the seal, push the seal, and build the blind page |
 | Coding | start the coding and build the page of the own answers. Then let the proposing agent write the proposals, let the checking agent review them, check every quotation, and build the page of the final answers. |
 | Report | write the report with its figures, commit the report, and push the commit |
+| Change | store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit. After the last change write the report again, commit it, and push the commit. |
 
 : The parts of a study and their steps. {#tbl-ui-parts}
 
@@ -234,7 +235,7 @@ The press of the part that is next
 
 The part that runs
 :   The heading reads "Running:" and the name of the part. The block names the place, such
-    as "Part 2 of 7, step 3 of 4", the last step that ended, and a link to the page of the
+    as "Part 2 of 8, step 3 of 4", the last step that ended, and a link to the page of the
     running step. Its one control is "Stop after this step". The page reloads itself.
 
 The action that is yours
@@ -476,7 +477,7 @@ are replaced.
 
 Pressing a button makes a job and sends the browser to the page of that job, so a reload
 never runs a step twice. The page shows what the step wrote and what follows. A job inside
-a part says "Part 2 of 7: Calibrate, step 3 of 4" and links back to the page "Study", where
+a part says "Part 2 of 8: Calibrate, step 3 of 4" and links back to the page "Study", where
 the part goes on by itself.
 
 The steps `score`, `mutate`, `run`, `rescore`, `report`, and the preparation of the gate

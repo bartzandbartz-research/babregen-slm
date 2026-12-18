@@ -1,0 +1,168 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The changes after the runs of a study: which change of the plan is open, whose the next step
+is, and the two steps that the part Change runs itself, the question to babregen stale and the
+regeneration of a unit that it names."""
+pace = "medium"
+public = [
+    "CHANGES",
+    "STALE_FILE",
+    "ChangeState",
+    "change_state",
+    "machine_changes",
+    "message",
+    "plan_regeneration",
+    "report_changes",
+    "seed_of",
+    "stale_command",
+    "stale_work",
+]
+depends_on = [
+    "babregen_slm.preflight",
+    "babregen_slm.ui.commit",
+    "babregen_slm.ui.config",
+    "babregen_slm.ui.guide",
+    "babregen_slm.ui.html",
+    "babregen_slm.ui.jobs.Outcome",
+    "babregen_slm.ui.parts",
+    "babregen_slm.ui.project",
+    "babregen_slm.ui.results",
+    "babregen_slm.ui.steps",
+]
+evaluations = ["tests/test_regen_eval_ui_changes.py"]
+unit_tests = []
+
+[[intent]]
+id = "UICHG-1"
+scope = "change_state"
+invariant = """
+A study whose plan names no change is finished with its report, as before. A study whose plan
+names changes is not finished until every change has its stale.json and its regenerated units
+in a commit and the report is written again, committed and pushed. The changes are taken in
+the order of the plan."""
+reason = """
+The report answers the fifth research question from the folders of the changes. A page that
+said Done after the first report would end the study before that question is asked."""
+evaluations = [
+    "test_without_planned_changes_the_study_is_finished_after_the_report",
+    "test_a_planned_change_is_the_persons_until_a_commit_follows_the_report",
+    "test_after_the_last_change_the_report_is_written_again",
+]
+decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-2"
+scope = "change_state"
+invariant = """
+The interface never makes a change. A change is the person's until a commit follows the last
+commit of the report or of a change and no file outside the study directory is new or changed
+without a commit. Until then the page offers no press and writes nothing."""
+reason = """
+Only the protocol record says what a change is. A question to babregen stale before the commit
+would store the state before the change under the name of the change, and a regenerated unit
+would name a base commit that does not hold the change."""
+evaluations = [
+    "test_a_planned_change_is_the_persons_until_a_commit_follows_the_report",
+    "test_a_file_that_is_not_committed_keeps_the_change_with_the_person",
+]
+decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-3"
+scope = "stale_work, stale_command, message"
+invariant = """
+The press stores the output of babregen stale --order --format json byte for byte as
+<study>/change/<name>/stale.json and never replaces a file that is there. The commit of a
+change takes the files of its folder and nothing else, with the message of the table of the
+parts. With an upstream the commit is pushed. A list that differs from the plan is no failure
+of the step."""
+reason = """
+babregen report reads this file and these folders. A file in another form, or a commit that
+took a file of the person along, would make the archive differ from the one that the tutorial
+leaves."""
+evaluations = [
+    "test_the_press_stores_what_stale_names_and_commits_the_folder_of_the_change",
+    "test_with_an_upstream_the_commit_of_a_change_is_pushed",
+]
+decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-4"
+scope = "change_state, plan_regeneration, seed_of"
+invariant = """
+Every unit that stale.json names is regenerated once, with the generator, the protocol record
+and the attempts of the plan and the first seed of the plan, into
+<study>/change/<name>/<unit>. A rejected candidate is a result and the part goes on. A run
+directory that exists is never written again. An aborted regeneration stops the part until a
+deviation names its directory, and a directory without a record stops it until a person removes
+it."""
+reason = """
+The protocol regenerates a stale unit once. A second try that nobody decided would be a second
+run of one unit in one change, which babregen report lists as a deviation."""
+evaluations = [
+    "test_a_unit_that_stale_named_is_regenerated_before_the_commit",
+    "test_an_aborted_regeneration_stops_the_part_until_a_deviation_names_it",
+    "test_a_run_directory_without_a_record_is_no_result_of_a_change",
+    "test_the_regeneration_runs_as_the_table_says",
+    "test_the_press_regenerates_the_named_unit_and_commits_its_run",
+]
+decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-5"
+scope = "machine_changes"
+invariant = """
+A file below change/ is no file of the machine part: it does not count for the commit of the
+part Reproduce, and it brings no stage of the study back."""
+reason = """
+babregen counts every file below the study directory as machine part, except the gate, the
+coding and the report. A stale.json that waits for its commit would otherwise lead the page
+back to the commit of the machine part."""
+evaluations = ["test_the_files_of_a_change_are_no_files_of_the_machine_part"]
+decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-6"
+scope = "report_changes"
+invariant = """
+The commit of a report takes the report files that differ from HEAD and no other: a page or a
+chart that is new or changed, and the removal of a chart that the report no longer draws. A
+chart that did not change is not named."""
+reason = """
+A report that is written again leaves some files as they are. A commit that names a file
+without a change does not hold it, and the check of the commit then calls the commit wrong.
+This happened in the first walk on a real study."""
+evaluations = ["test_a_report_that_is_written_again_commits_the_files_that_differ"]
+decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-7"
+scope = "change_state"
+invariant = """
+Once a change of the plan has its stale.json, the part Change stays the part of the study while
+a job runs. The job is the action then, no step waits for a press, and no stage is marked as
+next."""
+reason = """
+The guide names the job that runs and no part. The list of the parts would mark the part Report
+as current during a regeneration, which takes minutes."""
+evaluations = [
+    "test_while_a_step_of_a_change_runs_the_part_is_change_and_offers_no_press",
+]
+decisions = ["change-part"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/state.py"
+kind = "code"
+note = "enters the part Change once the report is published"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the steps of the chain of the part Change"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_parts_commands.py"
+kind = "test"
+note = "the commands of the steps against the table"

@@ -351,3 +351,13 @@ note = "the fifth look at a whole scratch study: the wording of the parts and of
 ref = "tests/test_regen_eval_ui_parts_commands.py"
 kind = "test"
 note = "the commands of the table of the parts are compared with the real ones"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/changes.py"
+kind = "code"
+note = "the outcome of the step stale"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_changes.py"
+kind = "test"
+note = "a job that runs, for the state"

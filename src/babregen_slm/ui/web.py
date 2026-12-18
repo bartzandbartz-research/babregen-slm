@@ -179,7 +179,13 @@ def _waits_for_reproduce(app: App, found: list[tuple[str, str]]) -> bool:
         study = studyplan.load_ui(app.project.root).study_dir
         if not study:
             return False
-        taken = studyfacts.study_changes(app.project.root, study, app.project.prefix)
+        taken = [
+            name
+            for name in studyfacts.study_changes(
+                app.project.root, study, app.project.prefix
+            )
+            if not name.startswith(f"{study}/change/")  # the part Change commits these
+        ]
     except ConfigurationError:
         return False
     return {path.removeprefix(app.project.prefix) for _, path in found} == set(taken)

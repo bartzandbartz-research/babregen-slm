@@ -302,3 +302,8 @@ kind = "test"
 ref = "tests/test_regen_eval_ui_parts_commands.py"
 kind = "test"
 note = "the commands of the table of the parts are compared with the real ones"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_changes.py"
+kind = "test"
+note = "the press of the part Change"

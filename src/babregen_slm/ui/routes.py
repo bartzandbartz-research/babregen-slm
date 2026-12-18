@@ -37,6 +37,7 @@ from babregen_slm.lmstudio import model_files as _model_files
 from babregen_slm.preflight import generator_gap, ready
 from babregen_slm.ui import (
     chain,
+    changes,
     coach_pages,
     commit,
     config,
@@ -494,6 +495,20 @@ GATE_KINDS = {"commit-seal": "gate-commit", "push-seal": "push", "page": "gate-p
 seal, its push and the build of the blind page. The rating that follows is the person's."""
 
 
+CHANGE_KINDS = {
+    "stale": "change-stale",
+    "runs": "change-run",
+    "home": "change-home",
+    "commit": "change-commit",
+    "push": "push",
+    "report": "long",
+    "report-commit": "report-commit",
+    "report-push": "push",
+}
+"""What the chain does at each step of the part Change. A change that waits for the person,
+and a stop, have no step: the page shows their action."""
+
+
 def _gate_dir(st: state.StudyState) -> tuple[status.ReviewDir | None, str]:
     """The directory of the gate of the study and its next step; ``""`` if it has none."""
     mine = state.review_dir(st.reviews, st.ui.study_dir, "gate")
@@ -510,6 +525,8 @@ def _kind(st: state.StudyState) -> str:
     action is the person's."""
     if st.part < 0 or st.finished:
         return ""
+    if st.part == parts.CHANGE:
+        return CHANGE_KINDS.get(st.step, "")
     last = parts.REPORT
     if st.part == parts.GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
         return found
@@ -690,12 +707,102 @@ def _commit_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
 
 def _report_commit_step(app: App, st: state.StudyState) -> chain.Step:
     root, study = app.project.root, st.ui.study_dir
-    files = state.report_files(root, study)
+    # the files that differ from HEAD: a report that is written again leaves a chart that
+    # did not change as it is and removes the file of a chart that it no longer draws
+    files = tuple(changes.report_changes(root, study, app.project.prefix))
     made = Job("-", "report", "", {}, "", files=files, exit_class="ok")
     digest = commit.plan_commit(root, made).digest
+    key = st.step if st.part == parts.CHANGE else "commit"
     return _inprocess(
-        app, st, "commit", "commit", "Commit the report", {"study": study},
+        app, st, key, "commit", "Commit the report", {"study": study},
         lambda: commit.run_commit(root, made, digest),
+    )  # fmt: skip
+
+
+def _change_stale_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    """``babregen stale`` after the change that is open, stored as its ``stale.json``."""
+    now, plan = st.change, st.ui.plan
+    assert now is not None and plan is not None
+    change = next(c for c in plan.changes if c.name == now.name)
+    root = app.project.root
+    inputs, work = changes.stale_work(root, st.ui.study_dir, change)
+    return _inprocess(
+        app, st, "stale", "change-stale",
+        f"Ask babregen stale after the change {change.name}", inputs, work,
+        argv=changes.stale_command(root),
+    )  # fmt: skip
+
+
+def _change_run_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    """The regeneration of the next unit that ``babregen stale`` named, as one long job. A
+    rejected candidate is a result, and the part goes on with it."""
+    now, planned = st.change, st.ui.plan
+    assert now is not None and planned is not None
+    root = app.project.root
+    context = steps.Context(
+        root, st.spec, config.load_machine(app.project.state_dir), st.ui.protocol,
+        st.ui.study_dir, st.ui.plan,
+    )  # fmt: skip
+    try:
+        plan = changes.plan_regeneration(context, now.name, now.unit)
+    except ValueError as exc:
+        return chain.Halt(f"Change could not start {st.action.title}: {exc}", True)
+    if against := server_ready(context):
+        return chain.Halt(f"{NOT_STARTED} {' '.join(against)}", True)
+    title = f"Change {now.name}: regenerate {now.unit}"
+    inputs = {
+        "unit": now.unit, "seed": str(changes.seed_of(planned)),
+        "change": now.name, "out": plan.out, "phase": "start",
+    }  # fmt: skip
+
+    def run() -> Job:
+        job = app.store.runner.start(
+            "run", title, {**inputs, **_in_chain(st, "runs")}, list(plan.argv), root,
+            plan.collect(), timeout=plan.timeout, results=plan.results,
+        )  # fmt: skip
+        return _wait_for(app, job)
+
+    return chain.Step("runs", title, run, ("ok", "result"))
+
+
+def _change_home_step(app: App, st: state.StudyState) -> chain.Step:
+    """The home directory is replaced in the files of the open change that no hash binds."""
+    now = st.change
+    assert now is not None
+    root, study, free = app.project.root, st.ui.study_dir, now.files
+
+    def work() -> Outcome:
+        changed, skipped = guide.replace_home(root, study, free)
+        return Outcome(
+            "failed" if skipped else "ok",
+            f"home directory replaced in {html.counted(len(changed), 'file')}",
+            message=f"{guide.REPLACED} stands in the place of the home directory. The "
+            "commit of the change takes the files."
+            + (
+                f" A symbolic link is never rewritten: {', '.join(skipped)}."
+                if skipped
+                else ""
+            ),
+        )
+
+    return _inprocess(
+        app, st, "home", "home",
+        f"Replace the home directory in the files of the change {now.name}",
+        {"files": len(free)}, work,
+    )  # fmt: skip
+
+
+def _change_commit_step(app: App, st: state.StudyState) -> chain.Step:
+    """The commit of the folder of the open change: its ``stale.json`` and the run
+    directories of the regenerated units, and nothing else."""
+    now = st.change
+    assert now is not None
+    root, files = app.project.root, list(now.files)
+    plan = commit.plan_files(root, files, changes.message(now.name))
+    return _inprocess(
+        app, st, "commit", "commit", f"Commit the folder of the change {now.name}",
+        {"study": st.ui.study_dir, "files": str(len(files))},
+        lambda: commit.run_plan(root, plan, plan.digest),
     )  # fmt: skip
 
 
@@ -867,8 +974,9 @@ def _push_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
         plan = commit.plan_push(root)
     except ConfigurationError as exc:
         return chain.Halt(f"The push cannot start: {exc}", True)
+    key = st.step if st.part == parts.CHANGE else "push"
     return _inprocess(
-        app, st, "push", "push", f"Push to {plan.upstream}", {},
+        app, st, key, "push", f"Push to {plan.upstream}", {},
         lambda: commit.run_push(root, plan.head),
     )  # fmt: skip
 
@@ -887,6 +995,10 @@ def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
         return {
             "push": _push_step,
             "report-commit": _report_commit_step,
+            "change-stale": _change_stale_step,
+            "change-run": _change_run_step,
+            "change-home": _change_home_step,
+            "change-commit": _change_commit_step,
             "gate-commit": _gate_commit_step,
             "gate-page": _gate_page_step,
             "coding": _coding_step,
@@ -1008,16 +1120,22 @@ def _action_html(
 
 
 def _parts_html(st: state.StudyState) -> str:
-    """The seven parts as a short list: done, here (with its count) and to come."""
+    """The parts as a short list: done, here (with its count) and to come. The part Change
+    is not needed if the plan names no change after the runs."""
     items = []
+    planned = bool(st.ui.plan and st.ui.plan.changes)
     for i, part in enumerate(parts.PARTS):
         stage = next((s for s in st.stages if s.name == part.name.lower()), None)
-        if i < st.part or st.finished:
+        if i == parts.CHANGE and not planned:
+            items.append(f'<li class="done">{part.name}: not needed</li>')
+        elif i < st.part or st.finished:
             skipped = stage is not None and stage.holds.startswith("none needed")
             text = f"{part.name}: not needed" if skipped else f"{part.name} &#10003;"
             items.append(f'<li class="done">{text}</li>')
         elif i == st.part:
             count = f": {st.count}" if st.count else ""
+            if st.change is not None and st.change.name:
+                count = f": {st.change.position} of {st.change.total}"
             items.append(
                 f'<li class="here" aria-current="step">{html.esc(part.name)}{count}</li>'
             )
@@ -1378,7 +1496,7 @@ def study_page(request: Request) -> Response:
 
 
 def _next_of_study(request: Request) -> str:
-    """The block of the next action of the study, for the page of a result: the seven parts
+    """The block of the next action of the study, for the page of a result: the parts
     and the one control of the study, which is never a step that a running chain takes.
     """
     st = state.of_request(request)
@@ -1466,7 +1584,7 @@ def _study_plan(app: App) -> tuple[str, list[str]]:
     )
     if not facts.closed:
         raise ConfigurationError(NOT_REPRODUCED)
-    return study, studyfacts.study_changes(root, study, app.project.prefix)
+    return study, changes.machine_changes(root, study, app.project.prefix)
 
 
 NOT_REPRODUCED = (

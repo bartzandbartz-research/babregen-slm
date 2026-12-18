@@ -4,7 +4,7 @@ subtitle: "What the project needs, the presses in their order, and what is commi
 ---
 
 This page leads through a study of your own project with the interface. The walk is the
-one of [the tutorial](tutorial.qmd): the freeze on the setup page, then the seven parts of
+one of [the tutorial](tutorial.qmd): the freeze on the setup page, then the eight parts of
 the page "Study". This page adds what a project must bring, where a project differs from
 the example, and what each press commits and pushes. Walk the tutorial once before a study
 that is meant to be published.
@@ -167,7 +167,7 @@ role, the text of the command, the program that its first word resolves to, and 
 of the project files that the command names. If one of them changes, the command waits for
 a new approval.
 
-## The seven parts {#sec-run-parts}
+## The eight parts {#sec-run-parts}
 
 After the freeze, the page "Study" offers one filled button, the press of the part that is
 next. The sentence beside it names what the press runs and which commit and push it ends
@@ -182,11 +182,12 @@ with, with the real numbers, the branch, and the upstream.
 | Gate | `babregen gate prepare` with the role `gate-propose`, the commit and the push of the seal, and the blind page | every verdict, on the rating pages |
 | Coding | `babregen coding start` and the page of your own answers. After their commit, the agents `coding-propose` and `coding-check`, `babregen coding check`, and the final page. | every answer, on the two pages |
 | Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push | nothing |
+| Change | after each change that you committed: `babregen stale --order --format json`, stored as `stale.json`, one `babregen run` for every unit that it names, the commit of the folder of the change, and its push. After the last change the report again, its commit, and its push. | what each change is, and its commit |
 
-: The seven parts of a study. {#tbl-run-parts}
+: The eight parts of a study. {#tbl-run-parts}
 
-The part Gate exists only if a mutant survived, and the part Coding only if a run was
-rejected.
+The part Gate exists only if a mutant survived, the part Coding only if a run was
+rejected, and the part Change only if the plan names changes (@sec-run-change).
 
 ### Where a part stops
 
@@ -224,6 +225,59 @@ block reads "Stop" and offers no further try. Find the cause and write down a de
 stopped the study, the page offers "End the runs here: score the completed runs again".
 This is the reproduction with the runs that the study has. It starts no run.
 
+## The changes after the runs {#sec-run-change}
+
+A study can ask a fifth question: when one record changes, does the tool name exactly the
+units that must be regenerated? The plan answers with data. The table `[plan]` of the
+plan template holds one entry for each change, with the name of its folder and the units
+that the protocol expects to be stale:
+
+```toml
+[[plan.changes]]
+name = "1-outside"
+stale = []
+
+[[plan.changes]]
+name = "2-unit"
+stale = ["mathregen.fibonacci"]
+```
+
+With such entries the study is not finished after the part Report. The page "Study"
+offers the part Change, which takes the changes in the order of the plan.
+
+1. The page says "Next: make the change" with the name of the change and the units that
+   the plan expects. The change is yours. The interface writes no record of the project,
+   because only the protocol record says what a change is. Make it and commit it in a
+   terminal.
+2. Load the page again. It offers the press "Change" once a commit follows the last commit
+   of the report or of a change, and once no file outside the study directory is new or
+   changed without a commit. Until then it names the files that wait.
+3. The press stores the output of `babregen stale --order --format json` as
+   `regen/runs/study/change/<name>/stale.json`. It regenerates every unit that the file
+   names once, with the generator, the protocol record and the attempts of the plan and
+   the first seed of the plan, into `regen/runs/study/change/<name>/<unit>/`. It commits
+   the folder of the change and pushes if the branch has an upstream. Then it stops,
+   because the next change is yours.
+4. After the last change the same press writes the report again, commits the report files,
+   and pushes. The page then says "Done: the study is finished".
+
+The part judges nothing. A list of `babregen stale` that differs from the plan and a
+rejected candidate are results of the study, and the report states them in its section
+"RQ5: Changes and regeneration". A stale unit is regenerated once. If a regeneration is
+aborted, the block reads "Stop" and no second run starts. Write down a deviation that
+names the run directory, such as `change/2-unit/fibonacci`, and commit it. The part then
+goes on.
+
+The model must be loaded as for the runs: the press asks the model server before each
+regeneration and starts nothing if the model or the context length differ from the plan.
+
+The changes are made with the version of babregen that made the study. If the gate was
+built by another version, the page leads to the gate, because a page of the gate is built
+and taken in by one version.
+
+A plan without `[[plan.changes]]` has no part Change. The list of the parts then shows
+"Change: not needed", and the study is finished after the part Report.
+
 ## What is committed and pushed when {#sec-run-commits}
 
 Nothing is committed between the freeze and the commit of the machine part. A run records
@@ -241,6 +295,9 @@ another base.
 | Coding, "Submit the answers" of the first page | `coding: own answers` | yes |
 | Coding, "Submit the answers" of the final page | `coding: final answers` | yes |
 | Report | `docs(study): write the report of the study`: `REPORT.md`, `REPORT.html`, and the figures | yes |
+| a change, by you in a terminal | your commit of the change | with the next push of the part Change |
+| Change, after each change | `study: change <name>, what was stale and the regenerated units`: the folder `change/<name>/` | yes |
+| Change, after the last change | `docs(study): write the report of the study`: the report files again | yes |
 
 : The commits of a study and their pushes. {#tbl-run-commits}
 

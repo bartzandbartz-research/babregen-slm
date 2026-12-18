@@ -45,7 +45,6 @@ __all__ = [
     "NO_PLAN",
     "WHO",
     "Action",
-    "changed_files",
     "freeze_action",
     "next_action",
     "passed_only",
@@ -1050,15 +1049,6 @@ def freeze_action(root: Path) -> Action | None:
         "open the freeze on the setup page",
         FREEZE_HREF,
     )
-
-
-def changed_files(root: Path, study: str, inside: str | None = None) -> int:
-    """How many files of the machine part of the study are not committed; ``0`` if git
-    cannot say. `inside` is the path of the project inside its repository, if known."""
-    try:
-        return len(studyfacts.study_changes(root, study, inside))
-    except ConfigurationError:
-        return 0
 
 
 def next_action(

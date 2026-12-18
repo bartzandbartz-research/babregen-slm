@@ -645,7 +645,7 @@ def test_before_the_freeze_the_row_of_the_record_names_the_record_that_the_freez
         assert after[1] == fp.RECORD and after[3].startswith("ok")
 
 
-def test_the_result_of_the_freeze_shows_the_seven_parts_and_names_the_next_part(
+def test_the_result_of_the_freeze_shows_the_parts_and_names_the_next_part(
     git_repo,
 ):
     fp.add_templates(git_repo)
@@ -658,7 +658,7 @@ def test_the_result_of_the_freeze_shows_the_seven_parts_and_names_the_next_part(
     assert highlighted(done) == 1
 
 
-def test_the_result_of_a_setup_file_shows_the_seven_parts(sub, monkeypatch):
+def test_the_result_of_a_setup_file_shows_the_parts(sub, monkeypatch):
     study(sub)
     monkeypatch.setattr(routes, "setup_test_command", command_of(GOOD))
     with running(sub) as server:
