@@ -93,12 +93,12 @@ def asked(server, seconds: float = 120) -> None:
 @pytest.mark.slow
 @needs_lsof
 def test_a_cancelled_run_leaves_the_record_that_ctrl_c_leaves(browser, sub):
-    """Ctrl-C in a terminal ends ``babregen local`` with ``status = "aborted"`` and the
+    """Ctrl-C in a terminal ends ``babregen run`` with ``status = "aborted"`` and the
     class ``interrupted``. The cancel button sends the same signal, so the run has its
     record: the page Study and the report count a first try, and the job says so."""
     with FakeServer(slow_model(60)) as server:
         study(sub, server.url)
-        job = job_id(start_job(browser, "local", {"unit": UNIT, "seed": "1"}))
+        job = job_id(start_job(browser, "run", {"unit": UNIT, "seed": "1"}))
         asked(server)
         assert browser.post(f"/jobs/{job}/cancel", {}).status == 303
         done = finish(browser, job)
@@ -114,7 +114,7 @@ def test_a_cancelled_run_leaves_the_record_that_ctrl_c_leaves(browser, sub):
     (run,) = read_study(load_spec(sub), sub / STUDY).runs
     assert run["status"] == "aborted"
     assert "core.calc-seed1-try1" in overview
-    assert "aborted" in text(page) and "/step/local?" in page
+    assert "aborted" in text(page) and "/step/run?" in page
 
 
 @pytest.mark.slow
@@ -125,12 +125,12 @@ def test_the_summary_of_an_aborted_run_is_its_abort_class(browser, sub):
     replies = {"generate": [{"reset": True}], "report": ["1."], "canary": ["no"]}
     with FakeServer(replies) as server:
         study(sub, server.url)
-        reply = start_job(browser, "local", {"unit": UNIT, "seed": "1"})
+        reply = start_job(browser, "run", {"unit": UNIT, "seed": "1"})
         done = finish(browser, job_id(reply), 300)
     assert (done.exit_class, done.summary) == ("failed", "aborted: network")
     page = browser.get(f"/jobs/{done.id}").body
     assert "which is no verdict on the model" in page
-    again = re.search(r'href="(/step/local\?[^"]+)"', page).group(1)
+    again = re.search(r'href="(/step/run\?[^"]+)"', page).group(1)
     form = browser.get(unescape(again)).body
     assert re.search(rf'<option value="{UNIT}" selected', form)
     assert re.search(r'<input type="number" name="seed"[^>]* value="1">', form)
@@ -240,7 +240,7 @@ def test_a_run_that_ended_without_a_server_shows_its_result(sub):
         study(sub, server.url)
         process, browser = serve(sub, 8821)
         try:
-            job = job_id(start_job(browser, "local", {"unit": UNIT, "seed": "1"}))
+            job = job_id(start_job(browser, "run", {"unit": UNIT, "seed": "1"}))
             asked(server)
             state = Project.open(sub).state_dir
             record = (state / "jobs" / job / "job.toml").read_text()
@@ -278,7 +278,7 @@ def test_the_page_of_a_stopped_job_names_the_next_action(git_repo):
     store = JobStore(Project.open(git_repo).state_dir)
     store.runner.grace = 0.5
     job = store.runner.start(
-        "local", "local: a run",
+        "run", "run: a run",
         {"unit": UNIT, "seed": 3, "canary": True, "phase": "start"},
         [sys.executable, "-c", SLEEP], git_repo, lambda code: Outcome("ok", "done"),
     )  # fmt: skip
@@ -292,7 +292,7 @@ def test_the_page_of_a_stopped_job_names_the_next_action(git_repo):
     assert "interrupted: the server stopped" in page
     assert routes.NOT_ENDED in unescape(page)
     after = unescape(page.split("<h2>Next</h2>")[1])
-    assert 'href="/step/local?unit=samplepkg.core.calc&seed=3&canary=on"' in after
+    assert 'href="/step/run?unit=samplepkg.core.calc&seed=3&canary=on"' in after
     assert "Start this step again" in after
     # a job that ended with a result has no such link
     assert "Start this step again" not in fine and routes.NOT_ENDED not in unescape(

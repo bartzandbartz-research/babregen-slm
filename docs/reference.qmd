@@ -159,7 +159,7 @@ endpoint = "http://127.0.0.1:1234"
 
 : The keys of `machine.toml`. {#tbl-ref-machine}
 
-Every key may be left out, and so may the file. Without an endpoint the step `local` and the
+Every key may be left out, and so may the file. Without an endpoint the step `run` and the
 coach ask `http://127.0.0.1:1234`. A file that still holds `model`, `model_sha256`,
 `context_length`, `template` or `reasoning` in `[local]`, as earlier versions of the interface
 wrote it, is refused with a message that names the file and the lines to delete. The server

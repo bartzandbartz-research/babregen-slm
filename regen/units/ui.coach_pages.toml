@@ -36,7 +36,7 @@ unit_tests = []
 
 # Intent: what must stay true for any implementation, and why. Ask "what would a
 # competent stranger get wrong?" and turn every incident that touched the module into
-# an item with an evaluation and a decision record. `babregen add-intent` appends one.
+# an item with an evaluation and a decision record. `babregen add intent` appends one.
 #
 # [[intent]]
 # id = "COA-1"
@@ -68,7 +68,7 @@ note = ""
 
 # Add what the tree cannot show as kind = "external": downstream files
 # (ref = "<repo>:<path>"), scheduled runs and people (a free-text ref).
-# `babregen add-consumer` appends a consumer; say in its note what it relies on.
+# `babregen add consumer` appends a consumer; say in its note what it relies on.
 
 [[intent]]
 id = "COA-1"

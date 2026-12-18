@@ -308,15 +308,15 @@ def message_for(job: Job) -> str | None:
     i = job.inputs
     kinds = {
         "project": lambda: "chore(regen): set the protocol and the study directory of the interface",
-        "new-unit": lambda: f"feat(regen): add the unit record of {_one_line(i['module'])}",
+        "unit": lambda: f"feat(regen): add the unit record of {_one_line(i['module'])}",
         "add-intent": lambda: f"feat(regen): add an intent item to {_one_line(i['unit'])}",
         "add-consumer": lambda: f"feat(regen): add a consumer to {_one_line(i['unit'])}",
-        "new-decision": lambda: f"docs(regen): add the decision {_one_line(i['id'])}",
+        "add-decision": lambda: f"docs(regen): add the decision {_one_line(i['id'])}",
         "context": lambda: f"chore(regen): save the regeneration bundle of {_one_line(i['unit'])}",
         "schema": lambda: f"chore(regen): save the schema of {_one_line(i['kind'])}",
         "mutate": lambda: f"chore(regen): record the mutation analysis of {_one_line(i['unit'])}",
         "score": lambda: f"chore(regen): record the score run of {_one_line(i['unit'])}",
-        "local": lambda: f"chore(regen): record the local run of {_one_line(i['unit'])}",
+        "run": lambda: f"chore(regen): record the local run of {_one_line(i['unit'])}",
         "rescore": lambda: "chore(regen): record the rescored runs of the study",
         "report": lambda: "docs(study): write the report of the study",
         "gate-start": lambda: f"gate({_where(job)}): start",

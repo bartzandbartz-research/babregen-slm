@@ -119,7 +119,7 @@ def _sentence(fz: freeze.Freeze) -> str:
     )
     return (
         f"The press copies these template files: {copied}. It writes the record {fz.record} "
-        f"with babregen new-decision, approved by {fz.approver}"
+        f"with babregen add decision, approved by {fz.approver}"
         f"{', and cites it in regen/architecture.toml' if fz.template.cite else ''}. It "
         f"writes the plan into regen/ui.toml with babregen plan, with the study directory "
         f"{folder}. It runs babregen check --strict and stops before the commit on any "

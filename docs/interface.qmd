@@ -153,7 +153,7 @@ The freeze is one job. Each step is babregen or git with an argument list.
 1. It copies the files of `templates/study/` that exist: `README.md`, `deviations.toml`,
    `propose_gate.py`, and `propose_coding.py` to `regen/runs/study/`, and `agents.toml` to
    `regen/agents.toml`. An identical target is skipped.
-2. It writes the record `regen/decisions/<id>.toml` with `babregen new-decision` and cites
+2. It writes the record `regen/decisions/<id>.toml` with `babregen add decision` and cites
    it in `regen/architecture.toml` if the template says so.
 3. It writes the plan into `regen/ui.toml` with `babregen plan`, with the study directory
    `regen/runs/study/`.
@@ -479,7 +479,7 @@ never runs a step twice. The page shows what the step wrote and what follows. A 
 a part says "Part 2 of 7: Calibrate, step 3 of 4" and links back to the page "Study", where
 the part goes on by itself.
 
-The steps `score`, `mutate`, `local`, `rescore`, `report`, and the preparation of the gate
+The steps `score`, `mutate`, `run`, `rescore`, `report`, and the preparation of the gate
 run as a process of their own, `python -m babregen` with an argument list. The page of
 such a job shows the elapsed time, the end of the log, and the button "Cancel". One long
 step runs per project. The exit code 1 of a command is a result, such as survivors or a
@@ -514,7 +514,7 @@ The page "History" lists the jobs with their results.
 ## The single steps {#sec-ui-steps}
 
 The setup page links the steps that belong to no unit: `check`, `compact`, `measures`,
-`stale`, `why`, `new-decision`, `schema`, `explain`, and `example`. `stale` lists the units
+`stale`, `why`, `add-decision`, `schema`, `help`, and `example`. `stale` lists the units
 whose records, contracts or module changed since their newest run, in the order in which
 to regenerate them. `why` lists the nodes behind the bundle of one unit with their hashes
 and marks those that differ from the newest run (both need babregen 0.24.0). `trace` shows the steps of one run as a tree with their seconds, read from `events.jsonl` of the run directory, and the ten slowest tests (babregen 0.25.0). The table of the modules links the
@@ -531,8 +531,8 @@ that `babregen report` reads.
 |:--|:--|
 | `score` | `regen/runs/study/controls/<candidate>/` |
 | `mutate` | `regen/runs/study/mutation/<unit>.toml` |
-| `local`, canary | `regen/runs/study/canary/` |
-| `local` | `regen/runs/study/<unit>-seed<seed>-try<k>/` |
+| `run`, canary | `regen/runs/study/canary/` |
+| `run` | `regen/runs/study/<unit>-seed<seed>-try<k>/` |
 | `rescore` | `regen/runs/study/rescore/<run>/` |
 | the gate | `regen/runs/study/gate/` |
 | the coding | `regen/runs/study/coding/` |
@@ -570,7 +570,7 @@ has three forms. "Ask about the next
 action" takes a question. "Explain a failed command" takes the output of a command as the
 terminal printed it. "Write down a deviation" takes the number of a clause and the words of
 the person. Its button "Append the deviation to" with the name of the file appends one
-block to `deviations.toml` of the study through `babregen add-deviation`. Nothing is
+block to `deviations.toml` of the study through `babregen add deviation`. Nothing is
 committed by it. A field holds at most 8000 characters.
 
 ## The guards {#sec-ui-guards}

@@ -269,7 +269,7 @@ def test_a_command_that_ends_on_the_interrupt_gets_no_other_signal(store, tmp_pa
 def test_a_stopped_job_takes_the_word_of_a_command_that_recorded_its_end(
     store, tmp_path
 ):
-    """``local`` writes ``status = "aborted"`` when it is interrupted. The collector
+    """``run`` writes ``status = "aborted"`` when it is interrupted. The collector
     marks such a summary as recorded, and the stopped job shows it with its tables."""
     table = {"title": "Run", "headers": ["status"], "rows": [["aborted"]]}
     seen = lambda code: Outcome(

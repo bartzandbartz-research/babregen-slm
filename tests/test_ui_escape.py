@@ -85,7 +85,7 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
             ("measures", {}),
             ("stale", {}),
             ("why", {"unit": UNIT_NAME}),
-            ("explain", {"id": "ARCH01"}),
+            ("help", {"id": "ARCH01"}),
             ("example", {"kind": "unit"}),
         ):
             browser.post(f"/step/{step}", {**fields, "token": token})
@@ -106,14 +106,14 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
              "phase": "preview", "token": token},
         )  # fmt: skip
         browser.post(
-            "/step/new-decision",
+            "/step/add-decision",
             {"id": "r1-mark", "title": MARK, "driver": MARK, "decision": MARK,
              "approved_by": MARK, "status": "active", "evidence": MARK, "assumes": MARK,
              "alt_option": MARK, "alt_reason": MARK, "phase": "preview", "token": token},
         )  # fmt: skip
         refused = [
             browser.post(
-                "/step/new-decision", {"id": MARK, "phase": "preview", "token": token}
+                "/step/add-decision", {"id": MARK, "phase": "preview", "token": token}
             ),
             browser.post(
                 "/step/check", {"strict": MARK, "phase": MARK, "token": token}

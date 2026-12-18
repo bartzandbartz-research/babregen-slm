@@ -165,7 +165,7 @@ def test_a_unit_without_survivors_is_sent_to_score_and_local_by_links(flow, web)
     fixture_report(flow.root, survivors=0)
     line = next_line(overview(web))
     assert "judge a candidate or regenerate core.calc" in text_of(line)
-    assert {f"/step/score?unit={UNIT}", f"/step/local?unit={UNIT}"} <= set(links(line))
+    assert {f"/step/score?unit={UNIT}", f"/step/run?unit={UNIT}"} <= set(links(line))
 
 
 def test_a_rejected_run_is_sent_to_coding_start_by_a_link(flow, web):
@@ -184,8 +184,8 @@ def test_a_unit_without_a_record_is_sent_to_new_unit_in_its_next_line(flow):
     need(not row.has_record, "the sample package app has a record now")
     line = next_line(page, row.module)
     need("write the unit record" in text_of(line), text_of(line))
-    need("/step/new-unit" in page, "the cell of the record no longer links new-unit")
-    assert any(h.startswith("/step/new-unit") for h in links(line)), text_of(line)
+    need("/step/unit" in page, "the cell of the record no longer links new-unit")
+    assert any(h.startswith("/step/unit") for h in links(line)), text_of(line)
 
 
 def test_a_check_that_cannot_run_is_sent_to_the_check_in_its_next_line(
@@ -320,32 +320,52 @@ def test_a_seal_that_cannot_be_pushed_does_not_end_the_gate(flow, web):
 # -- the interface against the tutorial
 
 
+KINDS = {
+    ("add", "decision"): "add-decision",
+    ("add", "intent"): "add-intent",
+    ("add", "consumer"): "add-consumer",
+    ("add", "deviation"): "add-deviation",
+    ("help", "example"): "example",
+    ("help", "schema"): "schema",
+}
+"""A command with a kind, and the step of the interface that runs it."""
+
+
 def _tutorial_calls() -> list[tuple[str, list[str]]]:
     """Every command that the tutorial runs, with the options it passes: found as the first
     command name in a quoted argument list, with the quoted ``--options`` up to the next.
+    A command with kinds is one step of the interface for each kind: ``add intent`` is the
+    step ``add-intent``, and ``help example`` is the step ``example``.
     """
     commands = set(cli.build_parser()._subparsers._group_actions[0].choices)
     text = tutorial()
     calls: list[tuple[str, list[str]]] = []
     for token in re.findall(r'"((?:--)?[a-z][a-z-]*)"', text):
-        if token in commands:
+        if calls and (calls[-1][0], token) in KINDS and not calls[-1][1]:
+            calls[-1] = (KINDS[calls[-1][0], token], [])
+        elif token in commands:
             calls.append((token, []))
+        elif token in ("--version", "--root"):  # options of babregen, not of a command
+            continue
         elif token.startswith("--") and calls:
             calls[-1][1].append(token)
     return calls
 
 
 def _summary_commands() -> set[str]:
-    """The commands of the summary table of the tutorial (``babregen NAME`` in backticks)."""
+    """The commands of the summary table of the tutorial (``babregen NAME`` in backticks),
+    each as the step of the interface: a command with kinds is one step for each kind.
+    """
     text = tutorial().split("## Summary")[1]
-    return set(re.findall(r"`babregen ([a-z-]+)", text))
+    found = re.findall(r"`babregen ([a-z-]+)(?: ([a-z]+))?", text)
+    return {KINDS.get((name, kind), name) for name, kind in found}
 
 
 def test_the_tutorial_is_read_as_expected():
     """A guard for the two tests below: if the tutorial is rewritten so that the parser finds
     nothing, they must not pass on an empty list."""
     ran = {name for name, _ in _tutorial_calls()}
-    assert {"check", "new-unit", "mutate", "score", "add-intent"} <= ran
+    assert {"check", "unit", "mutate", "score", "add-intent"} <= ran
     assert len(_summary_commands()) >= 12
 
 
@@ -356,21 +376,24 @@ def test_every_command_of_the_tutorial_is_a_step_of_the_interface():
 
 OTHER_WAY = {
     ("add-consumer", "--dry-run"): "a writer always shows a preview before it writes",
-    ("new-decision", "--dry-run"): "a writer always shows a preview before it writes",
+    ("add-decision", "--dry-run"): "a writer always shows a preview before it writes",
     ("add-intent", "--dry-run"): "a writer always shows a preview before it writes",
     ("check", "--format"): "the findings are shown as a table; JSON is for scripts",
+    ("check", "--compact"): "the step Compaction lists the candidates",
+    ("check", "--measures"): "the step Measures shows the table",
+    ("why", "--bundle"): "the step Context shows the bundle",
     (
         "score",
         "--out",
     ): "the interface names the run directory and never overwrites one",
-    ("local", "--help"): "the form shows the options",
+    ("run", "--help"): "the form shows the options",
 }
 """Options of the tutorial that have no field, each with the way the interface covers it."""
 
 RENAMED = {
     ("add-intent", "--evaluation"): "evaluations",
     ("add-intent", "--decision"): "decisions",
-    ("new-decision", "--approved-by"): "approved_by",
+    ("add-decision", "--approved-by"): "approved_by",
 }
 """Options whose field has another name."""
 
@@ -503,5 +526,5 @@ def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
         page = overview(web)
         line = next_line(page)
         assert "judge a candidate or regenerate core.calc" in text_of(line)
-        assert follow(line, "/step/score") and follow(line, "/step/local")
+        assert follow(line, "/step/score") and follow(line, "/step/run")
         assert git(flow.root, "status", "--porcelain") == ""

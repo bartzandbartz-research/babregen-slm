@@ -104,10 +104,10 @@ def test_the_argv_of_a_study_run_carries_the_generator_of_the_plan_with_an_empty
     with running(sub) as server:
         web = Client(server)
         web.login()
-        canary = shown_command(web, "local", {"unit": UNIT, "canary": "on"})
+        canary = shown_command(web, "run", {"unit": UNIT, "canary": "on"})
         # a run needs a completed canary and takes its attempts from the plan
         run_toml(sub / STUDY / "canary", protocol="canary")
-        run = shown_command(web, "local", {"unit": UNIT, "seed": "1"})
+        run = shown_command(web, "run", {"unit": UNIT, "seed": "1"})
     for argv in (canary, run):
         for option, value in (
             ("--model", "plan-model"),
@@ -136,7 +136,7 @@ def test_every_value_that_the_generator_of_the_plan_names_is_passed_to_local(
 ):
     """Clause (6) of a protocol record fixes the sampling and the time limit of a scoring
     call. A plan that names them passes them to every run, and a plan that leaves them
-    open passes none, so the defaults of ``babregen local`` hold. The list is built by
+    open passes none, so the defaults of ``babregen run`` hold. The list is built by
     babregen (`Generator.options`), so a value that babregen adds is passed as well."""
     generator = dataclasses.replace(GENERATOR, **named)
     study_of(sub, dataclasses.replace(PLAN, generator=generator))
@@ -144,7 +144,7 @@ def test_every_value_that_the_generator_of_the_plan_names_is_passed_to_local(
     with running(sub) as server:
         web = Client(server)
         web.login()
-        argv = shown_command(web, "local", {"unit": UNIT, "canary": "on"})
+        argv = shown_command(web, "run", {"unit": UNIT, "canary": "on"})
     options = ("--temperature", "--top-p", "--top-k", "--score-timeout")
     found = [argv[argv.index(o) + 1] if o in argv else None for o in options]
     assert found == expected, argv
@@ -165,7 +165,7 @@ def test_there_is_no_settings_page_and_no_page_links_to_one(sub):
         web = Client(server)
         web.login()
         for address in (
-            "/", "/study", "/jobs", "/step/local", "/step/check",
+            "/", "/study", "/jobs", "/step/run", "/step/check",
             "/study/setup", "/coach",
         ):  # fmt: skip
             reply = web.get(address)
@@ -189,9 +189,9 @@ def test_a_setup_hash_that_differs_from_the_plan_stops_the_next_action_and_the_r
         web.login()
         said = main_text(web.get("/study").body)
         refused = web.post(
-            "/step/local", {"unit": UNIT, "canary": "on", "phase": "preview"}
+            "/step/run", {"unit": UNIT, "canary": "on", "phase": "preview"}
         )
-        form = main_text(web.get("/step/local").body)
+        form = main_text(web.get("/step/run").body)
     for text in (said, form, main_text(refused.body)):
         assert other in text and "ab" * 32 in text, text
         assert f"{STUDY}/setup/model-sha256.txt" in text
@@ -213,9 +213,9 @@ def test_without_the_table_generator_the_next_action_names_the_table_and_the_com
         web = Client(server)
         web.login()
         study = web.get("/study").body
-        form = web.get("/step/local").body
+        form = web.get("/step/run").body
         refused = web.post(
-            "/step/local", {"unit": UNIT, "canary": "on", "phase": "preview"}
+            "/step/run", {"unit": UNIT, "canary": "on", "phase": "preview"}
         )
     lead = main_text(study.split('<div class="lead', 1)[1].split("</div>", 1)[0])
     assert "write the table [plan.generator] of regen/ui.toml" in lead
@@ -280,11 +280,11 @@ def test_the_page_of_a_damaged_file_says_what_to_do(client, git_repo):
 
 
 def test_a_damaged_machine_toml_stops_only_the_step_that_reads_it(client, git_repo):
-    """Only ``local`` reads the endpoint of the machine, and every step page loads it:
+    """Only ``run`` reads the endpoint of the machine, and every step page loads it:
     with a damaged file ``check`` is "500" too. The page names the file."""
     state = Project.open(git_repo).state_dir
     config.machine_path(state).write_text(DAMAGE["an unknown key"])
-    reply = client.get("/step/local")
+    reply = client.get("/step/run")
     assert reply.status == 400 and "machine.toml" in reply.body
     assert "settings page" not in reply.body
     reply = client.get("/step/check")
@@ -300,7 +300,7 @@ def test_a_save_without_a_change_leaves_a_hand_written_ui_toml_as_it_is(
     """``regen/ui.toml`` is tracked, and the setup of a study writes its keys in an editor.
     The button of the form of the study on the start page, pressed with the values as
     they are, would write the file anew in the form of the interface: a comment or
-    another layout is gone, the tree is dirty, and ``local`` refuses a changed tracked
+    another layout is gone, the tree is dirty, and ``run`` refuses a changed tracked
     file. Right is no write if nothing changes."""
     path = git_repo / "regen" / "ui.toml"
     path.write_text(

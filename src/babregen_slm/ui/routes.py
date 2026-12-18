@@ -145,7 +145,7 @@ def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> html.Html:
         f"{html.select('protocol', options, ui.protocol)}"
         '<span class="note">The decision record that fixes the generator, its options, '
         "the seeds and the rule for aborted runs. The step local names it in every run. "
-        f"Write one with {html.link('/step/new-decision', 'new-decision')}.</span></label>"
+        f"Write one with {html.link('/step/add-decision', 'add-decision')}.</span></label>"
         '<label class="text">Study directory'
         f'<input type="text" name="study" value="{html.esc(ui.study or DEFAULT_STUDY)}" '
         f'placeholder="{DEFAULT_STUDY}">'
@@ -168,9 +168,9 @@ def _tools_html() -> str:
             "stale",
             "why",
             "trace",
-            "new-decision",
+            "add-decision",
             "schema",
-            "explain",
+            "help",
             "example",
         )
     )
@@ -354,7 +354,7 @@ does not write the file, which may be written by hand and is frozen with a study
 
 def _step_address(step: str, unit: str) -> str:
     """The address of a step page with the unit of the row chosen in its form."""
-    key = "module" if step == "new-unit" else "unit"
+    key = "module" if step == "unit" else "unit"
     return f"/step/{step}" + ("" if step == "check" else f"?{key}={quote(unit)}")
 
 
@@ -472,7 +472,7 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
 
 # --- the parts of a study --------------------------------------------------------------
 
-LONG_STEPS = ("score", "mutate", "local", "rescore", "report", "gate-prepare")
+LONG_STEPS = ("score", "mutate", "run", "rescore", "report", "gate-prepare")
 """The steps of the guide that run as one long job."""
 
 MACHINE_FILE = re.compile(r"-try[0-9]+$|^canary(-r[0-9]+)?$")
@@ -547,7 +547,7 @@ def _long_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
     if isinstance(got, str):
         return chain.Halt(f"{name} could not start {st.action.title}: {got}", True)
     step, context, values, plan = got
-    if step.name == "local" and (against := server_ready(context)):
+    if step.name == "run" and (against := server_ready(context)):
         return chain.Halt(f"{NOT_STARTED} {' '.join(against)}", True)
     title = job_title(step, context, values)
     inputs = {k: v for k, v in values.items() if v not in ("", False)}
@@ -1419,7 +1419,7 @@ REVIEW_JOBS = ("review-intake", "review-commit", "review-submit")
 STUDY_STEPS = (
     "score",
     "mutate",
-    "local",
+    "run",
     "rescore",
     "gate-prepare",
     "gate-start",
@@ -2150,7 +2150,7 @@ def _of_study(root: Path, job: Job) -> bool:
     study = studyplan.load_ui(root).study_dir
     return (
         bool(study)
-        and job.kind in ("mutate", "score", "local", "rescore")
+        and job.kind in ("mutate", "score", "run", "rescore")
         and any(name.startswith(study + "/") for name in job.files)
     )
 
@@ -2458,7 +2458,7 @@ def _step(request: Request) -> tuple[steps.Step, steps.Context] | Response:
     try:
         machine = config.load_machine(request.app.project.state_dir)
     except ConfigurationError as exc:
-        if step.name == "local":  # the one step that reads the endpoint of this machine
+        if step.name == "run":  # the one step that reads the endpoint of this machine
             project = request.app.project
             return problem(
                 request, 400, step.title,
@@ -2505,7 +2505,7 @@ def job_title(step: steps.Step, context: steps.Context, values: dict) -> str:
     """The title of the job of a long step. A run of a study is named with its place in
     the plan, "Run 12 of 41: unit, seed 3", so that the bar and the page of the job say
     which run it is."""
-    if step.name != "local" or not context.study:
+    if step.name != "run" or not context.study:
         return step.title
     if values.get("canary"):
         return "Canary"
@@ -2565,7 +2565,7 @@ def _long(
             "was started. Load the page Study again, or preview the step again: the "
             "page then shows the command line as it is now.",
         )
-    if step.name == "local":  # the one step that asks the model server
+    if step.name == "run":  # the one step that asks the model server
         against = server_ready(context)
         if against:
             return problem(

@@ -95,7 +95,7 @@ class Context:
         spec (RegenSpec | None): The loaded records; ``None`` if they do not load.
         machine (MachineConfig): The settings of this machine: the port and the endpoint
             of the model server. The generator of a run is not here, it is in the plan.
-        protocol (str): The default protocol of ``local``, from ``regen/ui.toml``.
+        protocol (str): The default protocol of ``run``, from ``regen/ui.toml``.
         study (str): The study directory below the project root, from ``regen/ui.toml``;
             ``""`` if the project has none. With a study, the long steps and the two
             starts write into the places that ``babregen report`` reads.
@@ -130,7 +130,7 @@ class Plan:
     Attributes:
         argv (tuple[str, ...]): The program and its arguments: no shell is involved.
         out (str): The path below the project root that the command is told to write, or
-            ``""`` for a command that chooses its own (``local``).
+            ``""`` for a command that chooses its own (``run``).
         collect (Callable): Makes the collector of the result from the run, see
             `babregen_slm.ui.jobs.Runner.start`.
         timeout (float | None): Seconds after which the job is stopped; ``None`` for none.
@@ -258,7 +258,7 @@ ABOUT: dict[str, str] = {
     "measures": "Shows the pace, the intent coverage and the size of the specification "
     "of every unit. Nothing is written.",
     "schema": "Prints the JSON Schema of a kind of record, for an editor.",
-    "explain": "Explains one check: its condition, a wrong and a right fragment, and the "
+    "help": "Explains one check: its condition, a wrong and a right fragment, and the "
     "usual fix.",
     "example": "Prints one complete, valid, commented record of a kind.",
     "mutate": "Plants small faults (mutants) in the module of the unit and runs its "
@@ -266,7 +266,7 @@ ABOUT: dict[str, str] = {
     "score": "Judges a module that exists as a candidate for the unit: the evaluations, "
     "the unit tests and the dependents run against it. A control of a study is scored "
     "this way.",
-    "local": "The local model writes the module of the unit anew from its bundle, and the "
+    "run": "The local model writes the module of the unit anew from its bundle, and the "
     "result is judged as score judges a candidate. The canary sends only one short "
     "prompt: it shows that the model server answers as the plan says, before a long "
     "run starts.",
@@ -294,12 +294,12 @@ ABOUT: dict[str, str] = {
     "Nothing is written.",
     "coding-check": "Compares every quote of a proposal with its file and verifies the "
     "pages and the answers. Nothing is written.",
-    "new-unit": "Drafts the record of a module that has none yet.",
+    "unit": "Drafts the record of a module that has none yet.",
     "add-intent": "Appends one intent item to the record of a unit: a scope, an invariant, "
     "a reason and the evaluations that hold it.",
     "add-consumer": "Appends one consumer to the record of a unit: who breaks when the "
     "unit changes.",
-    "new-decision": "Writes a decision record below regen/decisions/. The protocol of a "
+    "add-decision": "Writes a decision record below regen/decisions/. The protocol of a "
     "study is such a record.",
 }
 """What each step does, in one or two sentences, for the head of its form."""
@@ -325,7 +325,7 @@ def _where(c: Context, step: str) -> list[str]:
                 "candidates/, tracked or not."
             ),
         ]
-    if step == "local":
+    if step == "run":
         made, lines = c.generator, []
         if made is not None and made.model:
             lines.append(
@@ -876,7 +876,7 @@ def plan_defaults(step: Step, c: Context) -> dict[str, str]:
         return {}
     fixed = {
         "mutate": {"timeout": c.plan.mutate_timeout},
-        "local": {"attempts": c.plan.attempts},
+        "run": {"attempts": c.plan.attempts},
     }.get(step.name, {})
     return {key: str(value) for key, value in fixed.items() if value is not None}
 
@@ -947,7 +947,7 @@ def _plan_score(c: Context, v: Values) -> Plan:
 
 
 def _local_missing(c: Context) -> list[str]:
-    """What ``local`` still needs: the generator of the plan and the protocol record."""
+    """What ``run`` still needs: the generator of the plan and the protocol record."""
     gaps = (generator_gap(c.plan), setup_hash_gap(c.root, c.study, c.plan))
     missing = [gap for gap in gaps if gap]
     if c.spec is not None and c.protocol not in c.spec.decisions:
@@ -959,7 +959,7 @@ def _local_missing(c: Context) -> list[str]:
 
 
 def _study_run(c: Context, v: Values) -> str:
-    """The run directory of ``local`` in a study: ``<study>/canary[-r<k>]`` for a canary,
+    """The run directory of ``run`` in a study: ``<study>/canary[-r<k>]`` for a canary,
     else ``<study>/<unit>-seed<seed>-try<k>`` with the first k that is free, which is the
     next try after an aborted run. A completed run is refused, unless the form asks for the
     repetition that the protocol names: its directory is ``<unit>-seed<seed>-again-try<k>``.
@@ -1057,7 +1057,7 @@ def _run_order(c: Context, v: Values, facts: studyfacts.StudyFacts) -> None:
 
 
 def _plan_local(c: Context, v: Values) -> Plan:
-    """``local`` chooses its own run directory, and the new one is found after the job; in
+    """``run`` chooses its own run directory, and the new one is found after the job; in
     a study the interface names the directory, see `_study_run`."""
     if gap := generator_gap(c.plan):
         raise ValueError(gap)
@@ -1069,7 +1069,7 @@ def _plan_local(c: Context, v: Values) -> Plan:
     # its hash, the context length, the template, the reasoning mode and, if the plan
     # names them, the time limit of a scoring call and the sampling.
     argv = _command(
-        c, "local", str(v["unit"]), *made.options(),
+        c, "run", str(v["unit"]), *made.options(),
         "--protocol", c.protocol,
         "--endpoint", c.machine.local.endpoint or DEFAULT_ENDPOINT,
     )  # fmt: skip
@@ -1410,7 +1410,7 @@ def _writer(step: str, button: str):
     return build
 
 
-@_writer("new-unit", "Write the record")
+@_writer("unit", "Write the record")
 def _new_unit(spec: RegenSpec, v: Values, dry: bool):
     if dry:
         path, text = scaffold_unit(spec, str(v["module"]), str(v["pace"]))
@@ -1438,7 +1438,7 @@ def _add_consumer(spec: RegenSpec, v: Values, dry: bool):
     return done.path, done.text, done.next, done.findings
 
 
-@_writer("new-decision", "Write the record")
+@_writer("add-decision", "Write the record")
 def _new_decision(spec: RegenSpec, v: Values, dry: bool):
     options, reasons = _lines(v["alt_option"]), _lines(v["alt_reason"])
     if len(options) != len(reasons):
@@ -1490,17 +1490,17 @@ STEPS: dict[str, Step] = {
         Step("stale", "Stale units", (), _stale),
         Step("trace", "Timeline of a run", _fields("run|Run|select|event_runs||A run directory below regen/runs that holds events.jsonl."), _trace),
         Step("schema", "Schema", _fields("kind|Kind|select|schemas", "write|Write it to regen/schemas/ (never overwrites)|check||*"), _schema, needs_spec=False),
-        Step("explain", "Explain", _fields("id|Check|select|checks"), _explain, needs_spec=False),
+        Step("help", "Explain", _fields("id|Check|select|checks"), _explain, needs_spec=False),
         Step("example", "Example", _fields("kind|Kind|select|examples"), _example, needs_spec=False),
         Step("mutate", "Mutation analysis", _fields(_UNIT, "max|Maximum number of mutants|int|1:1000|*|Empty: every mutant.", "timeout|Seconds per evaluation run|int|1:3600|*|Empty: the default of mutate. A slower mutant counts as killed."), _never, plan=_plan_mutate),
         Step("score", "Score a candidate", _fields(_UNIT, "candidate|Candidate|select|candidates||A Python file that is judged in place of the module of the unit: a tracked file, or in a study a file of its controls.", "base|Base revision|select|bases||The commit whose records and evaluations judge the candidate. A study uses HEAD."), _never, plan=_plan_score),
-        Step("local", "Regenerate with a local model", _fields(_UNIT, "attempts|Attempts|int|1:10|*|The first try and its repairs. Empty: the default of local.", "seed|Seed|int|0:1000000|*|The seed of the first session. A run of a study needs one.", "canary|Run the canary only|check||*| It judges no module and takes seconds. Run it once before the runs.", "again|Repeat a completed run of this seed|check||*| Only if the protocol record names the repetition. In a study the directory is <unit>-seed<seed>-again-try<k>."), _never, plan=_plan_local, blockers=_local_missing),
+        Step("run", "Regenerate with a local model", _fields(_UNIT, "attempts|Attempts|int|1:10|*|The first try and its repairs. Empty: the default of local.", "seed|Seed|int|0:1000000|*|The seed of the first session. A run of a study needs one.", "canary|Run the canary only|check||*| It judges no module and takes seconds. Run it once before the runs.", "again|Repeat a completed run of this seed|check||*| Only if the protocol record names the repetition. In a study the directory is <unit>-seed<seed>-again-try<k>."), _never, plan=_plan_local, blockers=_local_missing),
         Step("rescore", "Score the runs of the study again", (), _never, plan=_plan_rescore, blockers=_study_missing),
         Step("report", "Write the report of the study", (), _never, plan=_plan_report, blockers=_study_missing),
-        Step("new-unit", "New unit", _fields("module|Module|select|unrecorded", "pace|Pace|select|paces"), _new_unit, writes=True),
+        Step("unit", "New unit", _fields("module|Module|select|unrecorded", "pace|Pace|select|paces"), _new_unit, writes=True),
         Step("add-intent", "Add an intent item", _fields(_UNIT, "scope|Scope", "invariant|Invariant|area", "reason|Reason|area", "id|Id|text||*", "evaluations|Evaluations (one test name per line)|area||*", "decisions|Decisions|pick|decisions|*"), _add_intent, writes=True),
         Step("add-consumer", "Add a consumer", _fields(_UNIT, "ref|Reference (a repository path, or text for external)", "kind|Kind|select|kinds|*", "note|Note|text||*"), _add_consumer, writes=True),
-        Step("new-decision", "New decision", _fields("id|Id (the file name without .toml)", "title|Title", "driver|Driver|area", "decision|Decision|area", "approved_by|Approved by", "date|Date (YYYY-MM-DD, empty: today)|text||*", "status|Status|select|statuses", "review_after|Review after (YYYY-MM-DD)|text||*", "evidence|Evidence (one reference per line)|area||*", "assumes|Assumes (one per line)|area||*", "alt_option|Rejected options (one per line)|area||*", "alt_reason|Reasons (one per line, same order)|area||*", "cite|Cite the record in the list decisions of regen/architecture.toml|check||*| For a record of the whole package, such as the protocol of a study. A record of one unit is cited from an intent item."), _new_decision, writes=True),
+        Step("add-decision", "New decision", _fields("id|Id (the file name without .toml)", "title|Title", "driver|Driver|area", "decision|Decision|area", "approved_by|Approved by", "date|Date (YYYY-MM-DD, empty: today)|text||*", "status|Status|select|statuses", "review_after|Review after (YYYY-MM-DD)|text||*", "evidence|Evidence (one reference per line)|area||*", "assumes|Assumes (one per line)|area||*", "alt_option|Rejected options (one per line)|area||*", "alt_reason|Reasons (one per line, same order)|area||*", "cite|Cite the record in the list decisions of regen/architecture.toml|check||*| For a record of the whole package, such as the protocol of a study. A record of one unit is cited from an intent item."), _new_decision, writes=True),
     )
 }
 """The steps of the interface by name."""

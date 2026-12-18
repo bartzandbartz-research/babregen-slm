@@ -83,7 +83,7 @@ def test_score_differs_from_the_tutorial_in_the_word_for_the_base_only(sub):
 def test_no_try_follows_an_abort_class_that_is_a_stop(sub):
     """Finding R2-3. The abort classes internal, egress and model_mismatch are a stop, so
     the form plans no second try after one of them."""
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     run_toml(
         sub / STUDY / "core.calc-seed1-try1",
         protocol="why-add",
@@ -96,7 +96,7 @@ def test_no_try_follows_an_abort_class_that_is_a_stop(sub):
 
 def test_no_fourth_try_is_planned(sub):
     """Finding R2-3. Clause (8): an aborted run is repeated at most three times."""
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     for k in (1, 2, 3):
         run_toml(
             sub / STUDY / f"core.calc-seed2-try{k}",
@@ -135,7 +135,7 @@ def test_a_stopped_control_keeps_the_name_of_the_control(sub):
 
 
 def test_new_decision_writes_what_the_command_writes(sub, tmp_path, capsys):
-    step = steps.STEPS["new-decision"]
+    step = steps.STEPS["add-decision"]
     given = values(
         step,
         id="my-study",
@@ -152,7 +152,7 @@ def test_new_decision_writes_what_the_command_writes(sub, tmp_path, capsys):
     written = (sub / done.files[0]).read_text(encoding="utf-8")
     (sub / done.files[0]).unlink()
     code = main(
-        ["--root", str(sub), "new-decision", "my-study", "--title", "A study"]
+        ["--root", str(sub), "add", "decision", "my-study", "--title", "A study"]
         + ["--driver", "A reader repeats the study."]
         + ["--decision", "(1) Freeze: the tag.\n(2) Units: one."]
         + ["--approved-by", "R2", "--date", "2026-12-05", "--status", "active"]
@@ -165,7 +165,7 @@ def test_new_decision_writes_what_the_command_writes(sub, tmp_path, capsys):
 
 
 def test_new_decision_with_cite_changes_what_the_command_changes(sub, capsys):
-    step = steps.STEPS["new-decision"]
+    step = steps.STEPS["add-decision"]
     arch = sub / "regen/architecture.toml"
     before = arch.read_bytes()
     given = values(
@@ -183,7 +183,7 @@ def test_new_decision_with_cite_changes_what_the_command_changes(sub, capsys):
     (sub / done.files[0]).unlink()
     arch.write_bytes(before)
     code = main(
-        ["--root", str(sub), "new-decision", "my-study", "--title", "A study"]
+        ["--root", str(sub), "add", "decision", "my-study", "--title", "A study"]
         + ["--driver", "d", "--decision", "x", "--approved-by", "R2"]
         + ["--date", "2026-12-05", "--status", "active", "--cite"]
     )
@@ -215,7 +215,7 @@ def test_add_intent_and_add_consumer_write_what_the_commands_write(sub, capsys):
     unit_file.write_text(before, encoding="utf-8")
     assert (
         main(
-            ["--root", str(sub), "add-intent", "core.calc", "--scope", "add"]
+            ["--root", str(sub), "add", "intent", "core.calc", "--scope", "add"]
             + ["--invariant", "add is commutative"]
             + ["--reason", "callers swap the operands", "--id", "CALC-9"]
             + ["--evaluation", "test_add", "--decision", "why-add"]
@@ -224,7 +224,7 @@ def test_add_intent_and_add_consumer_write_what_the_commands_write(sub, capsys):
     )
     assert (
         main(
-            ["--root", str(sub), "add-consumer", "core.calc", "pytest.ini"]
+            ["--root", str(sub), "add", "consumer", "core.calc", "pytest.ini"]
             + ["--kind", "doc", "--note", "names add"]
         )
         == 0
@@ -239,7 +239,7 @@ def test_add_intent_and_add_consumer_write_what_the_commands_write(sub, capsys):
 def test_no_run_is_planned_before_the_canary_and_after_a_failed_control(sub):
     """Finding R2-17. Clause (7): one canary precedes the first run, and with a control
     against its expectation no run starts."""
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     control(sub, "calc-positive", False)  # the positive control was rejected
     with pytest.raises(ValueError):
         step.plan(study(sub), values(step, unit=UNIT, seed="1"))
@@ -247,7 +247,7 @@ def test_no_run_is_planned_before_the_canary_and_after_a_failed_control(sub):
 
 def test_no_repetition_is_planned_for_a_seed_without_a_completed_run(sub):
     """Finding R2-18. "Repeat a completed run of this seed" needs such a run."""
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     with pytest.raises(ValueError):
         step.plan(study(sub), values(step, unit=UNIT, seed="4", again=True))
 

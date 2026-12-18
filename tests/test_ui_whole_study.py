@@ -222,7 +222,7 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
         "score: Score a candidate: ok: accepted",
         "score: Score a candidate: result: rejected",
         "mutate: Mutation analysis: result: 2 of 4 mutants killed",
-        "local: Canary: ok: completed",
+        "run: Canary: ok: completed",
     )
     for line in verdicts:
         assert line in jobs, line
@@ -288,12 +288,12 @@ def test_a_person_makes_at_most_twelve_presses_from_the_freeze_to_the_pushed_rep
 def test_an_aborted_run_is_called_aborted_on_its_result_page(walks):
     """The browser page says that the summary of a run is "accepted", "rejected" or
     "aborted" with the class of the abort, and that an aborted run is started again. The
-    collector gives ``aborted: network`` (`results._run_outcome`), but ``local`` ends an
+    collector gives ``aborted: network`` (`results._run_outcome`), but ``run`` ends an
     aborted run with exit code 2, and for a code other than 0 and 1 the runner replaces
     the summary by the last line of the log (`jobs.Runner._end`): the state is "failed" and
     the summary is the path of the run directory on this machine."""
     jobs = walks["browser"].said["jobs"].splitlines()
-    first = next(j for j in jobs if j.startswith("local: Run") and "seed 3" in j)
+    first = next(j for j in jobs if j.startswith("run: Run") and "seed 3" in j)
     assert walks["terminal"].said[f"run {STEM}-seed3-try1"] == "exit 2"
     assert first.endswith("aborted: network"), first
 
@@ -402,7 +402,7 @@ def test_a_repeated_step_of_a_study_is_refused(study, tmp_path):
             ),
             "mutation": web.post("/step/mutate", {"unit": UNIT, "phase": "preview"}),
             "canary": web.post(
-                "/step/local", {"unit": UNIT, "canary": "on", "phase": "preview"}
+                "/step/run", {"unit": UNIT, "canary": "on", "phase": "preview"}
             ),
         }
         stages = study_table(web.get("/study").body)
@@ -499,7 +499,7 @@ def test_the_report_names_a_coded_control_of_an_older_study(machine_part, tmp_pa
 
 def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_path):
     """ "rescore after the last run" is a link from the first run on. After it the
-    rows of the runs offer no link, but the form of ``local`` (a second tab, the back
+    rows of the runs offer no link, but the form of ``run`` (a second tab, the back
     button, the address) still starts a run without a word. The study then holds a run
     that is not rescored: the overview says "1 of 2 runs rescored", marks the commit of
     the machine part as next and offers no way to rescore, the form of ``rescore`` refuses,
@@ -518,7 +518,7 @@ def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_p
         closed = study_table(web.get("/study").body)
         assert closed["runs"]["action"] == "" and closed["reproduction"]["action"] == ""
         late = web.post(
-            "/step/local",
+            "/step/run",
             {"unit": UNIT, "seed": "2", "attempts": "", "phase": "preview"},
         )
         refused = late.status != 303

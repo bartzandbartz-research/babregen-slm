@@ -255,8 +255,8 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
     TroubleRule(
         "COMPACT06",
         re.compile(r"COMPACT06|no intent item references this decision", re.IGNORECASE),
-        "`babregen new-decision` was run without `--cite`, so `regen/architecture.toml` does not cite the protocol record.",
-        "Before the freeze commit: remove the decision file and re-run `new-decision` with `--cite`. After the freeze: add the decision ID to `regen/architecture.toml`, run `babregen check --strict`, and make a dedicated citation commit without moving the freeze tag.",
+        "`babregen add decision` was run without `--cite`, so `regen/architecture.toml` does not cite the protocol record.",
+        "Before the freeze commit: remove the decision file and re-run `babregen add decision` with `--cite`. After the freeze: add the decision ID to `regen/architecture.toml`, run `babregen check --strict`, and make a dedicated citation commit without moving the freeze tag.",
     ),
     TroubleRule(
         "LMS_DUPLICATE",
@@ -279,7 +279,7 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
             r"dirty working tree|changed file|uncommitted|refuses a working tree",
             re.IGNORECASE,
         ),
-        "`babregen local` refuses to run when tracked files differ from HEAD (only untracked files under `regen/runs/` are allowed between freeze and the machine commit).",
+        "`babregen run` refuses to run when tracked files differ from HEAD (only untracked files under `regen/runs/` are allowed between freeze and the machine commit).",
         "Run `git status --short`. Restore accidental edits to tracked files with `git restore <file>` rather than committing mid-study.",
     ),
     TroubleRule(

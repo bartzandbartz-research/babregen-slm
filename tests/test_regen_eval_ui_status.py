@@ -40,7 +40,7 @@ def cells(row):
 
 def test_a_unit_without_a_record_waits_for_new_unit(repo):
     row = rows(load_spec(repo))["samplepkg.app.main"]
-    assert cells(row)["record"] == status.Cell("none", "result", "new-unit")
+    assert cells(row)["record"] == status.Cell("none", "result", "unit")
     assert [c.text for c in row.cells[1:]] == ["waits"] * 6
     assert (
         row.next == "write the unit record of samplepkg.app.main" and not row.has_record
@@ -538,7 +538,7 @@ def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
 
     flow = Flow(tmp_path)
     spec = flow.spec
-    assert way(rows(spec)["samplepkg.app.main"]).go == ("new-unit",)
+    assert way(rows(spec)["samplepkg.app.main"]).go == ("unit",)
     with monkeypatch.context() as patched:
         patched.setattr(status, "check_unit", lambda spec, unit: {}["inputs"])
         assert way(rows(spec)[UNIT]).go == ("check",)
@@ -681,7 +681,7 @@ def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     assert "This step has no button" not in committed
     assert 'href="/study/commit"' not in committed
     assert 'href="/step/coding-start"' not in committed  # no run was rejected
-    for address in ("score", "mutate", "local", "rescore"):
+    for address in ("score", "mutate", "run", "rescore"):
         # the runs of this study are rescored: its machine part is closed
         assert f'href="/step/{address}"' not in page
     text = re.sub(r"<[^>]+>", " ", page)
@@ -712,7 +712,7 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
         "coding",
     ]
     assert upcoming() == ["controls"] and first["controls"].holds == "none scored"
-    assert first["canary"].href == "/step/local?canary=on"
+    assert first["canary"].href == "/step/run?canary=on"
     assert first["reproduction"].action == ""  # nothing to rescore yet
     run_toml(sub / STUDY / "controls" / "calc-negative")
     run_toml(sub / STUDY / "controls" / "calc-positive", accepted=True)

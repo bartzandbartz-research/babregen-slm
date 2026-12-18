@@ -190,7 +190,7 @@ def test_score_runs_as_the_table_says(sub, facts):
 
 
 def test_local_runs_as_the_table_says(sub, facts):
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     machine = config.MachineConfig(None, config.LocalOptions(ENDPOINT))
     ctx = planned(sub, machine=machine)
     fields = {

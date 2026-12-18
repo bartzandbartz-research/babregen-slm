@@ -116,7 +116,7 @@ def test_calibrate_scores_the_controls_runs_the_mutation_and_the_canary_in_order
         point_at_the_model(web, model.url)
         text = done(web)
         kinds = [k for k, _ in jobs(web)]
-        assert kinds == ["score", "mutate", "local"], jobs(web)
+        assert kinds == ["score", "mutate", "run"], jobs(web)
         assert heading(web) == "Next: Run"
         assert "Calibrate &#10003;" in web.get("/study").body
         assert "Last part: Calibrate, finished." in text
@@ -163,7 +163,7 @@ def test_stop_after_this_step_ends_a_chain_and_a_restart_offers_the_part_again(s
             before = len(jobs(web))
             text = done(web)
             assert "Run &#10003;" in web.get("/study").body
-            assert [k for k, _ in jobs(web)[before:]] == ["local"]
+            assert [k for k, _ in jobs(web)[before:]] == ["run"]
             assert "Last part: Run, finished." in text
             assert heading(web) == "Next: Reproduce"
 

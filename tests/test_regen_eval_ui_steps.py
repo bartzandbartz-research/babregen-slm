@@ -159,9 +159,9 @@ def test_trace_shows_the_steps_of_a_run_and_its_slowest_tests(client, git_repo):
 
 def test_schema_explain_and_example(client, git_repo):
     assert '"$schema"' in run(client, "schema", {"kind": "unit"}).replace("&quot;", '"')
-    assert "EVAL03" in run(client, "explain", {"id": "EVAL03"})
+    assert "EVAL03" in run(client, "help", {"id": "EVAL03"})
     assert "intent" in run(client, "example", {"kind": "unit"})
-    assert client.post("/step/explain", {"id": "NOPE99"}).status == 400
+    assert client.post("/step/help", {"id": "NOPE99"}).status == 400
     assert client.post("/step/example", {"kind": "../x"}).status == 400
     target = git_repo / "regen" / "schemas" / "unit.json"
     page = run(client, "schema", {"kind": "unit", "write": "on"})
@@ -181,7 +181,7 @@ def test_an_unknown_step_and_a_step_without_records(client, git_repo):
     assert client.get("/step/Check").status == 404
     (git_repo / "regen" / "architecture.toml").unlink()
     assert client.get("/step/check").status == 400
-    assert client.get("/step/explain").status == 200  # needs no records
+    assert client.get("/step/help").status == 200  # needs no records
 
 
 def test_a_preselected_unit_must_be_listed(client):
@@ -195,32 +195,32 @@ def test_a_preselected_unit_must_be_listed(client):
 
 
 def test_new_unit_previews_then_writes(client, git_repo):
-    assert 'value="samplepkg.app.main"' in client.get("/step/new-unit").body
+    assert 'value="samplepkg.app.main"' in client.get("/step/unit").body
     assert (
         client.post(
-            "/step/new-unit",
+            "/step/unit",
             {"module": "samplepkg.core.calc", "pace": "fast", "phase": "preview"},
         ).status
         == 400
     )
     preview = run(
         client,
-        "new-unit",
+        "unit",
         {"module": "samplepkg.app.main", "pace": "fast", "phase": "preview"},
     )
     assert "Nothing is written yet" in preview and "<pre" in preview
     assert not (git_repo / "regen" / "units" / "app.main.toml").exists()
     form = re.search(
-        r'<form method="post" action="/step/new-unit">(.*?)</form>', preview, re.DOTALL
+        r'<form method="post" action="/step/unit">(.*?)</form>', preview, re.DOTALL
     ).group(1)
     fields = dict(re.findall(r'name="([a-z]+)" value="([^"]*)"', form))
     assert fields["phase"] == "write" and fields["module"] == "samplepkg.app.main"
-    written = run(client, "new-unit", {k: v for k, v in fields.items() if k != "token"})
+    written = run(client, "unit", {k: v for k, v in fields.items() if k != "token"})
     assert (git_repo / "regen" / "units" / "app.main.toml").is_file()
     assert "regen/units/app.main.toml" in written and 'class="badge ok"' in written
     assert "samplepkg.app.main" in load_spec(git_repo).units
     again = {"module": "samplepkg.app.main", "pace": "fast", "phase": "write"}
-    assert client.post("/step/new-unit", again).status == 400  # no longer listed
+    assert client.post("/step/unit", again).status == 400  # no longer listed
 
 
 def test_add_intent_and_add_consumer_append_to_the_record(client, git_repo):
@@ -286,18 +286,18 @@ def test_new_decision_previews_then_writes(client, git_repo):
         "alt_reason": "ra\nrb",
     }
     target = git_repo / "regen" / "decisions" / "why-more.toml"
-    preview = run(client, "new-decision", {**fields, "phase": "preview"})
+    preview = run(client, "add-decision", {**fields, "phase": "preview"})
     assert "title" in preview and not target.exists()
-    run(client, "new-decision", {**fields, "phase": "write"})
+    run(client, "add-decision", {**fields, "phase": "write"})
     assert target.is_file() and "why-more" in load_spec(git_repo).decisions
     odd = client.post(
-        "/step/new-decision", {**fields, "alt_reason": "only one", "phase": "preview"}
+        "/step/add-decision", {**fields, "alt_reason": "only one", "phase": "preview"}
     )
     assert odd.status == 303
     assert 'class="badge failed"' in client.get(odd.headers["location"]).body
     assert (
         client.post(
-            "/step/new-decision", {**fields, "date": "not a date", "phase": "write"}
+            "/step/add-decision", {**fields, "date": "not a date", "phase": "write"}
         ).status
         == 303
     )
@@ -309,7 +309,7 @@ def test_new_decision_previews_then_writes(client, git_repo):
         ({"title": "bell\x07"}, "Title: the text is too long"),
     ):
         reply = client.post(
-            "/step/new-decision", {**fields, **odd_fields, "phase": "preview"}
+            "/step/add-decision", {**fields, **odd_fields, "phase": "preview"}
         )
         assert reply.status == 400 and reason in html.unescape(reply.body)
 
@@ -317,7 +317,7 @@ def test_new_decision_previews_then_writes(client, git_repo):
 def test_a_writer_does_not_touch_the_source_or_other_records(client, git_repo):
     run(
         client,
-        "new-unit",
+        "unit",
         {"module": "samplepkg.app.main", "pace": "fast", "phase": "write"},
     )
     changed = git(git_repo, "status", "--porcelain").splitlines()

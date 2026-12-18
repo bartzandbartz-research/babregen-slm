@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""A model server for tests: it answers the completions of the step ``local`` on a port of
+"""A model server for tests: it answers the completions of the step ``run`` on a port of
 this machine with replies that a test gives. No model is loaded."""
 
 from __future__ import annotations

@@ -345,7 +345,7 @@ def freeze(base: Path) -> Path:
     _fixed(outer, "add", ".")
     _fixed(outer, "commit", "-q", "-m", "the example at its tag")
     code, out = babregen(
-        root, "new-decision", "my-study",
+        root, "add", "decision", "my-study",
         "--title", "A study on the sample project: one fake model, three seeds, one rater",
         "--driver", "The two paths of a study are compared.",
         "--decision", "(1) Freeze: the tag my-study-v1. (2) Unit: samplepkg.core.calc. "
@@ -537,7 +537,7 @@ def lean_plan(root: Path, setup: tuple[str, ...] = ()) -> None:
     """A plan of one control, one unit and two seeds, with the generator of the walk, for
     the tests that click a part of the study: a plan makes a run wait for its controls and
     its mutation analysis, as the full plan of the walk does. With `setup` the plan names
-    the files of the setup. Committed, as the freeze would have it: ``local`` refuses a
+    the files of the setup. Committed, as the freeze would have it: ``run`` refuses a
     changed tracked file."""
     ui = studyplan.load_ui(root)
     plan = studyplan.StudyPlan(
@@ -752,14 +752,14 @@ def terminal_machine_part(root: Path, endpoint: str, walk: Walk) -> None:
     walk.say("mutate", f"exit {code}")
     gen = gen_options(endpoint)
     code, _ = babregen(
-        root, "local", STEM, *gen, "--canary", "--out", f"{A}/canary",
+        root, "run", STEM, *gen, "--canary", "--out", f"{A}/canary",
         log=f"{A}/canary.log",
     )  # fmt: skip
     walk.say("canary", f"exit {code}")
 
     def run(seed: int, name: str) -> int:
         code, _ = babregen(
-            root, "local", STEM, *gen, "--seed", str(seed), "--out", f"{A}/{name}",
+            root, "run", STEM, *gen, "--seed", str(seed), "--out", f"{A}/{name}",
             log=f"{A}/{name}.log",
         )  # fmt: skip
         walk.say(f"run {name}", f"exit {code}")
@@ -979,7 +979,7 @@ class Clicks:
     def canary(self):
         where = follow_stage(self.web, "canary", "run the canary")
         assert 'name="canary"' in self.web.get(where).body
-        done, line = start_long(self.web, "local", {"unit": UNIT, "canary": "on"})
+        done, line = start_long(self.web, "run", {"unit": UNIT, "canary": "on"})
         self.walk.say("canary", f"{done.exit_class}: {done.summary}")
         self.walk.say("canary command line", line)
         return done
@@ -990,7 +990,7 @@ class Clicks:
             assert self.web.get(where).status == 200
         fields = {"unit": UNIT, "seed": str(seed), "attempts": ""}
         done, line = start_long(
-            self.web, "local", fields | ({"again": "on"} if again else {})
+            self.web, "run", fields | ({"again": "on"} if again else {})
         )
         name = next(
             (f.split("/")[-2] for f in done.files if f.endswith("/run.toml")), "?"

@@ -116,7 +116,7 @@ The freeze goes on the branch that is checked out. The press "Create the branch 
 offered only for a detached head.
 
 The press "Freeze the study as" with your name copies the template files, writes the
-protocol record with `babregen new-decision`, writes the plan into `regen/ui.toml` with
+protocol record with `babregen add decision`, writes the plan into `regen/ui.toml` with
 `babregen plan`, runs `babregen check --strict`, makes one commit, and sets one annotated
 tag. It pushes nothing. The sentence beside the button names every file of the commit.
 
@@ -275,7 +275,7 @@ Whatever happens that the protocol record does not say is a deviation: a run tha
 started twice, a step in another order, a defect of the tool. Follow "Write down a
 deviation" in the panel of the coach and fill the form: the number of the clause, and what
 happened, in your words. The button "Append the deviation to
-regen/runs/study/deviations.toml" writes the block through `babregen add-deviation`, which
+regen/runs/study/deviations.toml" writes the block through `babregen add deviation`, which
 counts the ids and leaves earlier blocks as they are. Nothing is committed by it.
 
 An entry that is written before the part Reproduce is a file that no step of the machine
@@ -286,7 +286,7 @@ them.
 In a terminal the same entry is one command:
 
 ```bash
-uv run babregen add-deviation regen/runs/study --clause 8 --text "What the clause says, what happened, and when."
+uv run babregen add deviation regen/runs/study --clause 8 --text "What the clause says, what happened, and when."
 ```
 
 ## If something fails

@@ -299,7 +299,7 @@ def test_the_canary_comes_before_the_first_run(sub):
     action = act(sub)
     assert action.state == "canary" and action.title == "run the canary"
     path, values = query(action)
-    assert path == "/step/local" and values["canary"] == "on"
+    assert path == "/step/run" and values["canary"] == "on"
 
 
 def test_a_plan_without_a_generator_stops_before_the_canary_and_not_before_the_controls(
@@ -335,7 +335,7 @@ def test_the_next_run_is_named_with_its_unit_and_its_seed(sub):
     canary(sub)
     first = act(sub)
     assert first.title == f"start run 1 of 2: {UNIT}, seed 1"
-    assert query(first) == ("/step/local", {"unit": UNIT, "seed": "1"})
+    assert query(first) == ("/step/run", {"unit": UNIT, "seed": "1"})
     base = {"commit": git(sub, "rev-parse", "HEAD")}
     run(sub, "core.calc-seed1-try1", 1, accepted=True, base=base)
     second = act(sub)
@@ -357,7 +357,7 @@ GENERATOR = {
 
 
 def recorded_canary(sub, name="canary", **change) -> None:
-    """A canary as ``babregen local`` records it, with the table of its generator."""
+    """A canary as ``babregen run`` records it, with the table of its generator."""
     mutated(sub) if name == "canary" else None
     where = sub / STUDY / name
     where.mkdir(parents=True)
@@ -387,7 +387,7 @@ def test_the_first_run_shows_what_the_canary_recorded(sub):
         "The interface compared the model, the hash, the context length, the template",
         "found no difference",
         "A sampling value that the plan names (temperature, top-p, top-k) is compared",
-        "A sampling value that the plan leaves open is the default of babregen local",
+        "A sampling value that the plan leaves open is the default of babregen run",
     ):
         assert said in first.text, (said, first.text)
     base = {"commit": git(sub, "rev-parse", "HEAD")}
@@ -402,7 +402,7 @@ def test_a_plan_that_differs_from_the_canary_asks_for_a_new_canary(sub):
     assert "template: the canary has qwen4, the plan has chatml" in action.text
     assert "context length: the canary has 8192, the plan has 4096" in action.text
     path, values = query(action)
-    assert path == "/step/local" and values["canary"] == "on"
+    assert path == "/step/run" and values["canary"] == "on"
     # the newest completed canary is the one that counts
     recorded_canary(sub, "canary-r2")
     assert act(sub).state == "runs"
@@ -469,7 +469,7 @@ def test_an_aborted_run_is_taken_again_with_the_same_unit_and_seed(sub):
     assert action.state == "aborted"
     assert action.title == f"start run 1 of 2 again: {UNIT}, seed 1, as try 2"
     assert "aborted (network)" in action.text and "not the model" in action.text
-    assert query(action) == ("/step/local", {"unit": UNIT, "seed": "1"})
+    assert query(action) == ("/step/run", {"unit": UNIT, "seed": "1"})
 
 
 def test_a_repetition_of_the_plan_is_the_run_after_the_last_planned_run(sub):
@@ -484,7 +484,7 @@ def test_a_repetition_of_the_plan_is_the_run_after_the_last_planned_run(sub):
     action = act(sub, plan)
     assert action.state == "repetition"
     assert action.title == f"start run 3 of 3: the repetition of {UNIT}, seed 1"
-    assert query(action) == ("/step/local", {"unit": UNIT, "seed": "1", "again": "on"})
+    assert query(action) == ("/step/run", {"unit": UNIT, "seed": "1", "again": "on"})
     assert action.text == guide.REPEATS and action.also == ()
     # an aborted try of the repetition is taken again, and counts as no result
     run(sub, "core.calc-seed1-again-try1", 1, status="aborted", abort_class="network")
@@ -510,10 +510,10 @@ def test_a_repetition_alone_is_no_first_run_of_its_unit_and_seed(sub):
 
 def test_a_running_step_is_the_action_and_nothing_else_is_offered(sub):
     canary(sub)
-    job = Job("20261206-000000-aaaaaa", "local", "local: calc, seed 1", {}, "now")
+    job = Job("20261206-000000-aaaaaa", "run", "run: calc, seed 1", {}, "now")
     action = act(sub, running=job)
     assert (action.state, action.lead, action.who) == ("running", "Running", "wait")
-    assert action.title == "local: calc, seed 1"
+    assert action.title == "run: calc, seed 1"
     assert action.href == f"/jobs/{job.id}"
 
 

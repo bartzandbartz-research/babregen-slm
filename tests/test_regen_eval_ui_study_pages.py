@@ -391,17 +391,17 @@ def test_a_run_does_not_start_against_a_server_that_is_not_ready(
     git(sub, "commit", "-q", "-m", "protocol")
     fields = {"unit": "samplepkg.core.calc", "attempts": "1", "seed": "5"}
     page = browser.get(
-        browser.post("/step/local", {**fields, "phase": "preview"}).headers["location"]
+        browser.post("/step/run", {**fields, "phase": "preview"}).headers["location"]
     ).body
     form = re.search(
-        r'<form method="post" action="/step/local">(.*?)</form>', page, re.DOTALL
+        r'<form method="post" action="/step/run">(.*?)</form>', page, re.DOTALL
     ).group(1)
     posted = {
         name: unescape(value)
         for name, value in re.findall(r'name="([a-z0-9_]+)" value="([^"]*)"', form)
     }
     posted.pop("token")
-    reply = browser.post("/step/local", posted)
+    reply = browser.post("/step/run", posted)
     assert reply.status == 409, reply.body
     assert "The run was not started" in reply.body and "no try" in reply.body
     assert "did not answer" in reply.body

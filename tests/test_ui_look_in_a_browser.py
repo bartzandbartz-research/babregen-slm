@@ -635,7 +635,7 @@ def test_before_the_freeze_the_row_of_the_record_names_the_record_that_the_freez
         assert found["protocol record"][1] == fp.RECORD
         assert found["protocol record"][2] == "templates/study/protocol.toml"
         assert found["protocol record"][3].startswith("by the freeze")
-        assert "The freeze below writes it with babregen new-decision." in (
+        assert "The freeze below writes it with babregen add decision." in (
             found["protocol record"][3]
         )
         assert old not in fp.text(page)

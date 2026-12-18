@@ -297,7 +297,7 @@ def require(root: Path, role: str) -> Agent:
     if agent is None:
         what = "has no entry" if agents_path(root).is_file() else "does not exist"
         raise ConfigurationError(
-            f"{path} {what} for the role {role}. Write it (`babregen example agents` prints "
+            f"{path} {what} for the role {role}. Write it (`babregen help example agents` prints "
             f"a template) and approve it: {RESTART_SENTENCE}"
         )
     state = approval_state(root, agent)
@@ -593,7 +593,7 @@ def approve(
     agents = load_agents(root)
     if not agents:
         out(
-            "regen/agents.toml configures no agent: nothing to approve. `babregen example agents` prints a template."
+            "regen/agents.toml configures no agent: nothing to approve. `babregen help example agents` prints a template."
         )
         return 0
     pending = [a for a in agents if not _approved_or_unresolved(root, a, out)]

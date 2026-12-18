@@ -293,7 +293,7 @@ def coach_page(request: Request) -> Response:
         parts.append(
             '<p class="note">A deviation from the protocol record is entered when it '
             f"occurs, as one block of {html.esc(now.study)}/deviations.toml. The button "
-            "appends the block with your words, through babregen add-deviation, which "
+            "appends the block with your words, through babregen add deviation, which "
             "counts the ids. An earlier block stays as it is, and nothing is "
             "committed.</p>"
         )
@@ -606,7 +606,7 @@ def post_deviation(request: Request) -> Response:
     """``POST /coach/deviation``: append one deviation to ``deviations.toml`` of the study.
 
     The block holds the words of the person and is written by babregen
-    (``babregen add-deviation``), which counts the ids and leaves earlier blocks as they
+    (``babregen add deviation``), which counts the ids and leaves earlier blocks as they
     are. A wording of the model stands beside it and never inside it. Nothing is
     committed.
     """

@@ -164,7 +164,7 @@ REPETITION = (
         "a repetition that the protocol names is started before this step: open the form "
         "of a run"
     ),
-    "/step/local",
+    "/step/run",
 )
 """The second link of the reproduction, as text and address, until the first copy exists."""
 
@@ -695,7 +695,7 @@ def _against_canary(
         "made with the values of the plan. Correct the plan if it is not what the "
         "protocol record names, then run the canary again.",
         "run the canary again",
-        _step("local", canary="on", unit=unit),
+        _step("run", canary="on", unit=unit),
     )
 
 
@@ -725,7 +725,7 @@ def _recorded(generator: dict, protocol: str) -> str:
         "the reasoning mode with [plan.generator] of regen/ui.toml and found no "
         "difference. A sampling value that the plan names (temperature, top-p, top-k) "
         "is compared in the same way and passed to every run. A sampling value that "
-        "the plan leaves open is the default of babregen local, which the protocol "
+        "the plan leaves open is the default of babregen run, which the protocol "
         f"record {protocol} must name if it fixes another value."
     )
 
@@ -740,7 +740,7 @@ def _canary(plan: StudyPlan | None) -> Action:
         "model has no tool and no file. It judges no module and takes seconds. No run "
         "starts before a canary is completed.",
         "run the canary",
-        _step("local", canary="on", unit=unit),
+        _step("run", canary="on", unit=unit),
     )
 
 
@@ -845,7 +845,7 @@ def _run(
             f"A run lets the model write the module of one unit with one seed. {NO_PLAN} "
             "After the last run of the protocol, score the runs again.",
             "start a run",
-            _step("local"),
+            _step("run"),
             also=rescore if facts.verdicts else (),
         )
     total = plan.planned
@@ -874,7 +874,7 @@ def _run(
                 "so the run counts as no result and the same unit and seed are taken "
                 "again.",
                 f"start {unit}, seed {seed} again",
-                _step("local", unit=unit, seed=seed),
+                _step("run", unit=unit, seed=seed),
             )
         return Action(
             "runs",
@@ -883,7 +883,7 @@ def _run(
             "The form opens with this unit and seed and the attempts of the plan. One "
             "run takes minutes. Wait for its result before the next one.",
             f"start {unit}, seed {seed}",
-            _step("local", unit=unit, seed=seed),
+            _step("run", unit=unit, seed=seed),
         )
     for position, (unit, seed) in enumerate(plan.repetitions, len(plan.runs) + 1):
         keys = [(name, str(seed)) for name in _names(spec, unit)]
@@ -915,7 +915,7 @@ def _run(
                 else ""
             ),
             f"repeat {unit}, seed {seed}",
-            _step("local", unit=unit, seed=seed, again="on"),
+            _step("run", unit=unit, seed=seed, again="on"),
         )
     return Action(  # every planned run is completed: the stage is left by the caller
         "runs", "score the runs again", "browser", "", "rescore", _step("rescore")

@@ -36,13 +36,13 @@ DEFAULT_PORT = 8765
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:1234"
 """The model server that is asked if ``machine.toml`` names no endpoint; the default of
-``babregen local``. The interface passes it, so a run does not depend on that default."""
+``babregen run``. The interface passes it, so a run does not depend on that default."""
 
 _LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 _ENDPOINT = re.compile(
     r"http://(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::(?P<port>[0-9]{1,5}))?/?"
 )
-"""The whole text of an endpoint, as the step ``local`` reads it (`drivers.local`): the
+"""The whole text of an endpoint, as the step ``run`` reads it (`drivers.local`): the
 file refuses what that step would refuse when it runs."""
 
 
@@ -65,7 +65,7 @@ def _oneline(label: str, value: object) -> str:
 
 @dataclass(frozen=True)
 class LocalOptions:
-    """The options of ``local`` that belong to this machine: where its model server is.
+    """The options of ``run`` that belong to this machine: where its model server is.
 
     Attributes:
         endpoint (str | None): URL of the model server; only a local address. ``None``

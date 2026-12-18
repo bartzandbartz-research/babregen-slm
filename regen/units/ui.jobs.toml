@@ -88,9 +88,9 @@ after the patience and the kill signal after the grace, each only to what is lef
 and no process of the group is left. Stopping the server stops the job the same way, ends the
 commands that the server runs for an action (`Runner.run_child`) and refuses every start afterwards."""
 reason = """
-Parallel evaluation runs turn time limits into killed mutants, and `local` needs a clean tree. A person who
+Parallel evaluation runs turn time limits into killed mutants, and `run` needs a clean tree. A person who
 cancels must be sure that nothing keeps running, and a shell would turn a value of a form into a command.
-The interrupt signal is what Ctrl-C sends in a terminal: `local` records an interrupted run as aborted,
+The interrupt signal is what Ctrl-C sends in a terminal: `run` records an interrupted run as aborted,
 which the terminate signal does not let it do, so a cancelled run of a study would leave a directory that
 no file describes (deep check of 2026-12-05, decision D5)."""
 evaluations = [

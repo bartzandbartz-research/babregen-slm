@@ -1050,7 +1050,7 @@ def test_the_template_of_babregen_example_agents_loads_and_names_only_the_two_wo
 
     from babregen_slm.ui import agents
 
-    assert main(["example", "agents"]) == 0
+    assert main(["help", "example", "agents"]) == 0
     template = capsys.readouterr().out
     (tmp_path / "regen").mkdir()
     (tmp_path / "regen" / "agents.toml").write_text(template)

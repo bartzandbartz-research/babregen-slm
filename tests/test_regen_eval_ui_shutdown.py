@@ -40,7 +40,7 @@ child = sys.argv[2]
 
 def ready(server):
     job = server.app.store.runner.start(
-        "local", "A long job", {"unit": "x"}, [sys.executable, "-c", child], root,
+        "run", "A long job", {"unit": "x"}, [sys.executable, "-c", child], root,
         lambda code: Outcome("ok", "done"),
     )
     print("job", job.id, job.pid, flush=True)

@@ -290,10 +290,10 @@ def unreadable(request: Request, loaded: Loaded) -> str:
     root = request.app.project.root
     if loaded.missing:
         hint = (
-            "<p>This project has no architecture record yet. Print the example with "
-            "<code>babregen example architecture</code>, save it as "
+            "<p>This project has no architecture record yet. Run "
+            "<code>babregen init</code> in the project, which drafts "
             f"{html.editor_link(root / 'regen' / 'architecture.toml', text='regen/architecture.toml')}"
-            ", and reload this page.</p>"
+            " from the source tree, and reload this page.</p>"
         )
         return hint
     return (

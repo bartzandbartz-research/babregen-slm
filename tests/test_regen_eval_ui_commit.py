@@ -279,7 +279,7 @@ def test_a_job_of_a_kind_without_a_message_has_no_commit(clone):
 
 
 def test_the_messages_are_one_line_and_fixed(clone):
-    odd = job("a.toml", kind="new-unit", module="a.b\nSigned-off-by: x")
+    odd = job("a.toml", kind="unit", module="a.b\nSigned-off-by: x")
     assert (
         commit.message_for(odd)
         == "feat(regen): add the unit record of a.b Signed-off-by: x"
@@ -575,7 +575,7 @@ def test_the_digest_names_the_branch_and_the_message(clone):
         commit.run_commit(
             clone, j, here.digest
         )  # the page was shown for another branch
-    other = job("regen/ui.toml", kind="new-unit", module="a.b")
+    other = job("regen/ui.toml", kind="unit", module="a.b")
     assert commit.plan_commit(clone, other).digest != there.digest
 
 

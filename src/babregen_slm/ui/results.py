@@ -3,7 +3,7 @@
 
 """The results of the long commands, read from the files that the commands wrote.
 
-A long job runs ``mutate``, ``score``, ``local`` or ``rescore`` as a subprocess. When it has ended, the
+A long job runs ``mutate``, ``score``, ``run`` or ``rescore`` as a subprocess. When it has ended, the
 functions here read what the command wrote below ``regen/runs/``, the mutation report or
 ``run.toml``, and make the tables, the texts and the list of files of the result page from
 those files; nothing is taken from the terminal output. The page Study finds the same files
@@ -262,12 +262,12 @@ NO_RECORD = (
 def unseen(root: Path, job: Job) -> Outcome | None:
     """The result of a job whose command ended while no server ran, read from the files
     that the command was told to write. The exit code is not known, so only a result that
-    names its own verdict is taken: the record of a run (``score``, ``local``) and a
+    names its own verdict is taken: the record of a run (``score``, ``run``) and a
     mutation report. ``None`` for every other job and for a result that is not there."""
     out = job.inputs.get("out")
     if not isinstance(out, str) or not out:
         return None
-    if job.kind in ("score", "local"):
+    if job.kind in ("score", "run"):
         if not (root / out / "run.toml").is_file():
             return None
         outcome = _run_outcome(root, [out])
@@ -377,7 +377,7 @@ def run_dirs(root: Path) -> set[str]:
 def collect_local(
     root: Path, before: set[str], out: str = ""
 ) -> Callable[[int], Outcome]:
-    """The collector of a ``local`` job: the run directory `out` that it was told to write,
+    """The collector of a ``run`` job: the run directory `out` that it was told to write,
     or without one the run directories that are new since `before`."""
     if out:
         return lambda code: _run_outcome(root, [out] if (root / out).is_dir() else [])

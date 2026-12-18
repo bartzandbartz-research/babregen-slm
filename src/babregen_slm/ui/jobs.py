@@ -448,7 +448,7 @@ class JobStore:
         the page of the job say which command it was; the command itself is run by `work`.
 
         An action that `writes` is refused while a long job runs, because it could change
-        a file that the long job reads and `local` needs a clean tree; an action that only
+        a file that the long job reads and `run` needs a clean tree; an action that only
         reads stays possible.
 
         With `pass_job` `work` is called with the record of the job, whose directory is
@@ -513,7 +513,7 @@ UNSEEN_MESSAGE = (
 def _stopped(base: Outcome, seen: Outcome | None) -> Outcome:
     """The outcome of a job that was stopped (`base` says by whom), with what its command
     left: the files, and the tables and the word of the command if it recorded its own
-    end, as ``local`` does after an interrupt."""
+    end, as ``run`` does after an interrupt."""
     if seen is None:
         return base
     if not seen.recorded:
@@ -624,7 +624,7 @@ class Runner:
     stop that the person asked for is ``cancelled``.
 
     A stop sends the interrupt signal first, which is what Ctrl-C sends in a terminal: a
-    command that records its own interruption (``local`` writes ``status = "aborted"``)
+    command that records its own interruption (``run`` writes ``status = "aborted"``)
     does so. `patience` seconds later the terminate signal follows, and `grace` seconds
     after that the group is killed.
     """

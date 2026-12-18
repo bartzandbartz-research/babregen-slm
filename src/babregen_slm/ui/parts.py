@@ -111,7 +111,7 @@ def _commit(message: str) -> tuple[tuple[str, ...], ...]:
 
 _PUSH = (("git", "push", "--", "{remote}", "{head}:{ref}"),)
 _LOCAL = (
-    "babregen", "local", "{unit}", "{generator}", "--protocol", "{protocol}",
+    "babregen", "run", "{unit}", "{generator}", "--protocol", "{protocol}",
     "--endpoint", "{endpoint}", "[--attempts {attempts}]", "[--seed {seed}]",
 )  # fmt: skip
 _AGENT = (("{agent_command}",),)

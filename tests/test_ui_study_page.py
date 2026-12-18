@@ -350,7 +350,7 @@ def test_the_job_of_a_run_is_named_with_its_place_in_the_plan(sub):
 
     from babregen_slm.ui import routes, steps
 
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     ctx = context(sub, study=STUDY, plan=PLAN)
     assert (
         routes.job_title(step, ctx, values(step, unit=UNIT, seed="2"))

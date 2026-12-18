@@ -193,7 +193,7 @@ The form of the page "Coach" prints one `[[deviation]]` block for the file
 the words of the person, with line breaks folded to spaces. If a model is set, it is asked
 for a neutral wording in one or two sentences. That wording is shown beside the block and is
 never part of it, so no text of a model enters a record unseen. To write the block, use
-the button of that page, which calls `babregen add-deviation`, or the command itself in a
+the button of that page, which calls `babregen add deviation`, or the command itself in a
 terminal.
 
 ## Proposals of changes through pi {#sec-coach-pi}

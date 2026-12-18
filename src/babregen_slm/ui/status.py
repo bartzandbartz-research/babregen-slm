@@ -450,11 +450,11 @@ def study_stages(
         Stage(
             "canary",
             ", ".join(r[3] for r in part["canary"]) or "not run",
-            "" if facts.canary or not open_ else "run the canary", "/step/local?canary=on",
+            "" if facts.canary or not open_ else "run the canary", "/step/run?canary=on",
         ),
         Stage(
             "runs", said,
-            "start a run" if open_ and not stopped and more_runs else "", "/step/local",
+            "start a run" if open_ and not stopped and more_runs else "", "/step/run",
         ),
         Stage("reproduction", reproduction, rescore, "/step/rescore"),
         Stage(
@@ -608,10 +608,10 @@ def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir,
     waits = Cell("waits")
     unit = spec.units.get(module)
     if unit is None:
-        record = Cell("none", "result", "new-unit")
+        record = Cell("none", "result", "unit")
         return UnitRow(
             module, "", (record, *(waits,) * 6), f"write the unit record of {module}",
-            go=("new-unit",),
+            go=("unit",),
         )  # fmt: skip
     rel = unit.source.resolve().relative_to(spec.root.resolve()).as_posix()
     try:
@@ -768,17 +768,17 @@ def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir,
             review=last.id, label=last.label,
         )  # fmt: skip
     if not runs:
-        return row(f"judge a candidate or regenerate {stem}", "", "score", "local")
+        return row(f"judge a candidate or regenerate {stem}", "", "score", "run")
     if stale_run:
         return row(
-            f"judge or regenerate {stem} again", stale_run[0].message, "score", "local"
+            f"judge or regenerate {stem} again", stale_run[0].message, "score", "run"
         )
     if ran.text == "aborted":
         return row(
             f"start the aborted run of {stem} again, with the same seed: the machine "
             "failed, not the model",
             "",
-            "local",
+            "run",
         )
     if rejected and not coded:
         return row("code the failure of the rejected run", "", "coding-start")

@@ -236,7 +236,7 @@ def _protocol(
             freezing.template.id,
             "templates/study/protocol.toml",
             BY_THE_FREEZE,
-            "The freeze below writes it with babregen new-decision.",
+            "The freeze below writes it with babregen add decision.",
         )
     rel = f"regen/decisions/{ui.protocol}.toml"
     source = f"regen/ui.toml, {rel}"
@@ -245,7 +245,7 @@ def _protocol(
     link = (
         ("Freeze the study", guide.FREEZE_HREF)
         if guide.freeze_action(root) is not None
-        else ("Write the record", "/step/new-decision")
+        else ("Write the record", "/step/add-decision")
     )
     return Finding(
         "protocol record",

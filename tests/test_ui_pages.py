@@ -128,7 +128,7 @@ def test_the_setup_page_lists_the_modules_of_the_project_in_one_table(client, gi
     page = modules
     assert "samplepkg.core.calc" in page and "regen/units/core.calc.toml" in page
     assert "samplepkg.app.main" in page and ">none<" in page
-    assert "/step/new-unit?module=samplepkg.app.main" in page
+    assert "/step/unit?module=samplepkg.app.main" in page
     assert 'target="_blank" rel="noopener"' in page
     assert "vscode://file" in page and "units/core.calc.toml" in page
     assert "not committed: 0" in client.get("/").body
@@ -171,7 +171,7 @@ def test_every_dynamic_value_is_escaped(git_repo, tmp_path):
     with running(git_repo) as srv:
         browser = Client(srv)
         browser.login()
-        page = browser.get("/step/local").body
+        page = browser.get("/step/run").body
         assert hostile not in page and "<script>alert" not in page
         assert "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" in page
 

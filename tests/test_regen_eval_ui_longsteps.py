@@ -3,7 +3,7 @@
 
 """Durable evaluations of the unit babregen_slm.ui.steps, long steps (regen/units/ui.steps.toml).
 
-``mutate``, ``score`` and ``local`` as subprocess jobs: the form, the command line that is
+``mutate``, ``score`` and ``run`` as subprocess jobs: the form, the command line that is
 shown before the click, the results read from the files, the names of the results, the
 and the commands themselves run to the end. A project that lies
 in a subdirectory of its repository is used throughout.
@@ -267,7 +267,7 @@ def test_the_exit_code_one_is_a_result_and_two_is_a_failure(sub, tmp_path):
 
 
 def test_local_says_what_is_missing_instead_of_offering_the_button(browser, sub):
-    page = browser.get("/step/local").body
+    page = browser.get("/step/run").body
     assert "cannot start yet" in page and "<button" not in page.split("</main>")[0]
     for missing in (
         "regen/ui.toml has no table [plan.generator]",
@@ -276,17 +276,17 @@ def test_local_says_what_is_missing_instead_of_offering_the_button(browser, sub)
     ):
         assert missing in page
     assert "/settings" not in page
-    refused = browser.post("/step/local", {"unit": UNIT, "phase": "preview"})
+    refused = browser.post("/step/run", {"unit": UNIT, "phase": "preview"})
     assert refused.status == 400 and "Missing" in refused.body
 
 
 def test_local_takes_the_generator_of_the_plan_and_nothing_free(sub):
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     machine = config.MachineConfig(None, config.LocalOptions("http://127.0.0.1:1234"))
     ctx = context(sub, machine=machine, protocol="why-add", plan=WITH_GENERATOR)
     assert step.blockers(ctx) == []
     plan = step.plan(ctx, values(step, unit=UNIT, attempts="2", seed="7", canary=True))
-    assert plan.argv[3:5] == ("--root", str(sub)) and plan.argv[5:7] == ("local", UNIT)
+    assert plan.argv[3:5] == ("--root", str(sub)) and plan.argv[5:7] == ("run", UNIT)
     assert plan.argv[7:] == (
         "--model",
         "m",
@@ -312,10 +312,10 @@ def test_local_takes_the_generator_of_the_plan_and_nothing_free(sub):
 
 
 def test_a_plan_that_leaves_a_value_of_the_generator_open_stops_the_run(sub):
-    """An empty template meant that no option was passed, and ``local`` then took its
+    """An empty template meant that no option was passed, and ``run`` then took its
     default ``chatml``, whatever the protocol record of the study said (study of
     2026-12-11). The plan has all five values or the run does not start."""
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     half = studyplan.StudyPlan(generator=studyplan.Generator("m", "cd" * 32, 4096))
     ctx = context(sub, plan=half, protocol="why-add", study="regen/runs/study")
     blocked = " ".join(step.blockers(ctx))
@@ -328,7 +328,7 @@ def test_a_plan_that_leaves_a_value_of_the_generator_open_stops_the_run(sub):
 
 
 def test_local_is_told_the_endpoint_also_if_machine_toml_names_none(sub):
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     ctx = context(sub, protocol="why-add", plan=WITH_GENERATOR)
     argv = step.plan(ctx, values(step, unit=UNIT, canary=True)).argv
     assert argv[argv.index("--endpoint") + 1] == config.DEFAULT_ENDPOINT
@@ -483,10 +483,10 @@ def test_a_real_local_run_against_a_fake_model_server(browser, sub):
         )
         git(sub, "add", "-A")
         git(sub, "commit", "-q", "-m", "protocol")
-        assert "<button" in browser.get("/step/local").body
-        canary = start_job(browser, "local", {"unit": UNIT, "canary": "on"})
+        assert "<button" in browser.get("/step/run").body
+        canary = start_job(browser, "run", {"unit": UNIT, "canary": "on"})
         assert finish(browser, canary, 300).exit_class in ("ok", "result")
-        job = start_job(browser, "local", {"unit": UNIT, "attempts": "1", "seed": "3"})
+        job = start_job(browser, "run", {"unit": UNIT, "attempts": "1", "seed": "3"})
         done = finish(browser, job, 300)
     assert done.exit_class in ("ok", "result"), done.summary
     page = browser.get(f"/jobs/{job}").body
@@ -506,7 +506,7 @@ def test_a_real_local_run_against_a_fake_model_server(browser, sub):
 def test_every_kind_of_field_survives_the_round_trip_through_the_follow_up_form(sub):
     ctx = context(sub, protocol="why-add", plan=WITH_GENERATOR)
     given = {
-        "local": {"unit": UNIT, "attempts": "3", "seed": "0", "canary": True},
+        "run": {"unit": UNIT, "attempts": "3", "seed": "0", "canary": True},
         "mutate": {"unit": UNIT, "max": "7", "timeout": "30"},
         "score": {"unit": UNIT, "candidate": MODULE, "base": "HEAD"},
         "check": {"strict": True},
@@ -520,7 +520,7 @@ def test_every_kind_of_field_survives_the_round_trip_through_the_follow_up_form(
             "evaluations": "test_add\ntest_two",
             "decisions": ["why-add"],
         },
-        "new-decision": {
+        "add-decision": {
             "id": "d",
             "title": "t",
             "driver": "a\nb",
@@ -562,17 +562,17 @@ def test_a_check_box_survives_the_preview_and_the_start_of_local_through_the_soc
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "protocol")
     fields = {"unit": UNIT, "attempts": "1", "seed": "5", "canary": "on"}
-    reply = browser.post("/step/local", {**fields, "phase": "preview"})
+    reply = browser.post("/step/run", {**fields, "phase": "preview"})
     page = browser.get(job_id_location(reply)).body
     shown = unescape(page.split('<pre class="log">')[1].split("</pre>")[0])
     assert (
         "--canary" in shown and "canary=True" not in page and 'value="True"' not in page
     )
     form = re.search(
-        r'<form method="post" action="/step/local">(.*?)</form>', page, re.DOTALL
+        r'<form method="post" action="/step/run">(.*?)</form>', page, re.DOTALL
     ).group(1)
     assert 'name="canary" value="on"' in form
-    job = start_job(browser, "local", fields)
+    job = start_job(browser, "run", fields)
     done = finish(browser, job)
     assert "--canary" in done.argv and shlex.join(done.argv) == shown
     assert done.argv.count("--attempts") == 1 and "5" in done.argv
@@ -650,7 +650,7 @@ MACHINE = config.MachineConfig()
 
 
 def test_local_passes_the_template_and_the_reasoning_of_the_plan(sub):
-    step = steps.STEPS["local"]
+    step = steps.STEPS["run"]
     made = studyplan.Generator("m", "cd" * 32, 4096, "qwen4", "off")
     plan = studyplan.StudyPlan(generator=made)
     ctx = context(sub, protocol="why-add", plan=plan)
@@ -664,7 +664,7 @@ def test_in_a_study_the_long_steps_write_where_the_report_reads(sub):
     ctx = context(
         sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=WITH_GENERATOR
     )
-    mutate, score, local = (steps.STEPS[n] for n in ("mutate", "score", "local"))
+    mutate, score, local = (steps.STEPS[n] for n in ("mutate", "score", "run"))
     one = mutate.plan(ctx, values(mutate, unit=UNIT))
     assert one.out == f"{STUDY}/mutation/core.calc.toml"
     assert one.argv[-2:] == ("--out", one.out)
@@ -694,7 +694,7 @@ def test_a_step_of_a_study_is_taken_once(sub):
     ctx = context(
         sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=WITH_GENERATOR
     )
-    mutate, score, local = (steps.STEPS[n] for n in ("mutate", "score", "local"))
+    mutate, score, local = (steps.STEPS[n] for n in ("mutate", "score", "run"))
     report = sub / STUDY / "mutation" / "core.calc.toml"
     report.parent.mkdir(parents=True)
     report.write_text("taken\n")
@@ -726,7 +726,7 @@ def test_a_run_of_a_study_is_refused_out_of_its_order(sub):
     ctx = context(
         sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=WITH_GENERATOR
     )
-    local, score = steps.STEPS["local"], steps.STEPS["score"]
+    local, score = steps.STEPS["run"], steps.STEPS["score"]
     ask = lambda **more: local.plan(ctx, values(local, unit=UNIT, seed="1", **more))
     run_toml(sub / STUDY / "canary", protocol="canary")
     run_toml(sub / STUDY / "controls" / "calc-positive")  # rejected
@@ -768,7 +768,7 @@ def test_the_plan_of_a_study_fixes_the_values_of_its_forms(sub):
         (UNIT,), (1, 2), mutate_timeout=10, attempts=3, tries=2, generator=GENERATOR,
     )  # fmt: skip
     ctx = context(sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=plan)
-    mutate, score, local = (steps.STEPS[n] for n in ("mutate", "score", "local"))
+    mutate, score, local = (steps.STEPS[n] for n in ("mutate", "score", "run"))
     assert steps.plan_defaults(mutate, ctx) == {"timeout": "10"}
     assert steps.plan_defaults(local, ctx) == {"attempts": "3"}
     assert steps.plan_defaults(score, ctx) == {}
@@ -827,7 +827,7 @@ def test_a_completed_run_of_a_study_is_repeated_only_if_the_form_says_so(sub):
     ctx = context(
         sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=WITH_GENERATOR
     )
-    local = steps.STEPS["local"]
+    local = steps.STEPS["run"]
     run_toml(sub / STUDY / "canary", protocol="canary")
     run_toml(sub / STUDY / "core.calc-seed3-try1", protocol="why-add", status="aborted")
     second = local.plan(ctx, values(local, unit=UNIT, seed="3"))
@@ -853,7 +853,7 @@ def test_a_plan_that_names_its_repetitions_refuses_the_tick_for_another_run(sub)
         units=(UNIT,), seeds=(1, 2), repetitions=((UNIT, 1),), generator=GENERATOR
     )
     ctx = context(sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=plan)
-    local = steps.STEPS["local"]
+    local = steps.STEPS["run"]
     run_toml(sub / STUDY / "canary", protocol="canary")
     for seed in (1, 2):
         run_toml(
@@ -887,17 +887,17 @@ def test_every_form_says_what_its_step_does_and_where_it_writes(browser, sub):
     }
     assert f"{STUDY}/mutation/<unit>.toml" in told["mutate"]
     assert f"{STUDY}/controls/candidates/" in told["score"]
-    assert f"{STUDY}/<unit>-seed<seed>-try<k>" in told["local"]
+    assert f"{STUDY}/<unit>-seed<seed>-try<k>" in told["run"]
     assert (
         "Generator, from the plan: qwen4-35b-a3b, template qwen4, reasoning off"
-        in told["local"]
+        in told["run"]
     )
-    assert "Protocol: why-add." in told["local"]
+    assert "Protocol: why-add." in told["run"]
     assert f"{STUDY}/rescore" in told["rescore"]
     assert f"{STUDY}/gate" in told["gate-start"]
     assert f"{STUDY}/coding" in told["coding-start"]
     assert "regen/runs/mutate/" in " ".join(steps.about(steps.STEPS["mutate"], bare))
-    assert STUDY not in " ".join(steps.about(steps.STEPS["local"], bare))
+    assert STUDY not in " ".join(steps.about(steps.STEPS["run"], bare))
     page = browser.get("/step/mutate").body
     assert '<div class="about"><p>Plants small faults' in page
     assert "Empty: every mutant." in page  # the hint of a field
@@ -911,7 +911,7 @@ def test_a_link_fills_a_number_and_a_check_box_of_a_form(sub):
     ctx = context(
         sub, machine=MACHINE, protocol="why-add", study=STUDY, plan=WITH_GENERATOR
     )
-    local = steps.STEPS["local"]
+    local = steps.STEPS["run"]
     page = steps.form_html(local, ctx, "t", {"canary": "on", "seed": "4", "unit": UNIT})
     assert (
         'name="canary" checked>' in page
@@ -1065,10 +1065,10 @@ def test_a_real_study_through_the_interface_is_what_the_report_reads(browser, su
         control = finish(browser, start_job(browser, "score", fields))
         mutated = finish(browser, start_job(browser, "mutate", {"unit": UNIT}))
         canary = finish(
-            browser, start_job(browser, "local", {"unit": UNIT, "canary": "on"}), 300
+            browser, start_job(browser, "run", {"unit": UNIT, "canary": "on"}), 300
         )
         fields = {"unit": UNIT, "attempts": "1", "seed": "3"}
-        run = finish(browser, start_job(browser, "local", fields), 300)
+        run = finish(browser, start_job(browser, "run", fields), 300)
         rescored = finish(browser, start_job(browser, "rescore", {}), 300)
     for done in (control, mutated, canary, run, rescored):
         assert done.exit_class in ("ok", "result"), (done.kind, done.summary)
