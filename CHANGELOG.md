@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
+### Added
+- The step "Timeline of a run" (`/step/trace`), linked on the setup page. It shows the steps of one run as a tree, each with its seconds, its status and its attributes: the attempts, the sessions with the model and the calls of pytest. A second table lists the ten slowest tests. The steps are read from `events.jsonl` of the run directory, which babregen writes from 0.25.0 on (`ui.steps`, with `babregen.events`).
+
+### Changed
+- babregen-slm needs babregen 0.25.0 or newer (`pyproject.toml`).
+- The two tutorials name the current releases. They are for babregen 0.25.0 and babregen-slm 0.9.0, clone the examples at the tag `babregen-v0.25.0`, and their start scripts check the checkouts against `v0.25.0` and `v0.9.0`.
+- The coach answers from the pages of babregen 0.25.0, which describe the command `trace` and the event file. The corpus is built again (`src/babregen_slm/data/corpus.json`).
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
