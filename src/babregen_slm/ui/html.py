@@ -64,6 +64,7 @@ ol.clauses li::before{content:"(" attr(value) ")";position:absolute;left:0;color
 .lead{border:1px solid #1f3a5f;border-left-width:.4rem;border-radius:.3rem;padding:.2rem 1rem .6rem;margin:1rem 0;background:#fff}
 .lead.stop{border-color:#a01818}.lead.done{border-color:#1d6b2f}
 .lead h2{margin-top:.6rem}
+.lead .warning{color:#a01818;font-weight:700}
 a.go{display:inline-block;padding:.35rem .9rem;border:1px solid #1f3a5f;border-radius:.3rem;background:#1f3a5f;color:#fff;text-decoration:none}
 label.text .note,fieldset .note{display:block;font-weight:400}
 label.text select,label.text input[type=number]{display:block;margin-top:.2rem;font:inherit;max-width:100%}

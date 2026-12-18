@@ -424,10 +424,19 @@ def approval_lead(request: Request, job: Job) -> str:
     if not waiting:
         return ""
     roles = ", ".join(a.role for a in waiting)
+    root = html.esc(str(request.app.project.root))
     return (
-        '<div class="lead"><h2>Next: approve the agents</h2>'
+        '<div class="lead stop" id="approve-agents"><h2>Next: approve the agents</h2>'
+        '<p class="warning">Warning: leave the browser now. The approval is asked on the '
+        "terminal, and no page of the browser can give it.</p>"
         f"<p>The commands of regen/agents.toml wait for your approval: {html.esc(roles)}. "
-        f"{_restart()}</p></div>"
+        f"{_restart()}</p>"
+        "<ol><li>Go to the terminal that runs the interface and press Ctrl-C.</li>"
+        f"<li>Type <code>cd {root}</code> and then <code>{agents.APPROVE_COMMAND}</code>.</li>"
+        "<li>Answer the question of the terminal for each command.</li>"
+        "<li>Come back to the browser and open the page that the terminal names.</li></ol>"
+        '<p class="note">Prepare, Calibrate, Run and Reproduce need no agent. The Gate and '
+        "the Coding do not start without the approval.</p></div>"
     )
 
 

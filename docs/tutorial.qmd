@@ -98,7 +98,7 @@ M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
 test ! -e "$S"
 git -C "$B" diff --quiet v0.28.0 -- src
-git -C "$M" diff --quiet v0.12.0 -- src
+git -C "$M" diff --quiet v0.12.1 -- src
 mkdir "$S"
 cd "$S"
 export PYTHONPATH=$M/src:$B/src
@@ -113,7 +113,7 @@ B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
 S=$HOME/regen-example
 git -C "$B" diff --quiet v0.28.0 -- src
-git -C "$M" diff --quiet v0.12.0 -- src
+git -C "$M" diff --quiet v0.12.1 -- src
 cd "$S/babregen-examples/mathregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start
@@ -222,6 +222,11 @@ page of the freeze names them and says:
 
 > Stop the interface with Ctrl-C and run babregen-slm start again: it asks you to approve
 > the agents of regen/agents.toml on the terminal.
+
+The block has a red border and opens with the line "Warning: leave the browser now". Below
+the sentence it lists the four steps: press Ctrl-C in the terminal of the interface, type
+`cd` with the directory of the project and `babregen-slm start`, answer the question for
+each command, and come back to the browser.
 
 The table "What the interface found" has the row "agents" from now on. It names the
 commands by their roles and has the state `missing` with the same sentence while one waits.

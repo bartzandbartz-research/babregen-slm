@@ -428,6 +428,10 @@ def test_the_result_of_a_freeze_that_copied_agents_says_how_to_approve_them(
     with browsing(git_repo) as web:
         done = job_of(web, press(web))
     assert "Next: approve the agents" in done
+    # The block is a warning: the person must leave the browser, and it says where to type.
+    assert '<div class="lead stop" id="approve-agents">' in done
+    assert "Warning: leave the browser now." in text(done)
+    assert f"cd {git_repo}" in text(done) or f"cd {git_repo.resolve()}" in text(done)
     assert text(done).count(agents.RESTART_SENTENCE) == 1
     assert agents.RESTART_SENTENCE == (
         "Stop the interface with Ctrl-C and run babregen-slm start again: it asks you "
