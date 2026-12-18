@@ -9,10 +9,12 @@ The step pages: forms, jobs, previews and writes of the four writers, refusals.
 from __future__ import annotations
 
 import html
+import json
 import re
 
 import pytest
 from babregen import load_spec, studyplan
+from babregen.graph import unit_nodes
 from conftest import UNIT_FILE, git
 from ui_client import Client, running
 
@@ -101,6 +103,34 @@ def test_compact_and_measures_show_tables(client):
     )
     page = run(client, "measures")
     assert "<table>" in page and "samplepkg.core.calc" in page
+
+
+def test_why_and_stale_show_the_nodes_and_the_stale_units(client, git_repo):
+    page = run(client, "why", {"unit": "samplepkg.core.calc"})
+    assert "<table>" in page and "decision:why-add" in page
+    assert "bundle:samplepkg.core.calc" in page and "No run of this unit" in page
+    assert "no run with node hashes: 1" in run(client, "stale")
+    nodes = unit_nodes(load_spec(git_repo), "samplepkg.core.calc")
+    out = git_repo / "regen" / "runs" / "2026-10-01-a"
+    out.mkdir(parents=True)
+    (out / "run.toml").write_text(
+        'unit = "core.calc"\nstarted = "2026-10-01T10:00:00Z"\nstatus = "completed"\n'
+        f"\n[inputs]\nnodes = {json.dumps(list(nodes))}\n"
+        f"nodes_sha256 = {json.dumps(list(nodes.values()))}\n",
+        encoding="utf-8",
+    )
+    assert "stale: 0, current: 1" in run(client, "stale")
+    decision = git_repo / "regen" / "decisions" / "why-add.toml"
+    decision.write_text(
+        decision.read_text(encoding="utf-8").replace(
+            "provide add", "provide add, always"
+        ),
+        encoding="utf-8",
+    )
+    page = run(client, "stale")
+    assert "stale: 1, current: 0" in page and "changed: decision:why-add" in page
+    page = run(client, "why", {"unit": "samplepkg.core.calc"})
+    assert "1 differ from the newest run" in page and "changed" in page
 
 
 def test_schema_explain_and_example(client, git_repo):

@@ -29,6 +29,13 @@ from babregen.checks import CHECKS, Finding, exit_code, run_checks, summary_line
 from babregen.compact import compaction_report, compaction_summary
 from babregen.context import build_context
 from babregen.explain import EXAMPLES, example_text, explain_text
+from babregen.graph import (
+    changed_nodes,
+    recorded_nodes,
+    regeneration_order,
+    stale_units,
+    unit_nodes,
+)
 from babregen.measures import measures_table
 from babregen.reports import deletion_test
 from babregen.review import coding, gate
@@ -236,6 +243,12 @@ ABOUT: dict[str, str] = {
     "decisions and its evaluations.",
     "compact": "Lists what the records carry that nothing needs any more. Nothing is "
     "written.",
+    "why": "Lists the nodes behind the bundle of the unit: every part of the bundle, the "
+    "bundle and the module, each with its hash. The nodes are compared with those that "
+    "the newest run of the unit recorded. Nothing is written.",
+    "stale": "Lists the units whose records, contracts or module changed since their "
+    "newest run, with the nodes that differ, in the order in which to regenerate them. "
+    "Nothing is written.",
     "measures": "Shows the pace, the intent coverage and the size of the specification "
     "of every unit. Nothing is written.",
     "schema": "Prints the JSON Schema of a kind of record, for an editor.",
@@ -604,6 +617,59 @@ def _measures(c: Context, v: Values, phase: str) -> Outcome:
         "ok",
         "measures of every unit",
         tables=tuple(_blocks(measures_table(c.records))[0]),
+    )
+
+
+def _why(c: Context, v: Values, phase: str) -> Outcome:
+    unit = resolve_unit(c.records, str(v["unit"])).name
+    current = unit_nodes(c.records, unit)
+    newest = recorded_nodes(c.records).get(unit)
+    state = dict(changed_nodes(newest[1], current)) if newest else {}
+    rows = [
+        [node, digest[:12], state.get(node, "same") if newest else ""]
+        for node, digest in current.items()
+    ]
+    rows += [[node, "", what] for node, what in state.items() if what == "removed"]
+    differ = len(state)
+    if newest is None:
+        message = (
+            "No run of this unit has recorded node hashes, so nothing is compared."
+        )
+        summary = f"{len(current)} nodes of {unit}"
+    else:
+        message = f"Compared with {newest[0]}."
+        summary = f"{len(current)} nodes of {unit}, {differ} differ from the newest run"
+    table = {"title": "Nodes", "headers": ["node", "sha256", "state"], "rows": rows}
+    return Outcome(
+        "result" if differ else "ok", summary, message=message, tables=(table,)
+    )
+
+
+def _stale(c: Context, v: Values, phase: str) -> Outcome:
+    recorded = recorded_nodes(c.records)
+    stale = {
+        s.unit: s
+        for s in stale_units(
+            c.records, {n: nodes for n, (_, nodes) in recorded.items()}
+        )
+    }
+    rows = [
+        [name, recorded[name][0], f"{state}: {node}"]
+        for name in regeneration_order(c.records, list(stale))
+        for node, state in stale[name].changes
+    ]
+    without = len(c.records.units) - len(recorded)
+    summary = (
+        f"stale: {len(stale)}, current: {len(recorded) - len(stale)}, "
+        f"no run with node hashes: {without}"
+    )
+    table = {
+        "title": "Stale units",
+        "headers": ["unit", "newest run", "change"],
+        "rows": rows,
+    }
+    return Outcome(
+        "result" if stale else "ok", summary, tables=(table,) if rows else ()
     )
 
 
@@ -1347,6 +1413,8 @@ STEPS: dict[str, Step] = {
         Step("gate-check", "Check a gate", _fields("dir|Gate directory|select|gate_dirs"), _gate_check),
         Step("coding-check", "Check a coding", _fields("dir|Coding directory|select|coding_dirs"), _coding_check, refuses=_coding_refusal),
         Step("measures", "Measures", (), _measures),
+        Step("why", "Nodes of a bundle", _fields(_UNIT), _why),
+        Step("stale", "Stale units", (), _stale),
         Step("schema", "Schema", _fields("kind|Kind|select|schemas", "write|Write it to regen/schemas/ (never overwrites)|check||*"), _schema, needs_spec=False),
         Step("explain", "Explain", _fields("id|Check|select|checks"), _explain, needs_spec=False),
         Step("example", "Example", _fields("kind|Kind|select|examples"), _example, needs_spec=False),

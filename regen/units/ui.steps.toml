@@ -55,7 +55,7 @@ decisions = ["interface-from-babregen"]
 id = "UISTP-2"
 scope = "the steps that read"
 invariant = """
-check, deletion-test, context, compact, measures, schema, explain and example run as a job
+check, deletion-test, context, compact, measures, why, stale, schema, explain and example run as a job
 and show tables or text built from the values that the functions below the commands return.
 An exit code 1 of the command is the exit class result, not a failure. A file that a step
 writes is new: an existing file is never touched."""
@@ -67,6 +67,7 @@ evaluations = [
     "test_check_without_findings_is_ok",
     "test_context_is_shown_and_saved_on_request",
     "test_compact_and_measures_show_tables",
+    "test_why_and_stale_show_the_nodes_and_the_stale_units",
     "test_schema_explain_and_example",
     "test_the_steps_that_do_not_exist_are_unknown",
     "test_a_step_run_is_a_job_with_its_inputs",

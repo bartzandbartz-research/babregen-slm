@@ -83,6 +83,8 @@ def test_no_page_shows_a_value_of_the_project_or_of_a_form_as_markup(hostile):
             ("context", {"unit": UNIT_NAME}),
             ("compact", {}),
             ("measures", {}),
+            ("stale", {}),
+            ("why", {"unit": UNIT_NAME}),
             ("explain", {"id": "ARCH01"}),
             ("example", {"kind": "unit"}),
         ):

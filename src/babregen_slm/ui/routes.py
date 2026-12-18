@@ -165,6 +165,8 @@ def _tools_html() -> str:
             "check",
             "compact",
             "measures",
+            "stale",
+            "why",
             "new-decision",
             "schema",
             "explain",

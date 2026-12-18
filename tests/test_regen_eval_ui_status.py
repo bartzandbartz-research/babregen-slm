@@ -305,7 +305,8 @@ def test_the_setup_page_links_the_steps_it_proposes(browser):
 def test_a_report_of_the_unchanged_module_is_current(browser, sub):
     fixture_report(sub)
     page = overview(browser)
-    assert "2 of 4" in page and "stale" not in page
+    # The page links the step "Stale units", so the word alone proves nothing.
+    assert "2 of 4" in page and "stale: " not in page
 
 
 def test_a_changed_module_makes_the_report_stale_with_its_reason_and_proposes_the_rerun(
