@@ -34,7 +34,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (0, 29, 0)
+MINIMUM_BABREGEN = (0, 31, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -161,7 +161,9 @@ def require_babregen() -> str:
     ``read_deviations`` in ``babregen.studyfacts``, which the report that checks the hashes of
     the archive against the plan uses from 0.20.0 on, and the writer of a suggestion
     record, ``add_suggestion`` in ``babregen.write``, from 0.28.0 on, and the changes after
-    the runs in the plan of a study, ``Change`` in ``babregen.studyplan``, from 0.29.0 on. The
+    the runs in the plan of a study, ``Change`` in ``babregen.studyplan``, from 0.29.0 on,
+    and an evidence record without an intent item, which the command ``live`` writes, from
+    0.31.0 on. The
     check looks at what is there and not at the number, so that a checkout of babregen
     before its release is accepted too.
 
@@ -223,6 +225,16 @@ def require_babregen() -> str:
         raise UnsupportedBabregen(
             f"babregen {text} is installed, and the plan of its studies names no change "
             f"after the runs. This package needs babregen {_range()}."
+        )
+    import babregen.spec
+
+    if any(  # from 0.31.0 on the key is optional
+        entry.key == "intent" and entry.required
+        for entry in babregen.spec.FIELDS["evidence"]
+    ):
+        raise UnsupportedBabregen(
+            f"babregen {text} is installed, and its evidence records need an intent "
+            f"item. This package needs babregen {_range()}."
         )
     return text
 

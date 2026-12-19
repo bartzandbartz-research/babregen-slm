@@ -13,6 +13,7 @@ babregen-slm [--version] [--root DIR] COMMAND ...
 | [`ask`](#sec-ref-ask) | ask the coach about the next action of the study |
 | [`diagnose`](#sec-ref-diagnose) | let the coach explain the output of a failed command |
 | [`suggest`](#sec-ref-suggest) | ask the local model for intent items of one unit |
+| [`live`](#sec-ref-live) | read the spans of a consumer as observations about intent items |
 | [`export-otel`](#sec-ref-export-otel) | write the events of a run as an OpenTelemetry trace |
 
 : The commands of babregen-slm. {#tbl-ref-commands}
@@ -26,7 +27,7 @@ it in a terminal.
 the first directory upwards that holds a record, else the current directory. `--version`
 prints the version.
 
-Every start checks the installed babregen first. The package needs babregen 0.29.0 or
+Every start checks the installed babregen first. The package needs babregen 0.31.0 or
 later. The check refuses a missing babregen and one that lacks the module
 `babregen.studyplan` or `babregen.studyfacts`.
 
@@ -38,8 +39,8 @@ later. The check refuses a missing babregen and one that lacks the module
 
 : The exit codes. {#tbl-ref-exit}
 
-The option `--mock-model` of `start`, `ask`, `diagnose` and `suggest` answers with a fixed
-text and asks no model server.
+The option `--mock-model` of `start`, `ask`, `diagnose`, `suggest` and `live` answers with
+a fixed text and asks no model server.
 
 ## start {#sec-ref-start}
 
@@ -125,6 +126,66 @@ The quality of a suggestion depends on the model. A small model tends to retell 
 Treat a suggestion as a question about the module, not as its specification. A study that
 needs intent written by a person leaves out the items that `babregen why` lists as begun
 from a suggestion. Since version 0.12.0, with babregen 0.28.0.
+
+## live {#sec-ref-live}
+
+```text
+babregen-slm [--root DIR] live TRACES [--messages] [--values] [--unstated] [--model NAME] [--write] [--mock-model]
+```
+
+`live` reads the spans that a consumer of the project recorded with OpenTelemetry. `TRACES`
+is a file of OTLP JSON Lines, the file format of the protocol. The command needs no package
+of OpenTelemetry. A span belongs to a unit when its attribute `code.function.name` is a
+public name of that unit. No model takes part in this step. Spans that ended with an
+exception and that agree in the unit, the function and the type of the exception are one
+signal. The local model is asked one question for each signal: which intent item of the
+unit is the signal about, and does the observation conform to the item or violate it. Its
+reply is read against the ids of the unit and the three words `conforms`, `violates` and
+`unclear`. Any other reply is no choice.
+
+| option | meaning |
+|:--|:--|
+| none | the signals and the replies are printed, and nothing is written. |
+| `--messages` | the message of the first exception of a signal is kept. It reaches the model and the record, and it may hold a value of the consumer. |
+| `--values` | the other attributes of the spans are kept, for example an argument and a result that the consumer recorded. A span that returned is read too, and every distinct call is one signal. The values reach the model and the record. |
+| `--unstated` | a signal for which the model names no intent item is kept. It is written as an evidence record without an intent item (babregen 0.31.0). |
+| `--model NAME` | the model to ask in place of the model of the plan. |
+| `--write` | babregen writes the evidence records below `regen/evidence/`. |
+| `--mock-model` | no model server is asked. The fixed reply names no intent item. |
+
+: The options of `live`. {#tbl-ref-live}
+
+A record is written for a signal when the model names an intent item and does not say
+`conforms`. A call that returned is written only for `violates`. A signal that an observed
+record already holds is not written again. The statement of a record is built by the
+command from the count, the type of the exception and the ids of the first span. The model
+writes no word of it. An evidence record is no part of the regeneration bundle, so it
+changes no run and no verdict. A person promotes or dismisses it in the record.
+
+```bash
+babregen-slm live traces.jsonl --values                # print, write nothing
+babregen-slm live traces.jsonl --values --write
+babregen why fibonacci                                  # lists the open observations
+```
+
+What the command can and cannot do was measured in a study on two units of mathregen with
+one local model (ADR 0003 of babregen). The numbers are counts of a pilot.
+
+- Without `--values` the command fails. An exception that an intent item promises has the
+  status error like a fault. Without a text of the consumer every promised exception became
+  a record. With `--messages` alone a fault hid behind a promised exception of the same
+  type.
+- With `--values` the model named the right intent item for 9 of 10 faults with an
+  exception and for 18 of 21 with a wrong result, and no record was written for 74 correct
+  calls. Every distinct call is one request to the model, so a real consumer needs a sample
+  of its spans.
+- The durable evaluations, run against the same faults, found 9 of 9 without a model. Run
+  them on a schedule first (page "Observations from production" of babregen).
+- `--unstated` was not part of the study. No share of right and wrong records is known for
+  it, and a reply that names no intent item may also be a model that did not understand
+  the call.
+
+Since version 0.14.0, with babregen 0.31.0.
 
 ## export-otel {#sec-ref-export-otel}
 

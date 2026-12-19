@@ -223,11 +223,18 @@ def test_live_writes_only_evidence_records_and_one_for_each_signal(
     assert main(call) == 0
     out = capsys.readouterr().out
     assert "1 signals, 0 spans without an exception, 1 spans of no unit" in out
-    assert (
-        "an evidence record needs an intent item" in out and "nothing is written" in out
-    )
+    assert "the model names no intent item" in out and "nothing is written" in out
     assert main([*call, "--write"]) == 0
     assert "0 evidence records written" in capsys.readouterr().out
+    assert not (git_repo / "regen/evidence").exists()
+    # A reply that cannot be read is no choice, with and without --unstated.
+    monkeypatch.setattr(
+        cli,
+        "choose_intent",
+        lambda client, model, signal, items: Choice("", "unclear", "m", read=False),
+    )
+    assert main([*call, "--write", "--unstated"]) == 0
+    assert "could not be read" in capsys.readouterr().out
     assert not (git_repo / "regen/evidence").exists()
 
     verdict = {"now": "conforms"}
@@ -253,6 +260,48 @@ def test_live_writes_only_evidence_records_and_one_for_each_signal(
     assert len(load_spec(git_repo).evidence) == 1
     assert (git_repo / "regen/units/core.calc.toml").read_bytes() == record
     assert build_context(load_spec(git_repo), unit) == bundle
+
+
+def test_unstated_writes_a_record_without_an_intent_item_once(
+    git_repo, tmp_path, capsys
+):
+    """With --unstated a signal for which the model names no intent item becomes an
+    evidence record that names none, and the bundle does not change."""
+    from babregen import load_spec
+    from babregen.checks import run_checks
+    from babregen.context import build_context
+
+    unit = "samplepkg.core.calc"
+    bundle = build_context(load_spec(git_repo), unit)
+    traces = tmp_path / "traces.jsonl"
+    traces.write_text(line_of(f"{unit}.add", "TypeError", "secret 42"))
+    call = ["--root", str(git_repo), "live", str(traces), "--mock-model", "--unstated"]
+
+    assert main(call) == 0
+    assert "nothing is written" in capsys.readouterr().out
+    assert not (git_repo / "regen/evidence").exists()
+    assert main([*call, "--write"]) == 0
+    assert "1 evidence records written" in capsys.readouterr().out
+    (made,) = load_spec(git_repo).evidence.values()
+    assert (made.unit, made.intent, made.status) == (unit, "", "observed")
+    assert "no intent item named by model mock-model" in made.origin
+    assert "secret" not in made.statement + made.origin
+    assert main([*call, "--write"]) == 0
+    assert "an observed evidence record has this signal" in capsys.readouterr().out
+    spec = load_spec(git_repo)
+    assert len(spec.evidence) == 1 and build_context(spec, unit) == bundle
+    assert not [f for f in run_checks(spec) if f.path.startswith("regen/evidence")]
+
+
+def test_a_choice_says_whether_its_reply_could_be_read(monkeypatch):
+    (signal,) = signals_of([span("pkg.calc.add")], {"pkg.calc": ("add",)}).found
+    client = LmStudioClient("http://127.0.0.1:1234", mock=True)
+    assert choose_intent(client, "mock-model", signal, [("C-1", "x")]).read
+    real = LmStudioClient("http://127.0.0.1:1234")
+    said = type("Reply", (), {"content": "no JSON here"})()
+    monkeypatch.setattr(LmStudioClient, "chat", lambda *args, **kwargs: said)
+    got = choose_intent(real, "m", signal, [("C-1", "x")])
+    assert (got.intent, got.verdict, got.read) == ("", "unclear", False)
 
 
 def test_with_values_every_distinct_call_is_a_signal_and_a_return_is_read(tmp_path):

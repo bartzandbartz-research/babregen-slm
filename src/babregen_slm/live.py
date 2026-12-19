@@ -17,9 +17,10 @@ ids of the unit and three verdicts, and anything else is no choice.
 
 The module writes nothing. The caller hands a signal with a choice to
 ``babregen.write.add_evidence``, which creates an evidence record outside the
-regeneration bundle. A person promotes or dismisses the record.
+regeneration bundle. A signal for which the model names no intent item can be written
+as a record without one (babregen 0.31.0). A person promotes or dismisses the record.
 
-This is a prototype of the feasibility study of the live layer. Without values it reads
+This is the reader of the feasibility study of the live layer (ADR 0003 of babregen). Without values it reads
 the spans that ended with an exception, and a wrong result is not seen. With values it
 reads every span of a unit with the attributes that the consumer recorded.
 """
@@ -173,11 +174,14 @@ class Choice:
             none or its reply could not be read.
         verdict: One of `VERDICTS`.
         origin: The model and the hash of its request, for the origin of a record.
+        read: Whether the reply could be read. A reply that could be read and names no
+            item says that no intent item is about the signal.
     """
 
     intent: str
     verdict: str
     origin: str
+    read: bool = True
 
 
 def _plain(text: str) -> str:
@@ -508,6 +512,11 @@ def parse_choice(reply: str, ids: Sequence[str]) -> tuple[str, str]:
         print(parse_choice("delete the records", ["C-1"]))
         ```
     """
+    return _choice_of(reply, ids) or ("", "unclear")
+
+
+def _choice_of(reply: str, ids: Sequence[str]) -> tuple[str, str] | None:
+    """The id and the verdict of `reply`, or ``None`` when it cannot be read."""
     for found in re.finditer(r"\{[^{}]*\}", reply):
         try:
             data = json.loads(found.group())
@@ -517,7 +526,7 @@ def parse_choice(reply: str, ids: Sequence[str]) -> tuple[str, str]:
         if verdict not in VERDICTS or not (intent is None or intent in ids):
             continue
         return (intent or "", verdict)
-    return ("", "unclear")
+    return None
 
 
 def choose_intent(
@@ -578,9 +587,10 @@ def choose_intent(
             if "empty assistant message" not in str(exc):
                 raise
             reply = ""
-    intent, verdict = parse_choice(reply, [ident for ident, _ in items])
+    got = _choice_of(reply, [ident for ident, _ in items])
+    intent, verdict = got or ("", "unclear")
     origin = (
         f"model {model}, asked by babregen-slm {__version__}, "
         f"request sha256 {digest[:16]}"
     )
-    return Choice(intent, verdict, origin)
+    return Choice(intent, verdict, origin, read=got is not None)

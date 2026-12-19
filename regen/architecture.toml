@@ -46,7 +46,7 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 # otel turns the events of a run into a trace of OpenTelemetry; only cli calls it.
 # live reads the spans of a consumer (OTLP JSON Lines) as signals about intent items and asks
 # the model one closed question for each. It writes nothing: cli hands a signal to the writer
-# of babregen. A prototype of the study of the live layer.
+# of babregen. The reader of the study of the live layer (ADR 0003 of babregen).
 # suggest asks the model for intent items of one unit and reads the reply. It writes nothing:
 # cli and ui.steps hand each suggestion to the writer of babregen (decision
 # suggestions-by-the-model).

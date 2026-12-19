@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-19
+
+### Added
+- The command `babregen-slm live TRACES` reads the spans that a consumer of the project recorded with OpenTelemetry, as a file of OTLP JSON Lines (`babregen_slm.live`). A span belongs to a unit when its attribute `code.function.name` is a public name of that unit. Spans that ended with an exception and agree in the unit, the function and the type of the exception are one signal. The local model is asked which intent item a signal is about and whether the observation conforms to it or violates it. Its reply is read against the ids of the unit and three words. With `--write` babregen writes an evidence record for a signal that an intent item does not promise. The statement of a record is built by the command, and the model writes no word of it. The command needs no package of OpenTelemetry.
+- The options of `live`: `--messages` keeps the message of the first exception, `--values` keeps the other attributes of the spans and reads the spans that returned, `--unstated` writes a signal for which the model names no intent item as an evidence record without one, and `--model NAME` names the model.
+- The reference page has the section "live". It states what a study on two units of mathregen measured (ADR 0003 of babregen): without `--values` the command fails, with `--values` the model named the right intent item for 9 of 10 faults with an exception, and the durable evaluations found 9 of 9 of the same faults without a model.
+
+### Changed
+- babregen-slm needs babregen 0.31.0 or newer (`pyproject.toml`). `preflight.MINIMUM_BABREGEN` is 0.31.0, and `preflight.require_babregen` refuses a babregen whose evidence records need an intent item.
+- The two tutorials name the current releases. They are for babregen 0.31.0 and babregen-slm 0.14.0 and clone the examples at the tag `babregen-v0.31.0`.
+- The coach answers from the pages of babregen 0.31.0 (`src/babregen_slm/data/corpus.json`).
+
+### Not in this release
+- `--unstated` was not part of the study. No share of right and wrong records is known for it.
+- The command `live` has no unit record and no step in the interface.
+
 ## [0.13.0] - 2026-12-18
 
 ### Added

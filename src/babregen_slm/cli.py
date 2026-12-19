@@ -192,12 +192,19 @@ def _live(args: argparse.Namespace) -> int:
         print(f"\n[{number}] {signal.key} {signal.unit}: {statement_of(signal)}")
         print(f"    intent: {choice.intent or 'none'}, verdict: {choice.verdict}")
         if not choice.intent:
-            print("    left out: an evidence record needs an intent item")
-            continue
-        if choice.verdict == "conforms":
+            if not choice.read:
+                print("    left out: the reply of the model could not be read")
+                continue
+            if not args.unstated:
+                print(
+                    "    left out: the model names no intent item (--unstated "
+                    "writes such a signal as a record without one)"
+                )
+                continue
+        elif choice.verdict == "conforms":
             print("    left out: the intent item promises this outcome")
             continue
-        if not signal.exception_type and choice.verdict != "violates":
+        elif not signal.exception_type and choice.verdict != "violates":
             print("    left out: a call that returned is written only as a violation")
             continue
         if any(
@@ -210,9 +217,14 @@ def _live(args: argparse.Namespace) -> int:
             done = add_evidence(
                 load_spec(project.root),
                 signal.unit,
-                choice.intent,
-                origin=f"OpenTelemetry spans of a consumer, signal {signal.key}; the "
-                f"intent item and the verdict {choice.verdict} by {choice.origin}",
+                choice.intent or None,
+                origin=f"OpenTelemetry spans of a consumer, signal {signal.key}; "
+                + (
+                    f"the intent item and the verdict {choice.verdict}"
+                    if choice.intent
+                    else "no intent item named"
+                )
+                + f" by {choice.origin}",
                 statement=statement_of(signal),
             )
             written += 1
@@ -364,15 +376,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     live = sub.add_parser(
         "live",
-        help="read the spans of a consumer as observations about intent items "
-        "(prototype)",
+        help="read the spans of a consumer as observations about intent items",
         description="Read a file of OpenTelemetry spans (OTLP JSON Lines) that a "
         "consumer of the project wrote. A span belongs to a unit by its attribute "
         "code.function.name. The spans that ended with an exception are grouped into "
         "signals, and the local model is asked which intent item each signal is about. "
         "With --write babregen writes an evidence record for a signal that an intent "
-        "item does not promise. An evidence record is no part of the regeneration "
-        "bundle.",
+        "item does not promise. With --unstated a signal for which the model names no "
+        "intent item is written as a record without one. An evidence record is no "
+        "part of the regeneration bundle.",
     )
     live.add_argument("traces", metavar="TRACES", help="a file of OTLP JSON Lines")
     live.add_argument(
@@ -390,6 +402,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     live.add_argument(
         "--model", metavar="NAME", help="the model to ask instead of that of the plan"
+    )
+    live.add_argument(
+        "--unstated",
+        action="store_true",
+        help="keep a signal for which the model names no intent item: it is written "
+        "as an evidence record without an intent item (babregen 0.31.0)",
     )
     live.add_argument(
         "--write",

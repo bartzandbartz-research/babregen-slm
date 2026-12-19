@@ -20,7 +20,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.setitem(sys.modules, "babregen.studyplan", None)
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.11.1")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.29\.0"
+        preflight.UnsupportedBabregen, match=r"needs babregen >=0\.31\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -30,7 +30,7 @@ def test_a_babregen_that_is_missing_or_lacks_a_module_is_refused(monkeypatch):
     monkeypatch.delattr(babregen.studyplan.Generator, "options")
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.14.0")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"0\.14\.0 .* needs babregen >=0\.29\.0"
+        preflight.UnsupportedBabregen, match=r"0\.14\.0 .* needs babregen >=0\.31\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -150,7 +150,7 @@ def test_a_babregen_whose_pages_take_no_name_of_the_rater_is_refused(monkeypatch
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.15.0")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.15\.0 .* no name of the rater. .* needs babregen >=0\.29\.0",
+        match=r"0\.15\.0 .* no name of the rater. .* needs babregen >=0\.31\.0",
     ):
         preflight.require_babregen()
 
@@ -166,7 +166,7 @@ def test_a_babregen_whose_report_compares_no_draft_is_refused(monkeypatch):
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.18.0")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.18\.0 .* compares no draft of a unit record. .* >=0\.29\.0",
+        match=r"0\.18\.0 .* compares no draft of a unit record. .* >=0\.31\.0",
     ):
         preflight.require_babregen()
 
@@ -179,7 +179,7 @@ def test_a_babregen_whose_report_checks_no_hash_of_the_archive_is_refused(monkey
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.19.0")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.19\.0 .* checks no hash of the archive. .* >=0\.29\.0",
+        match=r"0\.19\.0 .* checks no hash of the archive. .* >=0\.31\.0",
     ):
         preflight.require_babregen()
 
@@ -192,7 +192,7 @@ def test_a_babregen_that_writes_no_suggestion_record_is_refused(monkeypatch):
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.27.0")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.27\.0 .* writes no suggestion record. .* >=0\.29\.0",
+        match=r"0\.27\.0 .* writes no suggestion record. .* >=0\.31\.0",
     ):
         preflight.require_babregen()
 
@@ -205,6 +205,25 @@ def test_a_babregen_whose_plan_names_no_change_is_refused(monkeypatch):
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.28.1")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.28\.1 .* names no change after the runs. .* >=0\.29\.0",
+        match=r"0\.28\.1 .* names no change after the runs. .* >=0\.31\.0",
+    ):
+        preflight.require_babregen()
+
+
+def test_a_babregen_whose_evidence_needs_an_intent_item_is_refused(monkeypatch):
+    """A babregen before 0.31.0 has every part but an evidence record without an item."""
+    import dataclasses
+
+    import babregen.spec
+
+    fields = tuple(
+        dataclasses.replace(entry, required=True) if entry.key == "intent" else entry
+        for entry in babregen.spec.FIELDS["evidence"]
+    )
+    monkeypatch.setitem(babregen.spec.FIELDS, "evidence", fields)
+    monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.30.0")
+    with pytest.raises(
+        preflight.UnsupportedBabregen,
+        match=r"0\.30\.0 .* need an intent item. .* >=0\.31\.0",
     ):
         preflight.require_babregen()
