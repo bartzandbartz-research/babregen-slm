@@ -9,6 +9,8 @@
     babregen-slm [--root DIR] diagnose [FILE] [--mock-model]
     babregen-slm [--root DIR] suggest UNIT [--count N] [--write] [--mock-model]
     babregen-slm export-otel RUN [-o FILE] [--endpoint URL] [--remote]
+    babregen-slm [--root DIR] live TRACES [--messages] [--values] [--model NAME] [--write]\
+        [--mock-model]
 
 ``start`` is the one command for the graphical interface: it checks the tools and the
 project, prepares the environment, asks for the approval of the agents on the terminal and
@@ -16,6 +18,9 @@ serves the pages of a study on this machine. ``ask`` and ``diagnose`` are the co
 terminal. ``suggest`` asks the local model for intent items of one unit and, with
 ``--write``, lets babregen write each as a suggestion record, which is no part of the
 regeneration bundle. ``export-otel`` writes the events of a run as an OpenTelemetry trace.
+``live`` reads the spans of a consumer of the project (OTLP JSON Lines) and, with
+``--write``, lets babregen write an evidence record for each signal that the model does
+not find promised by an intent item. It is a prototype of the study of the live layer.
 No command runs a step of a study; the interface does that by a button, and
 babregen does it in a terminal. A problem of the input is printed as
 ``babregen-slm: <message>`` with exit code 2, never as a traceback.
@@ -32,6 +37,7 @@ from babregen._tools import ConfigurationError, ExternalToolError
 from babregen.spec import SpecError, find_repo_root, load_spec, resolve_unit
 
 from babregen_slm import __version__
+from babregen_slm.live import choose_intent, read_spans, signals_of, statement_of
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NonLocalEndpointError
 from babregen_slm.otel import export_file, post_trace
 from babregen_slm.preflight import UnsupportedBabregen, require_babregen
@@ -158,6 +164,66 @@ def _suggest(args: argparse.Namespace) -> int:
         print(
             "\nnothing is written: --write lets babregen write the suggestion records"
         )
+    return 0
+
+
+def _live(args: argparse.Namespace) -> int:
+    from babregen.write import add_evidence
+
+    project, pages = _project(args)
+    spec = load_spec(project.root)
+    units = {name: unit.public for name, unit in spec.units.items()}
+    got = signals_of(
+        read_spans(Path(args.traces)), units, messages=args.messages, values=args.values
+    )
+    print(
+        f"{len(got.found)} signals, {got.quiet} spans without an exception, "
+        f"{got.foreign} spans of no unit"
+    )
+    planned, endpoint, _ = pages.local_model(project)
+    model = args.model or planned or ("mock-model" if args.mock_model else "")
+    client = LmStudioClient(endpoint, mock=args.mock_model)
+    written = 0
+    for number, signal in enumerate(got.found, 1):
+        unit = spec.units[signal.unit]
+        choice = choose_intent(
+            client, model, signal, [(item.id, item.invariant) for item in unit.intent]
+        )
+        print(f"\n[{number}] {signal.key} {signal.unit}: {statement_of(signal)}")
+        print(f"    intent: {choice.intent or 'none'}, verdict: {choice.verdict}")
+        if not choice.intent:
+            print("    left out: an evidence record needs an intent item")
+            continue
+        if choice.verdict == "conforms":
+            print("    left out: the intent item promises this outcome")
+            continue
+        if not signal.exception_type and choice.verdict != "violates":
+            print("    left out: a call that returned is written only as a violation")
+            continue
+        if any(
+            signal.key in seen.origin and seen.status == "observed"
+            for seen in spec.evidence.values()
+        ):
+            print("    left out: an observed evidence record has this signal")
+            continue
+        if args.write:
+            done = add_evidence(
+                load_spec(project.root),
+                signal.unit,
+                choice.intent,
+                origin=f"OpenTelemetry spans of a consumer, signal {signal.key}; the "
+                f"intent item and the verdict {choice.verdict} by {choice.origin}",
+                statement=statement_of(signal),
+            )
+            written += 1
+            print(f"    wrote {done.path.relative_to(project.root).as_posix()}")
+    if args.write:
+        print(
+            f"\n{written} evidence records written. Each is an observation: promote "
+            "or dismiss it in the record"
+        )
+    else:
+        print("\nnothing is written: --write lets babregen write the evidence records")
     return 0
 
 
@@ -295,6 +361,43 @@ def build_parser() -> argparse.ArgumentParser:
     )
     model(suggest)
     suggest.set_defaults(handler=_suggest)
+
+    live = sub.add_parser(
+        "live",
+        help="read the spans of a consumer as observations about intent items "
+        "(prototype)",
+        description="Read a file of OpenTelemetry spans (OTLP JSON Lines) that a "
+        "consumer of the project wrote. A span belongs to a unit by its attribute "
+        "code.function.name. The spans that ended with an exception are grouped into "
+        "signals, and the local model is asked which intent item each signal is about. "
+        "With --write babregen writes an evidence record for a signal that an intent "
+        "item does not promise. An evidence record is no part of the regeneration "
+        "bundle.",
+    )
+    live.add_argument("traces", metavar="TRACES", help="a file of OTLP JSON Lines")
+    live.add_argument(
+        "--messages",
+        action="store_true",
+        help="keep the message of the first exception of a signal: it reaches the "
+        "model and the record, and it may hold a value of the consumer",
+    )
+    live.add_argument(
+        "--values",
+        action="store_true",
+        help="keep the other attributes of the spans, for example an argument and a "
+        "result that the consumer recorded, and read the spans that returned as well: "
+        "they reach the model and the record",
+    )
+    live.add_argument(
+        "--model", metavar="NAME", help="the model to ask instead of that of the plan"
+    )
+    live.add_argument(
+        "--write",
+        action="store_true",
+        help="let babregen write the evidence records below regen/evidence/",
+    )
+    model(live)
+    live.set_defaults(handler=_live)
 
     export = sub.add_parser(
         "export-otel",
