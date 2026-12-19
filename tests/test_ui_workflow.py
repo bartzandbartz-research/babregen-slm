@@ -340,7 +340,9 @@ def _tutorial_calls() -> list[tuple[str, list[str]]]:
     commands = set(cli.build_parser()._subparsers._group_actions[0].choices)
     text = tutorial()
     calls: list[tuple[str, list[str]]] = []
-    for token in re.findall(r'"((?:--)?[a-z][a-z-]*)"', text):
+    # A quoted part of a path (``root / "runs" / name``) is no command: babregen 0.30.0 has
+    # the command ``runs``, and the tutorial names the directory of that name.
+    for token in re.findall(r'(?<!/ )"((?:--)?[a-z][a-z-]*)"', text):
         if calls and (calls[-1][0], token) in KINDS and not calls[-1][1]:
             calls[-1] = (KINDS[calls[-1][0], token], [])
         elif token in commands:
