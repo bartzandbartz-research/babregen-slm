@@ -112,7 +112,7 @@ The command changes the machine only after a `y` that a person types on a termin
 up to three questions.
 
 - With `--example` it shows two commands and asks `Run them? [y/N]`. The first is
-  `git clone --branch babregen-v0.31.0` of the examples repository, where the tag is the
+  `git clone --branch babregen-v0.32.0` of the examples repository, where the tag is the
   version of the installed babregen. The second is `uv sync` in `mathregen`.
 - If the project has `pyproject.toml` or `uv.lock` and no `.venv/bin/python`, it shows
   `uv sync` and asks `Run it now? [y/N]`. Without that environment babregen would score

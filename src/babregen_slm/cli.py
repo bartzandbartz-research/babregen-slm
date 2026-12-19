@@ -231,8 +231,9 @@ def _live(args: argparse.Namespace) -> int:
             print(f"    wrote {done.path.relative_to(project.root).as_posix()}")
     if args.write:
         print(
-            f"\n{written} evidence records written. Each is an observation: promote "
-            "or dismiss it in the record"
+            f"\n{written} evidence records written. Each is an observation: a person "
+            "promotes or dismisses it. From babregen 0.32.0 on the commands are "
+            "babregen observe promote and babregen observe dismiss"
         )
     else:
         print("\nnothing is written: --write lets babregen write the evidence records")

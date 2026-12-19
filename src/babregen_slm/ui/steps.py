@@ -320,7 +320,8 @@ ABOUT: dict[str, str] = {
     "add-evidence": "Writes an evidence record below regen/evidence/: one observation about "
     "an intent item of a unit, something that a running system or a user showed. An "
     "observation is no part of the regeneration bundle and changes no verdict. A person "
-    "promotes or dismisses it later in the record.",
+    "promotes or dismisses it later. From babregen 0.32.0 on the commands are babregen "
+    "observe promote and babregen observe dismiss.",
 }
 """What each step does, in one or two sentences, for the head of its form."""
 

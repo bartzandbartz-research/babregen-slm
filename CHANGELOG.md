@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-19
+
+### Fixed
+- Three texts told a person to promote or dismiss an observation "in the record": the last line of `babregen-slm live --write`, the head of the step "Add an observation", and the section "live" of the reference page. babregen 0.32.0 reports a record that was settled by hand without the key `settled` as `PROV16`. The texts now name the commands `babregen observe promote` and `babregen observe dismiss` of babregen 0.32.0.
+
+### Changed
+- The two tutorials name the current releases. They are for babregen 0.32.0 and babregen-slm 0.14.1, clone the examples at the tag `babregen-v0.32.0`, and their start scripts check the checkouts against `v0.32.0` and `v0.14.1`. The pages were not walked again.
+- The coach answers from the pages of babregen 0.32.0, which hold the command `babregen observe` (`src/babregen_slm/data/corpus.json`).
+- The test suite passes with babregen 0.32.0. The lower bound stays babregen 0.31.0, because the package calls nothing that is newer.
+
 ## [0.14.0] - 2026-12-19
 
 ### Added
