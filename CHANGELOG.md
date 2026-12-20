@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-12-20
+
+### Changed
+- The two tutorials name the current releases. They are for babregen 0.34.0 and babregen-slm 0.14.3, clone the examples at the tag `babregen-v0.34.0`, and their checks of the installed sources compare with the tags `v0.34.0` and `v0.14.3`.
+- The coach answers from the pages of babregen 0.34.0, in which a slow unit that depends on a faster one is a warning (`PACE04`) and no longer an error (`src/babregen_slm/data/corpus.json`).
+- The test suite passes with babregen 0.34.0. The lower bound stays babregen 0.31.0, because the package calls nothing that is newer.
+
 ## [0.14.2] - 2026-12-20
 
 ### Added
