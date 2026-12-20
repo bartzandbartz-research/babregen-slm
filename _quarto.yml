@@ -12,6 +12,9 @@ project:
   render:
     - "index.qmd"
     - "docs/*.qmd"
+  # The entry for BibTeX, offered for download by docs/cite.qmd.
+  resources:
+    - "CITATION.bib"
   pre-render: python3 docs/pre-render.py
 
 execute:
@@ -60,6 +63,8 @@ website:
         file: docs/architecture.qmd
       - text: "Hosting and publishing"
         file: docs/releasing.qmd
+      - text: "How to cite"
+        file: docs/cite.qmd
   page-footer:
     left: "babregen-slm v{{< var version >}} · one runtime dependency: babregen (AGPL-3.0-or-later)"
     right: "The interface and the coach of [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/)"

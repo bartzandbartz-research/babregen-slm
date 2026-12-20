@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use babregen-slm, cite the article that is given as the preferred citation."
+type: software
+title: "babregen-slm"
+abstract: "The graphical interface of babregen, with a small local language model as coach"
+authors:
+  - family-names: "Bartz-Beielstein"
+    given-names: "Thomas"
+license: AGPL-3.0-or-later
+repository-code: "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
+url: "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
+preferred-citation:
+  type: generic
+  title: "Regenerative Coding: Deleting Code Without Losing Knowledge? A Case Study with babregen and Local Small Language Models"
+  authors:
+    - family-names: "Bartz-Beielstein"
+      given-names: "Thomas"
+    - family-names: "Klimm"
+      given-names: "Marcel Samuel"
+    - family-names: "Hinterleitner"
+      given-names: "Alexander"
+  year: 2026
+  doi: "10.48550/arXiv.2610.17197"
+  url: "https://arxiv.org/abs/2610.17197"
+  identifiers:
+    - type: other
+      value: "arXiv:2610.17197"
+      description: "The arXiv identifier of the article"
+  notes: "arXiv preprint, primary class cs.SE"

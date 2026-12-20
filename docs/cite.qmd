@@ -1,0 +1,22 @@
+---
+title: "How to cite"
+subtitle: "The article to cite for babregen-slm, with its entry for BibTeX"
+---
+
+A publication that uses babregen-slm cites the article that introduces the tool:
+
+> Bartz-Beielstein, T., Klimm, M. S., and Hinterleitner, A. (2026). Regenerative Coding: Deleting Code Without Losing Knowledge? A Case Study with babregen and Local Small Language Models. arXiv:2610.17197. <https://doi.org/10.48550/arXiv.2610.17197>
+
+## BibTeX {#sec-bibtex}
+
+The button in the upper right corner of the listing copies the entry.
+[Download CITATION.bib](../CITATION.bib){download="CITATION.bib"} saves it as a file.
+
+```bibtex
+{{< include /CITATION.bib >}}
+```
+
+The file `CITATION.bib` in the root of the [repository](https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm) is the source of this
+listing. `CITATION.cff` beside it holds the same reference in the
+[Citation File Format](https://citation-file-format.github.io/), which Zenodo and Zotero
+read.

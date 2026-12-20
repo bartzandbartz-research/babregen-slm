@@ -23,6 +23,7 @@ EXPECTED_PAGES: tuple[str, ...] = (
     "docs/reference.html",
     "docs/architecture.html",
     "docs/releasing.html",
+    "docs/cite.html",
 )
 
 

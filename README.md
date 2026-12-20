@@ -52,7 +52,7 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.32.0` for babregen 0.32.0, and
+of babregen at the tag of the installed version, `babregen-v0.33.1` for babregen 0.33.1, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
@@ -94,8 +94,34 @@ The Quarto site is built from `index.qmd` and `docs/*.qmd`: getting started
 (`docs/getting-started.qmd`), the tutorial (`docs/tutorial.qmd`), the study of an own
 project (`docs/study.qmd`), the reference of the interface (`docs/interface.qmd`), the coach
 (`docs/coach.qmd`), the reference of the command line (`docs/reference.qmd`), the
-architecture (`docs/architecture.qmd`), and hosting (`docs/releasing.qmd`). The target address is
+architecture (`docs/architecture.qmd`), hosting (`docs/releasing.qmd`), and how to cite
+(`docs/cite.qmd`). The target address is
 <https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/>.
+
+## How to cite
+
+A publication that uses babregen-slm cites the article that introduces the tool:
+
+> Bartz-Beielstein, T., Klimm, M. S., and Hinterleitner, A. (2026). Regenerative Coding: Deleting Code Without Losing Knowledge? A Case Study with babregen and Local Small Language Models. arXiv:2610.17197. <https://doi.org/10.48550/arXiv.2610.17197>
+
+The entry for BibTeX is the file
+[CITATION.bib](https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/raw/main/CITATION.bib?inline=false) of the repository, to copy or to download:
+
+```bibtex
+@misc{bart26x,
+  author        = {Bartz-Beielstein, Thomas and Klimm, Marcel Samuel and Hinterleitner, Alexander},
+  title         = {Regenerative Coding: Deleting Code Without Losing Knowledge? {A} Case Study with {babregen} and Local Small Language Models},
+  year          = {2026},
+  eprint        = {2610.17197},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SE},
+  doi           = {10.48550/arXiv.2610.17197},
+  url           = {https://arxiv.org/abs/2610.17197}
+}
+```
+
+[How to cite](https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/docs/cite.html) of the documentation shows the same entry;
+`CITATION.cff` holds it in the Citation File Format.
 
 ## Development
 

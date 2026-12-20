@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-20
+
+### Added
+- A section "How to cite" in `README.md`, which the repository and PyPI show, and a page "How to cite" of the site (`docs/cite.qmd`). Both give the article arXiv:2610.17197 and its entry for BibTeX. The entry is the file `CITATION.bib`, which the page includes and offers for download. `CITATION.cff` holds the same reference in the Citation File Format, and the project URLs name the article as "Citation". A test keeps the four places the same (`tests/test_citation.py`).
+
+### Changed
+- The two tutorials name the current releases. They are for babregen 0.33.1 and babregen-slm 0.14.2, clone the examples at the tag `babregen-v0.33.1`, and their start scripts check the checkouts against `v0.33.1` and `v0.14.2`. The pages were not walked again.
+- The coach answers from the pages of babregen 0.33.1, which hold the JSON documents of a gate and a coding and the sections "How to cite" of both packages (`src/babregen_slm/data/corpus.json`).
+- The test suite passes with babregen 0.33.1. The lower bound stays babregen 0.31.0, because the package calls nothing that is newer.
+
 ## [0.14.1] - 2026-12-19
 
 ### Fixed

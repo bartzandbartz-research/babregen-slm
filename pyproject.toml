@@ -1,6 +1,6 @@
 [project]
 name = "babregen-slm"
-version = "0.14.1"
+version = "0.14.2"
 description = "The graphical interface of babregen, with a small local language model as coach"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -40,6 +40,7 @@ Homepage = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
 Repository = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
 Documentation = "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
 Changelog = "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/blob/main/CHANGELOG.md"
+Citation = "https://arxiv.org/abs/2610.17197"
 
 [project.scripts]
 babregen-slm = "babregen_slm.cli:main"

@@ -61,3 +61,4 @@ and which commit and push it ends with.
 - [Architecture](docs/architecture.qmd): the modules, what is called from babregen, the
   rules of the server, and the tests.
 - [Hosting and publishing](docs/releasing.qmd): how this site is built and uploaded.
+- [How to cite](docs/cite.qmd): the article to cite, with its entry for BibTeX.
