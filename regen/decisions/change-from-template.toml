@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = "A change after the runs that the project holds as a patch is made by the press"
+date = 2026-12-20
+status = "active"
+driver = """
+The part Change left the change itself to a terminal: for the three changes of mathregen a
+person typed three listings of the tutorial of babregen and loaded the page again after each.
+The maintainer asked on 2026-12-20 that the fifth research question can be answered from the
+browser, with usability as the first criterion."""
+decision = """
+A project may hold a change of its plan as a patch, templates/study/changes/<name>.patch, which
+is the output of git diff in the project. The press of the part Change applies the patch,
+commits the files that it names and nothing else, and goes on as after a commit of a person. It
+goes on with every later change that has a patch. The patch must be tracked and as it is
+committed, name only files below the project outside the study directory and outside templates/,
+move and copy no file, and apply to the files as they are. Otherwise, and without a patch, the
+change is the person's, as the record change-part says. This narrows the sentence of change-part
+that the interface writes no record of the project: it writes what a committed file of the
+project says, and no text of its own. If the commit fails, the patch is taken back."""
+approved_by = "the maintainer chose this option on 2026-12-20, in the session that built it"
+evidence = ["file:regen/decisions/change-part.toml", "file:src/babregen_slm/ui/changes.py"]
+
+[[alternatives]]
+option = "A press that only commits what the person edited"
+rejected_because = """
+The person still edits the records by hand, so the three changes of the example need an editor
+and three reloads."""
+
+[[alternatives]]
+option = "The patch as text in the plan"
+rejected_because = """
+The record change-part rejected it: the plan would hold text that becomes a record. A file of
+the project is reviewed and committed as every other file, and the plan format of babregen stays
+as it is."""
+
+[[alternatives]]
+option = "The files of a change as whole copies"
+rejected_because = """
+A copy replaces a file whatever it holds. A patch is refused if the file is not the one that it
+was written for."""

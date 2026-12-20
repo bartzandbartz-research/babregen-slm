@@ -3,16 +3,22 @@
 
 summary = """
 The changes after the runs of a study: which change of the plan is open, whose the next step
-is, and the two steps that the part Change runs itself, the question to babregen stale and the
-regeneration of a unit that it names."""
+is, and the three steps that the part Change runs itself: a change that the project holds as a
+patch, the question to babregen stale, and the regeneration of a unit that it names."""
 pace = "medium"
 public = [
     "CHANGES",
+    "PATCHES",
     "STALE_FILE",
     "ChangeState",
+    "apply_message",
+    "apply_work",
     "change_state",
     "machine_changes",
     "message",
+    "patch_files",
+    "patch_of",
+    "patch_problem",
     "plan_regeneration",
     "report_changes",
     "seed_of",
@@ -56,7 +62,8 @@ decisions = ["change-part"]
 id = "UICHG-2"
 scope = "change_state"
 invariant = """
-The interface never makes a change. A change is the person's until a commit follows the last
+The interface makes a change only from a patch of the project (UICHG-8) and writes no text
+of its own into a record. Without such a patch a change is the person's until a commit follows the last
 commit of the report or of a change and no file outside the study directory is new or changed
 without a commit. Until then the page offers no press and writes nothing."""
 reason = """
@@ -66,8 +73,9 @@ would name a base commit that does not hold the change."""
 evaluations = [
     "test_a_planned_change_is_the_persons_until_a_commit_follows_the_report",
     "test_a_file_that_is_not_committed_keeps_the_change_with_the_person",
+    "test_a_plan_without_patches_is_as_before",
 ]
-decisions = ["change-part"]
+decisions = ["change-part", "change-from-template"]
 
 [[intent]]
 id = "UICHG-3"
@@ -151,6 +159,29 @@ evaluations = [
     "test_while_a_step_of_a_change_runs_the_part_is_change_and_offers_no_press",
 ]
 decisions = ["change-part"]
+
+[[intent]]
+id = "UICHG-8"
+scope = "change_state, apply_work, apply_message, patch_of, patch_files, patch_problem"
+invariant = """
+A change that the project holds as templates/study/changes/<name>.patch is made by the press:
+the patch is applied, the files that it names are committed and nothing else, with the message
+of the table of the parts, and the press goes on with the question to babregen stale and with
+every later change that has a patch. The patch is refused, with one sentence that says why, if
+it is not tracked, differs from its committed state, cannot be read, names no file, moves or
+copies a file, names a file outside the project, in the study directory or below templates/, or
+does not apply to the files as they are. A refused patch changes no file and makes no commit,
+and the change is then the person's."""
+reason = """
+With the patches of the example the fifth research question needs one press and no terminal. A
+patch that was edited after the runs, or one that reaches into the study directory, would let a
+press change what the study measured."""
+evaluations = [
+    "test_a_change_with_a_patch_is_made_by_the_press",
+    "test_the_press_goes_on_with_every_change_that_has_a_patch",
+    "test_a_patch_that_is_refused_leaves_the_change_with_the_person",
+]
+decisions = ["change-from-template"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/state.py"

@@ -52,7 +52,8 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.34.0` for babregen 0.34.0, and
+of babregen at the tag of the installed version, `babregen-v0.34.0` for babregen 0.34.0, or the newest state of the examples for that version,
+`babregen-v0.34.0-1`, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
@@ -60,7 +61,8 @@ project.
 
 The setup page shows what the interface found and freezes the study by presses. The page
 "Study" then shows eight parts: Prepare, Calibrate, Run, Reproduce, Gate, Coding, Report, and Change.
-The part Change exists only if the plan names changes after the runs.
+The part Change exists only if the plan names changes after the runs. A change that the
+project holds as a patch, `templates/study/changes/<name>.patch`, is made by the press.
 One press does a part. The sentence beside the press names what it runs and which commit
 and push it ends with. The rating of the gate and the answers of the coding are the steps of
 the person.

@@ -86,7 +86,7 @@ kind = "code"
 [[consumers]]
 ref = "src/babregen_slm/ui/changes.py"
 kind = "code"
-note = "the words of the steps stale, runs and commit of the part Change"
+note = "the words of the steps apply, stale, runs and commit of the part Change"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/chain.py"

@@ -292,6 +292,33 @@ def test_the_sync_runs_as_an_argument_list_with_the_tool_on_the_path(
 # -- 3. the examples
 
 
+REAL_TAG = start_module.example_tag
+
+
+@pytest.fixture(autouse=True)
+def no_remote(monkeypatch):
+    """No test asks the repository of the examples: the tag is the one of the release."""
+    monkeypatch.setattr(start_module, "example_tag", lambda v: f"babregen-v{v}")
+
+
+def test_the_newest_revision_of_the_examples_of_a_release_is_taken(
+    tmp_path, monkeypatch
+):
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    git(remote, "init", "-q")
+    git(remote, "commit", "-q", "--allow-empty", "-m", "first")
+    monkeypatch.setattr(start_module, "EXAMPLES_URL", str(remote))
+    assert REAL_TAG("1.2.3") == "babregen-v1.2.3"
+    for tag in ("babregen-v1.2.3", "babregen-v1.2.3-1", "babregen-v1.2.3-10"):
+        git(remote, "tag", tag)
+    git(remote, "tag", "babregen-v1.2.30-4")  # another release
+    assert REAL_TAG("1.2.3") == "babregen-v1.2.3-10"
+    assert REAL_TAG("9.9.9") == "babregen-v9.9.9"
+    monkeypatch.setattr(start_module, "EXAMPLES_URL", str(tmp_path / "nothing"))
+    assert REAL_TAG("1.2.3") == "babregen-v1.2.3"
+
+
 def fake_clone(argv, cwd):
     if argv[0] == "git":
         target = Path(argv[-1])

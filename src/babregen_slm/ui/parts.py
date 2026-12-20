@@ -435,6 +435,18 @@ PARTS = (
         "Change",
         (
             Step(
+                "apply",
+                "make the change from its patch and commit it",
+                (
+                    ("git", "apply", "templates/study/changes/{change}.patch"),
+                    *_commit(
+                        "study: the change {change}, from "
+                        "templates/study/changes/{change}.patch"
+                    ),
+                ),
+                "git",
+            ),
+            Step(
                 "stale",
                 "store what babregen stale names after the change",
                 (("babregen", "stale", "--order", "--format", "json"),),
@@ -493,6 +505,19 @@ PARTS = (
         "it.",
         goes_on=(
             (
+                ("apply",),
+                (
+                    "makes the change {change} ({position} of {total}) from its patch "
+                    "templates/study/changes/{change}.patch and commits it. It then "
+                    "stores what babregen stale names in "
+                    "{study}/change/{change}/stale.json, regenerates every unit that it "
+                    "names once with seed {seed}, commits the folder of the change on "
+                    "{branch} and pushes to {upstream}. It goes on with every later "
+                    "change that has a patch and stops where a change is yours. After "
+                    "the last change it writes the report again and commits it."
+                ),
+            ),
+            (
                 ("runs", "home", "commit", "push"),
                 (
                     "goes on with the change {change} ({position} of {total}): it "
@@ -510,6 +535,7 @@ PARTS = (
                 ),
             ),
         ),
+        fresh=2,  # a change begins with its patch, or with the question to babregen stale
     ),
 )
 """The parts of a study in order. The freeze comes before the first and is done on the setup

@@ -192,6 +192,31 @@ def _environment(console: Console, root: Path) -> None:
     console.out("ok environment: uv sync done")
 
 
+def example_tag(version: str) -> str:
+    """The tag of the examples for babregen `version`.
+
+    The tag of a release is ``babregen-v<version>``. If the examples change for the same
+    release of babregen, the new state has the tag ``babregen-v<version>-<n>``, counted
+    from 1. The newest such tag is taken, and the tag of the release if the repository
+    has none or cannot be asked. Nothing is fetched: git lists the tags of the remote.
+    """
+    plain = f"babregen-v{version}"
+    try:
+        done = subprocess.run(
+            ["git", "ls-remote", "--tags", "--refs", "--", EXAMPLES_URL, f"{plain}-*"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+            check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return plain
+    found = [
+        int(m.group(1))
+        for line in done.stdout.splitlines()
+        if (m := re.search(rf"refs/tags/{re.escape(plain)}-(\d+)$", line))
+    ]
+    return f"{plain}-{max(found)}" if done.returncode == 0 and found else plain
+
+
 def _example(console: Console, target: Path) -> Path:
     """Fetch the examples of the installed babregen; return the root of the project.
 
@@ -212,7 +237,7 @@ def _example(console: Console, target: Path) -> Path:
             "`babregen-slm --root DIR start`."
         )
     project = target / EXAMPLE_PROJECT
-    tag = f"babregen-v{version}"
+    tag = example_tag(version)
     clone = ["git", "clone", "--branch", tag, "--", EXAMPLES_URL, str(target)]
     console.out(f"The examples of babregen {version} are fetched with:")
     _confirm_commands(

@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-20
+
+### Added
+- The part Change makes a change that the project holds as a patch, `templates/study/changes/<name>.patch`, where the name is the one of the entry `[[plan.changes]]`. The press applies the patch, commits the files that it names and nothing else, and goes on with `babregen stale`, the regenerations and the commit of the folder. It goes on with every later change that has a patch, so the three changes of mathregen and the report after them need one press and no terminal. The page shows the patch, folded, before the press.
+- A patch is not applied if it is not committed, differs from its committed state, cannot be read, moves or copies a file, names a file in the study directory, below `templates/` or outside the project, or does not apply to the files as they are. The page says why in one sentence, and the change is then the person's, as before. A commit that fails takes the patch back.
+- `babregen-slm start --example` takes the newest state of the examples for the installed babregen: the tag `babregen-v<version>-<n>` with the highest number, and `babregen-v<version>` if the examples have none or cannot be asked. For babregen 0.34.0 this is `babregen-v0.34.0-1`, which holds the three patches of mathregen.
+- The decision record `change-from-template` and the intent item UICHG-8 of the unit `ui.changes`. The record narrows `change-part`: the interface writes into the records what a committed patch of the project says, and no text of its own.
+
+### Changed
+- A project without patches is as before: a change is made and committed in a terminal.
+- The two tutorials name babregen-slm 0.15.0 and the tag `babregen-v0.34.0-1` of the examples. The walk of the part Change with the patches and a model is not on record yet: the tutorial says what was checked.
+
 ## [0.14.3] - 2026-12-20
 
 ### Changed

@@ -245,6 +245,38 @@ stale = ["mathregen.fibonacci"]
 With such entries the study is not finished after the part Report. The page "Study"
 offers the part Change, which takes the changes in the order of the plan.
 
+A change can be made by the press. Write it as a patch before the freeze: make the change
+in the project, store what `git diff` prints, and take the change back.
+
+```bash
+cd my-project
+git status --short                  # must print nothing
+# edit the records, then:
+git add -N .
+git diff --relative > /tmp/2-unit.patch
+git apply -R /tmp/2-unit.patch
+git reset -q
+mkdir -p templates/study/changes
+mv /tmp/2-unit.patch templates/study/changes/2-unit.patch
+git add templates/study/changes/2-unit.patch
+git commit -m "study: the patch of the change 2-unit"
+```
+
+The name of the file is the name of the change in the plan. `git add -N .` lets
+`git diff` show a file that is new. `git apply -R` takes the change back, so that the
+project is frozen without it. If the project is a folder of a larger repository, add
+`--directory=FOLDER/` to that line. The press
+"Change" then applies the patch, commits the files that it names, and goes on with step 3
+below and with every later change that has a patch. It does not apply a patch that
+
+- is not committed, or differs from its committed state,
+- names a file in the study directory, below `templates/`, or outside the project,
+- moves or copies a file,
+- does not apply to the files as they are.
+
+The page then says why in one sentence, and the change is yours, as a change without a
+patch is:
+
 1. The page says "Next: make the change" with the name of the change and the units that
    the plan expects. The change is yours. The interface writes no record of the project,
    because only the protocol record says what a change is. Make it and commit it in a
@@ -256,8 +288,8 @@ offers the part Change, which takes the changes in the order of the plan.
    `regen/runs/study/change/<name>/stale.json`. It regenerates every unit that the file
    names once, with the generator, the protocol record and the attempts of the plan and
    the first seed of the plan, into `regen/runs/study/change/<name>/<unit>/`. It commits
-   the folder of the change and pushes if the branch has an upstream. Then it stops,
-   because the next change is yours.
+   the folder of the change and pushes if the branch has an upstream. Then it stops if
+   the next change is yours, and goes on if the next change has a patch.
 4. After the last change the same press writes the report again, commits the report files,
    and pushes. The page then says "Done: the study is finished".
 

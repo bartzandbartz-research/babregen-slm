@@ -220,7 +220,7 @@ need reads "not needed".
 | Gate | prepare the gate, commit the seal, push the seal, and build the blind page |
 | Coding | start the coding and build the page of the own answers. Then let the proposing agent write the proposals, let the checking agent review them, check every quotation, and build the page of the final answers. |
 | Report | write the report with its figures, commit the report, and push the commit |
-| Change | store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit. After the last change write the report again, commit it, and push the commit. |
+| Change | make the change from its patch and commit it, if the project holds one; store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit. After the last change write the report again, commit it, and push the commit. |
 
 : The parts of a study and their steps. {#tbl-ui-parts}
 

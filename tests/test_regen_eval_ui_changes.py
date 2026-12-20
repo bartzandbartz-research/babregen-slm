@@ -420,3 +420,126 @@ def test_while_a_step_of_a_change_runs_the_part_is_change_and_offers_no_press(su
     found = state.study_state(Project.open(sub), job)
     assert found is not None and found.part == parts.CHANGE
     assert (found.step, found.action.state, found.finished) == ("", "running", False)
+
+
+PATCH = """\
+diff --git a/regen/note.md b/regen/note.md
+new file mode 100644
+--- /dev/null
++++ b/regen/note.md
+@@ -0,0 +1 @@
++a change of the records
+"""
+
+STALE_PATCH = """\
+diff --git a/regen/note.md b/regen/note.md
+--- a/regen/note.md
++++ b/regen/note.md
+@@ -1 +1 @@
+-a line that the file does not hold
++a change of the records
+"""
+
+
+def patch(sub, name: str = "1-outside", text: str = PATCH, track: bool = True) -> str:
+    """The patch of the change `name` in the project, committed with `track`. A commit of
+    a patch does not follow the report in the fixtures: the report is committed again.
+    """
+    rel = f"{changes.PATCHES}/{name}.patch"
+    (sub / changes.PATCHES).mkdir(parents=True, exist_ok=True)
+    (sub / rel).write_text(text)
+    if track:
+        git(sub, "add", rel)
+        (sub / STUDY / "REPORT.md").write_text(f"# report with {name}\n")
+        git(sub, "add", f"{STUDY}/REPORT.md")
+        git(sub, "commit", "-q", "-m", "docs(study): write the report of the study")
+    return rel
+
+
+def test_a_change_with_a_patch_is_made_by_the_press(sub):
+    reported(sub, OUTSIDE, OF_UNIT)
+    rel = patch(sub)
+    found = now(sub)
+    assert found.step == "apply" and found.change is not None
+    assert found.change.files == ("regen/note.md",)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+        said = text_of(body.split('<div class="lead', 1)[1].split("</form>", 1)[0])
+        assert "Next: Change" in said and rel in said
+        assert "<summary>The patch " in body and "+a change of the records" in body
+        press(web, body)
+        jobs = [(j.kind, j.exit_class) for j in reversed(server.app.store.all())]
+        after = text_of(web.get("/study").body.split("<main>")[1])
+    assert jobs == [("change-apply", "ok"), ("change-stale", "ok"), ("commit", "ok")]
+    assert (sub / "regen" / "note.md").read_text() == "a change of the records\n"
+    assert git(sub, "status", "--porcelain") == ""
+    subjects = git(sub, "log", "-2", "--format=%s").splitlines()
+    assert subjects == [
+        changes.message("1-outside"),
+        changes.apply_message("1-outside"),
+    ]
+    assert git(sub, "show", "--name-only", "--format=", "HEAD~1").split() == [
+        "demo/regen/note.md"
+    ]
+    assert (sub / STUDY / changes.CHANGES / "1-outside" / changes.STALE_FILE).is_file()
+    assert "make the change 2-unit and commit it (2 of 2)" in after  # it has no patch
+
+
+def test_the_press_goes_on_with_every_change_that_has_a_patch(sub):
+    reported(sub, OUTSIDE, studyplan.Change("3-other"))
+    patch(sub)
+    patch(sub, "3-other", PATCH.replace("note.md", "other.md"))
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        press(web, web.get("/study").body)
+        kinds = [j.kind for j in reversed(server.app.store.all())]
+    assert kinds[:6] == [
+        "change-apply", "change-stale", "commit",
+        "change-apply", "change-stale", "commit",
+    ]  # fmt: skip
+    assert (sub / "regen" / "other.md").is_file()
+    for name in ("1-outside", "3-other"):
+        assert (sub / STUDY / changes.CHANGES / name / changes.STALE_FILE).is_file()
+
+
+@pytest.mark.parametrize(
+    ("text", "track", "edited", "word"),
+    [
+        (PATCH, False, False, "is not committed"),
+        (PATCH, True, True, "differs from its committed state"),
+        (STALE_PATCH, True, False, "does not apply"),
+        (PATCH.replace("regen/note.md", f"{STUDY}/x.md"), True, False, "study directory"),
+        (PATCH.replace("regen/note.md", "templates/x.md"), True, False, "templates"),
+        (PATCH.replace("regen/note.md", "../x.md"), True, False, "below the project"),
+        ("no patch\n", True, False, "cannot be read as a patch"),
+    ],
+)  # fmt: skip
+def test_a_patch_that_is_refused_leaves_the_change_with_the_person(
+    sub, text, track, edited, word
+):
+    reported(sub, OUTSIDE)
+    rel = patch(sub, text=text, track=track)
+    if edited:
+        (sub / rel).write_text(PATCH.replace("a change", "another change"))
+    problem = changes.patch_problem(sub, STUDY, "1-outside")
+    assert word in problem
+    if track and not edited:  # a file that waits for a commit is named first otherwise
+        found = now(sub).change
+        assert found is not None and found.step == "edit"
+        assert word in found.action.text
+        assert "The change 1-outside is yours" in found.action.text
+    head = git(sub, "rev-parse", "HEAD")
+    done = changes.apply_work(sub, STUDY, OUTSIDE)[1]()
+    assert done.exit_class == "failed"
+    assert git(sub, "rev-parse", "HEAD") == head
+    assert not (sub / "regen" / "note.md").exists()
+
+
+def test_a_plan_without_patches_is_as_before(sub):
+    reported(sub, OUTSIDE)
+    assert changes.patch_of(sub, "1-outside") == ""
+    assert now(sub).change.step == "edit"
+    assert "from its patch" not in now(sub).change.action.text

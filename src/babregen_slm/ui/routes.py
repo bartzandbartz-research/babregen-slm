@@ -496,6 +496,7 @@ seal, its push and the build of the blind page. The rating that follows is the p
 
 
 CHANGE_KINDS = {
+    "apply": "change-apply",
     "stale": "change-stale",
     "runs": "change-run",
     "home": "change-home",
@@ -716,6 +717,21 @@ def _report_commit_step(app: App, st: state.StudyState) -> chain.Step:
     return _inprocess(
         app, st, key, "commit", "Commit the report", {"study": study},
         lambda: commit.run_commit(root, made, digest),
+    )  # fmt: skip
+
+
+def _change_apply_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
+    """The change that is open is made from its patch: the patch is applied and the files
+    that it names are committed."""
+    now, plan = st.change, st.ui.plan
+    assert now is not None and plan is not None
+    change = next(c for c in plan.changes if c.name == now.name)
+    inputs, work = changes.apply_work(
+        app.project.root, st.ui.study_dir, change, app.project.prefix
+    )
+    return _inprocess(
+        app, st, "apply", "change-apply",
+        f"Make the change {change.name} from its patch", inputs, work,
     )  # fmt: skip
 
 
@@ -995,6 +1011,7 @@ def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
         return {
             "push": _push_step,
             "report-commit": _report_commit_step,
+            "change-apply": _change_apply_step,
             "change-stale": _change_stale_step,
             "change-run": _change_run_step,
             "change-home": _change_home_step,
@@ -1234,7 +1251,8 @@ def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
     root = request.app.project.root
     fields: dict[str, object] = {**st.words, "tests": _tests_words(root)}
     key = ""
-    if began:
+    # a change that the press makes from its patch is said as such from the first press on
+    if began or (st.part == parts.CHANGE and st.step == "apply"):
         key = "aborted" if st.action.state == "aborted" else st.step
         if st.part == parts.GATE:
             mine = _gate_dir(st)[0]
@@ -1244,6 +1262,24 @@ def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
             else:
                 fields["stage"] = reviews.stage_words(mine, stage)
     return parts.sentence(st.part, key, **fields)
+
+
+def _patch_fold(app: App, st: state.StudyState) -> str:
+    """The patch of the change that the press makes next, folded; ``""`` at any other
+    step."""
+    if st.part != parts.CHANGE or st.step != "apply" or st.change is None:
+        return ""
+    rel = changes.patch_of(app.project.root, st.change.name)
+    try:
+        text = (app.project.root / rel).read_text(encoding="utf-8") if rel else ""
+    except (OSError, ValueError):
+        text = ""
+    if not text:
+        return ""
+    return (
+        f"<details><summary>The patch {html.esc(rel)}</summary>"
+        f"<pre>{html.esc(text)}</pre></details>"
+    )
 
 
 def _press_lead(request: Request, st: state.StudyState) -> str:
@@ -1267,6 +1303,7 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     return (
         f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
         f"<p>{html.esc(said)}</p>"
+        + _patch_fold(request.app, st)
         + str(html.form("/study/part", request.token, fields, label))
         + "</div>"
     )

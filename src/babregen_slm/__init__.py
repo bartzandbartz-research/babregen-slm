@@ -6,6 +6,6 @@ as coach. babregen is the core and decides; this package shows, guides and draft
 
 from __future__ import annotations
 
-__version__ = "0.14.3"
+__version__ = "0.15.0"
 
 __all__ = ["__version__"]

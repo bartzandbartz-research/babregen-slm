@@ -50,6 +50,7 @@ DRIFT = {
     ("Report", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
     ("Report", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Report", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Change", "apply"): "test_the_steps_of_a_change_run_as_the_table_says",
     ("Change", "stale"): "test_the_steps_of_a_change_run_as_the_table_says",
     ("Change", "runs"): "test_the_steps_of_a_change_run_as_the_table_says",
     ("Change", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
@@ -103,7 +104,7 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
     rows = parts.table()
     expected = [(p.name, s.key) for p in parts.PARTS for s in p.steps]
     assert [(r["part"], r["step"]) for r in rows] == expected
-    assert len(rows) == len(set(expected)) == 33
+    assert len(rows) == len(set(expected)) == 34
     for row in rows:
         assert set(row) == {"part", "step", "title", "kind", "command"}
         assert row["command"].strip() and row["title"].strip(), row
@@ -276,6 +277,16 @@ def test_the_steps_of_a_change_run_as_the_table_says(sub):
     assert real(changes.stale_command(sub), sub) == (
         "babregen", "stale", "--order", "--format", "json"
     )  # fmt: skip
+    applied = parts.step("Change", "apply").commands
+    assert parts.fill(applied[0], change="2-unit") == (
+        "git", "apply", f"{changes.PATCHES}/2-unit.patch"
+    )  # fmt: skip
+    assert changes.apply_message("2-unit") == (
+        f"study: the change 2-unit, from {changes.PATCHES}/2-unit.patch"
+    )
+    assert parts.fill(applied[2], change="2-unit", files=("a",))[5] == (
+        changes.apply_message("2-unit")
+    )
     run = changes.plan_regeneration(ctx, "2-unit", UNIT)
     assert real(run.argv, sub) == parts.fill(
         parts.step("Change", "runs").commands[0], unit=UNIT,

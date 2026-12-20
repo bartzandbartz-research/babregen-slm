@@ -36,7 +36,7 @@ The package `ui` has one module per concern.
 | `detected` | the rows of the setup page: each value that the interface found, with its source and its state |
 | `freeze`, `freeze_pages` | the freeze of a study: what one press writes, and the block of the setup page with its presses |
 | `parts`, `chain`, `state` | the eight parts of a study with their steps, the chain that takes the steps of one part on the server, and the state of the study, made once for each request |
-| `changes` | the changes after the runs: which change of the plan is open, and the two steps that the part Change runs itself |
+| `changes` | the changes after the runs: which change of the plan is open, and the three steps that the part Change runs itself |
 | `web` | the request, the response and the frame of a page |
 | `html` | the markup of the pages |
 | `steps` | one entry per command of the interface: its form, and what it runs |

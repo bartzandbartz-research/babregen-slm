@@ -10,8 +10,13 @@ stale. A person makes a change and commits it. The press of the part Change then
 it names once, commits the folder of the change and pushes. After the last change the report
 is written again, so that it states what the tool named.
 
+A project can hold a change as a patch, ``templates/study/changes/<name>.patch``. The press
+then makes the change itself: it applies the patch and commits the files that the patch
+names, and goes on as after a commit of a person. `patch_problem` says why a patch is not
+applied. The change is then the person's, as a change without a patch is.
+
 `change_state` reads the plan, the folders and git and says which step is open and whose it
-is. It writes nothing. `stale_work` and `plan_regeneration` are the two steps that this
+is. It writes nothing. `apply_work`, `stale_work` and `plan_regeneration` are the three steps that this
 module runs, with the words of the table of `babregen_slm.ui.parts`.
 """
 
@@ -35,15 +40,21 @@ from babregen_slm.preflight import generator_gap
 from babregen_slm.ui import commit, guide, html, parts, results, steps
 from babregen_slm.ui.config import DEFAULT_ENDPOINT
 from babregen_slm.ui.jobs import Outcome
-from babregen_slm.ui.project import read_toml, unit_stem
+from babregen_slm.ui.project import below_project, read_toml, unit_stem
 
 __all__ = [
     "CHANGES",
+    "PATCHES",
     "STALE_FILE",
     "ChangeState",
+    "apply_message",
+    "apply_work",
     "change_state",
     "machine_changes",
     "message",
+    "patch_files",
+    "patch_of",
+    "patch_problem",
     "plan_regeneration",
     "report_changes",
     "seed_of",
@@ -58,6 +69,10 @@ CHANGES = "change"
 STALE_FILE = "stale.json"
 """The file of a change that holds the output of ``babregen stale --order --format json``."""
 
+PATCHES = "templates/study/changes"
+"""The directory of a project that holds the changes after the runs as patches, one file
+``<name>.patch`` for a change of the plan: the output of ``git diff`` in the project."""
+
 STALE_TIMEOUT = 300
 """Seconds that ``babregen stale`` may take."""
 
@@ -68,7 +83,8 @@ class ChangeState:
 
     Attributes:
         step (str): The key of the step of the part Change that is open; ``edit`` if the
-            change is the person's to make and commit, ``stop`` if a person must decide,
+            change is the person's to make and commit, ``apply`` if the press makes it
+            from its patch, ``stop`` if a person must decide,
             and ``""`` if every change is made and the report is written again, committed
             and pushed.
         action (guide.Action): The action of that step, for the page Study.
@@ -162,6 +178,97 @@ def stale_command(root: Path) -> list[str]:
     return _babregen(root, parts.fill(parts.step("Change", "stale").commands[0]))
 
 
+def apply_message(name: str) -> str:
+    """The message of the commit of the change `name` that the press makes from its patch,
+    from the table of the parts."""
+    words = parts.step("Change", "apply").commands[2]
+    return parts.fill(words, change=name, files=())[5]
+
+
+def patch_of(root: Path, name: str) -> str:
+    """The path of the patch of the change `name` below the project; ``""`` if the project
+    holds no such file."""
+    rel = f"{PATCHES}/{name}.patch"
+    return rel if (root / rel).is_file() else ""
+
+
+def _apply(root: Path, inside: str | None, *words: str):  # type: ignore[no-untyped-def]
+    """``git apply`` with `words`, the paths of the patch read below the project."""
+    where = _git.prefix(root) if inside is None else inside
+    place = (f"--directory={where}",) if where else ()
+    return commit.run_git(root, "apply", *place, *words)
+
+
+def patch_files(root: Path, name: str, inside: str | None = None) -> list[str]:
+    """The files that the patch of the change `name` adds, changes or removes, as paths
+    below the project, sorted.
+
+    Raises:
+        ConfigurationError: If the project holds no patch of that name, or git cannot
+            read it.
+    """
+    rel = patch_of(root, name)
+    if not rel:
+        raise ConfigurationError(f"{PATCHES}/{name}.patch is not a file")
+    where = _git.prefix(root) if inside is None else inside
+    done = _apply(root, inside, "--numstat", "-z", rel)
+    if done.returncode != 0:
+        raise ConfigurationError(f"git cannot read {rel}: {done.stderr.strip()}")
+    found = set()
+    for row in done.stdout.split("\0"):
+        listed = row.split("\t", 2)[-1] if row.count("\t") >= 2 else ""
+        if listed:
+            found.add(
+                listed[len(where) :] if listed.startswith(where) else f"../{listed}"
+            )
+    return sorted(found)
+
+
+def patch_problem(root: Path, study: str, name: str, inside: str | None = None) -> str:
+    """Why the press does not make the change `name` from its patch, as one sentence;
+    ``""`` if it does.
+
+    The patch must be tracked and as it is committed, so that it is the patch of the
+    frozen state and not an edit after the runs. It must name at least one file, and only
+    files below the project that lie outside the study directory and outside
+    ``templates/``. It must move and copy no file, and it must apply to the files as they
+    are. A project without the patch has no problem and no press: the caller asks
+    `patch_of` first.
+    """
+    rel = patch_of(root, name)
+    if not rel:
+        return f"The project holds no file {PATCHES}/{name}.patch."
+    tracked = commit.run_git(root, "ls-files", "--error-unmatch", "--", rel)
+    if tracked.returncode != 0:
+        return f"{rel} is not committed: a patch of a change is a file of the frozen state."
+    if any(True for _ in _git.status_entries(root, [rel])):
+        return f"{rel} differs from its committed state."
+    try:
+        text = (root / rel).read_text(encoding="utf-8")
+        files = patch_files(root, name, inside)
+    except (OSError, ValueError, ConfigurationError) as exc:
+        return f"{rel} cannot be read as a patch: {exc}"
+    if not files:
+        return f"{rel} names no file."
+    if any(
+        line.startswith(("rename from ", "copy from ")) for line in text.splitlines()
+    ):
+        return f"{rel} moves or copies a file, which the press does not do."
+    for file in files:
+        if not below_project(file):
+            return f"{rel} names {file}, which is no path below the project."
+        if file == study or file.startswith((f"{study}/", "templates/")):
+            return (
+                f"{rel} names {file}: a change touches neither the study directory "
+                "nor the templates."
+            )
+    checked = _apply(root, inside, "--check", rel)
+    if checked.returncode != 0:
+        said = checked.stderr.strip().splitlines()
+        return f"{rel} does not apply to the files as they are: {' '.join(said[:2])}"
+    return ""
+
+
 def _outside(root: Path, study: str, inside: str | None) -> list[str]:
     """The files below the project and outside the study directory that git lists as new,
     changed or removed: a change that is not committed yet."""
@@ -243,7 +350,9 @@ def _stop(title: str, text: str) -> guide.Action:
     return guide.Action("change-stop", title, "terminal", text, lead="Stop")
 
 
-def _edit(change: Change, count: str, dirty: list[str]) -> guide.Action:
+def _edit(
+    change: Change, count: str, dirty: list[str], problem: str = ""
+) -> guide.Action:
     if dirty:
         shown = ", ".join(dirty[:8]) + (
             f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""
@@ -261,10 +370,28 @@ def _edit(change: Change, count: str, dirty: list[str]) -> guide.Action:
         "change-edit",
         f"make the change {change.name} and commit it ({count})",
         "terminal",
-        f"The change {change.name} is yours: make it in the records of the project as "
+        (
+            f"The press does not make the change {change.name} from its patch. "
+            f"{problem} "
+            if problem
+            else ""
+        )
+        + f"The change {change.name} is yours: make it in the records of the project as "
         "the protocol record says, commit it in a terminal in one commit, and load this "
         "page again. The plan expects that babregen stale then names "
         f"{_series(change.stale)}.",
+    )
+
+
+def _apply_action(root: Path, change: Change, count: str, rel: str, inside) -> guide.Action:  # type: ignore[no-untyped-def]
+    files = patch_files(root, change.name, inside)
+    return guide.Action(
+        "change-apply",
+        f"make the change {change.name} from its patch ({count})",
+        "browser",
+        f"The project holds the change as {rel}. The press applies the patch, commits "
+        f"{html.counted(len(files), 'file')} ({', '.join(files)}) and asks babregen "
+        f"stale. The plan expects that it then names {_series(change.stale)}.",
     )
 
 
@@ -379,7 +506,18 @@ def change_state(
                     **common,
                 )
             if dirty or not moved:
-                return ChangeState("edit", _edit(change, count, dirty), **common)
+                rel = "" if dirty else patch_of(root, change.name)
+                problem = patch_problem(root, study, change.name, inside) if rel else ""
+                if rel and not problem:
+                    return ChangeState(
+                        "apply",
+                        _apply_action(root, change, count, rel, inside),
+                        files=tuple(patch_files(root, change.name, inside)),
+                        **common,
+                    )
+                return ChangeState(
+                    "edit", _edit(change, count, dirty, problem), **common
+                )
             return ChangeState(
                 "stale",
                 guide.Action(
@@ -504,6 +642,54 @@ def change_state(
         root, study, inside, pending,
         {"total": total, "position": total, "begun": begun},
     )  # fmt: skip
+
+
+def apply_work(
+    root: Path, study: str, change: Change, inside: str | None = None
+) -> tuple[dict[str, str], Callable[[], Outcome]]:
+    """The inputs and the work of the job that makes `change` from its patch: the patch is
+    applied, and the files that it names are committed and nothing else.
+
+    The work asks `patch_problem` again and refuses with its sentence. It refuses while a
+    file outside the study directory waits for a commit. If the commit fails, the patch is
+    taken back, so that the working tree is as it was.
+    """
+    rel = f"{PATCHES}/{change.name}.patch"
+
+    def work() -> Outcome:
+        if problem := patch_problem(root, study, change.name, inside):
+            return Outcome("failed", "the patch is not applied", message=problem)
+        if dirty := _outside(root, study, inside):
+            return Outcome(
+                "failed",
+                "the patch is not applied",
+                message=f"These files wait for a commit: {', '.join(dirty[:8])}.",
+            )
+        files = patch_files(root, change.name, inside)
+        done = _apply(root, inside, rel)
+        if done.returncode != 0:
+            return Outcome(
+                "failed", f"git apply failed for {rel}", message=done.stderr.strip()
+            )
+        try:
+            plan = commit.plan_files(root, files, apply_message(change.name))
+            made = commit.run_plan(root, plan, plan.digest)
+        except ConfigurationError as exc:
+            made = Outcome(
+                "failed", "the commit of the change failed", message=str(exc)
+            )
+        if made.exit_class != "ok":
+            _apply(root, inside, "-R", rel)
+            commit.run_git(root, "reset", "-q", "--", *files)
+            return made
+        return Outcome(
+            "ok",
+            f"change {change.name}: {html.counted(len(files), 'file')} committed",
+            message=f"The patch {rel} is applied and committed: {', '.join(files)}.",
+            files=tuple(files),
+        )
+
+    return {"change": change.name, "patch": rel}, work
 
 
 def stale_work(
