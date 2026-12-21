@@ -552,7 +552,7 @@ def run_plan(root: Path, plan: Plan, offered: str) -> Outcome:
     )
     if done.returncode != 0:
         raise ConfigurationError(
-            "git commit failed (the files stay staged): " + _shown(done)
+            "git commit failed after staging the files: " + _shown(done)
         )
     head = _text(root, "rev-parse", "HEAD") or ""
     problems = _verify(root, plan, before, head, expected)

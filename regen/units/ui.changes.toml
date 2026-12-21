@@ -29,6 +29,7 @@ depends_on = [
     "babregen_slm.preflight",
     "babregen_slm.ui.commit",
     "babregen_slm.ui.config",
+    "babregen_slm.ui.freeze",
     "babregen_slm.ui.guide",
     "babregen_slm.ui.html",
     "babregen_slm.ui.jobs.Outcome",
@@ -168,10 +169,13 @@ A change that the project holds as templates/study/changes/<name>.patch is made 
 the patch is applied, the files that it names are committed and nothing else, with the message
 of the table of the parts, and the press goes on with the question to babregen stale and with
 every later change that has a patch. The patch is refused, with one sentence that says why, if
-it is not tracked, differs from its committed state, cannot be read, names no file, moves or
+it is not a tracked regular file, differs from its committed state, cannot be matched to the
+patch at the tagged freeze of the active protocol, cannot be read, names no file, moves or
 copies a file, names a file outside the project, in the study directory or below templates/, or
 does not apply to the files as they are. A refused patch changes no file and makes no commit,
-and the change is then the person's."""
+and the change is then the person's. A failed commit triggers rollback only if HEAD is still
+the original commit. A failed rollback is reported. A commit that fails verification stays
+with its working tree and index as git left them."""
 reason = """
 With the patches of the example the fifth research question needs one press and no terminal. A
 patch that was edited after the runs, or one that reaches into the study directory, would let a
@@ -180,6 +184,8 @@ evaluations = [
     "test_a_change_with_a_patch_is_made_by_the_press",
     "test_the_press_goes_on_with_every_change_that_has_a_patch",
     "test_a_patch_that_is_refused_leaves_the_change_with_the_person",
+    "test_a_patch_must_match_the_tagged_freeze",
+    "test_patch_rollback_depends_on_whether_git_committed",
 ]
 decisions = ["change-from-template"]
 

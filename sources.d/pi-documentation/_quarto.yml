@@ -1,0 +1,63 @@
+# Nested Quarto book: "Running pi Locally on Apple Silicon".
+#
+# Rendered on its own with `make pi-doc` from the repository root (HTML + PDF into
+# _book/, then copied into _site/pi-documentation/). The spotregen website's render
+# allowlist deliberately excludes this directory, so `quarto render` at the root never
+# touches it. Ported from the pi-project book (chapters 1-8); chapters are prose with
+# displayed, non-executed snippets, hence the markdown engine and no _freeze cache.
+
+project:
+  type: book
+  output-dir: _book
+
+engine: markdown
+
+book:
+  title: "Running pi Locally on Apple Silicon"
+  subtitle: "A beginner's guide to Mario Zechner's minimal coding agent — local models via MLX and LM Studio, without the cloud"
+  author:
+    - name: "Thomas Bartz-Beielstein"
+      affiliation: "Bartz & Bartz GmbH"
+  date: today
+  language: en
+  repo-url: https://git-ce.rwth-aachen.de/thomas.bartz-beielstein/spotregen
+  downloads: [pdf]
+  chapters:
+    - index.qmd
+    - 01_introduction_to_pi.qmd
+    - 02_installing_local_backend.qmd
+    - 03_installing_pi.qmd
+    - 04_local_model.qmd
+    - 05_first_session.qmd
+    - 06_context_and_sessions.qmd
+    - 07_server_rpc_mode.qmd
+    - 08_troubleshooting.qmd
+    - references.qmd
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    code-fold: false
+    code-tools: true
+    fig-width: 8
+    fig-height: 4.5
+  pdf:
+    documentclass: scrbook
+    mainfont: "TeX Gyre Termes"
+    fontsize: 10pt
+    papersize: a4
+    # A4 with a widened text block: scrbook's default type area is narrow, and LaTeX
+    # has no a4-wide paper name, so geometry sets the margins.
+    geometry:
+      - left=2cm
+      - right=2cm
+      - top=2.5cm
+      - bottom=2.5cm
+    keep-tex: false
+    toc: true
+    toc-depth: 3
+
+bibliography: references.bib
+lang: en

@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- Change checks each patch against the tagged freeze of the active protocol. If the freeze cannot be verified or the patch was added or changed later, the page leaves the change to the user.
+- A failed commit verification now leaves the commit, index and working tree intact. If Git refuses the commit, Change checks the rollback and reports any failure.
+
 ## [0.15.0] - 2026-12-20
 
 ### Added

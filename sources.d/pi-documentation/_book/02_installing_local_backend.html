@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>2&nbsp; Installing a local backend – Running pi Locally on Apple Silicon</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./03_installing_pi.html" rel="next">
+<link href="./01_introduction_to_pi.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-01a495efc5497ac6e3f5457e7ed18e65.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+</head>
+
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./02_installing_local_backend.html"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">Installing a local backend</span></a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">Running pi Locally on Apple Silicon</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://git-ce.rwth-aachen.de/thomas.bartz-beielstein/spotregen" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-git"></i></a>
+    <a href="./Running-pi-Locally-on-Apple-Silicon.pdf" title="Download PDF" class="quarto-navigation-tool px-1" aria-label="Download PDF"><i class="bi bi-file-pdf"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Preface</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./01_introduction_to_pi.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">Introduction to PI</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./02_installing_local_backend.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">Installing a local backend</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./03_installing_pi.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">Installing &amp; configuring pi</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./04_local_model.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">Pointing pi at a local model</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./05_first_session.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">Your first agentic session — the four tools</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./06_context_and_sessions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">Context files &amp; sessions</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./07_server_rpc_mode.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">Headless “server” mode (RPC)</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./08_troubleshooting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">Troubleshooting: successes &amp; failures</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">References</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#why-apple-silicon" id="toc-why-apple-silicon" class="nav-link active" data-scroll-target="#why-apple-silicon"><span class="header-section-number">2.1</span> Why Apple Silicon</a></li>
+  <li><a href="#sec-mlx" id="toc-sec-mlx" class="nav-link" data-scroll-target="#sec-mlx"><span class="header-section-number">2.2</span> MLX-LM — running Hugging Face models</a>
+  <ul class="collapse">
+  <li><a href="#generate-and-chat-directly" id="toc-generate-and-chat-directly" class="nav-link" data-scroll-target="#generate-and-chat-directly"><span class="header-section-number">2.2.1</span> Generate and chat directly</a></li>
+  <li><a href="#serve-an-openai-compatible-endpoint" id="toc-serve-an-openai-compatible-endpoint" class="nav-link" data-scroll-target="#serve-an-openai-compatible-endpoint"><span class="header-section-number">2.2.2</span> Serve an OpenAI-compatible endpoint</a></li>
+  </ul></li>
+  <li><a href="#sec-lmstudio" id="toc-sec-lmstudio" class="nav-link" data-scroll-target="#sec-lmstudio"><span class="header-section-number">2.3</span> LM Studio — MLX with tool-calling for pi</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<div class="quarto-title-block"><div><h1 class="title"><span id="sec-localbackend" class="quarto-section-identifier"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">Installing a local backend</span></span></h1><button type="button" class="btn code-tools-button" id="quarto-code-tools-source"><i class="bi"></i> Code</button></div></div>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Learning objective
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>You can stand up a local model server on an Apple-Silicon Mac in two ways (the MLX-LM server and LM Studio), explain why unified memory makes Apple Silicon a good fit, and you know which backend can actually drive pi’s tool-using agent loop and which is better kept for plain text generation.</p>
+</div>
+</div>
+<p>pi does not care <em>what</em> serves the model, only that it speaks the OpenAI Chat Completions protocol over the Hypertext Transfer Protocol (HTTP) (<a href="04_local_model.html" class="quarto-xref"><span>Chapter 4</span></a>). On Apple Silicon two MLX-based local backends expose exactly that endpoint, and this book uses both:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Backend</th>
+<th style="text-align: left;">Endpoint</th>
+<th style="text-align: left;">Models from</th>
+<th style="text-align: left;">Best job in this book</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>mlx_lm.server</code></td>
+<td style="text-align: left;"><code>http://localhost:8080/v1</code></td>
+<td style="text-align: left;">Hugging Face (MLX)</td>
+<td style="text-align: left;">generation-only workloads</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">LM Studio</td>
+<td style="text-align: left;"><code>http://localhost:1234/v1</code></td>
+<td style="text-align: left;">Hugging Face (MLX/GGUF)</td>
+<td style="text-align: left;">pi’s agent loop (tool-calling)</td>
+</tr>
+</tbody>
+</table>
+<p>The split in the last column is the single most important fact in this chapter, and <a href="#sec-mlx" class="quarto-xref"><span>Section 2.2</span></a> explains why: the bare MLX server serves text well but does not return <em>structured</em> tool calls, so pi’s agent loop needs LM Studio.</p>
+<section id="why-apple-silicon" class="level2" data-number="2.1">
+<h2 data-number="2.1" class="anchored" data-anchor-id="why-apple-silicon"><span class="header-section-number">2.1</span> Why Apple Silicon</h2>
+<p>Apple-Silicon Macs are unusually good at local inference because the central processing unit (CPU) and the graphics processing unit (GPU) share one pool of unified memory. There is no separate “VRAM” (video RAM) to copy weights into: the backend offloads the model to the GPU (via Metal) and the model’s memory simply comes out of system random-access memory (RAM). The practical rule of thumb is therefore blunt:</p>
+<blockquote class="blockquote">
+<p>A model needs roughly its on-disk size in free RAM to run comfortably.</p>
+</blockquote>
+<p>On the 128 GB machine used for this book that means even 40+ GB models load entirely on the GPU. On an 8–16 GB Mac you should stay with 3B–8B models.</p>
+<p><a href="#tbl-models-128gb" class="quarto-xref">Table&nbsp;<span>2.1</span></a> lists the models worth running on a 128 GB machine such as the Apple M5 Max as of July 2026.<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a> Each entry is a ready-converted MLX repository under <code>mlx-community/…</code> on Hugging Face, and the disk column is the actual download size, which by the rule of thumb above is also the memory the loaded model occupies.</p>
+<div id="tbl-models-128gb" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-models-128gb-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;2.1: Recommended local models for a 128 GB Apple-Silicon Mac (Apple M5 Max), July 2026.
+</figcaption>
+<div aria-describedby="tbl-models-128gb-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model (<code>mlx-community/…</code>)</th>
+<th style="text-align: left;">Parameters</th>
+<th style="text-align: left;">Quantization</th>
+<th style="text-align: right;">Disk</th>
+<th style="text-align: left;">Best for</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>Qwen3.5-122B-A10B-4bit</code></td>
+<td style="text-align: left;">122 B MoE, 10 B active</td>
+<td style="text-align: left;">4-bit</td>
+<td style="text-align: right;">70 GB</td>
+<td style="text-align: left;">strongest general model that fits; multimodal</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>gpt-oss-120b-MXFP4-Q8</code></td>
+<td style="text-align: left;">117 B MoE, 5.1 B active</td>
+<td style="text-align: left;">MXFP4</td>
+<td style="text-align: right;">63 GB</td>
+<td style="text-align: left;">deep reasoning with tool use</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>Qwen3-Coder-Next-4bit</code></td>
+<td style="text-align: left;">80 B MoE, 3 B active</td>
+<td style="text-align: left;">4-bit</td>
+<td style="text-align: right;">45 GB</td>
+<td style="text-align: left;">agentic coding; pi’s tool loop; 262 K context</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>Qwen3-Coder-30B-A3B-Instruct-4bit</code></td>
+<td style="text-align: left;">30 B MoE, 3 B active</td>
+<td style="text-align: left;">4-bit</td>
+<td style="text-align: right;">17 GB</td>
+<td style="text-align: left;">this book’s primary example model</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>Devstral-Small-2-24B-Instruct-2512-4bit</code></td>
+<td style="text-align: left;">24 B dense</td>
+<td style="text-align: left;">4-bit</td>
+<td style="text-align: right;">15 GB</td>
+<td style="text-align: left;">lightweight agentic coding</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>gpt-oss-20b-MXFP4-Q8</code></td>
+<td style="text-align: left;">21 B MoE, 3.6 B active</td>
+<td style="text-align: left;">MXFP4</td>
+<td style="text-align: right;">12 GB</td>
+<td style="text-align: left;">this book’s reasoning alternative</td>
+</tr>
+</tbody>
+</table>
+</div>
+</figure>
+</div>
+<p>The frontier open-weight releases of 2026 remain out of reach even here: Kimi-K2.5 needs 658 GB and GLM-5.2 roughly 400 GB in 4-bit, an order of magnitude beyond a laptop. The largest three models in <a href="#tbl-models-128gb" class="quarto-xref">Table&nbsp;<span>2.1</span></a> are the practical ceiling, and together with the two coder models they cover every task in this book: the coder models drive pi’s agent loop, the general models handle plain generation.</p>
+<p>Two advances make this practical at all. Quantization compresses model weights to 4–8 bits with little quality loss, which is the reason a multi-billion-parameter model fits on a laptop <span class="citation" data-cites="zhu24a lin25a">(<a href="references.html#ref-zhu24a" role="doc-biblioref">Zhu et al. 2024</a>; <a href="references.html#ref-lin25a" role="doc-biblioref">Lin et al. 2025</a>)</span>. And research on inference under tight memory budgets (including Apple’s own “LLM in a Flash” <span class="citation" data-cites="aliz24a">(<a href="references.html#ref-aliz24a" role="doc-biblioref">Alizadeh et al. 2024</a>)</span>) pushes the envelope further, while reproducible benchmarks now quantify the performance–energy trade-offs of Apple Silicon for machine learning <span class="citation" data-cites="sier26a">(<a href="references.html#ref-sier26a" role="doc-biblioref">Sierra-Herrera et al. 2026</a>)</span>. Apple’s <a href="https://github.com/ml-explore/mlx">MLX</a> framework <span class="citation" data-cites="hann23a">(<a href="references.html#ref-hann23a" role="doc-biblioref">Hannun et al. 2023</a>)</span> is a native array framework optimized for exactly this unified-memory hardware, and it is what both backends in this chapter build on.</p>
+</section>
+<section id="sec-mlx" class="level2" data-number="2.2">
+<h2 data-number="2.2" class="anchored" data-anchor-id="sec-mlx"><span class="header-section-number">2.2</span> MLX-LM — running Hugging Face models</h2>
+<p><a href="https://github.com/ml-explore/mlx-lm">MLX-LM</a> <span class="citation" data-cites="appl26a">(<a href="references.html#ref-appl26a" role="doc-biblioref">Apple Machine Learning Research 2026</a>)</span> is the language-model toolkit built on Apple’s MLX framework <span class="citation" data-cites="hann23a">(<a href="references.html#ref-hann23a" role="doc-biblioref">Hannun et al. 2023</a>)</span>. It pulls models directly from the Hugging Face hub (typically the <code>mlx-community/*</code> repositories, which are already converted and quantized for MLX) and is often faster than a GGUF (GPT-Generated Unified Format) runtime on M-series hardware. Install it into the book’s uv environment (see the README) or any virtualenv:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add mlx-lm      <span class="co"># or: pip install mlx-lm</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="generate-and-chat-directly" class="level3" data-number="2.2.1">
+<h3 data-number="2.2.1" class="anchored" data-anchor-id="generate-and-chat-directly"><span class="header-section-number">2.2.1</span> Generate and chat directly</h3>
+<p>The quickest way to use a model needs no server at all. <code>mlx_lm.generate</code> runs a single prompt and exits; <code>mlx_lm.chat</code> opens an interactive read–eval–print loop (REPL). Both download the model from Hugging Face on first use:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># one-shot generation</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">mlx_lm.generate</span> <span class="at">--model</span> mlx-community/Mistral-Small-24B-Instruct-2501-4bit <span class="dt">\</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--prompt</span> <span class="st">"Erkläre MoE-Modelle"</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># interactive chat</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">mlx_lm.chat</span> <span class="at">--model</span> mlx-community/Qwen3-30B-A3B-4bit</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>On the test machine, a one-shot run against a smaller coder model produced real output and reported its own throughput:</p>
+<pre class="text"><code>$ uv run mlx_lm.generate --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \
+    --prompt "Erkläre MoE-Modelle in einem Satz." --max-tokens 70
+==========
+MoE-Modelle sind KI-Modelle, die mehrere Untermodelle enthalten und bei der
+Vorhersage jeweils das Ergebnis eines geeigneten Untermodells verwenden.
+==========
+Prompt: 42 tokens, 213.866 tokens-per-sec
+Generation: 47 tokens, 108.851 tokens-per-sec
+Peak memory: 4.440 GB</code></pre>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Download economics — Hugging Face
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Public <code>mlx-community/*</code> repositories download anonymously over the fast Hugging Face content delivery network (CDN), with no token needed. A Hugging Face token is required only for <em>gated</em> repos (the official <code>meta-llama/*</code>, <code>google/gemma-*</code>, and some <code>mistralai/*</code>).</p>
+</div>
+</div>
+</section>
+<section id="serve-an-openai-compatible-endpoint" class="level3" data-number="2.2.2">
+<h3 data-number="2.2.2" class="anchored" data-anchor-id="serve-an-openai-compatible-endpoint"><span class="header-section-number">2.2.2</span> Serve an OpenAI-compatible endpoint</h3>
+<p>To let pi (or any OpenAI client) reach an MLX model, start the bundled server:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">mlx_lm.server</span> <span class="at">--model</span> mlx-community/Qwen2.5-Coder-7B-Instruct-4bit <span class="at">--port</span> 8080</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>It serves the OpenAI API (application programming interface) at <code>http://localhost:8080/v1</code> (default host and port are <code>127.0.0.1:8080</code>). Confirm it:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-s</span> http://localhost:8080/v1/models</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># {"object": "list", "data": [{"id": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit", ...}]}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>mlx_lm.server does not emit structured tool calls
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Plain chat and JSON (JavaScript Object Notation) generation through <code>mlx_lm.server</code> work well, which makes it a fine backend for generation-only workloads (spotregen’s <code>local</code> driver, for instance, talks to exactly such an endpoint; see <a href="https://advm1.gm.fh-koeln.de/~bartz/spotregen/docs/drivers.html">Regeneration drivers</a>). But as of mlx-lm 0.31.3 the server does not return OpenAI-style <code>tool_calls</code>: when the model decides to call a tool, the server hands back the attempt as ordinary assistant <em>text</em> (a fenced JSON block) with <code>tool_calls: null</code>. A real pi run against it shows this clearly: asked to create a file, the model emitted</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"name"</span><span class="fu">:</span> <span class="st">"bash"</span><span class="fu">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"arguments"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"command"</span><span class="fu">:</span> <span class="st">"echo hi &gt; marker.txt"</span> <span class="fu">}</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>as text, and <code>marker.txt</code> was never created. Because pi (like any tool-calling client) needs <em>structured</em> tool calls to dispatch a tool, pi’s agent loop cannot run through <code>mlx_lm.server</code>. Use it for generation, and use LM Studio (next) to drive pi.</p>
+</div>
+</div>
+</section>
+</section>
+<section id="sec-lmstudio" class="level2" data-number="2.3">
+<h2 data-number="2.3" class="anchored" data-anchor-id="sec-lmstudio"><span class="header-section-number">2.3</span> LM Studio — MLX with tool-calling for pi</h2>
+<p><a href="https://lmstudio.ai">LM Studio</a> <span class="citation" data-cites="lmst26a">(<a href="references.html#ref-lmst26a" role="doc-biblioref">LM Studio 2026</a>)</span> runs the same <code>mlx-community</code> models but, unlike the bare MLX server, its OpenAI endpoint <em>parses the model’s tool attempt into structured <code>tool_calls</code></em>, so pi’s agent loop works. Install the app and its command-line interface (CLI), <code>lms</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">brew</span> install <span class="at">--cask</span> lm-studio</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> server start                 <span class="co"># OpenAI API on http://localhost:1234/v1</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Fetch a tool-capable MLX model from Hugging Face and load it:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> get <span class="st">"https://huggingface.co/mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit"</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> load qwen3-coder-30b-a3b-instruct</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> ps                           <span class="co"># shows the loaded model, its context and device</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Use the full Hugging Face URL with <code>lms get</code>
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The bare <code>author/repo</code> form fails for arbitrary community repos: LM Studio lowercases it and searches its own catalogue, reporting <code>artifact … does not exist</code>. Pass the full <code>https://huggingface.co/…</code> URL (uniform resource locator) instead. If <code>lms</code> rejects you with <code>Invalid passkey for lms CLI client</code>, a stale copy in <code>~/.lmstudio/bin</code> is shadowing the app; re-bootstrap from the installed bundle (<a href="08_troubleshooting.html" class="quarto-xref"><span>Chapter 8</span></a>).</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>The 8192 context trap
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>lms ps</code> also reports the loaded model’s <code>CONTEXT</code>. LM Studio loads models with an 8192-token context window by default, regardless of what the model technically supports. For short agent tasks this is fine, but long sessions will silently truncate. Reload the model with a larger context window for real agent work. We return to this in <a href="08_troubleshooting.html" class="quarto-xref"><span>Chapter 8</span></a>.</p>
+</div>
+</div>
+<p>With the model loaded, pi drives it through the <code>lmstudio</code> provider (<a href="04_local_model.html" class="quarto-xref"><span>Chapter 4</span></a>). The agent loop fires correctly: asked to create a file, pi executed the <code>bash</code> tool and the file appeared on disk:</p>
+<pre class="text"><code>$ pi -p --offline --provider lmstudio --model qwen3-coder-30b-a3b-instruct \
+    "Use the bash tool to run exactly: echo hi &gt; marker.txt — then say done."
+Done. The command `echo hi &gt; marker.txt` has been executed successfully, creating a
+file named `marker.txt` with the content "hi".
+$ cat marker.txt
+hi</code></pre>
+<p>This is the same uncheatable, on-disk proof used in <a href="05_first_session.html" class="quarto-xref"><span>Chapter 5</span></a>, and it is the contrast that matters: the identical prompt left no file behind through <code>mlx_lm.server</code>.</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Exercises
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>Run <code>mlx_lm.generate</code> with a short prompt against a small <code>mlx-community</code> model and read off the reported prompt and generation throughput (tokens per second) and peak memory. How does the peak memory compare with the model’s download size?</li>
+<li>Start <code>mlx_lm.server</code> and send it the <code>curl …/v1/models</code> request, then a <code>/v1/chat/completions</code> request with a <code>tools</code> payload. Confirm the model’s tool attempt comes back as text with <code>tool_calls: null</code>.</li>
+<li>Load a model in LM Studio and check its <code>CONTEXT</code> with <code>lms ps</code>. LM Studio defaults to 8192; raise it (reload with a larger context) and re-check.</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Solutions
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li><p><code>mlx_lm.generate</code> prints the generated text between <code>==========</code> markers, followed by three self-reported metrics: prompt tokens-per-sec, generation tokens-per-sec, and peak memory. Peak memory lands close to (slightly above) the model’s on-disk size, because the quantized weights are loaded into unified memory in full, plus a small overhead for the key–value (KV) cache and activations. This is the rule of thumb from this chapter made visible: a model needs roughly its on-disk size in free RAM.</p></li>
+<li><p>Expected observation: <code>curl …/v1/models</code> returns a JSON list with the loaded model’s id under <code>data[].id</code>. The <code>/v1/chat/completions</code> request with a <code>tools</code> payload comes back with the model’s tool attempt as ordinary assistant text (a fenced JSON block naming the tool and arguments) while <code>tool_calls</code> is <code>null</code>. As of mlx-lm 0.31.3 the bare server does not emit structured tool calls, so no tool is dispatched and any file the attempt describes is not created. This is why pi’s agent loop needs LM Studio rather than <code>mlx_lm.server</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-s</span> http://localhost:8080/v1/models</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-s</span> http://localhost:8080/v1/chat/completions <span class="dt">\</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">-H</span> <span class="st">"Content-Type: application/json"</span> <span class="dt">\</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">-d</span> <span class="st">'{</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="st">    "model": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="st">    "messages": [{"role": "user", "content": "create marker.txt with hi"}],</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="st">    "tools": [{"type": "function", "function": {"name": "bash", "description": "Run a shell command"}}]</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="st">  }'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
+<li><p>Expected outcome: <code>lms ps</code> first reports <code>CONTEXT 8192</code> (LM Studio’s default). After reloading the model with a larger context window and running <code>lms ps</code> again, the reported context reflects the new, higher value. The lesson: the default window is smaller than the model can support, so long sessions silently truncate unless you raise it deliberately. The larger window costs more memory.</p></li>
+</ol>
+</div>
+</div>
+</div>
+
+
+<!-- -->
+
+<div id="refs" class="references csl-bib-body hanging-indent" role="list" style="display: none">
+<div id="ref-aliz24a" class="csl-entry" role="listitem">
+Alizadeh, Keivan, Seyed Iman Mirzadeh, Dmitry Belenko, et al. 2024. <span>“<span>LLM</span> in a Flash: Efficient Large Language Model Inference with Limited Memory.”</span> <em>Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL)</em>. <a href="https://doi.org/10.18653/v1/2024.acl-long.678">https://doi.org/10.18653/v1/2024.acl-long.678</a>.
+</div>
+<div id="ref-appl26a" class="csl-entry" role="listitem">
+Apple Machine Learning Research. 2026. <span>“<span>MLX-LM</span>: Run and Fine-Tune Language Models with <span>MLX</span>.”</span> Software, GitHub: ml-explore/mlx-lm. <a href="https://github.com/ml-explore/mlx-lm">https://github.com/ml-explore/mlx-lm</a>.
+</div>
+<div id="ref-hann23a" class="csl-entry" role="listitem">
+Hannun, Awni, Jagrit Digani, Angelos Katharopoulos, and Ronan Collobert. 2023. <em><span>MLX</span>: Efficient and Flexible Machine Learning on <span>Apple</span> Silicon</em>. Software framework, GitHub: ml-explore/mlx. <a href="https://github.com/ml-explore/mlx">https://github.com/ml-explore/mlx</a>.
+</div>
+<div id="ref-lin25a" class="csl-entry" role="listitem">
+Lin, Ji, Jiaming Tang, Haotian Tang, Shang Yang, Guangxuan Xiao, and Song Han. 2025. <span>“<span>AWQ</span>: Activation-Aware Weight Quantization for on-Device <span>LLM</span> Compression and Acceleration.”</span> <em>GetMobile: Mobile Computing and Communications</em> 28 (4). <a href="https://doi.org/10.1145/3714983.3714987">https://doi.org/10.1145/3714983.3714987</a>.
+</div>
+<div id="ref-lmst26a" class="csl-entry" role="listitem">
+LM Studio. 2026. <span>“<span>LM Studio</span>: Discover, Download, and Run Local <span>LLMs</span>.”</span> Software, lmstudio.ai. <a href="https://lmstudio.ai">https://lmstudio.ai</a>.
+</div>
+<div id="ref-sier26a" class="csl-entry" role="listitem">
+Sierra-Herrera, Oscar H., Mario Eduardo González Niño, Edwin Francis Cárdenas Correa, Jersson X. Leon-Medina, and Francesc Pozo. 2026. <span>“A Reproducible Benchmarking Methodology for Machine Learning Hardware: Performance–Energy Trade-Offs from <span>GPUs</span> to <span>Apple Silicon</span>.”</span> <em>Algorithms</em> 19 (5): 363. <a href="https://doi.org/10.3390/a19050363">https://doi.org/10.3390/a19050363</a>.
+</div>
+<div id="ref-zhu24a" class="csl-entry" role="listitem">
+Zhu, Xunyu, Jian Li, Yong Liu, Can Ma, and Weiping Wang. 2024. <span>“A Survey on Model Compression for Large Language Models.”</span> <em>Transactions of the Association for Computational Linguistics</em> 12. <a href="https://doi.org/10.1162/tacl_a_00704">https://doi.org/10.1162/tacl_a_00704</a>.
+</div>
+</div>
+</section>
+<section id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">
+<hr>
+<ol>
+<li id="fn1"><p>Recommendations cross-checked against community guides for M5-Max-class machines (<a href="https://apxml.com/posts/best-local-llms-apple-silicon-mac" class="uri">https://apxml.com/posts/best-local-llms-apple-silicon-mac</a>, <a href="https://insiderllm.com/guides/best-local-llms-mac-2026/" class="uri">https://insiderllm.com/guides/best-local-llms-mac-2026/</a>); parameter counts and download sizes verified against the Hugging Face API on 2026-07-16.<a href="#fnref1" class="footnote-back" role="doc-backlink">↩︎</a></p></li>
+</ol>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+    const viewSource = window.document.getElementById('quarto-view-source') ||
+                       window.document.getElementById('quarto-code-tools-source');
+    if (viewSource) {
+      const sourceUrl = viewSource.getAttribute("data-quarto-source-url");
+      viewSource.addEventListener("click", function(e) {
+        if (sourceUrl) {
+          // rstudio viewer pane
+          if (/\bcapabilities=\b/.test(window.location)) {
+            window.open(sourceUrl);
+          } else {
+            window.location.href = sourceUrl;
+          }
+        } else {
+          const modal = new bootstrap.Modal(document.getElementById('quarto-embedded-source-code-modal'));
+          modal.show();
+        }
+        return false;
+      });
+    }
+    function toggleCodeHandler(show) {
+      return function(e) {
+        const cellDetails = window.document.querySelectorAll(".cell details.code-fold");
+        for (let i=0; i<cellDetails.length; i++) {
+          const details = cellDetails[i];
+          if (show) {
+            details.open = true;
+          } else {
+            details.removeAttribute("open");
+          }
+        }
+        const cellCodeDivs = window.document.querySelectorAll(".cell div.sourceCode.cell-code");
+        const fromCls = show ? "hidden" : "unhidden";
+        const toCls = show ? "unhidden" : "hidden";
+        for (let i=0; i<cellCodeDivs.length; i++) {
+          const codeDiv = cellCodeDivs[i];
+          if (codeDiv.classList.contains(fromCls)) {
+            codeDiv.classList.remove(fromCls);
+            codeDiv.classList.add(toCls);
+          } 
+        }
+        return false;
+      }
+    }
+    const hideAllCode = window.document.getElementById("quarto-hide-all-code");
+    if (hideAllCode) {
+      hideAllCode.addEventListener("click", toggleCodeHandler(false));
+    }
+    const showAllCode = window.document.getElementById("quarto-show-all-code");
+    if (showAllCode) {
+      showAllCode.addEventListener("click", toggleCodeHandler(true));
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="./01_introduction_to_pi.html" class="pagination-link" aria-label="Introduction to PI">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">Introduction to PI</span></span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./03_installing_pi.html" class="pagination-link" aria-label="Installing &amp; configuring pi">
+        <span class="nav-page-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">Installing &amp; configuring pi</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav><div class="modal fade" id="quarto-embedded-source-code-modal" tabindex="-1" aria-labelledby="quarto-embedded-source-code-modal-label" aria-hidden="true"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quarto-embedded-source-code-modal-label">Source Code</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11" data-shortcodes="false"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu"># Installing a local backend {#sec-localbackend}</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>::: {.callout-note title="Learning objective"}</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>You can stand up a local model server on an Apple-Silicon Mac in two ways (the MLX-LM</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>server and LM Studio), explain why unified memory makes Apple Silicon a good fit,</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>and you know which backend can actually drive pi's tool-using agent loop and which is</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>better kept for plain text generation.</span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>pi does not care *what* serves the model, only that it speaks the OpenAI Chat</span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>Completions protocol over the Hypertext Transfer Protocol (HTTP) (@sec-localmodel). On</span>
+<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a>Apple Silicon two MLX-based local backends expose exactly that endpoint, and this book</span>
+<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a>uses both:</span>
+<span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Backend <span class="pp">|</span> Endpoint <span class="pp">|</span> Models from <span class="pp">|</span> Best job in this book <span class="pp">|</span></span>
+<span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span>:--<span class="pp">|</span>:--<span class="pp">|</span>:--<span class="pp">|</span>:--<span class="pp">|</span></span>
+<span id="cb11-17"><a href="#cb11-17" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`mlx_lm.server`</span> <span class="pp">|</span> <span class="in">`http://localhost:8080/v1`</span> <span class="pp">|</span> Hugging Face (MLX) <span class="pp">|</span> generation-only workloads <span class="pp">|</span></span>
+<span id="cb11-18"><a href="#cb11-18" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> LM Studio <span class="pp">|</span> <span class="in">`http://localhost:1234/v1`</span> <span class="pp">|</span> Hugging Face (MLX/GGUF) <span class="pp">|</span> pi's agent loop (tool-calling) <span class="pp">|</span></span>
+<span id="cb11-19"><a href="#cb11-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-20"><a href="#cb11-20" aria-hidden="true" tabindex="-1"></a>The split in the last column is the single most important fact in this chapter, and</span>
+<span id="cb11-21"><a href="#cb11-21" aria-hidden="true" tabindex="-1"></a>@sec-mlx explains why: the bare MLX server serves text well but does not return *structured*</span>
+<span id="cb11-22"><a href="#cb11-22" aria-hidden="true" tabindex="-1"></a>tool calls, so pi's agent loop needs LM Studio.</span>
+<span id="cb11-23"><a href="#cb11-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-24"><a href="#cb11-24" aria-hidden="true" tabindex="-1"></a><span class="fu">## Why Apple Silicon</span></span>
+<span id="cb11-25"><a href="#cb11-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-26"><a href="#cb11-26" aria-hidden="true" tabindex="-1"></a>Apple-Silicon Macs are unusually good at local inference because the central processing</span>
+<span id="cb11-27"><a href="#cb11-27" aria-hidden="true" tabindex="-1"></a>unit (CPU) and the graphics processing unit (GPU) share one pool of unified memory.</span>
+<span id="cb11-28"><a href="#cb11-28" aria-hidden="true" tabindex="-1"></a>There is no separate "VRAM" (video RAM) to copy weights into: the backend</span>
+<span id="cb11-29"><a href="#cb11-29" aria-hidden="true" tabindex="-1"></a>offloads the model to the GPU (via Metal) and the model's memory simply comes out of</span>
+<span id="cb11-30"><a href="#cb11-30" aria-hidden="true" tabindex="-1"></a>system random-access memory (RAM). The practical rule of thumb is therefore blunt:</span>
+<span id="cb11-31"><a href="#cb11-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-32"><a href="#cb11-32" aria-hidden="true" tabindex="-1"></a><span class="at">&gt; A model needs roughly its on-disk size in free RAM to run comfortably.</span></span>
+<span id="cb11-33"><a href="#cb11-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-34"><a href="#cb11-34" aria-hidden="true" tabindex="-1"></a>On the 128 GB machine used for this book that means even 40+ GB models load entirely on</span>
+<span id="cb11-35"><a href="#cb11-35" aria-hidden="true" tabindex="-1"></a>the GPU. On an 8–16 GB Mac you should stay with 3B–8B models.</span>
+<span id="cb11-36"><a href="#cb11-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-37"><a href="#cb11-37" aria-hidden="true" tabindex="-1"></a>@tbl-models-128gb lists the models worth running on a 128 GB machine such as the</span>
+<span id="cb11-38"><a href="#cb11-38" aria-hidden="true" tabindex="-1"></a>Apple M5 Max as of July 2026.^[Recommendations cross-checked against community guides</span>
+<span id="cb11-39"><a href="#cb11-39" aria-hidden="true" tabindex="-1"></a>for M5-Max-class machines</span>
+<span id="cb11-40"><a href="#cb11-40" aria-hidden="true" tabindex="-1"></a>(<span class="ot">&lt;https://apxml.com/posts/best-local-llms-apple-silicon-mac&gt;</span>,</span>
+<span id="cb11-41"><a href="#cb11-41" aria-hidden="true" tabindex="-1"></a><span class="ot">&lt;https://insiderllm.com/guides/best-local-llms-mac-2026/&gt;</span>); parameter counts and</span>
+<span id="cb11-42"><a href="#cb11-42" aria-hidden="true" tabindex="-1"></a>download sizes verified against the Hugging Face API on 2026-07-16.] Each entry is a</span>
+<span id="cb11-43"><a href="#cb11-43" aria-hidden="true" tabindex="-1"></a>ready-converted MLX repository under <span class="in">`mlx-community/…`</span> on Hugging Face, and the disk</span>
+<span id="cb11-44"><a href="#cb11-44" aria-hidden="true" tabindex="-1"></a>column is the actual download size, which by the rule of thumb above is also the</span>
+<span id="cb11-45"><a href="#cb11-45" aria-hidden="true" tabindex="-1"></a>memory the loaded model occupies.</span>
+<span id="cb11-46"><a href="#cb11-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-47"><a href="#cb11-47" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Model (<span class="in">`mlx-community/…`</span>) <span class="pp">|</span> Parameters <span class="pp">|</span> Quantization <span class="pp">|</span> Disk <span class="pp">|</span> Best for <span class="pp">|</span></span>
+<span id="cb11-48"><a href="#cb11-48" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span>:--<span class="pp">|</span>:--<span class="pp">|</span>:--<span class="pp">|</span>--:<span class="pp">|</span>:--<span class="pp">|</span></span>
+<span id="cb11-49"><a href="#cb11-49" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Qwen3.5-122B-A10B-4bit`</span> <span class="pp">|</span> 122 B MoE, 10 B active <span class="pp">|</span> 4-bit <span class="pp">|</span> 70 GB <span class="pp">|</span> strongest general model that fits; multimodal <span class="pp">|</span></span>
+<span id="cb11-50"><a href="#cb11-50" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`gpt-oss-120b-MXFP4-Q8`</span> <span class="pp">|</span> 117 B MoE, 5.1 B active <span class="pp">|</span> MXFP4 <span class="pp">|</span> 63 GB <span class="pp">|</span> deep reasoning with tool use <span class="pp">|</span></span>
+<span id="cb11-51"><a href="#cb11-51" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Qwen3-Coder-Next-4bit`</span> <span class="pp">|</span> 80 B MoE, 3 B active <span class="pp">|</span> 4-bit <span class="pp">|</span> 45 GB <span class="pp">|</span> agentic coding; pi's tool loop; 262 K context <span class="pp">|</span></span>
+<span id="cb11-52"><a href="#cb11-52" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Qwen3-Coder-30B-A3B-Instruct-4bit`</span> <span class="pp">|</span> 30 B MoE, 3 B active <span class="pp">|</span> 4-bit <span class="pp">|</span> 17 GB <span class="pp">|</span> this book's primary example model <span class="pp">|</span></span>
+<span id="cb11-53"><a href="#cb11-53" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Devstral-Small-2-24B-Instruct-2512-4bit`</span> <span class="pp">|</span> 24 B dense <span class="pp">|</span> 4-bit <span class="pp">|</span> 15 GB <span class="pp">|</span> lightweight agentic coding <span class="pp">|</span></span>
+<span id="cb11-54"><a href="#cb11-54" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`gpt-oss-20b-MXFP4-Q8`</span> <span class="pp">|</span> 21 B MoE, 3.6 B active <span class="pp">|</span> MXFP4 <span class="pp">|</span> 12 GB <span class="pp">|</span> this book's reasoning alternative <span class="pp">|</span></span>
+<span id="cb11-55"><a href="#cb11-55" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-56"><a href="#cb11-56" aria-hidden="true" tabindex="-1"></a>: Recommended local models for a 128 GB Apple-Silicon Mac (Apple M5 Max), July 2026. {#tbl-models-128gb}</span>
+<span id="cb11-57"><a href="#cb11-57" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-58"><a href="#cb11-58" aria-hidden="true" tabindex="-1"></a>The frontier open-weight releases of 2026 remain out of reach even here: Kimi-K2.5</span>
+<span id="cb11-59"><a href="#cb11-59" aria-hidden="true" tabindex="-1"></a>needs 658 GB and GLM-5.2 roughly 400 GB in 4-bit, an order of magnitude beyond a</span>
+<span id="cb11-60"><a href="#cb11-60" aria-hidden="true" tabindex="-1"></a>laptop. The largest three models in @tbl-models-128gb are the practical ceiling, and</span>
+<span id="cb11-61"><a href="#cb11-61" aria-hidden="true" tabindex="-1"></a>together with the two coder models they cover every task in this book: the coder</span>
+<span id="cb11-62"><a href="#cb11-62" aria-hidden="true" tabindex="-1"></a>models drive pi's agent loop, the general models handle plain generation.</span>
+<span id="cb11-63"><a href="#cb11-63" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-64"><a href="#cb11-64" aria-hidden="true" tabindex="-1"></a>Two advances make this practical at all. Quantization compresses model weights to 4–8 bits</span>
+<span id="cb11-65"><a href="#cb11-65" aria-hidden="true" tabindex="-1"></a>with little quality loss, which is the reason a multi-billion-parameter model fits on a</span>
+<span id="cb11-66"><a href="#cb11-66" aria-hidden="true" tabindex="-1"></a>laptop <span class="co">[</span><span class="ot">@zhu24a; @lin25a</span><span class="co">]</span>. And research on inference under tight memory</span>
+<span id="cb11-67"><a href="#cb11-67" aria-hidden="true" tabindex="-1"></a>budgets (including Apple's own "LLM in a Flash" <span class="co">[</span><span class="ot">@aliz24a</span><span class="co">]</span>) pushes the envelope</span>
+<span id="cb11-68"><a href="#cb11-68" aria-hidden="true" tabindex="-1"></a>further, while reproducible benchmarks now quantify the performance–energy trade-offs of</span>
+<span id="cb11-69"><a href="#cb11-69" aria-hidden="true" tabindex="-1"></a>Apple Silicon for machine learning <span class="co">[</span><span class="ot">@sier26a</span><span class="co">]</span>. Apple's</span>
+<span id="cb11-70"><a href="#cb11-70" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">MLX</span><span class="co">](https://github.com/ml-explore/mlx)</span> framework <span class="co">[</span><span class="ot">@hann23a</span><span class="co">]</span> is a native array framework</span>
+<span id="cb11-71"><a href="#cb11-71" aria-hidden="true" tabindex="-1"></a>optimized for exactly this unified-memory hardware, and it is what both backends in this</span>
+<span id="cb11-72"><a href="#cb11-72" aria-hidden="true" tabindex="-1"></a>chapter build on.</span>
+<span id="cb11-73"><a href="#cb11-73" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-74"><a href="#cb11-74" aria-hidden="true" tabindex="-1"></a><span class="fu">## MLX-LM — running Hugging Face models {#sec-mlx}</span></span>
+<span id="cb11-75"><a href="#cb11-75" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-76"><a href="#cb11-76" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">MLX-LM</span><span class="co">](https://github.com/ml-explore/mlx-lm)</span> <span class="co">[</span><span class="ot">@appl26a</span><span class="co">]</span> is the language-model toolkit</span>
+<span id="cb11-77"><a href="#cb11-77" aria-hidden="true" tabindex="-1"></a>built on Apple's MLX framework <span class="co">[</span><span class="ot">@hann23a</span><span class="co">]</span>. It pulls models directly from the Hugging Face hub</span>
+<span id="cb11-78"><a href="#cb11-78" aria-hidden="true" tabindex="-1"></a>(typically the <span class="in">`mlx-community/*`</span> repositories, which are already converted and quantized for</span>
+<span id="cb11-79"><a href="#cb11-79" aria-hidden="true" tabindex="-1"></a>MLX) and is often faster than a GGUF (GPT-Generated Unified Format) runtime on M-series</span>
+<span id="cb11-80"><a href="#cb11-80" aria-hidden="true" tabindex="-1"></a>hardware. Install it into the</span>
+<span id="cb11-81"><a href="#cb11-81" aria-hidden="true" tabindex="-1"></a>book's uv environment (see the README) or any virtualenv:</span>
+<span id="cb11-82"><a href="#cb11-82" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-83"><a href="#cb11-83" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb11-84"><a href="#cb11-84" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> add mlx-lm      <span class="co"># or: pip install mlx-lm</span></span>
+<span id="cb11-85"><a href="#cb11-85" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-86"><a href="#cb11-86" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-87"><a href="#cb11-87" aria-hidden="true" tabindex="-1"></a><span class="fu">### Generate and chat directly</span></span>
+<span id="cb11-88"><a href="#cb11-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-89"><a href="#cb11-89" aria-hidden="true" tabindex="-1"></a>The quickest way to use a model needs no server at all. <span class="in">`mlx_lm.generate`</span> runs a single</span>
+<span id="cb11-90"><a href="#cb11-90" aria-hidden="true" tabindex="-1"></a>prompt and exits; <span class="in">`mlx_lm.chat`</span> opens an interactive read–eval–print loop (REPL). Both</span>
+<span id="cb11-91"><a href="#cb11-91" aria-hidden="true" tabindex="-1"></a>download the model from Hugging Face on first use:</span>
+<span id="cb11-92"><a href="#cb11-92" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-93"><a href="#cb11-93" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb11-94"><a href="#cb11-94" aria-hidden="true" tabindex="-1"></a><span class="co"># one-shot generation</span></span>
+<span id="cb11-95"><a href="#cb11-95" aria-hidden="true" tabindex="-1"></a><span class="ex">mlx_lm.generate</span> <span class="at">--model</span> mlx-community/Mistral-Small-24B-Instruct-2501-4bit <span class="dt">\</span></span>
+<span id="cb11-96"><a href="#cb11-96" aria-hidden="true" tabindex="-1"></a>  <span class="at">--prompt</span> <span class="st">"Erkläre MoE-Modelle"</span></span>
+<span id="cb11-97"><a href="#cb11-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-98"><a href="#cb11-98" aria-hidden="true" tabindex="-1"></a><span class="co"># interactive chat</span></span>
+<span id="cb11-99"><a href="#cb11-99" aria-hidden="true" tabindex="-1"></a><span class="ex">mlx_lm.chat</span> <span class="at">--model</span> mlx-community/Qwen3-30B-A3B-4bit</span>
+<span id="cb11-100"><a href="#cb11-100" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-101"><a href="#cb11-101" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-102"><a href="#cb11-102" aria-hidden="true" tabindex="-1"></a>On the test machine, a one-shot run against a smaller coder model produced real output and</span>
+<span id="cb11-103"><a href="#cb11-103" aria-hidden="true" tabindex="-1"></a>reported its own throughput:</span>
+<span id="cb11-104"><a href="#cb11-104" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-105"><a href="#cb11-105" aria-hidden="true" tabindex="-1"></a><span class="in">```text</span></span>
+<span id="cb11-106"><a href="#cb11-106" aria-hidden="true" tabindex="-1"></a><span class="in">$ uv run mlx_lm.generate --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \</span></span>
+<span id="cb11-107"><a href="#cb11-107" aria-hidden="true" tabindex="-1"></a><span class="in">    --prompt "Erkläre MoE-Modelle in einem Satz." --max-tokens 70</span></span>
+<span id="cb11-108"><a href="#cb11-108" aria-hidden="true" tabindex="-1"></a><span class="in">==========</span></span>
+<span id="cb11-109"><a href="#cb11-109" aria-hidden="true" tabindex="-1"></a><span class="in">MoE-Modelle sind KI-Modelle, die mehrere Untermodelle enthalten und bei der</span></span>
+<span id="cb11-110"><a href="#cb11-110" aria-hidden="true" tabindex="-1"></a><span class="in">Vorhersage jeweils das Ergebnis eines geeigneten Untermodells verwenden.</span></span>
+<span id="cb11-111"><a href="#cb11-111" aria-hidden="true" tabindex="-1"></a><span class="in">==========</span></span>
+<span id="cb11-112"><a href="#cb11-112" aria-hidden="true" tabindex="-1"></a><span class="in">Prompt: 42 tokens, 213.866 tokens-per-sec</span></span>
+<span id="cb11-113"><a href="#cb11-113" aria-hidden="true" tabindex="-1"></a><span class="in">Generation: 47 tokens, 108.851 tokens-per-sec</span></span>
+<span id="cb11-114"><a href="#cb11-114" aria-hidden="true" tabindex="-1"></a><span class="in">Peak memory: 4.440 GB</span></span>
+<span id="cb11-115"><a href="#cb11-115" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-116"><a href="#cb11-116" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-117"><a href="#cb11-117" aria-hidden="true" tabindex="-1"></a>::: {.callout-tip title="Download economics — Hugging Face"}</span>
+<span id="cb11-118"><a href="#cb11-118" aria-hidden="true" tabindex="-1"></a>Public <span class="in">`mlx-community/*`</span> repositories download anonymously over the fast Hugging Face</span>
+<span id="cb11-119"><a href="#cb11-119" aria-hidden="true" tabindex="-1"></a>content delivery network (CDN), with no token needed. A Hugging Face token is required only for *gated* repos</span>
+<span id="cb11-120"><a href="#cb11-120" aria-hidden="true" tabindex="-1"></a>(the official <span class="in">`meta-llama/*`</span>, <span class="in">`google/gemma-*`</span>, and some <span class="in">`mistralai/*`</span>).</span>
+<span id="cb11-121"><a href="#cb11-121" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb11-122"><a href="#cb11-122" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-123"><a href="#cb11-123" aria-hidden="true" tabindex="-1"></a><span class="fu">### Serve an OpenAI-compatible endpoint</span></span>
+<span id="cb11-124"><a href="#cb11-124" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-125"><a href="#cb11-125" aria-hidden="true" tabindex="-1"></a>To let pi (or any OpenAI client) reach an MLX model, start the bundled server:</span>
+<span id="cb11-126"><a href="#cb11-126" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-127"><a href="#cb11-127" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb11-128"><a href="#cb11-128" aria-hidden="true" tabindex="-1"></a><span class="ex">mlx_lm.server</span> <span class="at">--model</span> mlx-community/Qwen2.5-Coder-7B-Instruct-4bit <span class="at">--port</span> 8080</span>
+<span id="cb11-129"><a href="#cb11-129" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-130"><a href="#cb11-130" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-131"><a href="#cb11-131" aria-hidden="true" tabindex="-1"></a>It serves the OpenAI API (application programming interface) at</span>
+<span id="cb11-132"><a href="#cb11-132" aria-hidden="true" tabindex="-1"></a><span class="in">`http://localhost:8080/v1`</span> (default host and port are <span class="in">`127.0.0.1:8080`</span>). Confirm it:</span>
+<span id="cb11-133"><a href="#cb11-133" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-134"><a href="#cb11-134" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb11-135"><a href="#cb11-135" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-s</span> http://localhost:8080/v1/models</span>
+<span id="cb11-136"><a href="#cb11-136" aria-hidden="true" tabindex="-1"></a><span class="co"># {"object": "list", "data": [{"id": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit", ...}]}</span></span>
+<span id="cb11-137"><a href="#cb11-137" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-138"><a href="#cb11-138" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-139"><a href="#cb11-139" aria-hidden="true" tabindex="-1"></a>::: {.callout-important title="mlx_lm.server does not emit structured tool calls"}</span>
+<span id="cb11-140"><a href="#cb11-140" aria-hidden="true" tabindex="-1"></a>Plain chat and JSON (JavaScript Object Notation) generation through <span class="in">`mlx_lm.server`</span> work</span>
+<span id="cb11-141"><a href="#cb11-141" aria-hidden="true" tabindex="-1"></a>well, which makes it a fine</span>
+<span id="cb11-142"><a href="#cb11-142" aria-hidden="true" tabindex="-1"></a>backend for generation-only workloads (spotregen's <span class="in">`local`</span> driver, for instance, talks</span>
+<span id="cb11-143"><a href="#cb11-143" aria-hidden="true" tabindex="-1"></a>to exactly such an endpoint; see <span class="co">[</span><span class="ot">Regeneration drivers</span><span class="co">](https://advm1.gm.fh-koeln.de/~bartz/spotregen/docs/drivers.html)</span>). But as of</span>
+<span id="cb11-144"><a href="#cb11-144" aria-hidden="true" tabindex="-1"></a>mlx-lm 0.31.3 the server does not return OpenAI-style <span class="in">`tool_calls`</span>: when the model</span>
+<span id="cb11-145"><a href="#cb11-145" aria-hidden="true" tabindex="-1"></a>decides to call a tool, the server hands back the attempt as ordinary assistant *text*</span>
+<span id="cb11-146"><a href="#cb11-146" aria-hidden="true" tabindex="-1"></a>(a fenced JSON block) with <span class="in">`tool_calls: null`</span>. A real pi run against it shows this clearly:</span>
+<span id="cb11-147"><a href="#cb11-147" aria-hidden="true" tabindex="-1"></a>asked to create a file, the model emitted</span>
+<span id="cb11-148"><a href="#cb11-148" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-149"><a href="#cb11-149" aria-hidden="true" tabindex="-1"></a><span class="in">```json</span></span>
+<span id="cb11-150"><a href="#cb11-150" aria-hidden="true" tabindex="-1"></a>{</span>
+<span id="cb11-151"><a href="#cb11-151" aria-hidden="true" tabindex="-1"></a>  <span class="st">"name"</span><span class="op">:</span> <span class="st">"bash"</span><span class="op">,</span></span>
+<span id="cb11-152"><a href="#cb11-152" aria-hidden="true" tabindex="-1"></a>  <span class="st">"arguments"</span><span class="op">:</span> { <span class="st">"command"</span><span class="op">:</span> <span class="st">"echo hi &gt; marker.txt"</span> }</span>
+<span id="cb11-153"><a href="#cb11-153" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb11-154"><a href="#cb11-154" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-155"><a href="#cb11-155" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-156"><a href="#cb11-156" aria-hidden="true" tabindex="-1"></a>as text, and <span class="in">`marker.txt`</span> was never created. Because pi (like any tool-calling client)</span>
+<span id="cb11-157"><a href="#cb11-157" aria-hidden="true" tabindex="-1"></a>needs *structured* tool calls to dispatch a tool, pi's agent loop cannot run through</span>
+<span id="cb11-158"><a href="#cb11-158" aria-hidden="true" tabindex="-1"></a><span class="in">`mlx_lm.server`</span>. Use it for generation, and use LM Studio (next) to drive pi.</span>
+<span id="cb11-159"><a href="#cb11-159" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb11-160"><a href="#cb11-160" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-161"><a href="#cb11-161" aria-hidden="true" tabindex="-1"></a><span class="fu">## LM Studio — MLX with tool-calling for pi {#sec-lmstudio}</span></span>
+<span id="cb11-162"><a href="#cb11-162" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-163"><a href="#cb11-163" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">LM Studio</span><span class="co">](https://lmstudio.ai)</span> <span class="co">[</span><span class="ot">@lmst26a</span><span class="co">]</span> runs the same <span class="in">`mlx-community`</span> models but, unlike the bare</span>
+<span id="cb11-164"><a href="#cb11-164" aria-hidden="true" tabindex="-1"></a>MLX server, its OpenAI endpoint *parses the model's tool attempt into structured</span>
+<span id="cb11-165"><a href="#cb11-165" aria-hidden="true" tabindex="-1"></a><span class="in">`tool_calls`</span>*, so pi's agent loop works. Install the app and its command-line interface</span>
+<span id="cb11-166"><a href="#cb11-166" aria-hidden="true" tabindex="-1"></a>(CLI), <span class="in">`lms`</span>:</span>
+<span id="cb11-167"><a href="#cb11-167" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-168"><a href="#cb11-168" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb11-169"><a href="#cb11-169" aria-hidden="true" tabindex="-1"></a><span class="ex">brew</span> install <span class="at">--cask</span> lm-studio</span>
+<span id="cb11-170"><a href="#cb11-170" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> server start                 <span class="co"># OpenAI API on http://localhost:1234/v1</span></span>
+<span id="cb11-171"><a href="#cb11-171" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-172"><a href="#cb11-172" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-173"><a href="#cb11-173" aria-hidden="true" tabindex="-1"></a>Fetch a tool-capable MLX model from Hugging Face and load it:</span>
+<span id="cb11-174"><a href="#cb11-174" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-175"><a href="#cb11-175" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb11-176"><a href="#cb11-176" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> get <span class="st">"https://huggingface.co/mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit"</span></span>
+<span id="cb11-177"><a href="#cb11-177" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> load qwen3-coder-30b-a3b-instruct</span>
+<span id="cb11-178"><a href="#cb11-178" aria-hidden="true" tabindex="-1"></a><span class="ex">lms</span> ps                           <span class="co"># shows the loaded model, its context and device</span></span>
+<span id="cb11-179"><a href="#cb11-179" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-180"><a href="#cb11-180" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-181"><a href="#cb11-181" aria-hidden="true" tabindex="-1"></a>::: {.callout-warning title="Use the full Hugging Face URL with <span class="in">`lms get`</span>"}</span>
+<span id="cb11-182"><a href="#cb11-182" aria-hidden="true" tabindex="-1"></a>The bare <span class="in">`author/repo`</span> form fails for arbitrary community repos: LM Studio lowercases it</span>
+<span id="cb11-183"><a href="#cb11-183" aria-hidden="true" tabindex="-1"></a>and searches its own catalogue, reporting <span class="in">`artifact … does not exist`</span>. Pass the full</span>
+<span id="cb11-184"><a href="#cb11-184" aria-hidden="true" tabindex="-1"></a><span class="in">`https://huggingface.co/…`</span> URL (uniform resource locator) instead. If <span class="in">`lms`</span> rejects you with `Invalid passkey for lms</span>
+<span id="cb11-185"><a href="#cb11-185" aria-hidden="true" tabindex="-1"></a>CLI client<span class="in">`, a stale copy in `</span>~/.lmstudio/bin` is shadowing the app; re-bootstrap from the</span>
+<span id="cb11-186"><a href="#cb11-186" aria-hidden="true" tabindex="-1"></a>installed bundle (@sec-troubleshooting).</span>
+<span id="cb11-187"><a href="#cb11-187" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb11-188"><a href="#cb11-188" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-189"><a href="#cb11-189" aria-hidden="true" tabindex="-1"></a>::: {.callout-important title="The 8192 context trap"}</span>
+<span id="cb11-190"><a href="#cb11-190" aria-hidden="true" tabindex="-1"></a><span class="in">`lms ps`</span> also reports the loaded model's <span class="in">`CONTEXT`</span>. LM Studio loads models with an</span>
+<span id="cb11-191"><a href="#cb11-191" aria-hidden="true" tabindex="-1"></a>8192-token context window by default, regardless of what the model technically supports.</span>
+<span id="cb11-192"><a href="#cb11-192" aria-hidden="true" tabindex="-1"></a>For short agent tasks this is fine, but long sessions will silently truncate. Reload the</span>
+<span id="cb11-193"><a href="#cb11-193" aria-hidden="true" tabindex="-1"></a>model with a larger context window for real agent work. We return to this in</span>
+<span id="cb11-194"><a href="#cb11-194" aria-hidden="true" tabindex="-1"></a>@sec-troubleshooting.</span>
+<span id="cb11-195"><a href="#cb11-195" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb11-196"><a href="#cb11-196" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-197"><a href="#cb11-197" aria-hidden="true" tabindex="-1"></a>With the model loaded, pi drives it through the <span class="in">`lmstudio`</span> provider (@sec-localmodel).</span>
+<span id="cb11-198"><a href="#cb11-198" aria-hidden="true" tabindex="-1"></a>The agent loop fires correctly: asked to create a file, pi executed the <span class="in">`bash`</span> tool and</span>
+<span id="cb11-199"><a href="#cb11-199" aria-hidden="true" tabindex="-1"></a>the file appeared on disk:</span>
+<span id="cb11-200"><a href="#cb11-200" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-201"><a href="#cb11-201" aria-hidden="true" tabindex="-1"></a><span class="in">```text</span></span>
+<span id="cb11-202"><a href="#cb11-202" aria-hidden="true" tabindex="-1"></a><span class="in">$ pi -p --offline --provider lmstudio --model qwen3-coder-30b-a3b-instruct \</span></span>
+<span id="cb11-203"><a href="#cb11-203" aria-hidden="true" tabindex="-1"></a><span class="in">    "Use the bash tool to run exactly: echo hi &gt; marker.txt — then say done."</span></span>
+<span id="cb11-204"><a href="#cb11-204" aria-hidden="true" tabindex="-1"></a><span class="in">Done. The command `echo hi &gt; marker.txt` has been executed successfully, creating a</span></span>
+<span id="cb11-205"><a href="#cb11-205" aria-hidden="true" tabindex="-1"></a><span class="in">file named `marker.txt` with the content "hi".</span></span>
+<span id="cb11-206"><a href="#cb11-206" aria-hidden="true" tabindex="-1"></a><span class="in">$ cat marker.txt</span></span>
+<span id="cb11-207"><a href="#cb11-207" aria-hidden="true" tabindex="-1"></a><span class="in">hi</span></span>
+<span id="cb11-208"><a href="#cb11-208" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb11-209"><a href="#cb11-209" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-210"><a href="#cb11-210" aria-hidden="true" tabindex="-1"></a>This is the same uncheatable, on-disk proof used in @sec-firstsession, and it is the</span>
+<span id="cb11-211"><a href="#cb11-211" aria-hidden="true" tabindex="-1"></a>contrast that matters: the identical prompt left no file behind through <span class="in">`mlx_lm.server`</span>.</span>
+<span id="cb11-212"><a href="#cb11-212" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-213"><a href="#cb11-213" aria-hidden="true" tabindex="-1"></a>::: {.callout-tip title="Exercises"}</span>
+<span id="cb11-214"><a href="#cb11-214" aria-hidden="true" tabindex="-1"></a><span class="ss">1. </span>Run <span class="in">`mlx_lm.generate`</span> with a short prompt against a small <span class="in">`mlx-community`</span> model and</span>
+<span id="cb11-215"><a href="#cb11-215" aria-hidden="true" tabindex="-1"></a>   read off the reported prompt and generation throughput (tokens per second) and peak</span>
+<span id="cb11-216"><a href="#cb11-216" aria-hidden="true" tabindex="-1"></a>   memory. How does the peak memory compare with the model's download size?</span>
+<span id="cb11-217"><a href="#cb11-217" aria-hidden="true" tabindex="-1"></a><span class="ss">2. </span>Start <span class="in">`mlx_lm.server`</span> and send it the <span class="in">`curl …/v1/models`</span> request, then a</span>
+<span id="cb11-218"><a href="#cb11-218" aria-hidden="true" tabindex="-1"></a>   <span class="in">`/v1/chat/completions`</span> request with a <span class="in">`tools`</span> payload. Confirm the model's tool attempt</span>
+<span id="cb11-219"><a href="#cb11-219" aria-hidden="true" tabindex="-1"></a>   comes back as text with <span class="in">`tool_calls: null`</span>.</span>
+<span id="cb11-220"><a href="#cb11-220" aria-hidden="true" tabindex="-1"></a><span class="ss">3. </span>Load a model in LM Studio and check its <span class="in">`CONTEXT`</span> with <span class="in">`lms ps`</span>. LM Studio defaults to</span>
+<span id="cb11-221"><a href="#cb11-221" aria-hidden="true" tabindex="-1"></a>   8192; raise it (reload with a larger context) and re-check.</span>
+<span id="cb11-222"><a href="#cb11-222" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb11-223"><a href="#cb11-223" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-224"><a href="#cb11-224" aria-hidden="true" tabindex="-1"></a>::: {.callout-note collapse="true" title="Solutions"}</span>
+<span id="cb11-225"><a href="#cb11-225" aria-hidden="true" tabindex="-1"></a><span class="ss">1. </span><span class="in">`mlx_lm.generate`</span> prints the generated text between <span class="in">`==========`</span> markers, followed by</span>
+<span id="cb11-226"><a href="#cb11-226" aria-hidden="true" tabindex="-1"></a>   three self-reported metrics: prompt tokens-per-sec, generation tokens-per-sec, and</span>
+<span id="cb11-227"><a href="#cb11-227" aria-hidden="true" tabindex="-1"></a>   peak memory. Peak memory lands close to (slightly above) the model's on-disk size,</span>
+<span id="cb11-228"><a href="#cb11-228" aria-hidden="true" tabindex="-1"></a>   because the quantized weights are loaded into unified memory in full, plus a small</span>
+<span id="cb11-229"><a href="#cb11-229" aria-hidden="true" tabindex="-1"></a>   overhead for the key–value (KV) cache and activations. This is the rule of thumb from this</span>
+<span id="cb11-230"><a href="#cb11-230" aria-hidden="true" tabindex="-1"></a>   chapter made visible: a model needs roughly its on-disk size in free RAM.</span>
+<span id="cb11-231"><a href="#cb11-231" aria-hidden="true" tabindex="-1"></a><span class="ss">2. </span>Expected observation: <span class="in">`curl …/v1/models`</span> returns a JSON list with the loaded model's</span>
+<span id="cb11-232"><a href="#cb11-232" aria-hidden="true" tabindex="-1"></a>   id under <span class="in">`data[].id`</span>. The <span class="in">`/v1/chat/completions`</span> request with a <span class="in">`tools`</span> payload comes</span>
+<span id="cb11-233"><a href="#cb11-233" aria-hidden="true" tabindex="-1"></a>   back with the model's tool attempt as ordinary assistant text (a fenced JSON block</span>
+<span id="cb11-234"><a href="#cb11-234" aria-hidden="true" tabindex="-1"></a>   naming the tool and arguments) while <span class="in">`tool_calls`</span> is <span class="in">`null`</span>. As of mlx-lm 0.31.3 the</span>
+<span id="cb11-235"><a href="#cb11-235" aria-hidden="true" tabindex="-1"></a>   bare server does not emit structured tool calls, so no tool is dispatched and any file</span>
+<span id="cb11-236"><a href="#cb11-236" aria-hidden="true" tabindex="-1"></a>   the attempt describes is not created. This is why pi's agent loop needs LM Studio</span>
+<span id="cb11-237"><a href="#cb11-237" aria-hidden="true" tabindex="-1"></a>   rather than <span class="in">`mlx_lm.server`</span>.</span>
+<span id="cb11-238"><a href="#cb11-238" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-239"><a href="#cb11-239" aria-hidden="true" tabindex="-1"></a>   <span class="in">```bash</span></span>
+<span id="cb11-240"><a href="#cb11-240" aria-hidden="true" tabindex="-1"></a>   <span class="ex">curl</span> <span class="at">-s</span> http://localhost:8080/v1/models</span>
+<span id="cb11-241"><a href="#cb11-241" aria-hidden="true" tabindex="-1"></a>   <span class="ex">curl</span> <span class="at">-s</span> http://localhost:8080/v1/chat/completions <span class="dt">\</span></span>
+<span id="cb11-242"><a href="#cb11-242" aria-hidden="true" tabindex="-1"></a>     <span class="at">-H</span> <span class="st">"Content-Type: application/json"</span> <span class="dt">\</span></span>
+<span id="cb11-243"><a href="#cb11-243" aria-hidden="true" tabindex="-1"></a>     <span class="at">-d</span> <span class="st">'{</span></span>
+<span id="cb11-244"><a href="#cb11-244" aria-hidden="true" tabindex="-1"></a><span class="st">       "model": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",</span></span>
+<span id="cb11-245"><a href="#cb11-245" aria-hidden="true" tabindex="-1"></a><span class="st">       "messages": [{"role": "user", "content": "create marker.txt with hi"}],</span></span>
+<span id="cb11-246"><a href="#cb11-246" aria-hidden="true" tabindex="-1"></a><span class="st">       "tools": [{"type": "function", "function": {"name": "bash", "description": "Run a shell command"}}]</span></span>
+<span id="cb11-247"><a href="#cb11-247" aria-hidden="true" tabindex="-1"></a><span class="st">     }'</span></span>
+<span id="cb11-248"><a href="#cb11-248" aria-hidden="true" tabindex="-1"></a>   <span class="in">```</span></span>
+<span id="cb11-249"><a href="#cb11-249" aria-hidden="true" tabindex="-1"></a><span class="ss">3. </span>Expected outcome: <span class="in">`lms ps`</span> first reports <span class="in">`CONTEXT 8192`</span> (LM Studio's default).</span>
+<span id="cb11-250"><a href="#cb11-250" aria-hidden="true" tabindex="-1"></a>   After reloading the model with a larger context window and running <span class="in">`lms ps`</span> again, the</span>
+<span id="cb11-251"><a href="#cb11-251" aria-hidden="true" tabindex="-1"></a>   reported context reflects the new, higher value. The lesson: the default window is</span>
+<span id="cb11-252"><a href="#cb11-252" aria-hidden="true" tabindex="-1"></a>   smaller than the model can support, so long sessions silently truncate unless you</span>
+<span id="cb11-253"><a href="#cb11-253" aria-hidden="true" tabindex="-1"></a>   raise it deliberately. The larger window costs more memory.</span>
+<span id="cb11-254"><a href="#cb11-254" aria-hidden="true" tabindex="-1"></a>:::</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
+</div></div></div></div></div>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

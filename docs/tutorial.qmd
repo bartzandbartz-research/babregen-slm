@@ -487,8 +487,8 @@ regenerated candidate is rejected, the press goes on, and the report states it. 
 regeneration is aborted, the block reads "Stop": write down a deviation that names the run
 directory and commit it ([a study of your own project](study.qmd#sec-run-change)).
 
-A patch is applied only if it is committed and unchanged and applies to the files as they
-are. Otherwise the page says in one sentence why, and the change is yours: make it and
+A patch must match the file at the tagged freeze of the active protocol, have no
+uncommitted edits and apply to the current files. Otherwise the page explains why. Make it and
 commit it in a terminal, and load the page again. This is also the way of a project that
 holds no patches (@sec-run-change).
 

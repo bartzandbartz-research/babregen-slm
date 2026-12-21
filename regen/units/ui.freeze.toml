@@ -195,6 +195,11 @@ evaluations = [
 decisions = ["interface-from-babregen"]
 
 [[consumers]]
+ref = "src/babregen_slm/ui/changes.py"
+kind = "code"
+note = "checks each patch against the tagged commit of the active protocol"
+
+[[consumers]]
 ref = "src/babregen_slm/ui/freeze_pages.py"
 kind = "code"
 note = "the block, the presses and the push"

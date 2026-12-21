@@ -34,10 +34,10 @@ import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen i
 from babregen import studyfacts
 from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec, SpecError, resolve_unit
-from babregen.studyplan import Change, StudyPlan, UiConfig
+from babregen.studyplan import Change, StudyPlan, UiConfig, load_ui
 
 from babregen_slm.preflight import generator_gap
-from babregen_slm.ui import commit, guide, html, parts, results, steps
+from babregen_slm.ui import commit, freeze, guide, html, parts, results, steps
 from babregen_slm.ui.config import DEFAULT_ENDPOINT
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import below_project, read_toml, unit_stem
@@ -228,8 +228,8 @@ def patch_problem(root: Path, study: str, name: str, inside: str | None = None) 
     """Why the press does not make the change `name` from its patch, as one sentence;
     ``""`` if it does.
 
-    The patch must be tracked and as it is committed, so that it is the patch of the
-    frozen state and not an edit after the runs. It must name at least one file, and only
+    The patch must be a clean, tracked file identical to the one at the tagged freeze
+    of the current protocol. It must name at least one file, and only
     files below the project that lie outside the study directory and outside
     ``templates/``. It must move and copy no file, and it must apply to the files as they
     are. A project without the patch has no problem and no press: the caller asks
@@ -238,12 +238,27 @@ def patch_problem(root: Path, study: str, name: str, inside: str | None = None) 
     rel = patch_of(root, name)
     if not rel:
         return f"The project holds no file {PATCHES}/{name}.patch."
-    tracked = commit.run_git(root, "ls-files", "--error-unmatch", "--", rel)
+    if (root / rel).is_symlink():
+        return f"{rel} is a symbolic link, so its contents cannot be verified at the freeze."
+    tracked = commit.run_git(
+        root, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", rel
+    )
     if tracked.returncode != 0:
         return f"{rel} is not committed: a patch of a change is a file of the frozen state."
     if any(True for _ in _git.status_entries(root, [rel])):
         return f"{rel} differs from its committed state."
     try:
+        protocol = load_ui(root).protocol
+        tags, frozen = freeze.record_tags(root, protocol)
+        if not tags:
+            return f"No freeze tag was found for protocol {protocol}."
+        diff = commit.run_git(
+            root, "--literal-pathspecs", "diff", "--quiet", frozen, "HEAD", "--", rel
+        )
+        if diff.returncode != 0:
+            return (
+                f"{rel} could not be matched to the patch at the freeze of {protocol}."
+            )
         text = (root / rel).read_text(encoding="utf-8")
         files = patch_files(root, name, inside)
     except (OSError, ValueError, ConfigurationError) as exc:
@@ -644,6 +659,26 @@ def change_state(
     )  # fmt: skip
 
 
+def _rollback_patch(
+    root: Path, inside: str | None, rel: str, files: list[str], before: str
+) -> str:
+    """Undo an uncommitted patch only while HEAD is still the original commit."""
+    try:
+        if commit.git_text(root, "rev-parse", "--verify", "HEAD") != before:
+            return "HEAD changed or could not be verified. No rollback was attempted."
+        reverse = _apply(root, inside, "-R", rel)
+        if reverse.returncode:
+            return f"Patch rollback failed: {reverse.stderr.strip()}"
+        reset = commit.run_git(root, "--literal-pathspecs", "reset", "-q", "--", *files)
+        if reset.returncode:
+            return f"Index rollback failed: {reset.stderr.strip()}"
+        if _git.status_entries(root, files):
+            return "Patch rollback failed: the affected files still have changes."
+    except ConfigurationError as exc:
+        return f"Patch rollback failed: {exc}"
+    return "The patch was reversed and its files were unstaged."
+
+
 def apply_work(
     root: Path, study: str, change: Change, inside: str | None = None
 ) -> tuple[dict[str, str], Callable[[], Outcome]]:
@@ -651,8 +686,8 @@ def apply_work(
     applied, and the files that it names are committed and nothing else.
 
     The work asks `patch_problem` again and refuses with its sentence. It refuses while a
-    file outside the study directory waits for a commit. If the commit fails, the patch is
-    taken back, so that the working tree is as it was.
+    file outside the study directory waits for a commit. If git refuses the commit, try
+    to reverse the patch. A commit that fails verification stays as git left it.
     """
     rel = f"{PATCHES}/{change.name}.patch"
 
@@ -666,6 +701,11 @@ def apply_work(
                 message=f"These files wait for a commit: {', '.join(dirty[:8])}.",
             )
         files = patch_files(root, change.name, inside)
+        before = commit.git_text(root, "rev-parse", "--verify", "HEAD")
+        if not before:
+            return Outcome(
+                "failed", "the patch is not applied", message="Cannot verify HEAD."
+            )
         done = _apply(root, inside, rel)
         if done.returncode != 0:
             return Outcome(
@@ -674,14 +714,13 @@ def apply_work(
         try:
             plan = commit.plan_files(root, files, apply_message(change.name))
             made = commit.run_plan(root, plan, plan.digest)
-        except ConfigurationError as exc:
+        except (ConfigurationError, OSError) as exc:
             made = Outcome(
                 "failed", "the commit of the change failed", message=str(exc)
             )
         if made.exit_class != "ok":
-            _apply(root, inside, "-R", rel)
-            commit.run_git(root, "reset", "-q", "--", *files)
-            return made
+            rollback = _rollback_patch(root, inside, rel, files, before)
+            return Outcome("failed", made.summary, message=f"{made.message} {rollback}")
         return Outcome(
             "ok",
             f"change {change.name}: {html.counted(len(files), 'file')} committed",

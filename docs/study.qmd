@@ -269,13 +269,19 @@ project is frozen without it. If the project is a folder of a larger repository,
 "Change" then applies the patch, commits the files that it names, and goes on with step 3
 below and with every later change that has a patch. It does not apply a patch that
 
-- is not committed, or differs from its committed state,
+- has no verifiable freeze tag for the active protocol, was absent at that freeze, or
+  differs from the patch in the tagged commit,
+- is a symbolic link or has uncommitted changes,
 - names a file in the study directory, below `templates/`, or outside the project,
 - moves or copies a file,
 - does not apply to the files as they are.
 
-The page then says why in one sentence, and the change is yours, as a change without a
-patch is:
+If Git refuses the commit, the interface tries to reverse the patch and reports any
+failure to restore the files. If Git made a commit but verification failed, the interface
+leaves the commit and files in place. Inspect the commit and `git status` before continuing.
+
+When the interface refuses a patch before applying it, the page explains why. Follow the
+same steps as for a change without a patch.
 
 1. The page says "Next: make the change" with the name of the change and the units that
    the plan expects. The change is yours. The interface writes no record of the project,

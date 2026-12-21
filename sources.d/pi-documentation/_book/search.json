@@ -1,0 +1,522 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "",
+    "text": "Preface\nThese notes are a hands-on, beginner-friendly guide to running pi, Mario Zechner’s deliberately minimal terminal AI (artificial intelligence) coding agent, against a local large language model (LLM) served by LM Studio or the MLX-LM server, on an Apple-Silicon Mac. The whole point is to drive a capable coding agent without sending your code or prompts to a cloud provider and without an API (application programming interface) key or subscription: the model runs on your own machine.\nEverything in this book was verified on a real machine (an Apple M4 Max with 128 GB of unified memory running macOS, arm64) using pi 0.79.9, LM Studio with its lms command-line interface (CLI), and mlx-lm 0.31.3. When these notes were ported into the spotregen repository (2026-10-22), the current releases were pi 1.4.0 and mlx-lm 0.32.2; the commands were not re-run against those versions. Where a command or configuration is shown, it is the command that actually worked, and the troubleshooting chapter records what went wrong along the way.",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "index.html#who-this-is-for",
+    "href": "index.html#who-this-is-for",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "Who this is for",
+    "text": "Who this is for\nYou are comfortable in a terminal and have used Git, but you have no prior experience with pi and perhaps none with local LLMs. You do not need to know TypeScript (pi is written in it, but you will not write any). You do need a Mac with Apple Silicon: both backends in this book build on Apple’s MLX framework, which targets exactly that hardware.",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "index.html#what-is-pi-in-one-sentence",
+    "href": "index.html#what-is-pi-in-one-sentence",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "What is pi, in one sentence?",
+    "text": "What is pi, in one sentence?\npi is a small, transparent agent harness: it gives a language model exactly four tools (read, write, edit, and bash) and a short system prompt, then lets the model do the work in a loop. That is deliberately less than tools like Claude Code offer; 1  Introduction to PI explains why “less” is the point.",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "index.html#roadmap-through-the-chapters",
+    "href": "index.html#roadmap-through-the-chapters",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "Roadmap through the chapters",
+    "text": "Roadmap through the chapters\nThe chapters follow the order you would actually take to get from zero to a working local coding agent.\n\n\n\n\n\n\n\n\nChapter\nYou will…\nOutcome\n\n\n\n\n01\nUnderstand what pi is and why it exists\nThe mental model\n\n\n02\nInstall a local backend (MLX-LM or LM Studio), download a model\nA local model server pi can talk to\n\n\n03\nInstall the pi CLI\npi --version works\n\n\n04\nPoint pi at your local model via ~/.pi/agent/models.json\npi lists your local models\n\n\n05\nRun your first agentic session\npi writes & runs code locally\n\n\n06\nSteer pi with AGENTS.md / SYSTEM.md and use sessions\nReproducible, project-aware runs\n\n\n07\nDrive pi headlessly via remote procedure call (RPC), its “server” mode\nProgrammatic and editor integration\n\n\n08\nDiagnose the common failure modes\nA working, debuggable setup",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "index.html#how-to-read-these-notes",
+    "href": "index.html#how-to-read-these-notes",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "How to read these notes",
+    "text": "How to read these notes\nEach chapter opens with a short learning-objective box and ends with a small set of exercises. Commands are shown in fenced blocks you can paste into your terminal; the agent-facing examples assume the local setup from chapters 02–04.\n\n\n\n\n\n\nNoteConventions\n\n\n\n\n$ at the start of a line denotes a shell prompt; do not type the $.\nLocal model commands assume LM Studio is serving on http://localhost:1234 (and the MLX server, where used, on http://localhost:8080).\nThe primary example model is qwen3-coder-30b-a3b-instruct (an MLX model, good at tool-calling); openai/gpt-oss-20b is shown as a reasoning-model alternative.",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "index.html#a-note-on-sources",
+    "href": "index.html#a-note-on-sources",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "A note on sources",
+    "text": "A note on sources\npi is young and moving fast, so this book leans on primary sources: the pi repository and the docs bundled with the npm package, the author’s blog at https://mariozechner.at, the talk “Building pi in a World of Slop” (Zechner 2026), and the MLX-LM and LM Studio documentation. Academic background on agentic coding assistants and local inference is collected in the References.",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "index.html#colophon",
+    "href": "index.html#colophon",
+    "title": "Running pi Locally on Apple Silicon",
+    "section": "Colophon",
+    "text": "Colophon\nThese notes are maintained inside the spotregen repository under docs/pi-documentation and are rendered with make pi-doc (HTML and PDF) from its Makefile. They are prose with displayed, non-executed command snippets, so no Python kernel is involved in the build.\n\n\n\n\n\n\nZechner, Mario. 2026. Building Pi in a World of Slop. Conference talk, YouTube. https://www.youtube.com/watch?v=RjfbvDXpFls.",
+    "crumbs": [
+      "Preface"
+    ]
+  },
+  {
+    "objectID": "01_introduction_to_pi.html",
+    "href": "01_introduction_to_pi.html",
+    "title": "1  Introduction to PI",
+    "section": "",
+    "text": "1.1 What pi is\npi is a small command-line AI (artificial intelligence) coding agent, written by Mario Zechner (known online as badlogic, the creator of libGDX). You run it in your terminal, tell it what you want in plain language, and it reads your files, writes and edits code, and runs shell commands to get the job done. In that sense it belongs to the same family as tools like Claude Code or Codex.\nWhat sets pi apart is what it leaves out. pi is built around a single conviction: a modern coding agent does not need to be large to be good. It ships with only four tools (read, write, edit, and bash) and a system prompt under a thousand tokens (Zechner 2025). There is no built-in plan mode, no to-do system, no sub-agents, no MCP (Model Context Protocol) layer, no permission popups. Anything extra is an opt-in extension.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction to PI</span>"
+    ]
+  },
+  {
+    "objectID": "01_introduction_to_pi.html#why-it-exists-a-world-of-slop",
+    "href": "01_introduction_to_pi.html#why-it-exists-a-world-of-slop",
+    "title": "1  Introduction to PI",
+    "section": "1.2 Why it exists: a world of slop",
+    "text": "1.2 Why it exists: a world of slop\nThe motivation is captured in the title of the author’s talk, “Building pi in a World of Slop” (Zechner 2026), and stated plainly in his write-up: existing agents had grown bloated: “Claude Code has turned into a spaceship with 80% of functionality I have no use for” (Zechner 2025). Zechner wanted four things those tools made hard:\n\nControl over exactly what the model sees in its context.\nObservability: a clean, inspectable record of every interaction.\nPortability across providers, including self-hosted and local models.\nMinimalism: a predictable tool you can reason about end to end.\n\nThe bet behind the minimalism is interesting in its own right: today’s frontier models have been so heavily trained on coding-agent behaviour that they already “know” what read, write, edit, and bash are for. Spelling everything out in a giant system prompt buys little and costs context. Strip it back, and a capable model fills the gap (Zechner 2025).",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction to PI</span>"
+    ]
+  },
+  {
+    "objectID": "01_introduction_to_pi.html#why-this-matters-for-local-models",
+    "href": "01_introduction_to_pi.html#why-this-matters-for-local-models",
+    "title": "1  Introduction to PI",
+    "section": "1.3 Why this matters for local models",
+    "text": "1.3 Why this matters for local models\nThat portability is exactly what this book exploits. Because pi’s model layer (pi-ai) speaks to any OpenAI-compatible endpoint, and because LM Studio and the MLX server expose such an endpoint for models running on your own Mac, you can swap Claude for a local model by editing one configuration file (Chapter 4). The agent loop, the tools, and the workflow stay identical; only the model’s address changes from a cloud URL (uniform resource locator) to a local one, whether LM Studio’s http://localhost:1234 or the MLX server’s :8080 (Chapter 2).\nRunning locally has real consequences. Your prompts and source never leave the machine; there is no per-token bill; you can work offline. The trade-off is that an open model on your laptop is generally less capable than a frontier cloud model, and you pay in memory and latency instead of dollars, themes we make concrete in Chapter 2 and Chapter 8.\nThe broader research context is rich: autonomous agents that resolve real software-engineering tasks end to end (Jimenez et al. 2024; Zhang et al. 2024), surveys that map the large-language-model (LLM) landscape for code and for agents (Hou et al. 2024; Wang et al. 2024), the tool-use and reason-then-act mechanisms that make an agent loop possible at all (Schick et al. 2023; Yao et al. 2023), and the code-generation evaluations used to benchmark these systems (Chen et al. 2021), all collected in the References.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction to PI</span>"
+    ]
+  },
+  {
+    "objectID": "01_introduction_to_pi.html#sec-pi-stack",
+    "href": "01_introduction_to_pi.html#sec-pi-stack",
+    "title": "1  Introduction to PI",
+    "section": "1.4 How pi, the model server, and the model fit together",
+    "text": "1.4 How pi, the model server, and the model fit together\nIt helps to separate three things that are easy to conflate. pi is the agent: the program in your terminal that runs the loop, holds the conversation and the four tools, and decides what to do with the model’s replies. It contains no model of its own. A model server (LM Studio or the MLX server) is a long-running process that loads a model’s weights into memory and answers inference requests over the Hypertext Transfer Protocol (HTTP). The model, or LLM, is the set of trained weights the server loads, for example qwen3-coder-30b-a3b-instruct or gpt-oss-20b. One server can hold several models and serves whichever a request names.\nThe seam between pi and the server is a single stable contract: the OpenAI Chat Completions HTTP API (application programming interface). pi’s model layer (pi-ai) sends a POST to …/v1/chat/completions carrying the conversation and the tool definitions; the server runs the named model and returns the assistant’s reply, which is either text or a request to call one of pi’s tools. Because that contract holds whether the endpoint is LM Studio’s http://localhost:1234/v1, the MLX server’s :8080/v1, or a cloud provider, pi neither knows nor cares which model produced an answer. Changing the model means editing a name in models.json; changing the backend means editing a URL. Nothing in the agent loop moves. Not every model or server implements the tool-calling part of this protocol (Chapter 8), but the request and response shape is the same regardless.\n\n\n\n\n\n\n\n%%{init: {'theme':'base', 'themeVariables': {'fontSize':'15px','lineColor':'#343a40','textColor':'#212529','clusterBkg':'#ffffff','clusterBorder':'#868e96','edgeLabelBackground':'#ffffff'}}}%%\nflowchart LR\n    U[\"You&lt;br/&gt;(terminal)\"] --&gt; PI\n    subgraph CLIENT[\"pi (the agent)\"]\n        PI[\"agent loop&lt;br/&gt;context · sessions\"]\n        TOOLS[\"tools:&lt;br/&gt;read · write · edit · bash\"]\n        PI --&gt;|invokes| TOOLS\n    end\n    subgraph SERVER[\"model server (localhost)\"]\n        SRV[\"OpenAI-compatible endpoint&lt;br/&gt;LM Studio :1234 · MLX :8080\"]\n        LLM[/\"LLM weights&lt;br/&gt;qwen3-coder · gpt-oss\"/]\n        SRV --&gt;|run inference| LLM\n    end\n    PI ==&gt;|\"POST /v1/chat/completions&lt;br/&gt;messages + tool defs\"| SRV\n    SRV ==&gt;|\"reply: text or tool_call\"| PI\n    TOOLS --&gt;|read / write| FS[(\"your files\")]\n\n    classDef client fill:#e7f0ff,stroke:#1c4fd6,stroke-width:1.5px,color:#0b1f4d;\n    classDef server fill:#d3f9d8,stroke:#2f9e44,stroke-width:1.5px,color:#0b3d1b;\n    classDef user fill:#fff3bf,stroke:#f08c00,stroke-width:1.5px,color:#5c3a00;\n    classDef store fill:#f1f3f5,stroke:#868e96,stroke-width:1.5px,color:#212529;\n    class U user;\n    class PI,TOOLS client;\n    class SRV,LLM server;\n    class FS store;\n    style CLIENT fill:#f8faff,stroke:#1c4fd6,color:#0b1f4d;\n    style SERVER fill:#f3fff6,stroke:#2f9e44,color:#0b3d1b;\n\n\n\n\nFigure 1.1: The three layers and one request/response cycle. pi (the agent) talks to a local model server over the OpenAI Chat Completions API; the server runs the chosen LLM and returns either text or a tool call, which pi executes against your files before looping.\n\n\n\n\n\nA concrete exchange makes the cycle tangible. Suppose models.json points pi at LM Studio, which is serving a Qwen coder model:\n{\n  \"providers\": {\n    \"lmstudio\": {\n      \"baseUrl\": \"http://localhost:1234/v1\",\n      \"api\": \"openai-completions\",\n      \"apiKey\": \"lmstudio\",\n      \"models\": [{ \"id\": \"qwen3-coder-30b-a3b-instruct\" }]\n    }\n  }\n}\nWhen you ask pi to “create hello.txt containing Hi”, pi turns the request into a POST to http://localhost:1234/v1/chat/completions whose JSON (JavaScript Object Notation) body carries the conversation and the tool definitions (abbreviated here):\n{\n  \"model\": \"qwen3-coder-30b-a3b-instruct\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": \"You are pi, a coding agent…\"},\n    {\"role\": \"user\",   \"content\": \"create hello.txt containing Hi\"}\n  ],\n  \"tools\": [\n    {\"type\": \"function\", \"function\": {\"name\": \"write\", \"description\": \"Write a file\"}},\n    {\"type\": \"function\", \"function\": {\"name\": \"bash\",  \"description\": \"Run a shell command\"}}\n  ]\n}\nLM Studio runs the model, which replies not with prose but with a request to use a tool:\n{\n  \"choices\": [{\n    \"finish_reason\": \"tool_calls\",\n    \"message\": {\n      \"role\": \"assistant\",\n      \"tool_calls\": [{\n        \"type\": \"function\",\n        \"function\": {\n          \"name\": \"write\",\n          \"arguments\": \"{\\\"path\\\": \\\"hello.txt\\\", \\\"content\\\": \\\"Hi\\\"}\"\n        }\n      }]\n    }\n  }]\n}\npi, not the model, executes that write call on your filesystem, appends the outcome to the conversation, and POSTs again. The model now sees that the file exists and replies with plain text such as “Created hello.txt.”, which carries no tool call, so pi ends the turn. Those two steps are the whole agent loop: the server and the model only ever propose actions, while pi is what actually touches your machine.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction to PI</span>"
+    ]
+  },
+  {
+    "objectID": "01_introduction_to_pi.html#the-mental-model",
+    "href": "01_introduction_to_pi.html#the-mental-model",
+    "title": "1  Introduction to PI",
+    "section": "1.5 The mental model",
+    "text": "1.5 The mental model\nHold these five ideas and the rest of the book follows:\n\nHarness, not magic. pi is a loop: send the model the conversation and the tool definitions; the model replies with text or a tool call; pi runs the tool and feeds the result back; repeat.\nFour tools. Everything the agent does is read, write, edit, or bash (Chapter 5).\nContext files. AGENTS.md adds project rules; SYSTEM.md replaces the system prompt (Chapter 6).\nSessions. Every run is saved as a branchable tree you can resume and export (Chapter 6).\nPluggable models. The model is just a configured endpoint, local or cloud (Chapter 4).",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction to PI</span>"
+    ]
+  },
+  {
+    "objectID": "01_introduction_to_pi.html#where-pi-runs",
+    "href": "01_introduction_to_pi.html#where-pi-runs",
+    "title": "1  Introduction to PI",
+    "section": "1.6 Where pi runs",
+    "text": "1.6 Where pi runs\npi can run as an interactive terminal user interface (UI), as a one-shot non-interactive command (-p, great for scripts), or as a headless remote-procedure-call (RPC) process that another program drives over stdin/stdout, the closest thing to a “pi server” (Chapter 7).\n\n\n\n\n\n\nTipExercises\n\n\n\n\nIn your own words, list one advantage and one disadvantage of pi’s four-tools-only design compared with a feature-rich agent.\nWatch the first ten minutes of “Building pi in a World of Slop” and note one design decision you agree with and one you would question.\nBefore reading on, predict which parts of a cloud agent’s workflow would change when you switch to a local model, then check your prediction against Chapter 8.\nUsing Figure 1.1, trace the two-step hello.txt exchange and mark the single arrow where pi, not the model, changes a file on disk. Which layer would you swap to run the same task on gpt-oss-20b instead of qwen3-coder-30b-a3b-instruct?\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nAn advantage is predictability and a small, inspectable surface: with only read, write, edit, and bash plus a sub-thousand-token system prompt, you can reason about exactly what the model sees and does, and you spend almost no context on tool descriptions. A disadvantage is that anything beyond those four tools (plan mode, a to-do system, sub-agents, MCP integrations, permission popups) is not built in and must be added as an opt-in extension, so a feature-rich agent gives you more out of the box.\nOpen-ended, so several answers are valid. A representative answer: I agree with the bet that frontier models already “know” what read, write, edit, and bash are for, so a giant system prompt buys little; this keeps context lean. I would question whether dropping permission popups and a built-in plan mode is safe for beginners, since bash can run arbitrary commands and a confirmation step would reduce risk.\nPrediction check: very little of the workflow changes. The agent loop, the four tools, sessions, and context files stay identical; only the model’s address moves from a cloud URL to a local one in the configuration. What does change in practice is capability, memory and latency cost instead of a per-token bill, and the chance that a given local model or server does not fully implement tool-calling, the failure modes covered in Chapter 8.\nStep one: POST /v1/chat/completions carries the conversation and tool defs to the server; the server runs the model and returns a write tool_call. pi (not the model) executes that call, which is the TOOLS --&gt; FS (\"your files\") arrow in Figure 1.1, the only point where a file on disk actually changes. Step two: pi POSTs again, the model now sees the file exists and replies with plain text and no tool call, so pi ends the turn. To run the same task on gpt-oss-20b, you swap only the model: change the model name in models.json. The server (LM Studio) and the agent stay the same.\n\n\n\n\n\n\n\n\n\n\nChen, Mark, Jerry Tworek, Heewoo Jun, et al. 2021. “Evaluating Large Language Models Trained on Code.” arXiv Preprint arXiv:2107.03374. https://arxiv.org/abs/2107.03374.\n\n\nHou, Xinyi, Yanjie Zhao, Yue Liu, et al. 2024. “Large Language Models for Software Engineering: A Systematic Literature Review.” ACM Transactions on Software Engineering and Methodology 33 (8). https://doi.org/10.1145/3695988.\n\n\nJimenez, Carlos E., John Yang, Alexander Wettig, et al. 2024. “SWE-bench: Can Language Models Resolve Real-World GitHub Issues?” International Conference on Learning Representations (ICLR). https://arxiv.org/abs/2310.06770.\n\n\nSchick, Timo, Jane Dwivedi-Yu, Roberto Dessì, et al. 2023. “Toolformer: Language Models Can Teach Themselves to Use Tools.” Advances in Neural Information Processing Systems (NeurIPS) 36. https://doi.org/10.52202/075280-2997.\n\n\nWang, Lei, Chen Ma, Xueyang Feng, et al. 2024. “A Survey on Large Language Model Based Autonomous Agents.” Frontiers of Computer Science 18 (6). https://doi.org/10.1007/s11704-024-40231-1.\n\n\nYao, Shunyu, Jeffrey Zhao, Dian Yu, et al. 2023. “ReAct: Synergizing Reasoning and Acting in Language Models.” International Conference on Learning Representations (ICLR). https://arxiv.org/abs/2210.03629.\n\n\nZechner, Mario. 2025. “What i Learned Building an Opinionated and Minimal Coding Agent.” November. https://mariozechner.at/posts/2025-11-30-pi-coding-agent/.\n\n\nZechner, Mario. 2026. Building Pi in a World of Slop. Conference talk, YouTube. https://www.youtube.com/watch?v=RjfbvDXpFls.\n\n\nZhang, Yuntong, Haifeng Ruan, Zhiyu Fan, and Abhik Roychoudhury. 2024. “AutoCodeRover: Autonomous Program Improvement.” Proceedings of the 33rd ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA). https://doi.org/10.1145/3650212.3680384.",
+    "crumbs": [
+      "<span class='chapter-number'>1</span>  <span class='chapter-title'>Introduction to PI</span>"
+    ]
+  },
+  {
+    "objectID": "02_installing_local_backend.html",
+    "href": "02_installing_local_backend.html",
+    "title": "2  Installing a local backend",
+    "section": "",
+    "text": "2.1 Why Apple Silicon\npi does not care what serves the model, only that it speaks the OpenAI Chat Completions protocol over the Hypertext Transfer Protocol (HTTP) (Chapter 4). On Apple Silicon two MLX-based local backends expose exactly that endpoint, and this book uses both:\nThe split in the last column is the single most important fact in this chapter, and Section 2.2 explains why: the bare MLX server serves text well but does not return structured tool calls, so pi’s agent loop needs LM Studio.\nApple-Silicon Macs are unusually good at local inference because the central processing unit (CPU) and the graphics processing unit (GPU) share one pool of unified memory. There is no separate “VRAM” (video RAM) to copy weights into: the backend offloads the model to the GPU (via Metal) and the model’s memory simply comes out of system random-access memory (RAM). The practical rule of thumb is therefore blunt:\nOn the 128 GB machine used for this book that means even 40+ GB models load entirely on the GPU. On an 8–16 GB Mac you should stay with 3B–8B models.\nTable 2.1 lists the models worth running on a 128 GB machine such as the Apple M5 Max as of July 2026.1 Each entry is a ready-converted MLX repository under mlx-community/… on Hugging Face, and the disk column is the actual download size, which by the rule of thumb above is also the memory the loaded model occupies.\nThe frontier open-weight releases of 2026 remain out of reach even here: Kimi-K2.5 needs 658 GB and GLM-5.2 roughly 400 GB in 4-bit, an order of magnitude beyond a laptop. The largest three models in Table 2.1 are the practical ceiling, and together with the two coder models they cover every task in this book: the coder models drive pi’s agent loop, the general models handle plain generation.\nTwo advances make this practical at all. Quantization compresses model weights to 4–8 bits with little quality loss, which is the reason a multi-billion-parameter model fits on a laptop (Zhu et al. 2024; Lin et al. 2025). And research on inference under tight memory budgets (including Apple’s own “LLM in a Flash” (Alizadeh et al. 2024)) pushes the envelope further, while reproducible benchmarks now quantify the performance–energy trade-offs of Apple Silicon for machine learning (Sierra-Herrera et al. 2026). Apple’s MLX framework (Hannun et al. 2023) is a native array framework optimized for exactly this unified-memory hardware, and it is what both backends in this chapter build on.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Installing a local backend</span>"
+    ]
+  },
+  {
+    "objectID": "02_installing_local_backend.html#why-apple-silicon",
+    "href": "02_installing_local_backend.html#why-apple-silicon",
+    "title": "2  Installing a local backend",
+    "section": "",
+    "text": "A model needs roughly its on-disk size in free RAM to run comfortably.\n\n\n\n\n\n\nTable 2.1: Recommended local models for a 128 GB Apple-Silicon Mac (Apple M5 Max), July 2026.\n\n\n\n\n\n\n\n\n\n\n\n\nModel (mlx-community/…)\nParameters\nQuantization\nDisk\nBest for\n\n\n\n\nQwen3.5-122B-A10B-4bit\n122 B MoE, 10 B active\n4-bit\n70 GB\nstrongest general model that fits; multimodal\n\n\ngpt-oss-120b-MXFP4-Q8\n117 B MoE, 5.1 B active\nMXFP4\n63 GB\ndeep reasoning with tool use\n\n\nQwen3-Coder-Next-4bit\n80 B MoE, 3 B active\n4-bit\n45 GB\nagentic coding; pi’s tool loop; 262 K context\n\n\nQwen3-Coder-30B-A3B-Instruct-4bit\n30 B MoE, 3 B active\n4-bit\n17 GB\nthis book’s primary example model\n\n\nDevstral-Small-2-24B-Instruct-2512-4bit\n24 B dense\n4-bit\n15 GB\nlightweight agentic coding\n\n\ngpt-oss-20b-MXFP4-Q8\n21 B MoE, 3.6 B active\nMXFP4\n12 GB\nthis book’s reasoning alternative",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Installing a local backend</span>"
+    ]
+  },
+  {
+    "objectID": "02_installing_local_backend.html#sec-mlx",
+    "href": "02_installing_local_backend.html#sec-mlx",
+    "title": "2  Installing a local backend",
+    "section": "2.2 MLX-LM — running Hugging Face models",
+    "text": "2.2 MLX-LM — running Hugging Face models\nMLX-LM (Apple Machine Learning Research 2026) is the language-model toolkit built on Apple’s MLX framework (Hannun et al. 2023). It pulls models directly from the Hugging Face hub (typically the mlx-community/* repositories, which are already converted and quantized for MLX) and is often faster than a GGUF (GPT-Generated Unified Format) runtime on M-series hardware. Install it into the book’s uv environment (see the README) or any virtualenv:\nuv add mlx-lm      # or: pip install mlx-lm\n\n2.2.1 Generate and chat directly\nThe quickest way to use a model needs no server at all. mlx_lm.generate runs a single prompt and exits; mlx_lm.chat opens an interactive read–eval–print loop (REPL). Both download the model from Hugging Face on first use:\n# one-shot generation\nmlx_lm.generate --model mlx-community/Mistral-Small-24B-Instruct-2501-4bit \\\n  --prompt \"Erkläre MoE-Modelle\"\n\n# interactive chat\nmlx_lm.chat --model mlx-community/Qwen3-30B-A3B-4bit\nOn the test machine, a one-shot run against a smaller coder model produced real output and reported its own throughput:\n$ uv run mlx_lm.generate --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \\\n    --prompt \"Erkläre MoE-Modelle in einem Satz.\" --max-tokens 70\n==========\nMoE-Modelle sind KI-Modelle, die mehrere Untermodelle enthalten und bei der\nVorhersage jeweils das Ergebnis eines geeigneten Untermodells verwenden.\n==========\nPrompt: 42 tokens, 213.866 tokens-per-sec\nGeneration: 47 tokens, 108.851 tokens-per-sec\nPeak memory: 4.440 GB\n\n\n\n\n\n\nTipDownload economics — Hugging Face\n\n\n\nPublic mlx-community/* repositories download anonymously over the fast Hugging Face content delivery network (CDN), with no token needed. A Hugging Face token is required only for gated repos (the official meta-llama/*, google/gemma-*, and some mistralai/*).\n\n\n\n\n2.2.2 Serve an OpenAI-compatible endpoint\nTo let pi (or any OpenAI client) reach an MLX model, start the bundled server:\nmlx_lm.server --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit --port 8080\nIt serves the OpenAI API (application programming interface) at http://localhost:8080/v1 (default host and port are 127.0.0.1:8080). Confirm it:\ncurl -s http://localhost:8080/v1/models\n# {\"object\": \"list\", \"data\": [{\"id\": \"mlx-community/Qwen2.5-Coder-7B-Instruct-4bit\", ...}]}\n\n\n\n\n\n\nImportantmlx_lm.server does not emit structured tool calls\n\n\n\nPlain chat and JSON (JavaScript Object Notation) generation through mlx_lm.server work well, which makes it a fine backend for generation-only workloads (spotregen’s local driver, for instance, talks to exactly such an endpoint; see Regeneration drivers). But as of mlx-lm 0.31.3 the server does not return OpenAI-style tool_calls: when the model decides to call a tool, the server hands back the attempt as ordinary assistant text (a fenced JSON block) with tool_calls: null. A real pi run against it shows this clearly: asked to create a file, the model emitted\n{\n  \"name\": \"bash\",\n  \"arguments\": { \"command\": \"echo hi &gt; marker.txt\" }\n}\nas text, and marker.txt was never created. Because pi (like any tool-calling client) needs structured tool calls to dispatch a tool, pi’s agent loop cannot run through mlx_lm.server. Use it for generation, and use LM Studio (next) to drive pi.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Installing a local backend</span>"
+    ]
+  },
+  {
+    "objectID": "02_installing_local_backend.html#sec-lmstudio",
+    "href": "02_installing_local_backend.html#sec-lmstudio",
+    "title": "2  Installing a local backend",
+    "section": "2.3 LM Studio — MLX with tool-calling for pi",
+    "text": "2.3 LM Studio — MLX with tool-calling for pi\nLM Studio (LM Studio 2026) runs the same mlx-community models but, unlike the bare MLX server, its OpenAI endpoint parses the model’s tool attempt into structured tool_calls, so pi’s agent loop works. Install the app and its command-line interface (CLI), lms:\nbrew install --cask lm-studio\nlms server start                 # OpenAI API on http://localhost:1234/v1\nFetch a tool-capable MLX model from Hugging Face and load it:\nlms get \"https://huggingface.co/mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit\"\nlms load qwen3-coder-30b-a3b-instruct\nlms ps                           # shows the loaded model, its context and device\n\n\n\n\n\n\nWarningUse the full Hugging Face URL with lms get\n\n\n\nThe bare author/repo form fails for arbitrary community repos: LM Studio lowercases it and searches its own catalogue, reporting artifact … does not exist. Pass the full https://huggingface.co/… URL (uniform resource locator) instead. If lms rejects you with Invalid passkey for lms CLI client, a stale copy in ~/.lmstudio/bin is shadowing the app; re-bootstrap from the installed bundle (Chapter 8).\n\n\n\n\n\n\n\n\nImportantThe 8192 context trap\n\n\n\nlms ps also reports the loaded model’s CONTEXT. LM Studio loads models with an 8192-token context window by default, regardless of what the model technically supports. For short agent tasks this is fine, but long sessions will silently truncate. Reload the model with a larger context window for real agent work. We return to this in Chapter 8.\n\n\nWith the model loaded, pi drives it through the lmstudio provider (Chapter 4). The agent loop fires correctly: asked to create a file, pi executed the bash tool and the file appeared on disk:\n$ pi -p --offline --provider lmstudio --model qwen3-coder-30b-a3b-instruct \\\n    \"Use the bash tool to run exactly: echo hi &gt; marker.txt — then say done.\"\nDone. The command `echo hi &gt; marker.txt` has been executed successfully, creating a\nfile named `marker.txt` with the content \"hi\".\n$ cat marker.txt\nhi\nThis is the same uncheatable, on-disk proof used in Chapter 5, and it is the contrast that matters: the identical prompt left no file behind through mlx_lm.server.\n\n\n\n\n\n\nTipExercises\n\n\n\n\nRun mlx_lm.generate with a short prompt against a small mlx-community model and read off the reported prompt and generation throughput (tokens per second) and peak memory. How does the peak memory compare with the model’s download size?\nStart mlx_lm.server and send it the curl …/v1/models request, then a /v1/chat/completions request with a tools payload. Confirm the model’s tool attempt comes back as text with tool_calls: null.\nLoad a model in LM Studio and check its CONTEXT with lms ps. LM Studio defaults to 8192; raise it (reload with a larger context) and re-check.\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nmlx_lm.generate prints the generated text between ========== markers, followed by three self-reported metrics: prompt tokens-per-sec, generation tokens-per-sec, and peak memory. Peak memory lands close to (slightly above) the model’s on-disk size, because the quantized weights are loaded into unified memory in full, plus a small overhead for the key–value (KV) cache and activations. This is the rule of thumb from this chapter made visible: a model needs roughly its on-disk size in free RAM.\nExpected observation: curl …/v1/models returns a JSON list with the loaded model’s id under data[].id. The /v1/chat/completions request with a tools payload comes back with the model’s tool attempt as ordinary assistant text (a fenced JSON block naming the tool and arguments) while tool_calls is null. As of mlx-lm 0.31.3 the bare server does not emit structured tool calls, so no tool is dispatched and any file the attempt describes is not created. This is why pi’s agent loop needs LM Studio rather than mlx_lm.server.\ncurl -s http://localhost:8080/v1/models\ncurl -s http://localhost:8080/v1/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"model\": \"mlx-community/Qwen2.5-Coder-7B-Instruct-4bit\",\n    \"messages\": [{\"role\": \"user\", \"content\": \"create marker.txt with hi\"}],\n    \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"bash\", \"description\": \"Run a shell command\"}}]\n  }'\nExpected outcome: lms ps first reports CONTEXT 8192 (LM Studio’s default). After reloading the model with a larger context window and running lms ps again, the reported context reflects the new, higher value. The lesson: the default window is smaller than the model can support, so long sessions silently truncate unless you raise it deliberately. The larger window costs more memory.\n\n\n\n\n\n\n\n\n\n\nAlizadeh, Keivan, Seyed Iman Mirzadeh, Dmitry Belenko, et al. 2024. “LLM in a Flash: Efficient Large Language Model Inference with Limited Memory.” Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL). https://doi.org/10.18653/v1/2024.acl-long.678.\n\n\nApple Machine Learning Research. 2026. “MLX-LM: Run and Fine-Tune Language Models with MLX.” Software, GitHub: ml-explore/mlx-lm. https://github.com/ml-explore/mlx-lm.\n\n\nHannun, Awni, Jagrit Digani, Angelos Katharopoulos, and Ronan Collobert. 2023. MLX: Efficient and Flexible Machine Learning on Apple Silicon. Software framework, GitHub: ml-explore/mlx. https://github.com/ml-explore/mlx.\n\n\nLin, Ji, Jiaming Tang, Haotian Tang, Shang Yang, Guangxuan Xiao, and Song Han. 2025. “AWQ: Activation-Aware Weight Quantization for on-Device LLM Compression and Acceleration.” GetMobile: Mobile Computing and Communications 28 (4). https://doi.org/10.1145/3714983.3714987.\n\n\nLM Studio. 2026. “LM Studio: Discover, Download, and Run Local LLMs.” Software, lmstudio.ai. https://lmstudio.ai.\n\n\nSierra-Herrera, Oscar H., Mario Eduardo González Niño, Edwin Francis Cárdenas Correa, Jersson X. Leon-Medina, and Francesc Pozo. 2026. “A Reproducible Benchmarking Methodology for Machine Learning Hardware: Performance–Energy Trade-Offs from GPUs to Apple Silicon.” Algorithms 19 (5): 363. https://doi.org/10.3390/a19050363.\n\n\nZhu, Xunyu, Jian Li, Yong Liu, Can Ma, and Weiping Wang. 2024. “A Survey on Model Compression for Large Language Models.” Transactions of the Association for Computational Linguistics 12. https://doi.org/10.1162/tacl_a_00704.",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Installing a local backend</span>"
+    ]
+  },
+  {
+    "objectID": "02_installing_local_backend.html#footnotes",
+    "href": "02_installing_local_backend.html#footnotes",
+    "title": "2  Installing a local backend",
+    "section": "",
+    "text": "Recommendations cross-checked against community guides for M5-Max-class machines (https://apxml.com/posts/best-local-llms-apple-silicon-mac, https://insiderllm.com/guides/best-local-llms-mac-2026/); parameter counts and download sizes verified against the Hugging Face API on 2026-07-16.↩︎",
+    "crumbs": [
+      "<span class='chapter-number'>2</span>  <span class='chapter-title'>Installing a local backend</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html",
+    "href": "03_installing_pi.html",
+    "title": "3  Installing & configuring pi",
+    "section": "",
+    "text": "3.1 Prerequisites\npi is a Node.js CLI, so you need a recent Node and npm:\nIf Node is missing, brew install node.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html#prerequisites",
+    "href": "03_installing_pi.html#prerequisites",
+    "title": "3  Installing & configuring pi",
+    "section": "",
+    "text": "node --version   # e.g. v26.x  (Node 20+ is fine)\nnpm  --version",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html#install",
+    "href": "03_installing_pi.html#install",
+    "title": "3  Installing & configuring pi",
+    "section": "3.2 Install",
+    "text": "3.2 Install\nnpm install -g --ignore-scripts @earendil-works/pi-coding-agent\nThis installs the CLI as the command pi. Verify:\npi --version     # e.g. 1.4.0\npi --help        # full flag reference\n\n\n\n\n\n\nNoteWhy --ignore-scripts?\n\n\n\n--ignore-scripts skips any package lifecycle scripts during install. It is a sensible default hardening step for any globally installed CLI (pi does not require post-install scripts to function), and it is the install line pi’s own documentation shows.\n\n\nA note on naming history: pi was originally published under @mariozechner/… in the badlogic/pi-mono repository; it now lives at earendil-works/pi (Zechner 2026) and publishes the @earendil-works/pi-coding-agent package. If you find older blog posts referencing the @mariozechner package, they describe the same tool.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html#what-you-just-installed",
+    "href": "03_installing_pi.html#what-you-just-installed",
+    "title": "3  Installing & configuring pi",
+    "section": "3.3 What you just installed",
+    "text": "3.3 What you just installed\nThe package is a small monorepo of four parts; as a user you mostly care about the last one.\n\n\n\n\n\n\n\nPackage\nRole\n\n\n\n\npi-ai\nUnified API (application programming interface) over Anthropic / OpenAI / Google / any OpenAI-compatible endpoint\n\n\npi-agent-core\nThe agent loop: tool calls, state, streaming\n\n\npi-tui\nThe terminal user interface (UI)\n\n\npi-coding-agent\nThe pi CLI you run",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html#the-configuration-directory",
+    "href": "03_installing_pi.html#the-configuration-directory",
+    "title": "3  Installing & configuring pi",
+    "section": "3.4 The configuration directory",
+    "text": "3.4 The configuration directory\npi keeps global configuration under ~/.pi/agent/:\nls ~/.pi/agent/\n# auth.json      ← credentials for cloud providers (not needed for local backends)\n# models.json    ← custom providers/models (we create this in the next chapter)\nYou will create ~/.pi/agent/models.json in Chapter 4. For local-only use you do not need auth.json or any API key.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html#the-bundled-documentation",
+    "href": "03_installing_pi.html#the-bundled-documentation",
+    "title": "3  Installing & configuring pi",
+    "section": "3.5 The bundled documentation",
+    "text": "3.5 The bundled documentation\nA real advantage of pi is that its full docs ship inside the package: handy offline and always matched to your installed version. Find them with:\nls \"$(npm root -g)/@earendil-works/pi-coding-agent/docs\"\n# models.md  custom-provider.md  providers.md  usage.md  rpc.md  sessions.md  …\ndocs/models.md and docs/custom-provider.md are the authoritative reference for the configuration in the next chapter.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "03_installing_pi.html#keeping-pi-up-to-date",
+    "href": "03_installing_pi.html#keeping-pi-up-to-date",
+    "title": "3  Installing & configuring pi",
+    "section": "3.6 Keeping pi up to date",
+    "text": "3.6 Keeping pi up to date\npi update self     # update the pi CLI itself\npi update --all    # update pi and any installed extensions\n\n\n\n\n\n\nTipExercises\n\n\n\n\nRun pi --help and find the flags for non-interactive mode, choosing a provider, and listing models. You will use all three in Chapter 5.\nOpen docs/usage.md from the bundled docs and skim the “Non-interactive” section.\nInspect ~/.pi/agent/ before and after first run: which files appear?\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nNon-interactive mode is -p/--print (process the prompt and exit); the provider is chosen with --provider (e.g. --provider lmstudio); models are listed with --list-models. These are the three flags combined throughout Chapter 5, for example pi -p --offline --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct' \"...\".\nThe “Non-interactive” section of docs/usage.md documents the same one-shot usage shown here: pass -p/--print with a prompt string so pi runs the request and exits, which is the mode used for scripting and quick trials. (Exact wording depends on your installed version, since the docs ship matched to the package.)\nBefore any run, ~/.pi/agent/ is typically empty or absent. After installing and using pi you will see credential and configuration files appear there, notably auth.json (cloud credentials, not needed for local backends) and, once you create it in Chapter 4, models.json for custom providers and models. For local-only use no auth.json or API key is required.\n\n\n\n\n\n\n\n\n\n\nZechner, Mario. 2026. Pi: A Minimal, Extensible Terminal Coding Agent. GitHub repository, earendil-works/pi. https://github.com/earendil-works/pi.",
+    "crumbs": [
+      "<span class='chapter-number'>3</span>  <span class='chapter-title'>Installing & configuring pi</span>"
+    ]
+  },
+  {
+    "objectID": "04_local_model.html",
+    "href": "04_local_model.html",
+    "title": "4  Pointing pi at a local model",
+    "section": "",
+    "text": "4.1 The idea\npi already knows how to speak the OpenAI Chat Completions protocol, and LM Studio serves that protocol at http://localhost:1234/v1. So “use a local model instead of Claude” is really just: define a provider in models.json that points pi at that local URL (uniform resource locator).",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>Pointing pi at a local model</span>"
+    ]
+  },
+  {
+    "objectID": "04_local_model.html#minimal-configuration",
+    "href": "04_local_model.html#minimal-configuration",
+    "title": "4  Pointing pi at a local model",
+    "section": "4.2 Minimal configuration",
+    "text": "4.2 Minimal configuration\nCreate ~/.pi/agent/models.json:\n{\n  \"providers\": {\n    \"lmstudio\": {\n      \"baseUrl\": \"http://localhost:1234/v1\",\n      \"api\": \"openai-completions\",\n      \"apiKey\": \"lmstudio\",\n      \"compat\": { \"supportsDeveloperRole\": false, \"supportsReasoningEffort\": false },\n      \"models\": [\n        { \"id\": \"qwen3-coder-30b-a3b-instruct\", \"reasoning\": false },\n        { \"id\": \"openai/gpt-oss-20b\",           \"reasoning\": true  }\n      ]\n    }\n  }\n}\nField by field:\n\nbaseUrl: LM Studio’s OpenAI-compatible endpoint. Always /v1.\napi: \"openai-completions\": the protocol pi speaks to this provider.\napiKey: \"lmstudio\": required by pi, but LM Studio ignores its value. Any non-empty string works.\ncompat: local servers do not implement every OpenAI extension. For reasoning models such as gpt-oss, set supportsDeveloperRole: false (pi then sends the system prompt as a system message rather than the newer developer role) and supportsReasoningEffort: false. These can sit at the provider level (all models) or per model.\nmodels[].id: must match the identifier the server advertises exactly (lms ps, or curl http://localhost:1234/v1/models).\nreasoning: true for models that “think” (e.g. gpt-oss); false otherwise.\n\nFor local models that is genuinely all you need: name, contextWindow, maxTokens, and cost are optional and default sensibly (cost defaults to zero, which is correct for a model running on your own hardware). A fuller entry looks like:\n{\n  \"id\": \"openai/gpt-oss-20b\",\n  \"name\": \"GPT-OSS 20B (LM Studio, local)\",\n  \"reasoning\": true,\n  \"input\": [\"text\"],\n  \"contextWindow\": 131072,\n  \"maxTokens\": 32000,\n  \"cost\": { \"input\": 0, \"output\": 0, \"cacheRead\": 0, \"cacheWrite\": 0 }\n}\n\n\n\n\n\n\nImportantcontextWindow is pi’s bookkeeping, not LM Studio’s limit\n\n\n\nThe contextWindow you declare here only tells pi when to compact the conversation. The actual served context is the window the model was loaded with in LM Studio (default 8192; see Section 2.3). If you declare 131072 but leave the model loaded at 8192, long sessions still truncate. Reload the model with a larger context to match.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>Pointing pi at a local model</span>"
+    ]
+  },
+  {
+    "objectID": "04_local_model.html#sec-moreproviders",
+    "href": "04_local_model.html#sec-moreproviders",
+    "title": "4  Pointing pi at a local model",
+    "section": "4.3 Adding the MLX provider",
+    "text": "4.3 Adding the MLX provider\nThe same providers map holds one block per backend (Chapter 2). Add mlx next to lmstudio; both speak openai-completions and want the same compat flags. models.json is re-read whenever you open /model, so no restart is needed.\n{\n  \"providers\": {\n    \"lmstudio\": { \"...\": \"as above\" },\n    \"mlx\": {\n      \"baseUrl\": \"http://localhost:8080/v1\",\n      \"api\": \"openai-completions\",\n      \"apiKey\": \"mlx\",\n      \"compat\": { \"supportsDeveloperRole\": false, \"supportsReasoningEffort\": false },\n      \"models\": [\n        { \"id\": \"mlx-community/Qwen2.5-Coder-7B-Instruct-4bit\", \"reasoning\": false }\n      ]\n    }\n  }\n}\nEach id must match what the server advertises: for mlx it is the Hugging Face repo (curl http://localhost:8080/v1/models); for lmstudio it is the loaded model’s identifier (lms ps). Launch against either provider:\npi --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct'   # MLX, tool-calling\npi --offline --list-models mlx                                  # what mlx serves\n\n\n\n\n\n\nImportantThe mlx provider is for generation, not pi’s tools\n\n\n\nmlx_lm.server does not return structured tool_calls (Section 2.2), so a run with --provider mlx will not execute pi’s tools, so keep it for plain generation. For pi’s agent loop, use the lmstudio provider. See Chapter 8.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>Pointing pi at a local model</span>"
+    ]
+  },
+  {
+    "objectID": "04_local_model.html#confirm-pi-sees-the-model",
+    "href": "04_local_model.html#confirm-pi-sees-the-model",
+    "title": "4  Pointing pi at a local model",
+    "section": "4.4 Confirm pi sees the model",
+    "text": "4.4 Confirm pi sees the model\nmodels.json is re-read every time you open /model, so no restart is needed. List your provider’s models:\npi --offline --list-models lmstudio\nprovider  model                         context  max-out  thinking  images\nlmstudio  qwen3-coder-30b-a3b-instruct  131.1K   32K      no        no\nlmstudio  openai/gpt-oss-20b            131.1K   32K      yes       no\n--offline skips pi’s startup network calls, appropriate when you are only using local models.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>Pointing pi at a local model</span>"
+    ]
+  },
+  {
+    "objectID": "04_local_model.html#choosing-and-switching-models",
+    "href": "04_local_model.html#choosing-and-switching-models",
+    "title": "4  Pointing pi at a local model",
+    "section": "4.5 Choosing and switching models",
+    "text": "4.5 Choosing and switching models\n\nAt launch: --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct'.\nMid-session in the terminal user interface (TUI): type /model (or Ctrl+P to cycle a shortlist).\nThe --model flag accepts patterns and provider/id form, e.g. --model lmstudio/qwen3-coder-30b-a3b-instruct.\n\n\n\n\n\n\n\nTipWhich local model should I pick?\n\n\n\nFavor models with genuine tool-calling support (the qwen3-coder, gpt-oss, and llama3.3 families all work). Pick the size your random-access memory (RAM) and patience allow: a 13 GB model is snappy; a 40+ GB model is capable but slower to load. Gemma-family models currently lack tool-calling templates and will not drive pi’s agent loop. See Chapter 8.\n\n\n\n\n\n\n\n\nTipExercises\n\n\n\n\nAdd a third model you have downloaded (lms ls) to models.json and confirm it appears in pi --list-models lmstudio.\nRemove the compat block, re-run a gpt-oss prompt, and observe what breaks. Then put it back.\nSet a deliberately tiny contextWindow (e.g. 2048) and watch when pi decides to compact during a longer task.\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nAdd a new entry to the lmstudio provider’s models array whose id matches the identifier from lms ls exactly, then list the provider again (no restart needed, since models.json is re-read whenever you open /model):\n{ \"id\": \"qwen2.5-coder-7b-instruct\", \"reasoning\": false }\npi --offline --list-models lmstudio\nThe new model appears as a row in the table alongside the existing ones.\nRemoving compat drops supportsDeveloperRole: false and supportsReasoningEffort: false. pi then sends the system prompt with the newer developer role and may pass a reasoning-effort parameter, which local OpenAI-compatible endpoints such as LM Studio’s do not implement. The result is errors or degraded behaviour for the gpt-oss reasoning model. Restoring the compat block fixes it.\nWith contextWindow set to 2048, pi treats the conversation budget as tiny and decides to compact (summarize earlier turns) very early in a longer task, since contextWindow is pi’s own bookkeeping for when to compact, not the served limit. Note the served context is still governed by the window the model was loaded with in LM Studio, so a too-small value there causes truncation independently of this setting.",
+    "crumbs": [
+      "<span class='chapter-number'>4</span>  <span class='chapter-title'>Pointing pi at a local model</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html",
+    "href": "05_first_session.html",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "",
+    "text": "5.1 The whole agent in four tools\npi gives the model exactly four built-in tools:\nThat is the entire surface. There is no separate “search”, “todo”, “plan”, or “browser” tool. The model composes everything from these four (you can bash your way to grep, git, python3, and so on). Chapter 1 explains the philosophy; here we just use it.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html#the-whole-agent-in-four-tools",
+    "href": "05_first_session.html#the-whole-agent-in-four-tools",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "",
+    "text": "Tool\nWhat it does\n\n\n\n\nread\nRead a file’s contents\n\n\nwrite\nCreate or overwrite a file\n\n\nedit\nMake a surgical change to a file\n\n\nbash\nRun a shell command",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html#two-ways-to-run",
+    "href": "05_first_session.html#two-ways-to-run",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "5.2 Two ways to run",
+    "text": "5.2 Two ways to run\nInteractive (terminal user interface, TUI):\npi --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct'\nYou get a chat-style terminal UI; type a request and watch pi read, write, edit, and run commands. Exit with Ctrl+C.\nNon-interactive (one-shot), ideal for scripting and for trying things out:\npi -p --offline --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct' \\\n   \"Create fib.py that prints the first 10 Fibonacci numbers, then run it with python3.\"\n-p/--print processes the prompt and exits. --offline keeps everything local.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html#a-verified-first-task",
+    "href": "05_first_session.html#a-verified-first-task",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "5.3 A verified first task",
+    "text": "5.3 A verified first task\nRunning the command above in an empty directory produced fib.py on disk:\na, b = 0, 1\nfor _ in range(10):\n    print(a)\n    a, b = b, a + b\n…and the correct output 0 1 1 2 3 5 8 13 21 34. The file appearing on disk is proof that the write tool fired, not just that the model described a file.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html#proving-the-agent-really-runs-commands",
+    "href": "05_first_session.html#proving-the-agent-really-runs-commands",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "5.4 Proving the agent really runs commands",
+    "text": "5.4 Proving the agent really runs commands\nA healthy scepticism: how do we know bash executed, rather than the model pretending to show output? Ask for something the model cannot possibly know, a fact about your machine, and have it written to disk:\npi -p --offline --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct' \\\n   \"Use the bash tool to run exactly:  uname -m &gt; proof.txt && sysctl -n hw.model &gt;&gt; proof.txt && cat proof.txt  — then tell me what proof.txt contains.\"\nOn the test machine proof.txt then contained:\narm64\nMac16,5\nThose are this host’s central-processing-unit (CPU) architecture and hardware model, values the model has no way to fabricate. Their presence on disk is conclusive evidence that the local model drove pi’s bash tool for real. It is the same uncheatable proof pattern that verified LM Studio’s tool-calling in Section 2.3, and any other tool-capable model you register in Chapter 4 can be checked the same way (bigger models just take longer to load first; see Chapter 8).",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html#a-safety-word-before-you-go-further",
+    "href": "05_first_session.html#a-safety-word-before-you-go-further",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "5.5 A safety word before you go further",
+    "text": "5.5 A safety word before you go further\n\n\n\n\n\n\nWarningpi has no permission popups\n\n\n\nBy design, pi does not prompt before each tool call: built-in tools read, write, edit, and run shell commands with your user’s full permissions. There is no sandbox. That is what makes one-shot mode so smooth, but it also means you should run pi in directories you trust and treat untrusted repository content as you would any code you are about to execute. Chapter 6 shows how to constrain behaviour with AGENTS.md, and Chapter 8 links pi’s own security notes.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "05_first_session.html#handy-input-syntax",
+    "href": "05_first_session.html#handy-input-syntax",
+    "title": "5  Your first agentic session — the four tools",
+    "section": "5.6 Handy input syntax",
+    "text": "5.6 Handy input syntax\n\n@path/to/file injects a file’s contents into your prompt.\n!command runs a shell command and includes its output in your prompt.\nPiped stdin is merged into the prompt: cat README.md | pi -p \"Summarize this\".\n\n\n\n\n\n\n\nTipExercises\n\n\n\n\nRe-run the Fibonacci task interactively (pi --provider lmstudio --model qwen3-coder-30b-a3b-instruct) and watch each tool call scroll by. Which of the four tools does it use?\nRestrict pi to a single tool with --tools read and ask it to change a file. What happens, and why?\nUse @ to feed pi one of this book’s .qmd files and ask it to summarize the chapter.\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nThe task typically uses write to create fib.py and bash to run it with python3; if the model revises the file it may also fire edit. The conclusive sign is fib.py appearing on disk with the correct output 0 1 1 2 3 5 8 13 21 34, proving the write and bash tools actually fired rather than the model merely describing them.\nWith --tools read the model has only the read tool available, so it cannot create or modify the file: there is no write or edit tool in its surface to call. It will typically read the file and report that it cannot change it (or describe the change in prose only), and no file on disk is altered. This is the tool surface acting as a guard rail, useful given that pi otherwise runs tools with your full permissions and no sandbox.\nPrefix the path with @ to inject the file’s contents into your prompt, for example:\npi -p --offline --provider lmstudio --model 'qwen3-coder-30b-a3b-instruct' \\\n   \"Summarize this chapter: @05_first_session.qmd\"\npi reads the named .qmd file’s text into the prompt and the model returns a summary. Any chapter file works; the summary quality depends on the local model you chose.",
+    "crumbs": [
+      "<span class='chapter-number'>5</span>  <span class='chapter-title'>Your first agentic session — the four tools</span>"
+    ]
+  },
+  {
+    "objectID": "06_context_and_sessions.html",
+    "href": "06_context_and_sessions.html",
+    "title": "6  Context files & sessions",
+    "section": "",
+    "text": "6.1 Telling pi how to work: AGENTS.md\nInstead of repeating instructions every run, you put project instructions in an AGENTS.md file. pi discovers these by starting at ~/.pi/agent/ (global) and then walking up from the current directory, concatenating every match it finds. For compatibility it also reads CLAUDE.md.\nA small project AGENTS.md:\nBecause matches are concatenated up the tree, you can keep broad rules in a global ~/.pi/agent/AGENTS.md and project-specific rules in each repo.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>Context files & sessions</span>"
+    ]
+  },
+  {
+    "objectID": "06_context_and_sessions.html#telling-pi-how-to-work-agents.md",
+    "href": "06_context_and_sessions.html#telling-pi-how-to-work-agents.md",
+    "title": "6  Context files & sessions",
+    "section": "",
+    "text": "# Project rules for pi\n\n- This is a Python project managed with `uv`. Use `uv run` to run code.\n- Always run `ruff check .` after editing Python files.\n- Never touch files under `data/` — they are large and read-only.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>Context files & sessions</span>"
+    ]
+  },
+  {
+    "objectID": "06_context_and_sessions.html#replacing-the-system-prompt-system.md",
+    "href": "06_context_and_sessions.html#replacing-the-system-prompt-system.md",
+    "title": "6  Context files & sessions",
+    "section": "6.2 Replacing the system prompt: SYSTEM.md",
+    "text": "6.2 Replacing the system prompt: SYSTEM.md\nAGENTS.md adds guidance; SYSTEM.md replaces pi’s built-in system prompt entirely. Place it at ~/.pi/agent/SYSTEM.md (global) or .pi/SYSTEM.md (project). To append to the default prompt instead of replacing it, use APPEND_SYSTEM.md. Most beginners should leave the system prompt alone and use AGENTS.md.\n\n\n\n\n\n\nNoteProject trust in non-interactive mode\n\n\n\npi treats project-local files (.pi/…, project AGENTS.md) as something to trust before loading. Non-interactive modes (-p, --mode json, --mode rpc) do not show a trust prompt; they follow your global defaultProjectTrust setting. Pass --approve/-a to trust project-local files for one run, or --no-approve/-na to ignore them.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>Context files & sessions</span>"
+    ]
+  },
+  {
+    "objectID": "06_context_and_sessions.html#sessions-save-continue-resume-branch",
+    "href": "06_context_and_sessions.html#sessions-save-continue-resume-branch",
+    "title": "6  Context files & sessions",
+    "section": "6.3 Sessions: save, continue, resume, branch",
+    "text": "6.3 Sessions: save, continue, resume, branch\npi automatically saves each session as a tree (you can branch and go back). The flags you will use most:\npi -c                 # continue the most recent session\npi -r                 # pick a session to resume\npi --fork &lt;id&gt;        # branch a new session from an existing one\npi --no-session       # ephemeral: don't save this run\npi --name \"refactor\"  # give a session a readable name\nSessions can be exported for sharing or documentation:\npi --export session.html   # write an HTML transcript and exit\nThis pairs well with the agent-facing exercises in this book: run a task, then --export the transcript as a record of exactly what the model did.",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>Context files & sessions</span>"
+    ]
+  },
+  {
+    "objectID": "06_context_and_sessions.html#extending-pi-briefly",
+    "href": "06_context_and_sessions.html#extending-pi-briefly",
+    "title": "6  Context files & sessions",
+    "section": "6.4 Extending pi (briefly)",
+    "text": "6.4 Extending pi (briefly)\npi keeps the core tiny on purpose; everything else is an extension (a TypeScript module) or a skill (a reusable prompt/tool bundle), discovered from ~/.pi/agent/ or the project’s .pi/. You do not need any of this to use a local model, but it is where features like permission gates, the Model Context Protocol (MCP), or sub-agents live if you want them later. Manage them with pi install, pi list, and pi remove.\n\n\n\n\n\n\nTipExercises\n\n\n\n\nAdd an AGENTS.md to a scratch project telling pi to always create a CHANGELOG.md entry after edits, then give it a small task and check whether it complied.\nRun two related tasks with -c (continue) so the second builds on the first, then --export the session and read the transcript.\nUse --fork to try two different approaches from the same starting point.\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nCreate AGENTS.md in the scratch project with a rule such as: “After any edit, add a dated entry to CHANGELOG.md describing the change.” Because pi walks up from the current directory and concatenates every AGENTS.md (and CLAUDE.md) it finds, this project file is picked up automatically. Give pi a small edit task and inspect whether CHANGELOG.md gained a matching entry. Compliance is guidance, not a hard guarantee, so the point of the check is to see how reliably the model follows the standing instruction.\nRun the first task normally, then run the second with pi -c to continue the most recent session so its context carries over and the second task can build on the first. Finish with pi --export session.html to write an HTML (Hypertext Markup Language) transcript, then open it to read exactly what the model did across both turns. The transcript doubles as a shareable record of the run.\nStart from a saved session and run pi --fork &lt;id&gt; to branch a new session from that point, then pursue approach A. Fork the same &lt;id&gt; again for approach B. Both branches share the identical starting context but evolve independently, so you can compare the two strategies without one polluting the other. (You can also fork the current session interactively; forking from an explicit id is the scriptable form.)",
+    "crumbs": [
+      "<span class='chapter-number'>6</span>  <span class='chapter-title'>Context files & sessions</span>"
+    ]
+  },
+  {
+    "objectID": "07_server_rpc_mode.html",
+    "href": "07_server_rpc_mode.html",
+    "title": "7  Headless “server” mode (RPC)",
+    "section": "",
+    "text": "7.1 “PI Server” demystified\nNewcomers often ask how to run pi “as a server”. pi is not a long-running network daemon you point a browser at; its headless story is the --mode flag, which changes how a single pi process talks to whatever is driving it:\nSo a “pi server”, in the sense of something a program can drive, is pi --mode rpc (remote procedure call): your program writes JSON (JavaScript Object Notation) commands to pi’s stdin and reads JSON events from its stdout. This is how you would wire a local-model pi into an editor plugin or a service, all still running against LM Studio with no cloud involved.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>Headless \"server\" mode (RPC)</span>"
+    ]
+  },
+  {
+    "objectID": "07_server_rpc_mode.html#pi-server-demystified",
+    "href": "07_server_rpc_mode.html#pi-server-demystified",
+    "title": "7  Headless “server” mode (RPC)",
+    "section": "",
+    "text": "Mode\nOutput\nUse it for\n\n\n\n\ntext (default)\nHuman-readable text\nInteractive use and one-shot -p prompts\n\n\njson\nStructured JSON events\nScripting that needs to parse what happened\n\n\nrpc\nJSON-over-stdin/stdout protocol\nEmbedding pi as a backend in other programs",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>Headless \"server\" mode (RPC)</span>"
+    ]
+  },
+  {
+    "objectID": "07_server_rpc_mode.html#the-crucial-gotcha",
+    "href": "07_server_rpc_mode.html#the-crucial-gotcha",
+    "title": "7  Headless “server” mode (RPC)",
+    "section": "7.2 The crucial gotcha",
+    "text": "7.2 The crucial gotcha\n\n\n\n\n\n\nImportantjson and rpc modes read from stdin\n\n\n\nBoth --mode json and --mode rpc expect to be driven over stdin. If you run, say, pi -p --mode json \"do something\" from a script with no stdin attached, pi reaches end-of-input immediately, emits nothing, and exits. That is not a model or network failure; it is the protocol working as designed. For one-shot prompts you want text mode (-p, the default); reserve json/rpc for programs that keep a pipe open and speak the protocol. This trips up almost everyone once; see Chapter 8.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>Headless \"server\" mode (RPC)</span>"
+    ]
+  },
+  {
+    "objectID": "07_server_rpc_mode.html#a-mental-model-for-driving-rpc",
+    "href": "07_server_rpc_mode.html#a-mental-model-for-driving-rpc",
+    "title": "7  Headless “server” mode (RPC)",
+    "section": "7.3 A mental model for driving rpc",
+    "text": "7.3 A mental model for driving rpc\nA controlling program typically:\n\nSpawns pi --mode rpc (optionally with --provider lmstudio --model …).\nKeeps the child’s stdin and stdout pipes open for the process lifetime.\nWrites JSON request lines to stdin (prompts, tool permissions, model switches).\nReads JSON event lines from stdout (text deltas, tool calls, completion).\n\nThe exact message schema is documented in the package’s docs/rpc.md and docs/json.md (ls \"$(npm root -g)/@earendil-works/pi-coding-agent/docs\"), and is the most reliable reference because it matches your installed version. For most users building automation, the simplest robust option is still pi -p text mode wrapped in a shell script; reach for rpc only when you are building an interactive integration.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>Headless \"server\" mode (RPC)</span>"
+    ]
+  },
+  {
+    "objectID": "07_server_rpc_mode.html#when-to-use-which",
+    "href": "07_server_rpc_mode.html#when-to-use-which",
+    "title": "7  Headless “server” mode (RPC)",
+    "section": "7.4 When to use which",
+    "text": "7.4 When to use which\n\nA nightly script that asks the local model to summarize a repo: pi -p (text).\nA pipeline step that must branch on what tools ran → pi -p --mode json, parsing the event stream.\nAn editor plugin / desktop app embedding pi: pi --mode rpc, holding the pipes open.\n\n\n\n\n\n\n\nTipExercises\n\n\n\n\nOpen docs/rpc.md and docs/json.md from the bundled docs and identify the event types pi emits when it makes a tool call.\nReproduce the gotcha: run pi -p --mode json --offline --provider lmstudio --model qwen3-coder-30b-a3b-instruct \"hi\" with no stdin and confirm you get no output. Then run the same prompt in plain -p text mode.\nSketch (in pseudocode) a wrapper that spawns pi --mode rpc, sends one prompt, and prints assistant text events.\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nLocate the bundled docs with ls \"$(npm root -g)/@earendil-works/pi-coding-agent/docs\" and open rpc.md and json.md. The exact names match your installed version, which is why these files (rather than memory) are the reliable reference. You are looking for the events emitted around a tool call: a tool-call event carrying the tool name and its arguments, followed later by a tool-result/completion event. Text output arrives as a stream of text-delta events, and the run ends with a completion event. Note the precise field names from your local copy, since they are version-specific.\nWith no stdin attached, pi -p --mode json --offline --provider lmstudio --model qwen3-coder-30b-a3b-instruct \"hi\" produces no output and exits: json mode reads commands from stdin, hits end-of-file (EOF) immediately, and stops. This is the protocol working as designed, not a model or network failure. Running the same prompt in plain text mode, pi -p --offline --provider lmstudio --model qwen3-coder-30b-a3b-instruct \"hi\", returns a normal answer, confirming that the silence was the mode and not the setup.\nA minimal wrapper, in pseudocode:\nproc = spawn(\"pi\", [\"--mode\", \"rpc\", \"--provider\", \"lmstudio\", \"--model\", \"qwen3-coder-30b-a3b-instruct\"])\nkeep proc.stdin and proc.stdout open\n\nwrite JSON request line to proc.stdin: { type: \"prompt\", text: \"Summarize this repo\" }\n\nfor each line read from proc.stdout:\n    event = parse_json(line)\n    if event is an assistant text delta:\n        print event.text\n    if event signals completion:\n        break\n\nclose proc.stdin\nThe key points are: hold both pipes open for the process lifetime, write newline-delimited JSON requests, and read newline-delimited JSON events, printing only the assistant text deltas and stopping on the completion event. Use the field names from your local docs/rpc.md for the real implementation.",
+    "crumbs": [
+      "<span class='chapter-number'>7</span>  <span class='chapter-title'>Headless \"server\" mode (RPC)</span>"
+    ]
+  },
+  {
+    "objectID": "08_troubleshooting.html",
+    "href": "08_troubleshooting.html",
+    "title": "8  Troubleshooting: successes & failures",
+    "section": "",
+    "text": "8.1 What worked well\nThis chapter is a field guide: each item is something that either worked surprisingly well or went wrong during the verified setup behind this book.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>Troubleshooting: successes & failures</span>"
+    ]
+  },
+  {
+    "objectID": "08_troubleshooting.html#what-worked-well",
+    "href": "08_troubleshooting.html#what-worked-well",
+    "title": "8  Troubleshooting: successes & failures",
+    "section": "",
+    "text": "Install is trivial and fast. npm i -g --ignore-scripts @earendil-works/pi-coding-agent pulled ~140 packages in a few seconds; pi --version reported 0.79.9.\nLocal tool-calling genuinely works. qwen3-coder-30b-a3b-instruct drove pi’s write and bash tools through LM Studio, confirmed by on-disk side-effects the model could not fake (Chapter 5, Section 2.3).\nNo permission popups means clean scripting. One-shot -p runs complete unattended.\nMetal acceleration is automatic. Both backends build on MLX, which offloads the model to the graphics processing unit (GPU) out of the box; lms ps shows the loaded model and its device.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>Troubleshooting: successes & failures</span>"
+    ]
+  },
+  {
+    "objectID": "08_troubleshooting.html#failures-and-fixes",
+    "href": "08_troubleshooting.html#failures-and-fixes",
+    "title": "8  Troubleshooting: successes & failures",
+    "section": "8.2 Failures and fixes",
+    "text": "8.2 Failures and fixes\n\n8.2.1 --mode json / --mode rpc produces no output\nThese modes read commands from stdin. Invoked with a bare prompt argument and no stdin attached, pi sees end-of-file (EOF) and exits silently. Use plain -p text mode for one-shot prompts; keep json/rpc for programs that hold a pipe open (Chapter 7).\n\n\n8.2.2 Long sessions get truncated / the model “forgets”\nLM Studio loads models with an 8192-token context window by default, no matter what you put in pi’s models.json contextWindow (which is only pi’s own compaction threshold). Check the CONTEXT column in lms ps. Fix by reloading the model with a larger context window, either in the app’s model-load dialog or from the command-line interface (CLI), e.g.:\nlms load qwen3-coder-30b-a3b-instruct --context-length 32768\nBigger context costs more memory.\n\n\n8.2.3 A reasoning model errors or behaves oddly\nReasoning models such as gpt-oss need compatibility flags on the provider so pi does not send OpenAI-only features the local server rejects:\n\"compat\": { \"supportsDeveloperRole\": false, \"supportsReasoningEffort\": false }\n(pi then uses the system role instead of developer and omits reasoning_effort.)\n\n\n8.2.4 The first request is very slow\nCold-loading a model into memory dominates first-call latency: a 40+ GB model can take the better part of a minute before any output, then is fast while it stays resident. Pick a model size that fits your latency budget; load the model ahead of time with lms load &lt;model&gt; if you script it.\n\n\n8.2.5 The model ignores the tools entirely\nNot every model is trained (or templated) for tool-calling. Stick to families with real tool support: qwen3-coder, gpt-oss, llama3.3. Gemma-family models currently lack tool-calling templates and will not drive pi’s agent loop, however good they are at chat.\n\n\n8.2.6 mlx_lm.server runs but pi’s tools never fire\nThe bare MLX server (mlx_lm.server, Section 2.2) serves text correctly but, as of mlx-lm 0.31.3, does not emit structured tool_calls: the model’s tool attempt comes back as plain assistant text (a fenced JSON block, JavaScript Object Notation) with tool_calls: null, so pi has nothing to dispatch and no file is created. This is the server, not the prompt or the model. Use mlx_lm.server only for generation-only workloads; drive pi’s agent loop through LM Studio (lmstudio provider), whose endpoint parses tool calls.\n\n\n8.2.7 LM Studio: Invalid passkey, or lms get cannot find a model\nTwo first-run snags with the lms CLI. A stale ~/.lmstudio/bin/lms left by an older app build rejects the CLI with Invalid passkey for lms CLI client; re-bootstrap from the freshly installed bundle:\n\"/Applications/LM Studio.app/Contents/Resources/app/.webpack/lms\" bootstrap\nAnd lms get author/repo fails with artifact … does not exist for arbitrary community models, because LM Studio lowercases the name and searches its own catalogue. Pass the full Hugging Face URL (uniform resource locator) instead: lms get \"https://huggingface.co/mlx-community/…\".\n\n\n8.2.8 Picking a model for your RAM\nA model needs roughly its on-disk size in free random-access memory (RAM) (Chapter 2). On 8–16 GB Macs use 3B–8B models; the 128 GB machine in this book ran 40+ GB models comfortably, but a 235B model (140+ GB on disk) exceeds even that and should be avoided there.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>Troubleshooting: successes & failures</span>"
+    ]
+  },
+  {
+    "objectID": "08_troubleshooting.html#a-note-on-security",
+    "href": "08_troubleshooting.html#a-note-on-security",
+    "title": "8  Troubleshooting: successes & failures",
+    "section": "8.3 A note on security",
+    "text": "8.3 A note on security\npi is a local agent with no sandbox: its tools act with your user’s permissions. Project “trust” only governs whether project-local settings are loaded; it does not restrict what the model can ask the tools to do once you are working in a directory. Treat untrusted repositories accordingly. pi’s bundled docs/security.md is the authoritative statement.\n\n\n\n\n\n\nTipExercises\n\n\n\n\nStop the LM Studio server (lms server stop), run a one-shot pi prompt against the lmstudio provider, and read the error pi reports. Restart the server and confirm the same prompt succeeds.\nCompare lms ps CONTEXT before and after reloading a model with a larger --context-length.\nTry a Gemma model in models.json and confirm it cannot complete a bash task; then switch back to qwen3-coder-30b-a3b-instruct.\n\n\n\n\n\n\n\n\n\nNoteSolutions\n\n\n\n\n\n\nWith the server stopped, pi cannot reach http://localhost:1234/v1 and reports a connection error (connection refused) instead of hanging: the failure is immediate and names the endpoint, which distinguishes “no server” from “server up but model misbehaving”. After lms server start (and loading the model), the same one-shot prompt returns a normal answer.\nInspect the CONTEXT column of lms ps while a model is loaded: by default it shows 8192, because LM Studio loads models with an 8192-token window regardless of pi’s models.json contextWindow (which only sets pi’s own compaction threshold). Reload with a larger window and lms ps now reports the raised value. The larger window costs more memory.\nlms ps                                                      # CONTEXT shows 8192\nlms load qwen3-coder-30b-a3b-instruct --context-length 32768\nlms ps                                                      # CONTEXT now shows 32768\nPoint models.json at a Gemma model and ask pi to do a bash task (for example, create a file). The model will not drive the agent loop: Gemma-family models currently lack tool-calling templates, so the tools never fire and no file is created, however fluent the chat reply looks. Switch the model back to qwen3-coder-30b-a3b-instruct (a family with real tool support, alongside gpt-oss and llama3.3) and the same bash task completes with the expected on-disk side-effect.",
+    "crumbs": [
+      "<span class='chapter-number'>8</span>  <span class='chapter-title'>Troubleshooting: successes & failures</span>"
+    ]
+  },
+  {
+    "objectID": "references.html",
+    "href": "references.html",
+    "title": "References",
+    "section": "",
+    "text": "Alizadeh, Keivan, Seyed Iman Mirzadeh, Dmitry Belenko, et al. 2024.\n“LLM in a Flash: Efficient Large Language Model\nInference with Limited Memory.” Proceedings of the 62nd\nAnnual Meeting of the Association for Computational Linguistics\n(ACL). https://doi.org/10.18653/v1/2024.acl-long.678.\n\n\nApple Machine Learning Research. 2026. “MLX-LM: Run\nand Fine-Tune Language Models with MLX.” Software,\nGitHub: ml-explore/mlx-lm. https://github.com/ml-explore/mlx-lm.\n\n\nChen, Mark, Jerry Tworek, Heewoo Jun, et al.\n2021. “Evaluating Large Language Models Trained on Code.”\narXiv Preprint arXiv:2107.03374. https://arxiv.org/abs/2107.03374.\n\n\nHannun, Awni, Jagrit Digani, Angelos Katharopoulos, and Ronan Collobert.\n2023. MLX: Efficient and Flexible Machine Learning on\nApple Silicon. Software framework, GitHub:\nml-explore/mlx. https://github.com/ml-explore/mlx.\n\n\nHou, Xinyi, Yanjie Zhao, Yue Liu, et al. 2024. “Large Language\nModels for Software Engineering: A Systematic Literature Review.”\nACM Transactions on Software Engineering and Methodology 33\n(8). https://doi.org/10.1145/3695988.\n\n\nJimenez, Carlos E., John Yang, Alexander Wettig, et al. 2024.\n“SWE-bench: Can Language Models\nResolve Real-World GitHub Issues?” International\nConference on Learning Representations (ICLR). https://arxiv.org/abs/2310.06770.\n\n\nLin, Ji, Jiaming Tang, Haotian Tang, Shang Yang, Guangxuan Xiao, and\nSong Han. 2025. “AWQ: Activation-Aware Weight\nQuantization for on-Device LLM Compression and\nAcceleration.” GetMobile: Mobile Computing and\nCommunications 28 (4). https://doi.org/10.1145/3714983.3714987.\n\n\nLM Studio. 2026. “LM Studio: Discover, Download, and\nRun Local LLMs.” Software, lmstudio.ai. https://lmstudio.ai.\n\n\nSchick, Timo, Jane Dwivedi-Yu, Roberto Dessì, et al. 2023.\n“Toolformer: Language Models Can Teach Themselves to Use\nTools.” Advances in Neural Information Processing Systems\n(NeurIPS) 36. https://doi.org/10.52202/075280-2997.\n\n\nSierra-Herrera, Oscar H., Mario Eduardo González Niño, Edwin Francis\nCárdenas Correa, Jersson X. Leon-Medina, and Francesc Pozo. 2026.\n“A Reproducible Benchmarking Methodology for Machine Learning\nHardware: Performance–Energy Trade-Offs from GPUs to\nApple Silicon.” Algorithms 19 (5): 363. https://doi.org/10.3390/a19050363.\n\n\nWang, Lei, Chen Ma, Xueyang Feng, et al. 2024. “A Survey on Large\nLanguage Model Based Autonomous Agents.” Frontiers of\nComputer Science 18 (6). https://doi.org/10.1007/s11704-024-40231-1.\n\n\nYao, Shunyu, Jeffrey Zhao, Dian Yu, et al. 2023.\n“ReAct: Synergizing Reasoning and Acting in Language\nModels.” International Conference on Learning Representations\n(ICLR). https://arxiv.org/abs/2210.03629.\n\n\nZechner, Mario. 2025. “What i Learned Building an Opinionated and\nMinimal Coding Agent.” November. https://mariozechner.at/posts/2025-11-30-pi-coding-agent/.\n\n\nZechner, Mario. 2026a. Building Pi in a World of Slop.\nConference talk, YouTube. https://www.youtube.com/watch?v=RjfbvDXpFls.\n\n\nZechner, Mario. 2026b. Pi: A Minimal, Extensible Terminal Coding\nAgent. GitHub repository, earendil-works/pi. https://github.com/earendil-works/pi.\n\n\nZhang, Yuntong, Haifeng Ruan, Zhiyu Fan, and Abhik Roychoudhury. 2024.\n“AutoCodeRover: Autonomous Program\nImprovement.” Proceedings of the 33rd ACM SIGSOFT\nInternational Symposium on Software Testing and Analysis (ISSTA).\nhttps://doi.org/10.1145/3650212.3680384.\n\n\nZhu, Xunyu, Jian Li, Yong Liu, Can Ma, and Weiping Wang. 2024. “A\nSurvey on Model Compression for Large Language Models.”\nTransactions of the Association for Computational Linguistics\n12. https://doi.org/10.1162/tacl_a_00704.",
+    "crumbs": [
+      "References"
+    ]
+  }
+]

@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>1&nbsp; Introduction to PI – Running pi Locally on Apple Silicon</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./02_installing_local_backend.html" rel="next">
+<link href="./index.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-01a495efc5497ac6e3f5457e7ed18e65.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script src="site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+
+</head>
+
+<body class="nav-sidebar floating quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./01_introduction_to_pi.html"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">Introduction to PI</span></a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto" aria-label="Site">
+    <div class="pt-lg-2 mt-2 text-left sidebar-header">
+    <div class="sidebar-title mb-0 py-0">
+      <a href="./">Running pi Locally on Apple Silicon</a> 
+        <div class="sidebar-tools-main">
+    <a href="https://git-ce.rwth-aachen.de/thomas.bartz-beielstein/spotregen" title="Source Code" class="quarto-navigation-tool px-1" aria-label="Source Code"><i class="bi bi-git"></i></a>
+    <a href="./Running-pi-Locally-on-Apple-Silicon.pdf" title="Download PDF" class="quarto-navigation-tool px-1" aria-label="Download PDF"><i class="bi bi-file-pdf"></i></a>
+</div>
+    </div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Preface</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./01_introduction_to_pi.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">Introduction to PI</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./02_installing_local_backend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">Installing a local backend</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./03_installing_pi.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">3</span>&nbsp; <span class="chapter-title">Installing &amp; configuring pi</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./04_local_model.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">4</span>&nbsp; <span class="chapter-title">Pointing pi at a local model</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./05_first_session.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">5</span>&nbsp; <span class="chapter-title">Your first agentic session — the four tools</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./06_context_and_sessions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">6</span>&nbsp; <span class="chapter-title">Context files &amp; sessions</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./07_server_rpc_mode.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">7</span>&nbsp; <span class="chapter-title">Headless “server” mode (RPC)</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./08_troubleshooting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text"><span class="chapter-number">8</span>&nbsp; <span class="chapter-title">Troubleshooting: successes &amp; failures</span></span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">References</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#what-pi-is" id="toc-what-pi-is" class="nav-link active" data-scroll-target="#what-pi-is"><span class="header-section-number">1.1</span> What pi is</a></li>
+  <li><a href="#why-it-exists-a-world-of-slop" id="toc-why-it-exists-a-world-of-slop" class="nav-link" data-scroll-target="#why-it-exists-a-world-of-slop"><span class="header-section-number">1.2</span> Why it exists: a world of slop</a></li>
+  <li><a href="#why-this-matters-for-local-models" id="toc-why-this-matters-for-local-models" class="nav-link" data-scroll-target="#why-this-matters-for-local-models"><span class="header-section-number">1.3</span> Why this matters for <em>local</em> models</a></li>
+  <li><a href="#sec-pi-stack" id="toc-sec-pi-stack" class="nav-link" data-scroll-target="#sec-pi-stack"><span class="header-section-number">1.4</span> How pi, the model server, and the model fit together</a></li>
+  <li><a href="#the-mental-model" id="toc-the-mental-model" class="nav-link" data-scroll-target="#the-mental-model"><span class="header-section-number">1.5</span> The mental model</a></li>
+  <li><a href="#where-pi-runs" id="toc-where-pi-runs" class="nav-link" data-scroll-target="#where-pi-runs"><span class="header-section-number">1.6</span> Where pi runs</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<div class="quarto-title-block"><div><h1 class="title"><span id="sec-intro" class="quarto-section-identifier"><span class="chapter-number">1</span>&nbsp; <span class="chapter-title">Introduction to PI</span></span></h1><button type="button" class="btn code-tools-button" id="quarto-code-tools-source"><i class="bi"></i> Code</button></div></div>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Learning objective
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>You can explain what pi is, why its author built it, and the mental model behind it, enough to know <em>why</em> the later chapters do what they do.</p>
+</div>
+</div>
+<section id="what-pi-is" class="level2" data-number="1.1">
+<h2 data-number="1.1" class="anchored" data-anchor-id="what-pi-is"><span class="header-section-number">1.1</span> What pi is</h2>
+<p>pi is a small command-line AI (artificial intelligence) coding agent, written by Mario Zechner (known online as <em>badlogic</em>, the creator of libGDX). You run it in your terminal, tell it what you want in plain language, and it reads your files, writes and edits code, and runs shell commands to get the job done. In that sense it belongs to the same family as tools like Claude Code or Codex.</p>
+<p>What sets pi apart is what it leaves out. pi is built around a single conviction: a modern coding agent does not need to be large to be good. It ships with only four tools (<code>read</code>, <code>write</code>, <code>edit</code>, and <code>bash</code>) and a system prompt under a thousand tokens <span class="citation" data-cites="zech25a">(<a href="references.html#ref-zech25a" role="doc-biblioref">Zechner 2025</a>)</span>. There is no built-in plan mode, no to-do system, no sub-agents, no MCP (Model Context Protocol) layer, no permission popups. Anything extra is an opt-in extension.</p>
+</section>
+<section id="why-it-exists-a-world-of-slop" class="level2" data-number="1.2">
+<h2 data-number="1.2" class="anchored" data-anchor-id="why-it-exists-a-world-of-slop"><span class="header-section-number">1.2</span> Why it exists: a world of slop</h2>
+<p>The motivation is captured in the title of the author’s talk, <em>“Building pi in a World of Slop”</em> <span class="citation" data-cites="zech26a">(<a href="references.html#ref-zech26a" role="doc-biblioref">Zechner 2026</a>)</span>, and stated plainly in his write-up: existing agents had grown bloated: <em>“Claude Code has turned into a spaceship with 80% of functionality I have no use for”</em> <span class="citation" data-cites="zech25a">(<a href="references.html#ref-zech25a" role="doc-biblioref">Zechner 2025</a>)</span>. Zechner wanted four things those tools made hard:</p>
+<ol type="1">
+<li>Control over exactly what the model sees in its context.</li>
+<li>Observability: a clean, inspectable record of every interaction.</li>
+<li>Portability across providers, including self-hosted and local models.</li>
+<li>Minimalism: a predictable tool you can reason about end to end.</li>
+</ol>
+<p>The bet behind the minimalism is interesting in its own right: today’s frontier models have been so heavily trained on coding-agent behaviour that they already “know” what <code>read</code>, <code>write</code>, <code>edit</code>, and <code>bash</code> are for. Spelling everything out in a giant system prompt buys little and costs context. Strip it back, and a capable model fills the gap <span class="citation" data-cites="zech25a">(<a href="references.html#ref-zech25a" role="doc-biblioref">Zechner 2025</a>)</span>.</p>
+</section>
+<section id="why-this-matters-for-local-models" class="level2" data-number="1.3">
+<h2 data-number="1.3" class="anchored" data-anchor-id="why-this-matters-for-local-models"><span class="header-section-number">1.3</span> Why this matters for <em>local</em> models</h2>
+<p>That portability is exactly what this book exploits. Because pi’s model layer (<code>pi-ai</code>) speaks to any OpenAI-compatible endpoint, and because LM Studio and the MLX server expose such an endpoint for models running on your own Mac, you can swap Claude for a local model by editing one configuration file (<a href="04_local_model.html" class="quarto-xref"><span>Chapter 4</span></a>). The agent loop, the tools, and the workflow stay identical; only the model’s address changes from a cloud URL (uniform resource locator) to a local one, whether LM Studio’s <code>http://localhost:1234</code> or the MLX server’s <code>:8080</code> (<a href="02_installing_local_backend.html" class="quarto-xref"><span>Chapter 2</span></a>).</p>
+<p>Running locally has real consequences. Your prompts and source never leave the machine; there is no per-token bill; you can work offline. The trade-off is that an open model on your laptop is generally less capable than a frontier cloud model, and you pay in memory and latency instead of dollars, themes we make concrete in <a href="02_installing_local_backend.html" class="quarto-xref"><span>Chapter 2</span></a> and <a href="08_troubleshooting.html" class="quarto-xref"><span>Chapter 8</span></a>.</p>
+<p>The broader research context is rich: autonomous agents that resolve real software-engineering tasks end to end <span class="citation" data-cites="jime24a zhan24a">(<a href="references.html#ref-jime24a" role="doc-biblioref">Jimenez et al. 2024</a>; <a href="references.html#ref-zhan24a" role="doc-biblioref">Zhang et al. 2024</a>)</span>, surveys that map the large-language-model (LLM) landscape for code and for agents <span class="citation" data-cites="hou24a wang24a">(<a href="references.html#ref-hou24a" role="doc-biblioref">Hou et al. 2024</a>; <a href="references.html#ref-wang24a" role="doc-biblioref">Wang et al. 2024</a>)</span>, the tool-use and reason-then-act mechanisms that make an agent loop possible at all <span class="citation" data-cites="schi23a yao23a">(<a href="references.html#ref-schi23a" role="doc-biblioref">Schick et al. 2023</a>; <a href="references.html#ref-yao23a" role="doc-biblioref">Yao et al. 2023</a>)</span>, and the code-generation evaluations used to benchmark these systems <span class="citation" data-cites="chen21a">(<a href="references.html#ref-chen21a" role="doc-biblioref"><span class="nocase">Chen et al.</span> 2021</a>)</span>, all collected in the <a href="./references.html">References</a>.</p>
+</section>
+<section id="sec-pi-stack" class="level2" data-number="1.4">
+<h2 data-number="1.4" class="anchored" data-anchor-id="sec-pi-stack"><span class="header-section-number">1.4</span> How pi, the model server, and the model fit together</h2>
+<p>It helps to separate three things that are easy to conflate. pi is the <em>agent</em>: the program in your terminal that runs the loop, holds the conversation and the four tools, and decides what to do with the model’s replies. It contains no model of its own. A <em>model server</em> (LM Studio or the MLX server) is a long-running process that loads a model’s weights into memory and answers inference requests over the Hypertext Transfer Protocol (HTTP). The <em>model</em>, or LLM, is the set of trained weights the server loads, for example <code>qwen3-coder-30b-a3b-instruct</code> or <code>gpt-oss-20b</code>. One server can hold several models and serves whichever a request names.</p>
+<p>The seam between pi and the server is a single stable contract: the OpenAI Chat Completions HTTP API (application programming interface). pi’s model layer (<code>pi-ai</code>) sends a POST to <code>…/v1/chat/completions</code> carrying the conversation and the tool definitions; the server runs the named model and returns the assistant’s reply, which is either text or a request to call one of pi’s tools. Because that contract holds whether the endpoint is LM Studio’s <code>http://localhost:1234/v1</code>, the MLX server’s <code>:8080/v1</code>, or a cloud provider, pi neither knows nor cares which model produced an answer. Changing the model means editing a name in <code>models.json</code>; changing the backend means editing a URL. Nothing in the agent loop moves. Not every model or server implements the tool-calling part of this protocol (<a href="08_troubleshooting.html" class="quarto-xref"><span>Chapter 8</span></a>), but the request and response shape is the same regardless.</p>
+<div class="cell" data-fig-width="7" data-fig-height="2.4" data-layout-align="default">
+<div class="cell-output-display">
+<div id="fig-pi-stack" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-pi-stack-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div>
+
+<pre class="mermaid mermaid-js" data-label="fig-pi-stack">%%{init: {'theme':'base', 'themeVariables': {'fontSize':'15px','lineColor':'#343a40','textColor':'#212529','clusterBkg':'#ffffff','clusterBorder':'#868e96','edgeLabelBackground':'#ffffff'}}}%%
+flowchart LR
+    U["You&lt;br/&gt;(terminal)"] --&gt; PI
+    subgraph CLIENT["pi (the agent)"]
+        PI["agent loop&lt;br/&gt;context · sessions"]
+        TOOLS["tools:&lt;br/&gt;read · write · edit · bash"]
+        PI --&gt;|invokes| TOOLS
+    end
+    subgraph SERVER["model server (localhost)"]
+        SRV["OpenAI-compatible endpoint&lt;br/&gt;LM Studio :1234 · MLX :8080"]
+        LLM[/"LLM weights&lt;br/&gt;qwen3-coder · gpt-oss"/]
+        SRV --&gt;|run inference| LLM
+    end
+    PI ==&gt;|"POST /v1/chat/completions&lt;br/&gt;messages + tool defs"| SRV
+    SRV ==&gt;|"reply: text or tool_call"| PI
+    TOOLS --&gt;|read / write| FS[("your files")]
+
+    classDef client fill:#e7f0ff,stroke:#1c4fd6,stroke-width:1.5px,color:#0b1f4d;
+    classDef server fill:#d3f9d8,stroke:#2f9e44,stroke-width:1.5px,color:#0b3d1b;
+    classDef user fill:#fff3bf,stroke:#f08c00,stroke-width:1.5px,color:#5c3a00;
+    classDef store fill:#f1f3f5,stroke:#868e96,stroke-width:1.5px,color:#212529;
+    class U user;
+    class PI,TOOLS client;
+    class SRV,LLM server;
+    class FS store;
+    style CLIENT fill:#f8faff,stroke:#1c4fd6,color:#0b1f4d;
+    style SERVER fill:#f3fff6,stroke:#2f9e44,color:#0b3d1b;
+</pre>
+</div>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-pi-stack-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1.1: The three layers and one request/response cycle. pi (the agent) talks to a local model server over the OpenAI Chat Completions API; the server runs the chosen LLM and returns either text or a tool call, which pi executes against your files before looping.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>A concrete exchange makes the cycle tangible. Suppose <code>models.json</code> points pi at LM Studio, which is serving a Qwen coder model:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"providers"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"lmstudio"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"baseUrl"</span><span class="fu">:</span> <span class="st">"http://localhost:1234/v1"</span><span class="fu">,</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"api"</span><span class="fu">:</span> <span class="st">"openai-completions"</span><span class="fu">,</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"apiKey"</span><span class="fu">:</span> <span class="st">"lmstudio"</span><span class="fu">,</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"models"</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span> <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"qwen3-coder-30b-a3b-instruct"</span> <span class="fu">}</span><span class="ot">]</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>When you ask pi to “create hello.txt containing Hi”, pi turns the request into a POST to <code>http://localhost:1234/v1/chat/completions</code> whose JSON (JavaScript Object Notation) body carries the conversation and the tool definitions (abbreviated here):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"model"</span><span class="fu">:</span> <span class="st">"qwen3-coder-30b-a3b-instruct"</span><span class="fu">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"messages"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span><span class="dt">"role"</span><span class="fu">:</span> <span class="st">"system"</span><span class="fu">,</span> <span class="dt">"content"</span><span class="fu">:</span> <span class="st">"You are pi, a coding agent…"</span><span class="fu">}</span><span class="ot">,</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span><span class="dt">"role"</span><span class="fu">:</span> <span class="st">"user"</span><span class="fu">,</span>   <span class="dt">"content"</span><span class="fu">:</span> <span class="st">"create hello.txt containing Hi"</span><span class="fu">}</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"tools"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span><span class="dt">"type"</span><span class="fu">:</span> <span class="st">"function"</span><span class="fu">,</span> <span class="dt">"function"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"name"</span><span class="fu">:</span> <span class="st">"write"</span><span class="fu">,</span> <span class="dt">"description"</span><span class="fu">:</span> <span class="st">"Write a file"</span><span class="fu">}}</span><span class="ot">,</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span><span class="dt">"type"</span><span class="fu">:</span> <span class="st">"function"</span><span class="fu">,</span> <span class="dt">"function"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"name"</span><span class="fu">:</span> <span class="st">"bash"</span><span class="fu">,</span>  <span class="dt">"description"</span><span class="fu">:</span> <span class="st">"Run a shell command"</span><span class="fu">}}</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>LM Studio runs the model, which replies not with prose but with a request to use a tool:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"choices"</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"finish_reason"</span><span class="fu">:</span> <span class="st">"tool_calls"</span><span class="fu">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"message"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"role"</span><span class="fu">:</span> <span class="st">"assistant"</span><span class="fu">,</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"tool_calls"</span><span class="fu">:</span> <span class="ot">[</span><span class="fu">{</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"function"</span><span class="fu">,</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"function"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>          <span class="dt">"name"</span><span class="fu">:</span> <span class="st">"write"</span><span class="fu">,</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>          <span class="dt">"arguments"</span><span class="fu">:</span> <span class="st">"{</span><span class="ch">\"</span><span class="st">path</span><span class="ch">\"</span><span class="st">: </span><span class="ch">\"</span><span class="st">hello.txt</span><span class="ch">\"</span><span class="st">, </span><span class="ch">\"</span><span class="st">content</span><span class="ch">\"</span><span class="st">: </span><span class="ch">\"</span><span class="st">Hi</span><span class="ch">\"</span><span class="st">}"</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>        <span class="fu">}</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>      <span class="fu">}</span><span class="ot">]</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span><span class="ot">]</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>pi, not the model, executes that <code>write</code> call on your filesystem, appends the outcome to the conversation, and POSTs again. The model now sees that the file exists and replies with plain text such as “Created hello.txt.”, which carries no tool call, so pi ends the turn. Those two steps are the whole agent loop: the server and the model only ever <em>propose</em> actions, while pi is what actually touches your machine.</p>
+</section>
+<section id="the-mental-model" class="level2" data-number="1.5">
+<h2 data-number="1.5" class="anchored" data-anchor-id="the-mental-model"><span class="header-section-number">1.5</span> The mental model</h2>
+<p>Hold these five ideas and the rest of the book follows:</p>
+<ol type="1">
+<li>Harness, not magic. pi is a loop: send the model the conversation and the tool definitions; the model replies with text or a tool call; pi runs the tool and feeds the result back; repeat.</li>
+<li>Four tools. Everything the agent does is <code>read</code>, <code>write</code>, <code>edit</code>, or <code>bash</code> (<a href="05_first_session.html" class="quarto-xref"><span>Chapter 5</span></a>).</li>
+<li>Context files. <code>AGENTS.md</code> adds project rules; <code>SYSTEM.md</code> replaces the system prompt (<a href="06_context_and_sessions.html" class="quarto-xref"><span>Chapter 6</span></a>).</li>
+<li>Sessions. Every run is saved as a branchable tree you can resume and export (<a href="06_context_and_sessions.html" class="quarto-xref"><span>Chapter 6</span></a>).</li>
+<li>Pluggable models. The model is just a configured endpoint, local or cloud (<a href="04_local_model.html" class="quarto-xref"><span>Chapter 4</span></a>).</li>
+</ol>
+</section>
+<section id="where-pi-runs" class="level2" data-number="1.6">
+<h2 data-number="1.6" class="anchored" data-anchor-id="where-pi-runs"><span class="header-section-number">1.6</span> Where pi runs</h2>
+<p>pi can run as an interactive terminal user interface (UI), as a one-shot non-interactive command (<code>-p</code>, great for scripts), or as a headless remote-procedure-call (RPC) process that another program drives over stdin/stdout, the closest thing to a “pi server” (<a href="07_server_rpc_mode.html" class="quarto-xref"><span>Chapter 7</span></a>).</p>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Exercises
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>In your own words, list one advantage and one disadvantage of pi’s four-tools-only design compared with a feature-rich agent.</li>
+<li>Watch the first ten minutes of <em>“Building pi in a World of Slop”</em> and note one design decision you agree with and one you would question.</li>
+<li>Before reading on, predict which parts of a cloud agent’s workflow would change when you switch to a local model, then check your prediction against <a href="08_troubleshooting.html" class="quarto-xref"><span>Chapter 8</span></a>.</li>
+<li>Using <a href="#fig-pi-stack" class="quarto-xref">Figure&nbsp;<span>1.1</span></a>, trace the two-step <code>hello.txt</code> exchange and mark the single arrow where pi, not the model, changes a file on disk. Which layer would you swap to run the same task on <code>gpt-oss-20b</code> instead of <code>qwen3-coder-30b-a3b-instruct</code>?</li>
+</ol>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Solutions
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>An advantage is predictability and a small, inspectable surface: with only <code>read</code>, <code>write</code>, <code>edit</code>, and <code>bash</code> plus a sub-thousand-token system prompt, you can reason about exactly what the model sees and does, and you spend almost no context on tool descriptions. A disadvantage is that anything beyond those four tools (plan mode, a to-do system, sub-agents, MCP integrations, permission popups) is not built in and must be added as an opt-in extension, so a feature-rich agent gives you more out of the box.</li>
+<li>Open-ended, so several answers are valid. A representative answer: I agree with the bet that frontier models already “know” what <code>read</code>, <code>write</code>, <code>edit</code>, and <code>bash</code> are for, so a giant system prompt buys little; this keeps context lean. I would question whether dropping permission popups and a built-in plan mode is safe for beginners, since <code>bash</code> can run arbitrary commands and a confirmation step would reduce risk.</li>
+<li>Prediction check: very little of the workflow changes. The agent loop, the four tools, sessions, and context files stay identical; only the model’s address moves from a cloud URL to a local one in the configuration. What does change in practice is capability, memory and latency cost instead of a per-token bill, and the chance that a given local model or server does not fully implement tool-calling, the failure modes covered in <a href="08_troubleshooting.html" class="quarto-xref"><span>Chapter 8</span></a>.</li>
+<li>Step one: <code>POST /v1/chat/completions</code> carries the conversation and tool defs to the server; the server runs the model and returns a <code>write</code> tool_call. pi (not the model) executes that call, which is the <code>TOOLS --&gt; FS ("your files")</code> arrow in <a href="#fig-pi-stack" class="quarto-xref">Figure&nbsp;<span>1.1</span></a>, the only point where a file on disk actually changes. Step two: pi POSTs again, the model now sees the file exists and replies with plain text and no tool call, so pi ends the turn. To run the same task on <code>gpt-oss-20b</code>, you swap only the model: change the model name in <code>models.json</code>. The server (LM Studio) and the agent stay the same.</li>
+</ol>
+</div>
+</div>
+</div>
+
+
+<!-- -->
+
+<div id="refs" class="references csl-bib-body hanging-indent" role="list" style="display: none">
+<div id="ref-chen21a" class="csl-entry" role="listitem">
+<span class="nocase">Chen, Mark, Jerry Tworek, Heewoo Jun, et al.</span> 2021. <span>“Evaluating Large Language Models Trained on Code.”</span> <em>arXiv Preprint arXiv:2107.03374</em>. <a href="https://arxiv.org/abs/2107.03374">https://arxiv.org/abs/2107.03374</a>.
+</div>
+<div id="ref-hou24a" class="csl-entry" role="listitem">
+Hou, Xinyi, Yanjie Zhao, Yue Liu, et al. 2024. <span>“Large Language Models for Software Engineering: A Systematic Literature Review.”</span> <em>ACM Transactions on Software Engineering and Methodology</em> 33 (8). <a href="https://doi.org/10.1145/3695988">https://doi.org/10.1145/3695988</a>.
+</div>
+<div id="ref-jime24a" class="csl-entry" role="listitem">
+Jimenez, Carlos E., John Yang, Alexander Wettig, et al. 2024. <span>“<span class="nocase">SWE-bench</span>: Can Language Models Resolve Real-World <span>GitHub</span> Issues?”</span> <em>International Conference on Learning Representations (ICLR)</em>. <a href="https://arxiv.org/abs/2310.06770">https://arxiv.org/abs/2310.06770</a>.
+</div>
+<div id="ref-schi23a" class="csl-entry" role="listitem">
+Schick, Timo, Jane Dwivedi-Yu, Roberto Dessì, et al. 2023. <span>“Toolformer: Language Models Can Teach Themselves to Use Tools.”</span> <em>Advances in Neural Information Processing Systems (NeurIPS)</em> 36. <a href="https://doi.org/10.52202/075280-2997">https://doi.org/10.52202/075280-2997</a>.
+</div>
+<div id="ref-wang24a" class="csl-entry" role="listitem">
+Wang, Lei, Chen Ma, Xueyang Feng, et al. 2024. <span>“A Survey on Large Language Model Based Autonomous Agents.”</span> <em>Frontiers of Computer Science</em> 18 (6). <a href="https://doi.org/10.1007/s11704-024-40231-1">https://doi.org/10.1007/s11704-024-40231-1</a>.
+</div>
+<div id="ref-yao23a" class="csl-entry" role="listitem">
+Yao, Shunyu, Jeffrey Zhao, Dian Yu, et al. 2023. <span>“<span>ReAct</span>: Synergizing Reasoning and Acting in Language Models.”</span> <em>International Conference on Learning Representations (ICLR)</em>. <a href="https://arxiv.org/abs/2210.03629">https://arxiv.org/abs/2210.03629</a>.
+</div>
+<div id="ref-zech25a" class="csl-entry" role="listitem">
+Zechner, Mario. 2025. <span>“What i Learned Building an Opinionated and Minimal Coding Agent.”</span> November. <a href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/">https://mariozechner.at/posts/2025-11-30-pi-coding-agent/</a>.
+</div>
+<div id="ref-zech26a" class="csl-entry" role="listitem">
+Zechner, Mario. 2026. <em>Building Pi in a World of Slop</em>. Conference talk, YouTube. <a href="https://www.youtube.com/watch?v=RjfbvDXpFls">https://www.youtube.com/watch?v=RjfbvDXpFls</a>.
+</div>
+<div id="ref-zhan24a" class="csl-entry" role="listitem">
+Zhang, Yuntong, Haifeng Ruan, Zhiyu Fan, and Abhik Roychoudhury. 2024. <span>“<span>AutoCodeRover</span>: Autonomous Program Improvement.”</span> <em>Proceedings of the 33rd ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA)</em>. <a href="https://doi.org/10.1145/3650212.3680384">https://doi.org/10.1145/3650212.3680384</a>.
+</div>
+</div>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+    const viewSource = window.document.getElementById('quarto-view-source') ||
+                       window.document.getElementById('quarto-code-tools-source');
+    if (viewSource) {
+      const sourceUrl = viewSource.getAttribute("data-quarto-source-url");
+      viewSource.addEventListener("click", function(e) {
+        if (sourceUrl) {
+          // rstudio viewer pane
+          if (/\bcapabilities=\b/.test(window.location)) {
+            window.open(sourceUrl);
+          } else {
+            window.location.href = sourceUrl;
+          }
+        } else {
+          const modal = new bootstrap.Modal(document.getElementById('quarto-embedded-source-code-modal'));
+          modal.show();
+        }
+        return false;
+      });
+    }
+    function toggleCodeHandler(show) {
+      return function(e) {
+        const cellDetails = window.document.querySelectorAll(".cell details.code-fold");
+        for (let i=0; i<cellDetails.length; i++) {
+          const details = cellDetails[i];
+          if (show) {
+            details.open = true;
+          } else {
+            details.removeAttribute("open");
+          }
+        }
+        const cellCodeDivs = window.document.querySelectorAll(".cell div.sourceCode.cell-code");
+        const fromCls = show ? "hidden" : "unhidden";
+        const toCls = show ? "unhidden" : "hidden";
+        for (let i=0; i<cellCodeDivs.length; i++) {
+          const codeDiv = cellCodeDivs[i];
+          if (codeDiv.classList.contains(fromCls)) {
+            codeDiv.classList.remove(fromCls);
+            codeDiv.classList.add(toCls);
+          } 
+        }
+        return false;
+      }
+    }
+    const hideAllCode = window.document.getElementById("quarto-hide-all-code");
+    if (hideAllCode) {
+      hideAllCode.addEventListener("click", toggleCodeHandler(false));
+    }
+    const showAllCode = window.document.getElementById("quarto-show-all-code");
+    if (showAllCode) {
+      showAllCode.addEventListener("click", toggleCodeHandler(true));
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="./index.html" class="pagination-link" aria-label="Preface">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Preface</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./02_installing_local_backend.html" class="pagination-link" aria-label="Installing a local backend">
+        <span class="nav-page-text"><span class="chapter-number">2</span>&nbsp; <span class="chapter-title">Installing a local backend</span></span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav><div class="modal fade" id="quarto-embedded-source-code-modal" tabindex="-1" aria-labelledby="quarto-embedded-source-code-modal-label" aria-hidden="true"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quarto-embedded-source-code-modal-label">Source Code</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4" data-shortcodes="false"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu"># Introduction to PI {#sec-intro}</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>::: {.callout-note title="Learning objective"}</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>You can explain what pi is, why its author built it, and the mental model behind it,</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>enough to know *why* the later chapters do what they do.</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="fu">## What pi is</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>pi is a small command-line AI (artificial intelligence) coding agent, written by Mario Zechner (known</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>online as *badlogic*, the creator of libGDX). You run it in your terminal, tell it what</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>you want in plain language, and it reads your files, writes and edits code, and runs</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>shell commands to get the job done. In that sense it belongs to the same family as tools</span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>like Claude Code or Codex.</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>What sets pi apart is what it leaves out. pi is built around a single conviction: a</span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>modern coding agent does not need to be large to be good. It ships with only four</span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>tools (<span class="in">`read`</span>, <span class="in">`write`</span>, <span class="in">`edit`</span>, and <span class="in">`bash`</span>) and a system prompt under a thousand</span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>tokens <span class="co">[</span><span class="ot">@zech25a</span><span class="co">]</span>. There is no built-in plan mode, no to-do system, no sub-agents,</span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>no MCP (Model Context Protocol) layer, no permission popups. Anything extra is an opt-in</span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>extension.</span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="fu">## Why it exists: a world of slop</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>The motivation is captured in the title of the author's talk, *"Building pi in a World</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>of Slop"* <span class="co">[</span><span class="ot">@zech26a</span><span class="co">]</span>, and stated plainly in his write-up: existing agents had</span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>grown bloated: *"Claude Code has turned into a spaceship with 80% of functionality I</span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>have no use for"* <span class="co">[</span><span class="ot">@zech25a</span><span class="co">]</span>. Zechner wanted four things those tools made hard:</span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a><span class="ss">1. </span>Control over exactly what the model sees in its context.</span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a><span class="ss">2. </span>Observability: a clean, inspectable record of every interaction.</span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a><span class="ss">3. </span>Portability across providers, including self-hosted and local models.</span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a><span class="ss">4. </span>Minimalism: a predictable tool you can reason about end to end.</span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>The bet behind the minimalism is interesting in its own right: today's frontier models</span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>have been so heavily trained on coding-agent behaviour that they already "know" what</span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a><span class="in">`read`</span>, <span class="in">`write`</span>, <span class="in">`edit`</span>, and <span class="in">`bash`</span> are for. Spelling everything out in a giant system</span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>prompt buys little and costs context. Strip it back, and a capable model fills the gap</span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">@zech25a</span><span class="co">]</span>.</span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a><span class="fu">## Why this matters for *local* models</span></span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>That portability is exactly what this book exploits. Because pi's model layer</span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>(<span class="in">`pi-ai`</span>) speaks to any OpenAI-compatible endpoint, and because LM Studio and the MLX</span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>server expose such an endpoint for models running on your own Mac, you can swap Claude</span>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>for a local model by editing one configuration file (@sec-localmodel). The agent loop,</span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>the tools, and the workflow stay identical; only the model's address changes from a</span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>cloud URL (uniform resource locator) to a local one, whether LM Studio's</span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a><span class="in">`http://localhost:1234`</span> or the MLX server's <span class="in">`:8080`</span> (@sec-localbackend).</span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>Running locally has real consequences. Your prompts and source never leave the machine;</span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>there is no per-token bill; you can work offline. The trade-off is that an open model on</span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>your laptop is generally less capable than a frontier cloud model, and you pay in memory</span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>and latency instead of dollars, themes we make concrete in @sec-localbackend and</span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a>@sec-troubleshooting.</span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>The broader research context is rich: autonomous agents that resolve real</span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>software-engineering tasks end to end <span class="co">[</span><span class="ot">@jime24a; @zhan24a</span><span class="co">]</span>,</span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a>surveys that map the large-language-model (LLM) landscape for code and for agents</span>
+<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">@hou24a; @wang24a</span><span class="co">]</span>, the tool-use and reason-then-act mechanisms that</span>
+<span id="cb4-61"><a href="#cb4-61" aria-hidden="true" tabindex="-1"></a>make an agent loop possible at all <span class="co">[</span><span class="ot">@schi23a; @yao23a</span><span class="co">]</span>, and the</span>
+<span id="cb4-62"><a href="#cb4-62" aria-hidden="true" tabindex="-1"></a>code-generation evaluations used to benchmark these systems <span class="co">[</span><span class="ot">@chen21a</span><span class="co">]</span>, all</span>
+<span id="cb4-63"><a href="#cb4-63" aria-hidden="true" tabindex="-1"></a>collected in the <span class="co">[</span><span class="ot">References</span><span class="co">](references.qmd)</span>.</span>
+<span id="cb4-64"><a href="#cb4-64" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-65"><a href="#cb4-65" aria-hidden="true" tabindex="-1"></a><span class="fu">## How pi, the model server, and the model fit together {#sec-pi-stack}</span></span>
+<span id="cb4-66"><a href="#cb4-66" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-67"><a href="#cb4-67" aria-hidden="true" tabindex="-1"></a>It helps to separate three things that are easy to conflate. pi is the *agent*: the</span>
+<span id="cb4-68"><a href="#cb4-68" aria-hidden="true" tabindex="-1"></a>program in your terminal that runs the loop, holds the conversation and the four tools,</span>
+<span id="cb4-69"><a href="#cb4-69" aria-hidden="true" tabindex="-1"></a>and decides what to do with the model's replies. It contains no model of its own. A</span>
+<span id="cb4-70"><a href="#cb4-70" aria-hidden="true" tabindex="-1"></a>*model server* (LM Studio or the MLX server) is a long-running process that</span>
+<span id="cb4-71"><a href="#cb4-71" aria-hidden="true" tabindex="-1"></a>loads a model's weights into memory and answers inference requests over the Hypertext</span>
+<span id="cb4-72"><a href="#cb4-72" aria-hidden="true" tabindex="-1"></a>Transfer Protocol (HTTP). The</span>
+<span id="cb4-73"><a href="#cb4-73" aria-hidden="true" tabindex="-1"></a>*model*, or LLM, is the set of trained weights the server loads, for example</span>
+<span id="cb4-74"><a href="#cb4-74" aria-hidden="true" tabindex="-1"></a><span class="in">`qwen3-coder-30b-a3b-instruct`</span> or <span class="in">`gpt-oss-20b`</span>. One server can hold several models and</span>
+<span id="cb4-75"><a href="#cb4-75" aria-hidden="true" tabindex="-1"></a>serves whichever a request names.</span>
+<span id="cb4-76"><a href="#cb4-76" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-77"><a href="#cb4-77" aria-hidden="true" tabindex="-1"></a>The seam between pi and the server is a single stable contract: the OpenAI Chat</span>
+<span id="cb4-78"><a href="#cb4-78" aria-hidden="true" tabindex="-1"></a>Completions HTTP API (application programming interface). pi's model layer (<span class="in">`pi-ai`</span>) sends a POST to</span>
+<span id="cb4-79"><a href="#cb4-79" aria-hidden="true" tabindex="-1"></a><span class="in">`…/v1/chat/completions`</span> carrying the conversation and the tool definitions; the server</span>
+<span id="cb4-80"><a href="#cb4-80" aria-hidden="true" tabindex="-1"></a>runs the named model and returns the assistant's reply, which is either text or a request</span>
+<span id="cb4-81"><a href="#cb4-81" aria-hidden="true" tabindex="-1"></a>to call one of pi's tools. Because that contract holds whether the endpoint is LM Studio's</span>
+<span id="cb4-82"><a href="#cb4-82" aria-hidden="true" tabindex="-1"></a><span class="in">`http://localhost:1234/v1`</span>, the MLX server's <span class="in">`:8080/v1`</span>, or a cloud provider, pi neither knows</span>
+<span id="cb4-83"><a href="#cb4-83" aria-hidden="true" tabindex="-1"></a>nor cares which model produced an answer. Changing the model means editing a name in</span>
+<span id="cb4-84"><a href="#cb4-84" aria-hidden="true" tabindex="-1"></a><span class="in">`models.json`</span>; changing the backend means editing a URL. Nothing in the agent loop moves.</span>
+<span id="cb4-85"><a href="#cb4-85" aria-hidden="true" tabindex="-1"></a>Not every model or server implements the tool-calling part of this protocol</span>
+<span id="cb4-86"><a href="#cb4-86" aria-hidden="true" tabindex="-1"></a>(@sec-troubleshooting), but the request and response shape is the same regardless.</span>
+<span id="cb4-87"><a href="#cb4-87" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-90"><a href="#cb4-90" aria-hidden="true" tabindex="-1"></a><span class="in">```{mermaid}</span></span>
+<span id="cb4-91"><a href="#cb4-91" aria-hidden="true" tabindex="-1"></a>%%| label: fig-pi-stack</span>
+<span id="cb4-92"><a href="#cb4-92" aria-hidden="true" tabindex="-1"></a>%%| fig-width: <span class="dv">7</span></span>
+<span id="cb4-93"><a href="#cb4-93" aria-hidden="true" tabindex="-1"></a>%%| fig-height: <span class="fl">2.4</span></span>
+<span id="cb4-94"><a href="#cb4-94" aria-hidden="true" tabindex="-1"></a>%%| fig-cap: <span class="ot">"</span><span class="st">The three layers and one request/response cycle. pi (the agent) talks to a local model server over the OpenAI Chat Completions API; the server runs the chosen LLM and returns either text or a tool call, which pi executes against your files before looping.</span><span class="ot">"</span></span>
+<span id="cb4-95"><a href="#cb4-95" aria-hidden="true" tabindex="-1"></a>%<span class="dt">%</span>{init: {<span class="ot">'</span><span class="ss">theme</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">base</span><span class="ot">'</span>, <span class="ot">'</span><span class="ss">themeVariables</span><span class="ot">'</span>: {<span class="ot">'</span><span class="ss">fontSize</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">15px</span><span class="ot">'</span>,<span class="ot">'</span><span class="ss">lineColor</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">#343a40</span><span class="ot">'</span>,<span class="ot">'</span><span class="ss">textColor</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">#212529</span><span class="ot">'</span>,<span class="ot">'</span><span class="ss">clusterBkg</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">#ffffff</span><span class="ot">'</span>,<span class="ot">'</span><span class="ss">clusterBorder</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">#868e96</span><span class="ot">'</span>,<span class="ot">'</span><span class="ss">edgeLabelBackground</span><span class="ot">'</span>:<span class="ot">'</span><span class="ss">#ffffff</span><span class="ot">'</span>}}}%%</span>
+<span id="cb4-96"><a href="#cb4-96" aria-hidden="true" tabindex="-1"></a>flowchart LR</span>
+<span id="cb4-97"><a href="#cb4-97" aria-hidden="true" tabindex="-1"></a>    U[<span class="ot">"</span><span class="st">You&lt;br/&gt;(terminal)</span><span class="ot">"</span>] --&gt; PI</span>
+<span id="cb4-98"><a href="#cb4-98" aria-hidden="true" tabindex="-1"></a>    subgraph CLIENT[<span class="ot">"</span><span class="st">pi (the agent)</span><span class="ot">"</span>]</span>
+<span id="cb4-99"><a href="#cb4-99" aria-hidden="true" tabindex="-1"></a>        PI[<span class="ot">"</span><span class="st">agent loop&lt;br/&gt;context · sessions</span><span class="ot">"</span>]</span>
+<span id="cb4-100"><a href="#cb4-100" aria-hidden="true" tabindex="-1"></a>        TOOLS[<span class="ot">"</span><span class="st">tools:&lt;br/&gt;read · write · edit · bash</span><span class="ot">"</span>]</span>
+<span id="cb4-101"><a href="#cb4-101" aria-hidden="true" tabindex="-1"></a>        PI --&gt;|invokes| TOOLS</span>
+<span id="cb4-102"><a href="#cb4-102" aria-hidden="true" tabindex="-1"></a>    end</span>
+<span id="cb4-103"><a href="#cb4-103" aria-hidden="true" tabindex="-1"></a>    subgraph SERVER[<span class="ot">"</span><span class="st">model server (localhost)</span><span class="ot">"</span>]</span>
+<span id="cb4-104"><a href="#cb4-104" aria-hidden="true" tabindex="-1"></a>        SRV[<span class="ot">"</span><span class="st">OpenAI-compatible endpoint&lt;br/&gt;LM Studio :1234 · MLX :8080</span><span class="ot">"</span>]</span>
+<span id="cb4-105"><a href="#cb4-105" aria-hidden="true" tabindex="-1"></a>        LLM[<span class="ot">/"LLM weights&lt;br/</span>&gt;qwen3-coder · gpt-oss<span class="ot">"</span><span class="st">/]</span></span>
+<span id="cb4-106"><a href="#cb4-106" aria-hidden="true" tabindex="-1"></a><span class="st">        SRV --&gt;|run inference| LLM</span></span>
+<span id="cb4-107"><a href="#cb4-107" aria-hidden="true" tabindex="-1"></a><span class="st">    end</span></span>
+<span id="cb4-108"><a href="#cb4-108" aria-hidden="true" tabindex="-1"></a><span class="st">    PI ==&gt;|</span><span class="ot">"</span>POST /v1/chat/completions&lt;br/&gt;messages + tool defs<span class="ot">"</span><span class="st">| SRV</span></span>
+<span id="cb4-109"><a href="#cb4-109" aria-hidden="true" tabindex="-1"></a><span class="st">    SRV ==&gt;|</span><span class="ot">"</span>reply: text <span class="ot">or</span> tool_call<span class="ot">"</span><span class="st">| PI</span></span>
+<span id="cb4-110"><a href="#cb4-110" aria-hidden="true" tabindex="-1"></a><span class="st">    TOOLS --&gt;|read / write| FS[(</span><span class="ot">"</span>your files<span class="ot">"</span><span class="st">)]</span></span>
+<span id="cb4-111"><a href="#cb4-111" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-112"><a href="#cb4-112" aria-hidden="true" tabindex="-1"></a><span class="st">    classDef client fill:#e7f0ff,stroke:#1c4fd6,stroke-width:1.5px,color:#0b1f4d;</span></span>
+<span id="cb4-113"><a href="#cb4-113" aria-hidden="true" tabindex="-1"></a><span class="st">    classDef server fill:#d3f9d8,stroke:#2f9e44,stroke-width:1.5px,color:#0b3d1b;</span></span>
+<span id="cb4-114"><a href="#cb4-114" aria-hidden="true" tabindex="-1"></a><span class="st">    classDef user fill:#fff3bf,stroke:#f08c00,stroke-width:1.5px,color:#5c3a00;</span></span>
+<span id="cb4-115"><a href="#cb4-115" aria-hidden="true" tabindex="-1"></a><span class="st">    classDef store fill:#f1f3f5,stroke:#868e96,stroke-width:1.5px,color:#212529;</span></span>
+<span id="cb4-116"><a href="#cb4-116" aria-hidden="true" tabindex="-1"></a><span class="st">    class U user;</span></span>
+<span id="cb4-117"><a href="#cb4-117" aria-hidden="true" tabindex="-1"></a><span class="st">    class PI,TOOLS client;</span></span>
+<span id="cb4-118"><a href="#cb4-118" aria-hidden="true" tabindex="-1"></a><span class="st">    class SRV,LLM server;</span></span>
+<span id="cb4-119"><a href="#cb4-119" aria-hidden="true" tabindex="-1"></a><span class="st">    class FS store;</span></span>
+<span id="cb4-120"><a href="#cb4-120" aria-hidden="true" tabindex="-1"></a><span class="st">    style CLIENT fill:#f8faff,stroke:#1c4fd6,color:#0b1f4d;</span></span>
+<span id="cb4-121"><a href="#cb4-121" aria-hidden="true" tabindex="-1"></a><span class="st">    style SERVER fill:#f3fff6,stroke:#2f9e44,color:#0b3d1b;</span></span>
+<span id="cb4-122"><a href="#cb4-122" aria-hidden="true" tabindex="-1"></a><span class="st">```</span></span>
+<span id="cb4-123"><a href="#cb4-123" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-124"><a href="#cb4-124" aria-hidden="true" tabindex="-1"></a><span class="st">A concrete exchange makes the cycle tangible. Suppose `models.json` points pi at</span></span>
+<span id="cb4-125"><a href="#cb4-125" aria-hidden="true" tabindex="-1"></a><span class="st">LM Studio, which is serving a Qwen coder model:</span></span>
+<span id="cb4-126"><a href="#cb4-126" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-127"><a href="#cb4-127" aria-hidden="true" tabindex="-1"></a><span class="st">```json</span></span>
+<span id="cb4-128"><a href="#cb4-128" aria-hidden="true" tabindex="-1"></a><span class="st">{</span></span>
+<span id="cb4-129"><a href="#cb4-129" aria-hidden="true" tabindex="-1"></a><span class="st">  </span><span class="ot">"</span>providers<span class="ot">"</span><span class="st">: {</span></span>
+<span id="cb4-130"><a href="#cb4-130" aria-hidden="true" tabindex="-1"></a><span class="st">    </span><span class="ot">"</span>lmstudio<span class="ot">"</span><span class="st">: {</span></span>
+<span id="cb4-131"><a href="#cb4-131" aria-hidden="true" tabindex="-1"></a><span class="st">      </span><span class="ot">"</span>baseUrl<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>http://localhost:<span class="dv">1234</span>/v1<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-132"><a href="#cb4-132" aria-hidden="true" tabindex="-1"></a><span class="st">      </span><span class="ot">"</span>api<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>openai-completions<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-133"><a href="#cb4-133" aria-hidden="true" tabindex="-1"></a><span class="st">      </span><span class="ot">"</span>apiKey<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>lmstudio<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-134"><a href="#cb4-134" aria-hidden="true" tabindex="-1"></a><span class="st">      </span><span class="ot">"</span>models<span class="ot">"</span><span class="st">: [{ </span><span class="ot">"</span>id<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>qwen3-coder<span class="dv">-30</span>b-a3b-instruct<span class="ot">"</span><span class="st"> }]</span></span>
+<span id="cb4-135"><a href="#cb4-135" aria-hidden="true" tabindex="-1"></a><span class="st">    }</span></span>
+<span id="cb4-136"><a href="#cb4-136" aria-hidden="true" tabindex="-1"></a><span class="st">  }</span></span>
+<span id="cb4-137"><a href="#cb4-137" aria-hidden="true" tabindex="-1"></a><span class="st">}</span></span>
+<span id="cb4-138"><a href="#cb4-138" aria-hidden="true" tabindex="-1"></a><span class="st">```</span></span>
+<span id="cb4-139"><a href="#cb4-139" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-140"><a href="#cb4-140" aria-hidden="true" tabindex="-1"></a><span class="st">When you ask pi to </span><span class="ot">"</span>create hello.txt containing Hi<span class="ot">"</span><span class="st">, pi turns the request into a POST to</span></span>
+<span id="cb4-141"><a href="#cb4-141" aria-hidden="true" tabindex="-1"></a><span class="st">`http://localhost:1234/v1/chat/completions` whose JSON (JavaScript Object Notation) body</span></span>
+<span id="cb4-142"><a href="#cb4-142" aria-hidden="true" tabindex="-1"></a><span class="st">carries the conversation and the tool definitions (abbreviated here):</span></span>
+<span id="cb4-143"><a href="#cb4-143" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-144"><a href="#cb4-144" aria-hidden="true" tabindex="-1"></a><span class="st">```json</span></span>
+<span id="cb4-145"><a href="#cb4-145" aria-hidden="true" tabindex="-1"></a><span class="st">{</span></span>
+<span id="cb4-146"><a href="#cb4-146" aria-hidden="true" tabindex="-1"></a><span class="st">  </span><span class="ot">"</span>model<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>qwen3-coder<span class="dv">-30</span>b-a3b-instruct<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-147"><a href="#cb4-147" aria-hidden="true" tabindex="-1"></a><span class="st">  </span><span class="ot">"</span>messages<span class="ot">"</span><span class="st">: [</span></span>
+<span id="cb4-148"><a href="#cb4-148" aria-hidden="true" tabindex="-1"></a><span class="st">    {</span><span class="ot">"</span>role<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>system<span class="ot">"</span><span class="st">, </span><span class="ot">"</span>content<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>You are pi, a coding agent…<span class="ot">"</span><span class="st">},</span></span>
+<span id="cb4-149"><a href="#cb4-149" aria-hidden="true" tabindex="-1"></a><span class="st">    {</span><span class="ot">"</span>role<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>user<span class="ot">"</span><span class="st">,   </span><span class="ot">"</span>content<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>create hello.txt containing Hi<span class="ot">"</span><span class="st">}</span></span>
+<span id="cb4-150"><a href="#cb4-150" aria-hidden="true" tabindex="-1"></a><span class="st">  ],</span></span>
+<span id="cb4-151"><a href="#cb4-151" aria-hidden="true" tabindex="-1"></a><span class="st">  </span><span class="ot">"</span>tools<span class="ot">"</span><span class="st">: [</span></span>
+<span id="cb4-152"><a href="#cb4-152" aria-hidden="true" tabindex="-1"></a><span class="st">    {</span><span class="ot">"</span>type<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>function<span class="ot">"</span><span class="st">, </span><span class="ot">"</span>function<span class="ot">"</span><span class="st">: {</span><span class="ot">"</span>name<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>write<span class="ot">"</span><span class="st">, </span><span class="ot">"</span>description<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>Write a file<span class="ot">"</span><span class="st">}},</span></span>
+<span id="cb4-153"><a href="#cb4-153" aria-hidden="true" tabindex="-1"></a><span class="st">    {</span><span class="ot">"</span>type<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>function<span class="ot">"</span><span class="st">, </span><span class="ot">"</span>function<span class="ot">"</span><span class="st">: {</span><span class="ot">"</span>name<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>bash<span class="ot">"</span><span class="st">,  </span><span class="ot">"</span>description<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>Run a shell command<span class="ot">"</span><span class="st">}}</span></span>
+<span id="cb4-154"><a href="#cb4-154" aria-hidden="true" tabindex="-1"></a><span class="st">  ]</span></span>
+<span id="cb4-155"><a href="#cb4-155" aria-hidden="true" tabindex="-1"></a><span class="st">}</span></span>
+<span id="cb4-156"><a href="#cb4-156" aria-hidden="true" tabindex="-1"></a><span class="st">```</span></span>
+<span id="cb4-157"><a href="#cb4-157" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-158"><a href="#cb4-158" aria-hidden="true" tabindex="-1"></a><span class="st">LM Studio runs the model, which replies not with prose but with a request to use a tool:</span></span>
+<span id="cb4-159"><a href="#cb4-159" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-160"><a href="#cb4-160" aria-hidden="true" tabindex="-1"></a><span class="st">```json</span></span>
+<span id="cb4-161"><a href="#cb4-161" aria-hidden="true" tabindex="-1"></a><span class="st">{</span></span>
+<span id="cb4-162"><a href="#cb4-162" aria-hidden="true" tabindex="-1"></a><span class="st">  </span><span class="ot">"</span>choices<span class="ot">"</span><span class="st">: [{</span></span>
+<span id="cb4-163"><a href="#cb4-163" aria-hidden="true" tabindex="-1"></a><span class="st">    </span><span class="ot">"</span>finish_reason<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>tool_calls<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-164"><a href="#cb4-164" aria-hidden="true" tabindex="-1"></a><span class="st">    </span><span class="ot">"</span>message<span class="ot">"</span><span class="st">: {</span></span>
+<span id="cb4-165"><a href="#cb4-165" aria-hidden="true" tabindex="-1"></a><span class="st">      </span><span class="ot">"</span>role<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>assistant<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-166"><a href="#cb4-166" aria-hidden="true" tabindex="-1"></a><span class="st">      </span><span class="ot">"</span>tool_calls<span class="ot">"</span><span class="st">: [{</span></span>
+<span id="cb4-167"><a href="#cb4-167" aria-hidden="true" tabindex="-1"></a><span class="st">        </span><span class="ot">"</span>type<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>function<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-168"><a href="#cb4-168" aria-hidden="true" tabindex="-1"></a><span class="st">        </span><span class="ot">"</span>function<span class="ot">"</span><span class="st">: {</span></span>
+<span id="cb4-169"><a href="#cb4-169" aria-hidden="true" tabindex="-1"></a><span class="st">          </span><span class="ot">"</span>name<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>write<span class="ot">"</span><span class="st">,</span></span>
+<span id="cb4-170"><a href="#cb4-170" aria-hidden="true" tabindex="-1"></a><span class="st">          </span><span class="ot">"</span>arguments<span class="ot">"</span><span class="st">: </span><span class="ot">"</span>{\<span class="ot">"</span><span class="st">path\": \"hello.txt\", \"content\": \"Hi\"}</span><span class="ot">"</span></span>
+<span id="cb4-171"><a href="#cb4-171" aria-hidden="true" tabindex="-1"></a>        }</span>
+<span id="cb4-172"><a href="#cb4-172" aria-hidden="true" tabindex="-1"></a>      }]</span>
+<span id="cb4-173"><a href="#cb4-173" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb4-174"><a href="#cb4-174" aria-hidden="true" tabindex="-1"></a>  }]</span>
+<span id="cb4-175"><a href="#cb4-175" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb4-176"><a href="#cb4-176" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb4-177"><a href="#cb4-177" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-178"><a href="#cb4-178" aria-hidden="true" tabindex="-1"></a>pi, not the model, executes that <span class="in">`write`</span> call on your filesystem, appends the outcome to</span>
+<span id="cb4-179"><a href="#cb4-179" aria-hidden="true" tabindex="-1"></a>the conversation, and POSTs again. The model now sees that the file exists and replies with</span>
+<span id="cb4-180"><a href="#cb4-180" aria-hidden="true" tabindex="-1"></a>plain text such as "Created hello.txt.", which carries no tool call, so pi ends the turn.</span>
+<span id="cb4-181"><a href="#cb4-181" aria-hidden="true" tabindex="-1"></a>Those two steps are the whole agent loop: the server and the model only ever *propose*</span>
+<span id="cb4-182"><a href="#cb4-182" aria-hidden="true" tabindex="-1"></a>actions, while pi is what actually touches your machine.</span>
+<span id="cb4-183"><a href="#cb4-183" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a><span class="fu">## The mental model</span></span>
+<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a>Hold these five ideas and the rest of the book follows:</span>
+<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a><span class="ss">1. </span>Harness, not magic. pi is a loop: send the model the conversation and the tool</span>
+<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a>   definitions; the model replies with text or a tool call; pi runs the tool and feeds</span>
+<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a>   the result back; repeat.</span>
+<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a><span class="ss">2. </span>Four tools. Everything the agent does is <span class="in">`read`</span>, <span class="in">`write`</span>, <span class="in">`edit`</span>, or <span class="in">`bash`</span></span>
+<span id="cb4-192"><a href="#cb4-192" aria-hidden="true" tabindex="-1"></a>   (@sec-firstsession).</span>
+<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a><span class="ss">3. </span>Context files. <span class="in">`AGENTS.md`</span> adds project rules; <span class="in">`SYSTEM.md`</span> replaces the system</span>
+<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a>   prompt (@sec-context).</span>
+<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a><span class="ss">4. </span>Sessions. Every run is saved as a branchable tree you can resume and export</span>
+<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a>   (@sec-context).</span>
+<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a><span class="ss">5. </span>Pluggable models. The model is just a configured endpoint, local or cloud</span>
+<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a>   (@sec-localmodel).</span>
+<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a><span class="fu">## Where pi runs</span></span>
+<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a>pi can run as an interactive terminal user interface (UI), as a one-shot non-interactive</span>
+<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a>command (<span class="in">`-p`</span>, great for scripts), or as a headless remote-procedure-call (RPC) process</span>
+<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a>that another program drives over stdin/stdout, the closest thing to a "pi server"</span>
+<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a>(@sec-server).</span>
+<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a>::: {.callout-tip title="Exercises"}</span>
+<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a><span class="ss">1. </span>In your own words, list one advantage and one disadvantage of pi's four-tools-only</span>
+<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a>   design compared with a feature-rich agent.</span>
+<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a><span class="ss">2. </span>Watch the first ten minutes of *"Building pi in a World of Slop"* and note one design</span>
+<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a>   decision you agree with and one you would question.</span>
+<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a><span class="ss">3. </span>Before reading on, predict which parts of a cloud agent's workflow would change when</span>
+<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a>   you switch to a local model, then check your prediction against @sec-troubleshooting.</span>
+<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a><span class="ss">4. </span>Using @fig-pi-stack, trace the two-step <span class="in">`hello.txt`</span> exchange and mark the single arrow</span>
+<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a>   where pi, not the model, changes a file on disk. Which layer would you swap to run the</span>
+<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a>   same task on <span class="in">`gpt-oss-20b`</span> instead of <span class="in">`qwen3-coder-30b-a3b-instruct`</span>?</span>
+<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a>:::</span>
+<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a>::: {.callout-note collapse="true" title="Solutions"}</span>
+<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a><span class="ss">1. </span>An advantage is predictability and a small, inspectable surface: with only <span class="in">`read`</span>,</span>
+<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a>   <span class="in">`write`</span>, <span class="in">`edit`</span>, and <span class="in">`bash`</span> plus a sub-thousand-token system prompt, you can reason</span>
+<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a>   about exactly what the model sees and does, and you spend almost no context on tool</span>
+<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a>   descriptions. A disadvantage is that anything beyond those four tools (plan mode, a</span>
+<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a>   to-do system, sub-agents, MCP integrations, permission popups) is not built in and</span>
+<span id="cb4-225"><a href="#cb4-225" aria-hidden="true" tabindex="-1"></a>   must be added as an opt-in extension, so a feature-rich agent gives you more out of</span>
+<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a>   the box.</span>
+<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a><span class="ss">2. </span>Open-ended, so several answers are valid. A representative answer: I agree with the</span>
+<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a>   bet that frontier models already "know" what <span class="in">`read`</span>, <span class="in">`write`</span>, <span class="in">`edit`</span>, and <span class="in">`bash`</span> are</span>
+<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>   for, so a giant system prompt buys little; this keeps context lean. I would question</span>
+<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a>   whether dropping permission popups and a built-in plan mode is safe for beginners,</span>
+<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a>   since <span class="in">`bash`</span> can run arbitrary commands and a confirmation step would reduce risk.</span>
+<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a><span class="ss">3. </span>Prediction check: very little of the workflow changes. The agent loop, the four</span>
+<span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a>   tools, sessions, and context files stay identical; only the model's address moves</span>
+<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a>   from a cloud URL to a local one in the configuration. What does change in practice is</span>
+<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a>   capability, memory and latency cost instead of a per-token bill, and the chance that a</span>
+<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a>   given local model or server does not fully implement tool-calling, the failure modes</span>
+<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a>   covered in @sec-troubleshooting.</span>
+<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a><span class="ss">4. </span>Step one: <span class="in">`POST /v1/chat/completions`</span> carries the conversation and tool defs to the</span>
+<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a>   server; the server runs the model and returns a <span class="in">`write`</span> tool_call. pi (not the model)</span>
+<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a>   executes that call, which is the <span class="in">`TOOLS --&gt; FS ("your files")`</span> arrow in @fig-pi-stack,</span>
+<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a>   the only point where a file on disk actually changes. Step two: pi POSTs again, the</span>
+<span id="cb4-242"><a href="#cb4-242" aria-hidden="true" tabindex="-1"></a>   model now sees the file exists and replies with plain text and no tool call, so pi</span>
+<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a>   ends the turn. To run the same task on <span class="in">`gpt-oss-20b`</span>, you swap only the model: change</span>
+<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a>   the model name in <span class="in">`models.json`</span>. The server (LM Studio) and the agent stay the same.</span>
+<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a>:::</span>
+</code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
+</div></div></div></div></div>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

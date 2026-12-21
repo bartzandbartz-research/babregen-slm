@@ -441,24 +441,79 @@ diff --git a/regen/note.md b/regen/note.md
 """
 
 
-def patch(sub, name: str = "1-outside", text: str = PATCH, track: bool = True) -> str:
-    """The patch of the change `name` in the project, committed with `track`. A commit of
-    a patch does not follow the report in the fixtures: the report is committed again.
-    """
+def patch(sub, name: str = "1-outside", text: str = PATCH) -> str:
     rel = f"{changes.PATCHES}/{name}.patch"
     (sub / changes.PATCHES).mkdir(parents=True, exist_ok=True)
     (sub / rel).write_text(text)
-    if track:
-        git(sub, "add", rel)
-        (sub / STUDY / "REPORT.md").write_text(f"# report with {name}\n")
-        git(sub, "add", f"{STUDY}/REPORT.md")
-        git(sub, "commit", "-q", "-m", "docs(study): write the report of the study")
     return rel
 
 
+def freeze_study(sub, *, tag=True):
+    decisions = sub / "regen/decisions"
+    (decisions / "regen-protocol.toml").write_bytes(
+        (decisions / "why-add.toml").read_bytes()
+    )
+    commit_all(sub, "freeze the protocol and patches")
+    if tag:
+        git(sub, "tag", "study-v1")
+
+
+@pytest.mark.parametrize("case", ["changed", "added", "untagged"])
+def test_a_patch_must_match_the_tagged_freeze(sub, case):
+    if case != "added":
+        patch(sub)
+    freeze_study(sub, tag=case != "untagged")
+    if case != "untagged":
+        patch(sub, text=PATCH.replace("a change", "a later change"))
+        commit_all(sub, "revise patches after freeze")
+    reported(sub, OUTSIDE)
+    head = git(sub, "rev-parse", "HEAD")
+    found = now(sub).change
+    assert found is not None and found.step == "edit"
+    assert "freeze" in found.action.text
+    result = changes.apply_work(sub, STUDY, OUTSIDE)[1]()
+    assert result.exit_class == "failed" and "freeze" in result.message
+    assert git(sub, "rev-parse", "HEAD") == head
+    assert git(sub, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("case", ["reject", "message", "edit"])
+def test_patch_rollback_depends_on_whether_git_committed(sub, case):
+    patch(sub)
+    freeze_study(sub)
+    reported(sub, OUTSIDE)
+    hooks = sub.parent / ".git/hooks"
+    git(sub, "config", "core.hooksPath", str(hooks))
+    hook = hooks / ("commit-msg" if case == "message" else "pre-commit")
+    body = {
+        "reject": "exit 1",
+        "message": 'echo extra >> "$1"',
+        "edit": "echo edited > demo/regen/note.md\nexit 1",
+    }[case]
+    hook.write_text(f"#!/bin/sh\n{body}\n")
+    hook.chmod(0o755)
+    head = git(sub, "rev-parse", "HEAD")
+    result = changes.apply_work(sub, STUDY, OUTSIDE)[1]()
+    assert result.exit_class == "failed"
+    note = sub / "regen/note.md"
+    if case == "message":
+        assert "message was changed" in result.message
+        assert git(sub, "rev-parse", "HEAD^") == head
+        assert note.read_text() == "a change of the records\n"
+    else:
+        assert git(sub, "rev-parse", "HEAD") == head
+        if case == "edit":
+            assert "rollback failed" in result.message
+            assert note.read_text() == "edited\n"
+            return
+        assert not note.exists()
+    assert git(sub, "status", "--porcelain") == ""
+
+
 def test_a_change_with_a_patch_is_made_by_the_press(sub):
-    reported(sub, OUTSIDE, OF_UNIT)
     rel = patch(sub)
+    freeze_study(sub)
+    reported(sub, OUTSIDE, OF_UNIT)
     found = now(sub)
     assert found.step == "apply" and found.change is not None
     assert found.change.files == ("regen/note.md",)
@@ -488,9 +543,10 @@ def test_a_change_with_a_patch_is_made_by_the_press(sub):
 
 
 def test_the_press_goes_on_with_every_change_that_has_a_patch(sub):
-    reported(sub, OUTSIDE, studyplan.Change("3-other"))
     patch(sub)
     patch(sub, "3-other", PATCH.replace("note.md", "other.md"))
+    freeze_study(sub)
+    reported(sub, OUTSIDE, studyplan.Change("3-other"))
     with running(sub) as server:
         web = Client(server)
         web.login()
@@ -520,8 +576,12 @@ def test_the_press_goes_on_with_every_change_that_has_a_patch(sub):
 def test_a_patch_that_is_refused_leaves_the_change_with_the_person(
     sub, text, track, edited, word
 ):
+    if track:
+        rel = patch(sub, text=text)
+    freeze_study(sub)
     reported(sub, OUTSIDE)
-    rel = patch(sub, text=text, track=track)
+    if not track:
+        rel = patch(sub, text=text)
     if edited:
         (sub / rel).write_text(PATCH.replace("a change", "another change"))
     problem = changes.patch_problem(sub, STUDY, "1-outside")
