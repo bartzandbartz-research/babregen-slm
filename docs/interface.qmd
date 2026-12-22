@@ -354,7 +354,8 @@ already is not made again, so a press after a failure goes on where the last one
 The press commits nothing.
 
 While the step runs, the block "Inside this step" lists these four things, always the same
-four, and says only whether the seal is made. The job page of the preparation shows counts
+four, and says only whether the seal is made. A bar moves above the block while the step
+runs. It has no value: a count or a time would tell whether a mutant was drawn. The job page of the preparation shows counts
 and no verdict or reason, and it shows neither the end nor the duration of the job. The
 output of the proposer goes to `sealed/propose.log`. No page serves, lists, or links this
 log or anything else below `sealed/`, and before the submission no page says whether a

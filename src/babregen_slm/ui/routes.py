@@ -1271,17 +1271,23 @@ PREPARING = (
 """What the preparation of a gate makes, in its order."""
 
 PREPARING_NOTE = (
-    "The proposer asks the model once for every survivor, so this takes its time. Which of "
-    "the four is made is not shown before the seal: that would tell whether a mutant was "
-    "drawn."
+    "The proposer asks the model once, for all survivors together, so this takes its time. "
+    "Which of the four is made is not shown before the seal: that would tell whether a "
+    "mutant was drawn. The bar moves while the step runs and measures nothing, for the same "
+    "reason."
 )
 """Why the progress inside the preparation of a gate names the seal alone."""
+
+BUSY = '<p class="busy" role="progressbar" aria-label="the step runs"><span></span></p>'
+"""A bar that moves while a step runs and has no value: it says that the step is alive and
+not how far it is."""
 
 
 def _preparing(st: state.StudyState, running: chain.Chain) -> str:
     """The progress inside the preparation of the gate, the one long step of its part: what
     is made, and whether the seal is. It is told from the status of the gate directory,
-    which reads nothing below ``sealed/`` and does not say whether a mutant was drawn.
+    which reads nothing below ``sealed/`` and does not say whether a mutant was drawn. A
+    bar without a value moves above it, so that the page shows that the step is alive.
     """
     if parts.PARTS[running.part].name != "Gate":
         return ""
@@ -1293,7 +1299,7 @@ def _preparing(st: state.StudyState, running: chain.Chain) -> str:
         else f"The seal is not made yet. {PREPARING_NOTE}"
     )
     listed = "".join(f"<li>{html.esc(name)}</li>" for name in PREPARING)
-    return f"<p>Inside this step:</p><ol>{listed}</ol><p>{html.esc(made)}</p>"
+    return f"{BUSY}<p>Inside this step:</p><ol>{listed}</ol><p>{html.esc(made)}</p>"
 
 
 def _ended_html(app: App, st: state.StudyState) -> str:

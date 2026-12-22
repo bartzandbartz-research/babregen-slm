@@ -70,6 +70,10 @@ ol.clauses li::before{content:"(" attr(value) ")";position:absolute;left:0;color
 .seg.now{background:#fff;color:#1f3a5f;border:2px solid #1f3a5f;line-height:1.15rem;font-weight:700}
 .legend{font-size:.82rem;color:#555;margin:.2rem 0 .6rem}.legend>span{margin-right:1rem;white-space:nowrap}
 .legend .seg{display:inline-block;width:1.2rem;vertical-align:middle}
+.busy{height:.6rem;border-radius:3px;background:#e4e4de;overflow:hidden;margin:.5rem 0 .6rem}
+.busy>span{display:block;width:30%;height:100%;border-radius:3px;background:#1f3a5f;animation:busy 1.6s ease-in-out infinite alternate}
+@keyframes busy{from{margin-left:0}to{margin-left:70%}}
+@media (prefers-reduced-motion:reduce){.busy>span{animation:none;width:100%;opacity:.45}}
 .lead{border:1px solid #1f3a5f;border-left-width:.4rem;border-radius:.3rem;padding:.2rem 1rem .6rem;margin:1rem 0;background:#fff}
 .lead.stop{border-color:#a01818}.lead.done{border-color:#1d6b2f}
 .lead h2{margin-top:.6rem}

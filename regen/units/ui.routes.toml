@@ -302,7 +302,9 @@ step, and a change is finished when a later change or the report runs. While the
 block names the four things that the preparation makes, the honest proposals, the draw, the planted
 proposals and the seal, always the same four, and says only whether the seal is made: it marks none
 of them as made, counts none and shows no time, because each of these would tell whether a mutant was
-drawn. The page of the job of the preparation shows no end and no duration for the same reason. It says
+drawn. A bar without a value moves above the block, the same before and after the seal: it says that
+the step is alive and not how far it is. The page of the job of the preparation shows no end and no
+duration for the same reason. It says
 that nothing needs to be pressed and what Stop after this step does. In the part Change every block of the
 page says which question the part answers and holds a table with one row for each change of the plan: what
 its patch changes, the units that the plan expects to be stale, the units that babregen stale named with

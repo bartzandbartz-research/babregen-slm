@@ -455,7 +455,8 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
 def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_it_is_sealed():
     """The long step of the gate: the block names the four things that the preparation
     makes, always the same four, and says whether the seal is made. It marks none of them
-    as made, counts none and shows no time: that would tell whether a mutant was drawn.
+    as made, counts none and shows no time: that would tell whether a mutant was drawn. A
+    bar moves above the block and has no value, before the seal and after it alike.
     """
     parts = routes.parts
     ongoing = SimpleNamespace(
@@ -464,12 +465,15 @@ def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_i
     app = SimpleNamespace(store=SimpleNamespace(current=lambda: None), chain=ongoing)
     request = SimpleNamespace(app=app, token="t")
 
-    def page(reviews):
+    def raw(reviews):
         st = SimpleNamespace(
             count="", part=parts.GATE, reviews=reviews, change=None,
             ui=SimpleNamespace(study_dir="study", plan=None),
         )  # fmt: skip
-        return text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
+        return str(routes.lead_html(request, st))  # type: ignore[arg-type]
+
+    def page(reviews):
+        return text_of(raw(reviews))
 
     def block(said):
         return said.split("Inside this step:")[1]
@@ -488,6 +492,13 @@ def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_i
         assert not re.search(r"\d|finished|now stage|skipped", said), said
     # a part of one step has no bar of steps above the block
     assert "Running: Gate" in start and "now step" not in start
+    # the bar that moves is the same before and after the seal, and it carries no value
+    for shown in (raw(()), raw((begun,)), raw((sealed,))):
+        assert shown.count(routes.BUSY) == 1 and shown.index(routes.BUSY) < shown.index(
+            "Inside this step:"
+        )
+    assert 'role="progressbar"' in routes.BUSY and "aria-value" not in routes.BUSY
+    assert not re.search(r"\d", routes.BUSY)
 
 
 def test_the_job_of_the_preparation_of_a_gate_shows_no_end_and_no_duration(sub):
