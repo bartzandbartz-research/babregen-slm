@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
 ### Added
 - Every page that the interface builds links the files of the project that it names to the editor, at the line that the page gives. A name with a part `sealed` and a name that is no file of the project stay plain text.
 - The name of a finished run in the progress of a part opens the module that the run ended with.

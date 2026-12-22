@@ -16,7 +16,7 @@ one page.
 | requirement | why |
 |:--|:--|
 | Python 3.13 or newer | the package requires it |
-| babregen 0.35.0 or newer | the one runtime dependency, `babregen>=0.35.0` |
+| babregen 0.36.0 or newer | the one runtime dependency, `babregen>=0.36.0` |
 | git | a study is a chain of commits. The interface keeps its state below the git directory |
 | uv | it creates the environment of the project and runs its test suite |
 | a model server on this machine | the freeze names the model that it has loaded. The canary, the runs, and the proposals ask it |
@@ -112,7 +112,7 @@ The command changes the machine only after a `y` that a person types on a termin
 up to three questions.
 
 - With `--example` it shows two commands and asks `Run them? [y/N]`. The first is
-  `git clone --branch babregen-v0.35.0` of the examples repository, where the tag is the
+  `git clone --branch babregen-v0.36.0` of the examples repository, where the tag is the
   version of the installed babregen and the number of the newest state of the examples
   for that version, if there is one. The second is `uv sync` in `mathregen`.
 - If the project has `pyproject.toml` or `uv.lock` and no `.venv/bin/python`, it shows
