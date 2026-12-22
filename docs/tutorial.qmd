@@ -261,7 +261,8 @@ a count where there is one, such as "Run: 17 of 41".
 Below the list stands one highlighted block with one filled button, the press of the part
 that is next. The sentence beside the button names what the press runs and which commit and
 push it ends with. The server takes the steps of the part one after the other. While a part
-runs, the page reloads itself, names the step that runs, and offers "Stop after this step".
+runs, the page reloads itself, shows the progress (one segment for each run, the time so
+far and an estimate of the time that is left), and offers "Stop after this step".
 A part never goes on into the next part by itself.
 
 A part stops at the first step that fails or deviates, and at a step that is yours. The

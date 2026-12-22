@@ -303,7 +303,8 @@ show seven parts). Below the list stands one block with one filled
 button, the press of the part that is next. A part never goes on into the next part by
 itself.
 
-While a part runs, the page reloads itself and names the step that runs. During the first
+While a part runs, the page reloads itself and shows the progress: one segment for each run,
+the time so far and an estimate of the time that is left. During the first
 three parts the bar reads "waits for the commit of Reproduce", followed by a count that
 grows. That is expected: these parts commit nothing.
 

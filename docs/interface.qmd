@@ -235,8 +235,26 @@ The press of the part that is next
 
 The part that runs
 :   The heading reads "Running:" and the name of the part. The block names the place, such
-    as "Part 2 of 8, step 3 of 4", the last step that ended, and a link to the page of the
-    running step. Its one control is "Stop after this step". The page reloads itself.
+    as "Part 2 of 8, step 3 of 4", and the progress: how many items are finished, what runs
+    now, the time so far, an estimate of the time that is left, and one segment for each
+    item. For the parts Run and Reproduce an item is a run of the plan, and its segment
+    holds a check mark for an accepted run, a cross for a rejected one, and the number of
+    the run that runs now. The finished runs are listed below, the newest first, with the
+    time of each. The block links the log of the running step. Its one control is "Stop
+    after this step", which lets the running step end and keeps its result. The page
+    reloads itself, so nothing needs to be pressed.
+
+The part Change
+:   Every block of this part says which question it answers: whether babregen names
+    exactly the units that must be rebuilt after a change of the knowledge. A table holds
+    one row for each change of the plan, with the files that its patch changes, the units
+    that the plan expects to be stale, the units that `babregen stale` named, and the
+    verdict of each rebuild. The row of a change that is not made yet is empty.
+
+A finished study
+:   Below the block "Done: the study is finished" a list says what is left to do. The
+    button "Stop the interface" answers with one sentence and then stops the server as
+    Ctrl-C does. While a step runs, the button is refused.
 
 The action that is yours
 :   Where the next action is not a step of the server, the block names it: a rating, an
@@ -339,7 +357,11 @@ The one action of a stage is "Rate the survivors (stage 1)". The number of stage
 once it is known, as in "stage 2 of 3". The action is a link that opens the rating page in
 a tab of its own. The tab of the interface stays as it is.
 
-The interface serves the page that babregen wrote, byte for byte. It serves only the page
+The interface serves the page that babregen wrote, with one addition: a file of the project
+that the page names is a link that opens it in VS Code, at the line that the page gives, and
+one line under the title opens the project directory. The links are added when the page is
+served. They are not in the file, and no file below a directory named `sealed` is linked.
+The data, the style and the script of the page are served byte for byte. It serves only the page
 of the stage that is open for answers, and only if the file equals what the records give
 for that stage, apart from the name of the person in the field of the name. That field starts with the name of the row "person" of the setup page (`git config user.name`), and the person can change it. A page of a later stage cannot be opened early. A file that somebody
 placed in the directory is not served.
@@ -597,7 +619,7 @@ The session
     holds at most 64 KiB. The one upload, an answers file, holds at most 1 MiB.
 
 The form of a rating page
-:   This one POST goes without the form token, because the page is sent byte for byte and
+:   This one POST goes without the form token, because the form of the page is the one that babregen wrote and
     cannot carry one. It needs the session cookie and an `Origin` header that is exactly
     the address of the server. A browser that sends `Sec-Fetch-Site` must say
     `same-origin`. The request must carry the hash of the page file and find the intake as
