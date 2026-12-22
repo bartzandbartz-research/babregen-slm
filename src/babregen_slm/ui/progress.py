@@ -173,7 +173,7 @@ def progress_html(
     )
     return (
         f'<p>{" &middot; ".join(words)}</p>'
-        f'<div class="progress" role="img" aria-label="{done} of {total} finished">'
-        f'{"".join(segments)}</div>'
+        f'<p class="progress" role="img" aria-label="{done} of {total} finished">'
+        f'{"".join(segments)}</p>'
         f'<p class="legend">{"".join(legend)}</p>{table}'
     )

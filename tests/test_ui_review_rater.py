@@ -21,6 +21,8 @@ from test_ui_review_submit import digest_of, login, ready, sealed, submit
 from ui_client import running
 from ui_review_walk import press, wait_job
 
+from babregen_slm.ui import review_pages
+
 pytestmark = pytest.mark.regen
 
 NAME = "A <b> & \"Q\" 'x'"
@@ -51,7 +53,7 @@ def test_a_built_gate_page_carries_the_name_of_the_person_escaped(tmp_path):
     on_disk = (flow.dir / "gate-blind.html").read_text(encoding="utf-8")
     assert fields(on_disk) == [f' value="{esc(NAME)}"']
     assert NAME not in on_disk and esc(NAME) in on_disk
-    assert page == on_disk
+    assert page == review_pages.with_editor_links(on_disk, flow.root.resolve())
 
 
 def test_a_built_coding_page_carries_the_name_of_the_person_escaped(tmp_path):

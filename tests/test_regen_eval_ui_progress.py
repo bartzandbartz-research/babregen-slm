@@ -29,7 +29,7 @@ def test_the_block_counts_marks_each_item_by_a_sign_and_estimates_the_time_left(
     # mean 90 s for each of the 3 runs that are left, less the 30 s of the running one
     assert "3 min 0 s so far" in page and "about 4 min 0 s left" in page
     # one segment for each run of the plan: the sign tells the state, not the colour
-    bar = page.split('<div class="progress"')[1].split("</div>")[0]
+    bar = page.split('<p class="progress"')[1].split("</p>")[0]
     assert bar.count('<span class="seg') == 5
     assert bar.count("&#10003;") == 1 and bar.count("&#10005;") == 1
     assert '<span class="seg now" title="a, seed 3">3</span>' in bar

@@ -35,6 +35,8 @@ from ui_review_walk import (
 )
 from ui_study_help import STUDY
 
+from babregen_slm.ui import review_pages
+
 pytestmark = pytest.mark.regen
 
 REL = f"{STUDY}/gate"
@@ -127,7 +129,7 @@ def hash_of(block: str) -> str:
 
 
 def test_the_served_page_is_the_file_with_a_policy_of_hashes(tmp_path):
-    """The page is served byte for byte. Its policy names the hash of the one style block and
+    """The page is served as the file, with links to the editor. Its policy names the hash of the one style block and
     of the one script that runs, allows the form to post to the own address and nothing else,
     has no unsafe-inline and no connect-src. Another page of the interface keeps the strict
     policy. The page has no style attribute, so no unsafe-hashes is allowed."""
@@ -138,7 +140,10 @@ def test_the_served_page_is_the_file_with_a_policy_of_hashes(tmp_path):
         status, heads, body = raw_get(server, web.cookie, f"{address}gate-blind.html")
         other = web.get("/study")
     on_disk = (flow.dir / "gate-blind.html").read_bytes()
-    assert status == 200 and body == on_disk
+    served = review_pages.with_editor_links(
+        on_disk.decode("utf-8"), flow.root.resolve()
+    )
+    assert status == 200 and body == served.encode("utf-8")
     page = on_disk.decode("utf-8")
     style = re.findall(r"<style>(.*?)</style>", page, re.DOTALL)
     script = re.findall(r"<script>(.*?)</script>", page, re.DOTALL)
