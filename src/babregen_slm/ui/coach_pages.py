@@ -83,13 +83,15 @@ def blinded_by(reviews: tuple[status.ReviewDir, ...]) -> tuple[str, ...]:
     kind is not rated or answered to its end.
 
     A directory whose status cannot be made counts as blinded: what is not known is not
-    assumed to be open. A gate of another version of babregen blinds nothing: this
-    interface takes no rating into it.
+    assumed to be open. A gate of another version of babregen, or one that an earlier
+    babregen wrote (`status.NOT_READ`), blinds nothing: this interface takes no rating
+    into it.
     """
     shut = {
         review.kind
         for review in reviews
         if review.kind in ("gate", "coding")
+        and review.stage != status.NOT_READ
         and (
             review.raw is None
             or (

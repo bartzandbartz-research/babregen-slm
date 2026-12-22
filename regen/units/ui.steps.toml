@@ -162,6 +162,11 @@ kind = "code"
 note = "the step routes"
 
 [[consumers]]
+ref = "tests/test_regen_eval_ui_setup.py"
+kind = "test"
+note = "compares the note of the study directory with the steps that need a study"
+
+[[consumers]]
 ref = "tests/test_regen_eval_ui_steps.py"
 kind = "test"
 note = ""
@@ -195,7 +200,7 @@ overwritten, and an existing coding directory is refused. A candidate may also b
 Python file of controls/candidates/ of the study, tracked or not, and no symbolic link. The
 gate is made from the reports of the study that hold survivors, and no step starts a gate from a
 report that a person picks; the list of coding-start holds the rejected runs of the study: a
-control is no run. The gate and the coding wait for the commit of the machine part. local passes the template and the reasoning mode of the plan."""
+control is no run. The gate and the coding wait for the commit of the machine part. A study has one gate: once gate/ holds rating.toml the preparation is refused in one sentence, and a gate directory of an earlier babregen is refused with the sentence of babregen. local passes the template and the reasoning mode of the plan."""
 reason = """
 Without this a study could not be made in the browser: local ran with the default template
 whatever the protocol fixed, and the results lay where the report does not read. The places are
@@ -207,6 +212,7 @@ evaluations = [
     "test_rescore_needs_a_study_and_never_overwrites",
     "test_the_rescored_runs_become_a_table",
     "test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part",
+    "test_the_gate_of_a_study_that_is_rated_is_not_prepared_again",
     "test_a_real_study_through_the_interface_is_what_the_report_reads",
 ]
 decisions = ["interface-from-babregen"]

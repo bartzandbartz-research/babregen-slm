@@ -13,6 +13,8 @@ public = [
     "COLUMNS",
     "STOP_CLASSES",
     "GATE_NEXT",
+    "NOT_READ",
+    "PAGE_MISSING",
     "study_gaps",
     "Cell",
     "ReviewDir",
@@ -72,8 +74,12 @@ scope = "review_dirs, find_results"
 invariant = """
 Every gate and coding directory below regen/runs/ is listed with the stage, the next step in
 plain words and the reason, all from the two status functions and the words of the step
-vocabularies. A directory whose status cannot be made shows as unreadable with the reason.
-A gate directory of an earlier babregen and a manifest that is no TOML are such directories.
+vocabularies. A directory whose status cannot be made shows as unreadable with the reason; a
+manifest that is no TOML is such a directory. A gate directory of an earlier babregen has the
+stage "not read" with the sentence of babregen: it is the gate of no unit, and as the gate of the
+study its stage says the sentence and offers nothing, so the study goes on. A sealed gate
+without its page has a reason of the interface, which names the button and no command of a
+terminal.
 The reason is labelled by the next step: to do at the preparation of a gate and at a commit that
 the reason itself asks for, blocked at every other step. No fact of a gate says whether a mutant
 was drawn. A directory named sealed or proposals is never entered."""
@@ -86,6 +92,7 @@ evaluations = [
     "test_the_setup_page_says_to_do_for_a_gate_that_is_not_sealed",
     "test_a_gate_of_another_version_says_why",
     "test_a_review_directory_that_cannot_be_read_is_shown_not_hidden",
+    "test_a_gate_of_an_earlier_babregen_is_not_the_gate_of_a_unit_or_of_a_study",
     "test_the_words_cover_every_step_of_the_status_vocabularies",
     "test_nothing_below_sealed_or_proposals_is_entered",
 ]
@@ -172,6 +179,11 @@ kind = "test"
 note = ""
 
 [[consumers]]
+ref = "tests/test_regen_eval_ui_coach_pages.py"
+kind = "test"
+note = "reads the real status of a gate directory of an earlier babregen"
+
+[[consumers]]
 ref = "tests/test_ui_workflow.py"
 kind = "test"
 note = "the workflow through the interface, step by step"
@@ -182,12 +194,18 @@ scope = "UnitRow: next, go, review, where"
 invariant = """
 A row that names a next step holds a way to take it: a step page, the page of its gate or coding
 directory, or a file for the editor. A gate that is not sealed is prepared by the step "Prepare
-the gate" of the page Study, and the row leads to the page of its gate, which says so."""
+the gate" of the page Study, and the row leads to the page of its gate, which says so. A row
+with survivors offers the preparation only in a study that has no gate directory: without a
+study it says that the gate is made in a study and offers no step, and with a gate of the study
+that is complete for another number of survivors it gives the reason and no step."""
 reason = """
 In 0.3.1 the owner stood at 'waiting for the operator' with a link and no word that somebody has
 to act in a terminal, and a coding in progress had no link in its row. The preparation is one
 button, and the words must lead to it."""
-evaluations = ["test_every_next_step_of_a_row_has_a_way_to_take_it"]
+evaluations = [
+    "test_every_next_step_of_a_row_has_a_way_to_take_it",
+    "test_survivors_get_a_gate_only_in_a_study_that_has_none",
+]
 decisions = ["interface-from-babregen"]
 
 [[intent]]

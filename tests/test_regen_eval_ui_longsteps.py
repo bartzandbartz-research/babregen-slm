@@ -987,6 +987,37 @@ def test_the_rescored_runs_become_a_table(sub):
     assert results.collect_rescore(sub, STUDY, f"{STUDY}/none")(2).files == ()
 
 
+def test_the_gate_of_a_study_that_is_rated_is_not_prepared_again(sub, browser):
+    """A study has one gate, rated once. With `rating.toml` in `<study>/gate` the step is
+    refused in one sentence, before a job is made: babregen would answer "sealed already",
+    and the result would name a page that is not served. A directory of an earlier
+    babregen is refused with the sentence of babregen."""
+    from babregen.review import _engine
+    from ui_study_help import name_the_study
+
+    name_the_study(sub)
+    where = sub / STUDY / "gate"
+    where.mkdir(parents=True)
+    (where / "rating.toml").write_text("format = 1\n")
+    gate, ctx = steps.STEPS["gate-prepare"], context(sub, study=STUDY)
+    said = gate.refuses(ctx, {})
+    assert said == (
+        f"The study has its gate already: {STUDY}/gate holds its rating, and a study "
+        "has one gate, which is rated once."
+    )
+    for phase in ("preview", "start"):
+        reply = browser.post("/step/gate-prepare", {"phase": phase})
+        assert reply.status == 409 and said in unescape(reply.body)
+    assert [j for j in browser.server.app.store.all() if j.kind == "gate-prepare"] == []
+    (where / "rating.toml").rename(where / "rating-blind.toml")
+    assert gate.refuses(ctx, {}) == f"{STUDY}/gate: {_engine.OLD_GATE}"
+    (where / "rating-blind.toml").unlink()
+    assert "has its gate already" not in gate.refuses(ctx, {})
+    assert (
+        gate.refuses(context(sub), {}) == ""
+    )  # no study: the step says what is missing
+
+
 def test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part(sub, tmp_path):
     fixture_report(sub)  # a report outside the study
     mine = fixture_report(sub, f"{STUDY}/mutation/core.calc.toml")

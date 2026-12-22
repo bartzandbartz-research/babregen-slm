@@ -80,7 +80,7 @@ def unit_row(sub: Path, study: str = STUDY, reviews=None) -> status.UnitRow:
     found = studyfacts.find_results(sub, study)
     if reviews is None:
         reviews = status.review_dirs(spec, found)
-    return {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
+    return {r.module: r for r in status.project_rows(spec, reviews, found, study)}[UNIT]
 
 
 def cells(row: status.UnitRow) -> dict[str, status.Cell]:

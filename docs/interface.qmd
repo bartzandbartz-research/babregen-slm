@@ -443,8 +443,14 @@ stage that is reached. If a committed file of the directory differs now, the pag
 next step, names the file, and links the check. A directory that another version of
 babregen started gets the check only.
 
-A gate directory that an earlier babregen wrote is not read. Its row and its page say so in
-the sentence of babregen.
+A gate directory that an earlier babregen wrote is not read. It has the stage "not read", and
+its row on the setup page and its page say so in the sentence of babregen. It blinds neither
+the coach nor pi. If it is the gate of the study, the stage "gate" of the page "Study" says
+the sentence, the study goes on with the part Coding or Report, and "Prepare the gate" is
+refused for this directory.
+
+A sealed gate whose page file is missing says "The page gate.html is missing. A press of
+Prepare the gate on the page Study writes it again; the proposer does not run again."
 
 ## The coding {#sec-ui-coding}
 
@@ -595,6 +601,13 @@ that `babregen report` reads.
 | the coding | `regen/runs/study/coding/` |
 
 : Where the steps write in a study. {#tbl-ui-study}
+
+Without a study, `score`, `mutate`, `run`, and the start of a coding choose a dated name
+below `regen/runs/`. `rescore`, the gate, and the report need a study and are not offered.
+The row of a unit with survivors then says that the gate is made in a study and names the
+form of the setup page. A study has one gate, which is rated once: once
+`regen/runs/study/gate/rating.toml` exists, the step "Prepare the gate" is refused, and the
+row of a unit offers it only while the study has no gate directory.
 
 A run takes the generator from the table `[plan.generator]` of `regen/ui.toml` and from
 nowhere else: the model, its SHA-256, the context length, the template, and the reasoning

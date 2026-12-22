@@ -21,13 +21,13 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen.checks import check_unit
 from babregen.reports import deletion_test
-from babregen.review import coding, gate
+from babregen.review import _engine, coding, gate
 from babregen.spec import RegenSpec, SpecError
 from babregen.studyfacts import (
     Results,
@@ -47,6 +47,8 @@ __all__ = [
     "CODING_NEXT",
     "COLUMNS",
     "GATE_NEXT",
+    "NOT_READ",
+    "PAGE_MISSING",
     "STOP_CLASSES",
     "Cell",
     "ReviewDir",
@@ -70,6 +72,17 @@ GATE_NEXT = {
     "none": "nothing: the gate is complete",
 }
 """What each next step of a gate directory means, in plain words."""
+
+NOT_READ = "not read"
+"""The stage of a gate directory that an earlier babregen wrote: nothing of it is read, it
+blinds nothing, and the study goes on without it."""
+
+PAGE_MISSING = (
+    "The page gate.html is missing. A press of Prepare the gate on the page Study writes "
+    "it again; the proposer does not run again."
+)
+"""What the interface says of a sealed gate without its page, in the place of the sentence
+of babregen, which names a command of the terminal."""
 
 CODING_NEXT = {
     "page": "build the next page",
@@ -146,7 +159,8 @@ class ReviewDir:
         kind (str): ``gate`` or ``coding``.
         path (str): The directory below the project root.
         units (tuple[str, ...]): The units the directory is about, as its manifest names them.
-        stage (str): The stage reached; ``unreadable`` if the status could not be made.
+        stage (str): The stage reached; ``unreadable`` if the status could not be made,
+            `NOT_READ` for a gate directory of an earlier babregen.
         next (str): The next step in plain words.
         blocked (str): Why it cannot be taken; ``""`` if nothing blocks it.
         facts (tuple[str, ...]): Counts that the pages show too.
@@ -304,6 +318,8 @@ def study_stages(
 
     def reviewed(kind: str, needed: int, what: tuple[str, str], none: str) -> Stage:
         got = review.get(kind)
+        if got is not None and got.stage == NOT_READ:
+            return Stage(kind, f"{NOT_READ}: {_engine.OLD_GATE}")
         if got is not None:
             done = got.stage == "complete"
             said = got.stage if done else f"{got.stage}, next: {got.next}"
@@ -522,7 +538,8 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
 
     The stage, the next step and the reason come from the two ``status`` functions of the
     review engine. A directory whose status cannot be made shows as ``unreadable`` with
-    the reason.
+    the reason, and a gate directory of an earlier babregen as `NOT_READ` with the sentence
+    of babregen. A sealed gate without its page gets the reason `PAGE_MISSING`.
     """
     found = found or find_results(spec.root)
     out = []
@@ -535,10 +552,14 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
             try:
                 s = status(spec, spec.root / rel)
             except Exception as exc:  # noqa: BLE001 - shown, not fatal
+                old = kind == "gate" and _engine.old_gate(spec.root / rel)
+                stage = NOT_READ if old else "unreadable"
                 out.append(
-                    ReviewDir(kind, rel, units, "unreadable", "", plain(exc, spec.root))
+                    ReviewDir(kind, rel, units, stage, "", plain(exc, spec.root))
                 )
                 continue
+            if kind == "gate" and s.stage == "sealed" and s.next_step == "prepare":
+                s = replace(s, blocked=PAGE_MISSING)
             facts = []
             if s.survivors is not None:
                 facts.append(html.counted(s.survivors, "survivor"))
@@ -581,7 +602,13 @@ def _about(names: tuple[str, ...], spec: RegenSpec, module: str) -> bool:
     return module in names or unit_stem(spec, module) in names
 
 
-def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir, ...]):
+def _row(
+    spec: RegenSpec,
+    module: str,
+    found: Results,
+    reviews: tuple[ReviewDir, ...],
+    study: str,
+):
     waits = Cell("waits")
     unit = spec.units.get(module)
     if unit is None:
@@ -663,7 +690,11 @@ def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir,
         )
     else:
         mutated = Cell("not run", "", "mutate")
-    mine = [r for r in reviews if r.kind == "gate" and _about(r.units, spec, module)]
+    mine = [
+        r
+        for r in reviews
+        if r.kind == "gate" and r.stage != NOT_READ and _about(r.units, spec, module)
+    ]
     # a complete gate that rated another number of survivors was made for another report
     rated = _rated(mine[-1]) if mine else None
     other_gate = (
@@ -733,11 +764,22 @@ def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir,
     if stale_report:
         return row(f"run the mutation analysis of {stem} again", stale_report, "mutate")
     if survivors and (not mine or other_gate):
-        return row(
-            f"prepare the gate for the {survivors} survivors of {stem}",
-            other_gate,
-            "gate-prepare",
-        )
+        # a gate is made in a study, once: the step has no other place to write to
+        if not study:
+            return row(
+                'name the study directory in the form "The protocol and the study '
+                f'directory" of this page: the gate for the {survivors} survivors of '
+                f"{stem} is made in a study",
+                other_gate,
+            )
+        if not any(r.path == f"{study}/gate" for r in reviews):
+            return row(
+                f"prepare the gate for the {survivors} survivors of {stem}",
+                other_gate,
+                "gate-prepare",
+            )
+        if other_gate:
+            return row("", other_gate)
     if mine and mine[-1].stage != "complete":
         last = mine[-1]
         return UnitRow(
@@ -834,7 +876,12 @@ def _stale_report(spec: RegenSpec, path: str, data: dict) -> str:
 
 def project_rows(
     spec: RegenSpec, reviews: tuple[ReviewDir, ...] = (), found: Results | None = None,
+    study: str = "",
 ) -> tuple[UnitRow, ...]:  # fmt: skip
-    """The status of every module of the project, one row each, in path order."""
+    """The status of every module of the project, one row each, in path order. `study` is
+    the study directory below the project root, in which a gate is made; ``""``: none.
+    """
     found = found or find_results(spec.root)
-    return tuple(_row(spec, module, found, reviews) for module in project_modules(spec))
+    return tuple(
+        _row(spec, module, found, reviews, study) for module in project_modules(spec)
+    )

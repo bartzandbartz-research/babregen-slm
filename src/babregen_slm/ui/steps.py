@@ -39,7 +39,7 @@ from babregen.graph import (
 )
 from babregen.measures import measures_table
 from babregen.reports import deletion_test
-from babregen.review import coding, gate
+from babregen.review import _engine, coding, gate
 from babregen.schema import schema_text
 from babregen.spec import (
     CONSUMER_KINDS,
@@ -1200,6 +1200,20 @@ def _after_machine_part(c: Context, v: Values) -> str:
     return ""
 
 
+def _gate_refusal(c: Context, v: Values) -> str:
+    """Why the gate of the study cannot be prepared: it is rated already, an earlier
+    babregen wrote its directory, or the machine part is not ended."""
+    where = f"{c.study}/gate"
+    if c.study and (c.root / where / "rating.toml").exists():
+        return (
+            f"The study has its gate already: {where} holds its rating, and a study has "
+            "one gate, which is rated once."
+        )
+    if c.study and _engine.old_gate(c.root / where):
+        return f"{where}: {_engine.OLD_GATE}"
+    return _after_machine_part(c, v)
+
+
 def _dirs(c: Context, kind: str) -> list[tuple[str, str]]:
     return [(i.path, i.path) for i in status.review_dirs(c.records) if i.kind == kind]
 
@@ -1511,7 +1525,7 @@ STEPS: dict[str, Step] = {
         Step("deletion-test", "Deletion test", _fields(_UNIT), _deletion),
         Step("context", "Context", _fields(_UNIT, "save|Save it below regen/runs/context/|check||*"), _context),
         Step("compact", "Compaction", (), _compact),
-        Step("gate-prepare", "Prepare the gate", (), _never, plan=_plan_gate_prepare, blockers=_study_missing, refuses=_after_machine_part),
+        Step("gate-prepare", "Prepare the gate", (), _never, plan=_plan_gate_prepare, blockers=_study_missing, refuses=_gate_refusal),
         Step("coding-start", "Start a coding", _fields("runs|Rejected runs|pick|rejected_runs|*"), _coding_start, locks=True, refuses=_after_machine_part),
         Step("gate-check", "Check a gate", _fields("dir|Gate directory|select|gate_dirs"), _gate_check),
         Step("coding-check", "Check a coding", _fields("dir|Coding directory|select|coding_dirs"), _coding_check, refuses=_coding_refusal),

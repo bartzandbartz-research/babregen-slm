@@ -550,7 +550,7 @@ def directory_page(request: Request) -> Response:
     root, st = request.app.project.root, info.raw
     title = f"{info.kind.title()} {info.path}"
     parts = [_facts(root, info)]
-    if info.kind == "gate":
+    if info.kind == "gate" and info.stage != status.NOT_READ:
         parts.append(f'<p class="note">{html.esc(SEALED_NOTE)}</p>')
     if st is None or st.stage == "other-version":
         why = info.blocked or "The state of this directory could not be made."
@@ -621,19 +621,13 @@ def _verified(
     data = path.read_bytes()
     try:
         if info.kind == "gate":
-            # the engine compares the page file with its rebuild and refuses another one;
-            # the gate is sealed, so the proposer is not run and nothing is written
-            gate.prepare(spec, root / info.path, (), ("-",))
-            intact = True
+            # the engine rebuilds the page in memory and compares; it writes nothing
+            intact = gate.page_problem(spec, root / info.path) is None
         else:
             stage = name.removeprefix("coding-")
             built = coding.rebuild_page(spec, root / info.path, stage)
             intact = _without_name(data) == built
-    except ConfigurationError as exc:
-        intact = "is not the page that the files give" not in str(exc)
-        if intact:
-            return problem(request, 409, "Not served", plain(exc, root))
-    except (gate.Failed, OSError, ValueError, KeyError) as exc:
+    except (ConfigurationError, gate.Failed, OSError, ValueError, KeyError) as exc:
         return problem(request, 409, "Not served", plain(exc, root))
     if not intact:
         rel = f"{info.path}/{name}.html"

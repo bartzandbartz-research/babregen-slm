@@ -96,7 +96,7 @@ def test_an_empty_or_an_oversized_question_fails_as_a_job_and_asks_nothing(
 
 def review(kind, step, stage=""):
     raw = None if step is None else SimpleNamespace(next_step=step, stage=stage)
-    return SimpleNamespace(kind=kind, raw=raw)
+    return SimpleNamespace(kind=kind, raw=raw, stage=stage or "unreadable")
 
 
 def test_a_gate_is_blinded_until_its_rating_is_taken_in():
@@ -112,6 +112,53 @@ def test_a_gate_is_blinded_until_its_rating_is_taken_in():
         (review("gate", "commit", "rated"), review("gate", "none", "complete"))
     )
     assert not coach_pages.blinded((review("gate", "check", "other-version"),))
+
+
+@pytest.mark.parametrize("where", ["regen/runs/study/gate", "regen/runs/gate/2026"])
+def test_a_finished_gate_of_an_earlier_babregen_blinds_nothing(sub, where):
+    """A project that holds a gate of three stages, as babregen 0.36.0 left it: the files
+    are on disk and the status is the real one. The coach is not blinded, and the page
+    Study, the setup page and the page of the directory say the sentence of babregen once
+    and go on."""
+    from babregen import load_spec
+    from babregen.review import _engine
+    from test_ui_study_stage_links import machine_part
+
+    from babregen_slm.ui import status
+
+    machine_part(sub)
+    old = sub / where
+    old.mkdir(parents=True)
+    (old / "gate.toml").write_text(
+        'format = 1\nvocabulary = "gate/1"\nbabregen_version = "0.36.0"\n\n'
+        '[[report]]\nunit = "samplepkg.core.calc"\n'
+    )
+    for name in ("rating-blind", "rating-second", "rating-third"):
+        (old / f"{name}.toml").write_text('format = 1\nrater = "Rater"\n')
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "-m", "the gate of an earlier babregen")
+    (review,) = status.review_dirs(load_spec(sub))
+    assert review.stage == status.NOT_READ and review.raw is None
+    assert coach_pages.blinded_by((review,)) == ()
+    in_study = where.startswith("regen/runs/study/")
+    with running(sub) as server:
+        who = Client(server)
+        who.login()
+        for route in ("/study", "/", f"/review/{review.id}/", "/coach"):
+            reply = who.get(route)
+            assert reply.status == 200, route
+            assert "is blinded" not in reply.body, route
+            said = reply.body.count(_engine.OLD_GATE)
+            silent = route == "/coach" or (route == "/study" and not in_study)
+            assert said == (0 if silent else 1), route
+        study = who.get("/study").body
+        assert "The gate is at the stage" not in study
+        # the gate of the study is not read, so the study goes on; another directory is
+        # no gate of the study, which is prepared as without it
+        assert ("prepare the gate</h2>" in study) != in_study
+        assert who.get("/step/gate-prepare").status == (409 if in_study else 200)
+        page = who.get(f"/review/{review.id}/").body
+        assert "below sealed/" not in page and "Run the check" in page
 
 
 def test_a_coding_is_blinded_until_its_final_answers_are_taken_in():

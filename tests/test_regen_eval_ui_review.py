@@ -213,6 +213,36 @@ def test_the_page_of_a_directory_from_another_version_offers_the_check_only(
     assert web.get("/step/gate-check?dir=" + DIR).status == 200
 
 
+def test_serving_the_page_of_a_gate_asks_the_engine_and_writes_nothing(
+    web, flow, monkeypatch
+):
+    """The page is compared with its rebuild by `gate.page_problem`, which only reads: no
+    call of `gate.prepare`, and no file of the directory changes. A page file that differs
+    and a sealed file that differs are refused with 409, each in its own words."""
+
+    def writes(*args, **kwargs):
+        raise AssertionError("a GET called gate.prepare")
+
+    address = sealed_gate(web, flow)
+    monkeypatch.setattr(gate, "prepare", writes)
+    before = {p: p.read_bytes() for p in flow.dir.rglob("*") if p.is_file()}
+    assert web.get(f"{address}gate.html").status == 200
+    assert before == {p: p.read_bytes() for p in flow.dir.rglob("*") if p.is_file()}
+    page = flow.dir / "gate.html"
+    page.write_bytes(before[page] + b"\n")
+    refused = web.get(f"{address}gate.html")
+    assert refused.status == 409 and "it is not served" in refused.body
+    assert "Prepare the gate" in refused.body
+    page.write_bytes(before[page])
+    sealed = flow.sealed("proposals")
+    sealed.write_bytes(before[sealed] + b"\n")
+    refused = web.get(f"{address}gate.html")
+    assert refused.status == 409 and "changed since the seal" in refused.body
+    assert "it is not served" not in refused.body
+    for marker in SEALED_MARKERS:
+        assert marker not in refused.body
+
+
 def test_a_gate_directory_of_an_earlier_babregen_is_shown_as_unreadable(web, flow):
     """A gate of three stages is not read: its row and its page say so in the sentence of
     babregen, and nothing is offered but the check."""

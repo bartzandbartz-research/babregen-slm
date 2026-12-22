@@ -158,9 +158,11 @@ def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> html.Html:
         f'<input type="text" name="study" value="{html.esc(ui.study or DEFAULT_STUDY)}" '
         f'placeholder="{DEFAULT_STUDY}">'
         '<span class="note">A name below regen/runs/, such as study. With it the steps '
-        "score, mutate, local, rescore and the starts of the gate and of the coding write "
-        "into this directory, in the places that babregen report reads. Empty: no study, "
-        f"and each step chooses a dated name. {html.esc(state)}</span></label>"
+        "score, mutate, local and rescore, the preparation of the gate and the start of "
+        "the coding write into this directory, in the places that babregen report reads. "
+        "Empty: no study. The steps score, mutate and local and the start of a coding "
+        "then choose a dated name below regen/runs/, and rescore, the gate and the "
+        f"report are not offered: they need a study. {html.esc(state)}</span></label>"
     )
     return html.form("/project", request.token, fields, "Save")
 
@@ -195,7 +197,7 @@ def _modules_html(app: App, spec, ui: studyplan.UiConfig) -> str:
     heads = ["unit", *status.COLUMNS]
     rows = [
         r
-        for row in status.project_rows(spec, reviews, found)
+        for row in status.project_rows(spec, reviews, found, ui.study_dir)
         for r in unit_rows(app.project.root, row, bool(ui.study))
     ]
     blocks = [_tools_html()]
@@ -2625,6 +2627,10 @@ def _process_section(request: Request, job: Job) -> str:
         else:
             blocks.append(f"<p>{html.counted(done, 'mutant')} done.</p>")
     shown = runner.tail(job.id, reveal=job.kind in HIDDEN_LOG_KINDS)
+    if job.kind == "gate-prepare":
+        # babregen ends with a command of the terminal; the result says what to press
+        lines = shown.splitlines(keepends=True)
+        shown = "".join(x for x in lines if not x.startswith("next: "))
     blocks.append(f'<h2>Log</h2><pre class="log">{html.esc(shown)}</pre>')
     if job.running:
         blocks.append(html.form(f"/jobs/{job.id}/cancel", request.token, "", "Cancel"))

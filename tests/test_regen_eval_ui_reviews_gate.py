@@ -167,6 +167,8 @@ def test_a_page_that_is_not_served_names_a_way_out(tmp_path):
         built.unlink()
         waiting = text(web.get(address).body)
         assert "gate.html is missing" in waiting and "Prepare the gate" in waiting
+        # the page names the button, not the command of a terminal
+        assert "babregen gate prepare" not in waiting
         assert web.get(f"{address}gate.html").status == 404
         flow.prepare()
         assert web.get(f"{address}gate.html").status == 200

@@ -24,7 +24,16 @@ from machine_file import write_machine
 from ui_client import Client, running
 
 from babregen_slm import lmstudio
-from babregen_slm.ui import agents, coach_pages, config, html, parts, routes, state
+from babregen_slm.ui import (
+    agents,
+    coach_pages,
+    config,
+    html,
+    parts,
+    routes,
+    state,
+    steps,
+)
 
 pytestmark = pytest.mark.regen
 
@@ -168,6 +177,19 @@ def test_without_a_study_the_one_highlighted_control_names_the_study(git_repo):
     assert len(highlighted(page)) == 1
     assert 'name="study" value="study"' in page  # the default of the field
     assert "the only values a person chooses" in page
+    # the note of the field says what each step does without a study, as the steps do it
+    note = re.sub(r"\s+", " ", page)
+    assert (
+        "Empty: no study. The steps score, mutate and local and the start of a coding "
+        "then choose a dated name below regen/runs/, and rescore, the gate and the "
+        "report are not offered: they need a study. No study directory is named."
+    ) in note
+    assert "each step chooses a dated name" not in note
+    context = steps.Context(git_repo, None)
+    for name in ("rescore", "gate-prepare", "report"):
+        assert steps.STEPS[name].blockers(context), name
+    for name in ("score", "mutate", "coding-start"):
+        assert not steps.STEPS[name].blockers, name
 
 
 def test_the_modules_are_in_a_closed_details_at_the_bottom(browser):

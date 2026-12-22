@@ -229,7 +229,10 @@ the source and a state, ok, missing or differs, with one sentence when it is not
 "agents" says whether the commands are approved on this machine and never shows a command. A value that cannot be read is a row and never an error page. A
 model server that is down is a row with the link "Check again". A file named mmproj- is never
 listed as a model file. The page computes no hash and writes nothing, and it shows the one next
-action of the study with exactly one highlighted control, the same action as the page Study."""
+action of the study with exactly one highlighted control, the same action as the page Study. The
+note of the field of the study directory says what the steps do without a study, as they do it:
+score, mutate, local and the start of a coding choose a dated name, and rescore, the gate and the
+report need a study."""
 reason = """
 The first pages told a beginner little of what the interface had detected, and the study began
 only after two pages and a settings page. The hash of a model file of many gigabytes must never

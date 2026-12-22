@@ -120,6 +120,9 @@ def test_a_gate_of_an_older_report_does_not_answer_for_new_survivors(sub):
     row = unit_row(sub, "", reviews=(old,))
     assert cells(row)["mutation"].text == "1 of 4"
     assert cells(row)["gate"].text == "of another report"
+    assert "the gate for the 3 survivors of core.calc is made in a study" in row.next
+    assert "complete for 2 survivors" in row.blocked
+    row = unit_row(sub, reviews=(old,))  # with a study that has no gate
     assert row.next == "prepare the gate for the 3 survivors of core.calc"
     assert "complete for 2 survivors" in row.blocked
 

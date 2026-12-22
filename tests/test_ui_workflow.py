@@ -138,11 +138,13 @@ def test_a_record_with_an_error_is_sent_to_the_file_and_line_in_the_editor(flow)
     assert any(h.startswith("vscode://file/") and UNIT_FILE in h for h in links(line))
 
 
-def test_survivors_without_a_gate_are_sent_to_gate_prepare_by_a_link(flow, web):
+def test_survivors_without_a_study_are_told_that_a_gate_needs_one(flow, web):
     fixture_report(flow.root, survivors=2)
     line = next_line(overview(web))
-    assert "prepare the gate for the 2 survivors of core.calc" in text_of(line)
-    assert f"/step/gate-prepare?unit={UNIT}" in links(line)
+    assert "the gate for the 2 survivors of core.calc is made in a study" in text_of(
+        line
+    )
+    assert not links(line)  # the step that would refuse is not offered
 
 
 def test_a_unit_without_survivors_is_sent_to_score_and_local_by_links(flow, web):
@@ -396,6 +398,5 @@ def test_one_unit_from_the_start_page_to_its_gate(tmp_path):
         mutated = finish(web, start_long(web, "mutate", {"unit": UNIT}))
         assert mutated.exit_class in ("ok", "result"), mutated.summary
         line = next_line(overview(web))
-        assert "prepare the gate for the" in text_of(line), text_of(line)
-        (step,) = [h for h in links(line) if h.startswith("/step/gate-prepare")]
-        assert "the study directory" in web.get(step).body
+        assert "is made in a study" in text_of(line), text_of(line)
+        assert not [h for h in links(line) if h.startswith("/step/gate-prepare")]

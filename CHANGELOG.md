@@ -11,7 +11,7 @@ The gate of a study is one step. Up to 0.17.0 it had three stages: a blind ratin
 ### Added
 - The result of the submission of a gate opens the draw. It says how many of the proposals were planted, and a table names each planted mutant with the planted verdict, the honest verdict, the rating, and whether the rating followed the planted proposal. It says that a rating that followed stands as it was given and that the report of the study names the mutant.
 - The result of the preparation of a gate links the page of the gate with "Rate the survivors".
-- A gate directory that an earlier babregen wrote is shown as unreadable, with the sentence of babregen, on the setup page and on its own page.
+- A gate directory that an earlier babregen wrote has the stage "not read", with the sentence of babregen, on the setup page and on its own page. It blinds neither the coach nor pi. If it is the gate of the study, the stage "gate" of the page Study says the sentence once, the study goes on with the part Coding or Report, and "Prepare the gate" is refused for it.
 - The preparation of a gate passes the name of the row "person" to babregen (`--rater`), so the page of the gate starts with it.
 
 ### Changed
@@ -20,7 +20,11 @@ The gate of a study is one step. Up to 0.17.0 it had three stages: a blind ratin
 - While the gate is prepared, the block "Inside this step" lists the honest proposals, the draw, the planted proposals and the seal, always the same four, and says only whether the seal is made. It no longer says which of them is made now. The page of the job of the preparation shows neither the end nor the duration of the job. Before the submission no page says whether a mutant was drawn.
 - A failed preparation shows the one sentence of babregen, which names no pass, no exit code and no mutant. The log of the proposer is `sealed/propose.log`, which no page shows.
 - The command of the role `gate-propose` in `regen/agents.toml` takes the word `{pass}` in place of `{stage}`; babregen replaces it by `honest` or `planted`.
-- The row of a unit with survivors and no gate reads "prepare the gate for the N survivors" and leads to the step `gate-prepare`.
+- The row of a unit with survivors and no gate reads "prepare the gate for the N survivors" and leads to the step `gate-prepare`, while the study has no gate directory. Without a study it reads "name the study directory in the form "The protocol and the study directory" of this page: the gate for the N survivors of UNIT is made in a study" and links no step.
+- The step "Prepare the gate" is refused once the gate of the study holds its rating: "The study has its gate already: STUDY/gate holds its rating, and a study has one gate, which is rated once."
+- The note of the field "Study directory" on the setup page says what happens without a study: score, mutate, local and the start of a coding choose a dated name below `regen/runs/`, and rescore, the gate and the report are not offered.
+- A sealed gate without its page says "The page gate.html is missing. A press of Prepare the gate on the page Study writes it again; the proposer does not run again." The log of the preparation on the page of its job leaves out the last line of babregen, which names a command of the terminal.
+- Serving the page of a gate asks `babregen.review.gate.page_problem`, which writes nothing, in place of `gate.prepare`.
 - The warning about the clock of the browser has one limit, 120 seconds, for a gate and a coding.
 - The coach and pi are blinded by a gate until its rating is taken in. A gate of another version of babregen blinds nothing.
 - A sealed gate whose `gate.toml` changed, or whose page is missing, offers no rating: its page is not served, and a missing page is written again by a new press of "Prepare the gate".

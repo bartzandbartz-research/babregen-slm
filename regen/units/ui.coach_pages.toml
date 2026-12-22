@@ -78,12 +78,14 @@ invariant = """
 The coach is given the words of the page and what the person types, never a file. With a sealed
 proposal it shows and sends nothing of it. A gate is blinded until its rating is taken in, a
 coding until its final answers are taken in, and while a gate or a coding is blinded or a step
-runs the panel takes no question."""
+runs the panel takes no question. A gate directory that an earlier babregen wrote blinds
+nothing, and the pages of a project that holds one say the sentence of babregen once and go on."""
 reason = """
 A model that reads a sealed proposal, or answers while a gate is blinded, can carry what the rater
 must not see."""
 evaluations = [
     "test_a_gate_is_blinded_until_its_rating_is_taken_in",
+    "test_a_finished_gate_of_an_earlier_babregen_blinds_nothing",
     "test_a_coding_is_blinded_until_its_final_answers_are_taken_in",
     "test_the_coach_and_pi_step_back_during_a_coding_until_its_final_answers_are_taken_in",
     "test_with_a_sealed_proposal_the_coach_shows_and_sends_nothing_of_it",

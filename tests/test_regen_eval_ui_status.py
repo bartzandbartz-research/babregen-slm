@@ -28,10 +28,10 @@ from babregen_slm.ui import status
 pytestmark = pytest.mark.regen
 
 
-def rows(spec, reviews=()):
+def rows(spec, reviews=(), study="regen/runs/study"):
     found = studyfacts.find_results(spec.root)
     reviews = reviews or status.review_dirs(spec, found)
-    return {r.module: r for r in status.project_rows(spec, reviews, found)}
+    return {r.module: r for r in status.project_rows(spec, reviews, found, study)}
 
 
 def cells(row):
@@ -116,7 +116,12 @@ def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_pat
         truth = gate.status(spec, spec.root / review.path)
         assert (review.kind, review.stage) == ("gate", stage) == ("gate", truth.stage)
         assert review.next == status.GATE_NEXT[step]
-        assert review.blocked == (truth.blocked or "")
+        missing = (stage, step) == ("sealed", "prepare")
+        # a missing page: the interface names its button, not the command of babregen
+        assert review.blocked == (
+            status.PAGE_MISSING if missing else (truth.blocked or "")
+        )
+        assert "babregen gate" not in review.blocked + (review.raw.blocked or "")
         assert review.facts == ("3 survivors",)
         row = rows(spec, reviews=(review,))[UNIT]
         assert cells(row)["gate"].text == stage
@@ -175,14 +180,72 @@ def test_a_review_directory_that_cannot_be_read_is_shown_not_hidden(tmp_path):
     flow = Flow(tmp_path)
     flow.started()
     kept = (flow.dir / "gate.toml").read_text()
-    for text in ("format = 1\nsurprise = 1\n", "this is [not toml\n"):
+    for text, stage in (
+        ("format = 1\nsurprise = 1\n", status.NOT_READ),  # no vocabulary of this gate
+        ("this is [not toml\n", "unreadable"),
+    ):
         (flow.dir / "gate.toml").write_text(text)
         (review,) = status.review_dirs(flow.spec)
-        assert review.stage == "unreadable" and review.blocked
+        assert review.stage == stage and review.blocked
     (flow.dir / "gate.toml").write_text(kept)
     (flow.dir / "rating-blind.toml").write_text("format = 1\n")
     (review,) = status.review_dirs(flow.spec)
-    assert review.stage == "unreadable" and _engine.OLD_GATE in review.blocked
+    assert review.stage == status.NOT_READ and _engine.OLD_GATE in review.blocked
+    assert review.raw is None
+
+
+def test_a_gate_of_an_earlier_babregen_is_not_the_gate_of_a_unit_or_of_a_study(sub):
+    """A finished gate of three stages, as babregen 0.36.0 left it in a study: the stage of
+    the study says once that it is not read and offers nothing, and the row of its unit
+    goes on as without it."""
+    fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=2)
+    old = sub / STUDY / "gate"
+    old.mkdir()
+    (old / "gate.toml").write_text(
+        f'format = 1\nvocabulary = "gate/1"\n\n[[report]]\nunit = "{UNIT}"\n'
+    )
+    (old / "rating-blind.toml").write_text("format = 1\n")
+    spec = load_spec(sub)
+    found = studyfacts.find_results(sub, STUDY)
+    (review,) = status.review_dirs(spec, found)
+    assert (review.stage, review.units) == (status.NOT_READ, (UNIT,))
+    stage = {s.name: s for s in status.study_stages(found, STUDY, (review,))}["gate"]
+    assert stage.holds == f"not read: {_engine.OLD_GATE}" and not stage.action
+    row = {r.module: r for r in status.project_rows(spec, (review,), found, STUDY)}[
+        UNIT
+    ]
+    assert cells(row)["gate"].text == "none" and not row.review
+    assert _engine.OLD_GATE not in row.next + row.blocked
+
+
+def test_survivors_get_a_gate_only_in_a_study_that_has_none(tmp_path):
+    """The preparation of a gate writes `<study>/gate` and nothing else. Without a study
+    the row says that a gate needs one and offers no step; with a study that has a gate
+    directory the row offers no second preparation, also when the gate is complete for
+    another number of survivors than the newest report has."""
+    flow = Flow(tmp_path)  # with a report in which 3 mutants survive
+    row = rows(flow.spec, study="")[UNIT]
+    assert row.next == (
+        'name the study directory in the form "The protocol and the study directory" of '
+        "this page: the gate for the 3 survivors of core.calc is made in a study"
+    )
+    assert not row.go and not row.review
+    assert rows(flow.spec)[UNIT].go == ("gate-prepare",)
+    flow.complete()
+    flow.commit_all()
+    write_report(
+        flow.root, 2, "regen/runs/mutate/2026-01-02-core.calc-abcdef123456.toml"
+    )
+    row = rows(flow.spec, study="regen/runs")[
+        UNIT
+    ]  # the gate of the fixture is its gate
+    assert cells(row)["gate"].text == "of another report"
+    assert (row.next, row.go) == ("", ())
+    assert "is complete for 3 survivors" in row.blocked
+    # another study has no gate yet: its row offers the preparation, with the reason
+    row = rows(flow.spec)[UNIT]
+    assert row.next == "prepare the gate for the 2 survivors of core.calc"
+    assert row.go == ("gate-prepare",) and "is complete for 3 survivors" in row.blocked
 
 
 def test_the_words_cover_every_step_of_the_status_vocabularies():
@@ -473,7 +536,8 @@ def test_a_review_manifest_of_the_wrong_shape_is_shown_unreadable_not_fatal(
     coding_dir.mkdir(parents=True)
     (coding_dir / "coding.toml").write_text("run = 'x'\n")
     reply = browser.get("/")
-    assert reply.status == 200 and reply.body.count(">unreadable<") == 2
+    assert reply.status == 200
+    assert reply.body.count(">unreadable<") == reply.body.count(">not read<") == 1
 
 
 def test_a_check_that_cannot_read_a_file_shows_in_the_row_and_the_page_goes_on(
@@ -575,10 +639,11 @@ def test_the_reports_and_the_reviews_of_a_study_are_found_and_come_last(sub):
     assert found.codings == ["regen/runs/zz/coding", f"{STUDY}/coding"]
     spec = load_spec(sub)
     reviews = status.review_dirs(spec, found)
-    row = {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
-    # the row shows the report of the study, in which 2 mutants survive
+    row = {r.module: r for r in status.project_rows(spec, reviews, found, STUDY)}[UNIT]
+    # the row shows the report of the study, in which 2 mutants survive; the study has a
+    # gate directory, so the row offers no second preparation
     assert cells(row)["mutation"].text.endswith("of 4")
-    assert "prepare the gate for the 2 survivors" in row.next
+    assert "prepare the gate" not in row.next and "gate-prepare" not in row.go
 
 
 def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
@@ -592,7 +657,7 @@ def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
     assert [row[1] for row in status.study_rows(found, STUDY)] == names
     spec = load_spec(sub)
     reviews = status.review_dirs(spec, found)
-    row = {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
+    row = {r.module: r for r in status.project_rows(spec, reviews, found, STUDY)}[UNIT]
     # the row shows the newest report, and the stage says that the unit has three; a unit
     # is counted once, with the survivors of its newest report
     assert "prepare the gate for the 1 survivors" in row.next
