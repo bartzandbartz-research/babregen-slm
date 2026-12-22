@@ -139,11 +139,17 @@ A deviation is appended to deviations.toml of the study by babregen, with the wo
 person. The wording of the model stands beside it and is never written. If no other file of the
 study waits for a commit, the file of the deviations is committed by itself, and the commit holds
 this one file; otherwise nothing is committed and the page says that the file goes into the commit
-of the other files. A commit that git refuses is said with the command for a terminal."""
+of the other files. A commit that git refuses is said with the command for a terminal. The form
+offers the numbered clauses of the protocol record as a list, each with its number and its title,
+under a first entry that says what to choose; no clause is chosen for the person. A record that
+does not load or holds no numbered clause gets a field for the number."""
 reason = """
 The record of a study is written by babregen and decided by the person. The coach explains and
 decides nothing."""
-evaluations = ["test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person"]
+evaluations = [
+    "test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person",
+    "test_the_form_of_a_deviation_lists_the_clauses_of_the_protocol_record",
+]
 decisions = ["interface-from-babregen"]
 
 [[consumers]]
@@ -158,7 +164,9 @@ invariant = """
 The excerpts come from the corpus of the package and from nothing else. The page of the coach shows
 the whole prompt with the excerpts and their sources, and the answer lists the sources of the
 search, not those of the model. The text of the model is shown escaped. While a step runs or a
-gate is blinded, no excerpt is searched."""
+gate is blinded, no excerpt is searched. For the button Explain this step the search takes the
+words of the next action and not those of its fixed question, which are the same at every step,
+so the excerpts are those of the step."""
 reason = """
 The promise of the page is that the person sees everything the model is told. A source named by the
 model could be invented, and a search while a gate is blinded would work on what a person typed."""
@@ -167,6 +175,7 @@ evaluations = [
     "test_an_answer_lists_its_sources_and_the_excerpts_that_the_model_was_given",
     "test_the_text_of_the_model_is_shown_escaped_and_never_becomes_a_control",
     "test_while_a_step_runs_or_a_gate_is_blinded_no_excerpt_is_searched",
+    "test_explain_this_step_searches_with_the_words_of_the_next_action",
 ]
 decisions = ["coach-corpus"]
 
@@ -189,3 +198,17 @@ note = ""
 ref = "tests/test_ui_pi_unoffered.py"
 kind = "test"
 note = ""
+
+[[intent]]
+id = "COA-6"
+scope = "the last answer in the panel"
+invariant = """
+The panel shows its last answer only while the next action of the study is the one at which the
+answer was asked; the job of the answer keeps that action. After the study has moved on, the panel
+names the action at which the answer was asked and links the page of the answer, and shows neither
+the question nor the answer."""
+reason = """
+In the mathregen study of 2026-12-22 the panel explained the first change while the third ran and
+after the study was finished. An explanation beside a later step reads as one of that step."""
+evaluations = ["test_an_answer_of_the_panel_is_shown_only_at_the_action_that_it_was_asked_at"]
+decisions = ["study-pages-support-the-person"]

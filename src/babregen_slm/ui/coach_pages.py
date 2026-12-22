@@ -23,7 +23,7 @@ import threading
 from pathlib import Path
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
-from babregen import studyfacts, studyplan
+from babregen import jsonout, studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.commands import add_deviation
 from babregen.spec import SpecError
@@ -246,6 +246,29 @@ def _area(name: str, label: str) -> str:
     )
 
 
+CHOOSE_CLAUSE = "choose the clause that was deviated from"
+"""The first entry of the list of the clauses in the form of a deviation."""
+
+
+def _clause_field(project: Project, protocol: str) -> str:
+    """The field of the clause in the form of a deviation: the numbered clauses of the
+    protocol record as a list, each with its number and its title, under a first entry
+    that says what to choose. No clause is chosen for the person. A record that does not
+    load or holds no numbered clause gets a field for the number."""
+    spec = load(project.root).spec
+    record = spec.decisions.get(protocol) if spec is not None else None
+    found = jsonout.clauses(record.decision)["clauses"] if record is not None else []
+    if not isinstance(found, list) or not found:
+        field = (
+            '<input type="number" name="clause" min="1" max="99" placeholder="number" '
+            "required>"
+        )
+    else:
+        options = [(str(c["n"]), f"({c['n']}) {c['title']}") for c in found]
+        field = str(html.select("clause", options, blank=CHOOSE_CLAUSE, required=True))
+    return f'<p><label class="text">Clause of the protocol record{field}</label></p>'
+
+
 def coach_page(request: Request) -> Response:
     """``GET /coach``: the two forms of the coach and what it is told."""
     now = situation(request.app)
@@ -304,8 +327,7 @@ def coach_page(request: Request) -> Response:
             html.form(
                 "/coach/deviation",
                 request.token,
-                "<p><label>Clause of the protocol record<br>"
-                '<input type="number" name="clause" min="1" max="99" required></label></p>'
+                _clause_field(request.app.project, now.protocol)
                 + _area("text", "What the clause says, what happened, and when"),
                 f"Append the deviation to {now.study}/deviations.toml",
             )
@@ -326,7 +348,7 @@ def _told(now: Situation) -> list[str]:
     step runs the model is not asked and no excerpt is searched, so none is shown."""
     if now.blinded or now.busy:
         return []
-    prompt, excerpts = compose(EXPLAIN, now)
+    prompt, excerpts = compose(EXPLAIN, now, of_step=True)
     found = (
         "".join(f"<li>{html.esc(chunk.label)}</li>" for chunk in excerpts)
         or "<li>no page of the documentation matches</li>"
@@ -335,9 +357,9 @@ def _told(now: Situation) -> list[str]:
         (
             "<details><summary>What the model is told</summary>"
             '<p class="note">This is the whole text for the button Explain this step: '
-            "the rules, then the lines above, the excerpts and the fixed question. A "
-            "question of your own gets excerpts of its own, and its answer lists "
-            "them.</p>"
+            "the rules, then the lines above, the excerpts and the fixed question. The "
+            "excerpts are searched with the words of the next action. A question of "
+            "your own gets excerpts of its own, and its answer lists them.</p>"
             f'<pre class="log">{html.esc(SYSTEM_PROMPT)}</pre>'
             f'<pre class="log">{html.esc(prompt)}</pre>'
             f"<p>Sources of the excerpts:</p><ul>{found}</ul></details>"
@@ -410,6 +432,12 @@ EXPLAIN = (
 """The fixed question of the button "Explain this step"."""
 
 
+def _asked_at(now: Situation) -> str:
+    """The next action of the study in one line: what an answer of the panel was asked
+    about, kept with its job."""
+    return f"{now.lead}: {now.title}"
+
+
 def _aside(request: Request, title: str, shown: str, ask) -> Response:
     """Answer in a thread of its own, outside the lock of the project, and lead back to
     the page of the panel at once. `ask` gets the coach and the situation."""
@@ -427,9 +455,11 @@ def _aside(request: Request, title: str, shown: str, ask) -> Response:
             "The coach is still answering the question before. Wait for its answer.",
         )
     try:
-        now = situation(app)
+        now = situation(app, request)  # as the panel reads it
         coach = coach_of(app.project, app.mock_model)
-        job = app.store.create("coach", title, {"begins": shown[:80]})
+        job = app.store.create(
+            "coach", title, {"begins": shown[:80], "at": _asked_at(now)}
+        )
     except BaseException:
         _ONE.release()
         raise
@@ -491,15 +521,27 @@ def post_explain(request: Request) -> Response:
         request,
         "step for the coach",
         EXPLAIN,
-        lambda coach, now: coach.ask(EXPLAIN, now),
+        lambda coach, now: coach.ask(EXPLAIN, now, of_step=True),
     )
 
 
-def _last(app: App) -> tuple[str, bool]:
-    """The last exchange of the panel as HTML, and whether its answer is awaited."""
+def _last(app: App, now: Situation) -> tuple[str, bool]:
+    """The last exchange of the panel as HTML, and whether its answer is awaited.
+
+    An answer is shown only while the next action of the study is the one that it was
+    asked at. After that the panel says at which action it was asked and links its page:
+    an explanation of an earlier step beside a later one reads as one of the later step.
+    """
     job = app.store.get(app.coach_job) if app.coach_job else None
     if job is None:
         return "", False
+    at = str(job.inputs.get("at", ""))
+    if not job.running and at != _asked_at(now):
+        return (
+            '<p class="note">The last answer was asked at an earlier action of the '
+            f"study ({html.esc(at)}) and is not shown here. "
+            f"{html.link(f'/jobs/{job.id}', 'The page of this answer')}.</p>"
+        ), False
     if job.running:
         waiting = (
             '<p class="note">The coach is answering. The page loads again until the '
@@ -573,7 +615,7 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
                 )
             )
         )
-    last, awaited = _last(app)
+    last, awaited = _last(app, now)
     if not silent and (reloads or awaited):
         parts.append(
             '<p class="note">This page loads itself again, so it holds no field for a '

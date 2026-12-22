@@ -23,6 +23,7 @@ from pathlib import Path
 from babregen import studyplan
 from babregen._tools import ConfigurationError
 
+from babregen_slm import __version__
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NoLoadedList
 from babregen_slm.preflight import (
     MINIMUM_BABREGEN,
@@ -115,6 +116,11 @@ def _babregen(root: Path) -> Finding:
     except UnsupportedBabregen as exc:
         return Finding("babregen", value, source, "differs", str(exc))
     return Finding("babregen", value, source, "ok")
+
+
+def _interface() -> Finding:
+    """The version of babregen-slm, the package of this interface."""
+    return Finding("babregen-slm", __version__, "the installed package", "ok")
 
 
 def _written_by_setup(
@@ -509,6 +515,7 @@ def findings(
     repo = commit.repository(root)
     rows = (
         _babregen(root),
+        _interface(),
         _project(app, repo, ui, freezing),
         _person(repo),
         _package(root, loaded),

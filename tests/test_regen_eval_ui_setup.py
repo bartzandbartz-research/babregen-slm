@@ -288,6 +288,19 @@ def test_the_rows_are_in_the_order_of_the_study(browser):
     assert "no tag found" in freeze[1] and "missing" in freeze[3]
 
 
+def test_the_table_shows_the_version_of_the_interface_below_that_of_babregen(browser):
+    """The setup page named the version of babregen and not that of the interface, so a
+    person could not say which interface a report was about (study of 2026-12-22)."""
+    import babregen
+
+    from babregen_slm import __version__
+
+    rows = table_rows(browser.get("/").body)
+    assert list(rows)[:2] == ["babregen", "babregen-slm"]
+    assert rows["babregen"][1].startswith(babregen.__version__)
+    assert rows["babregen-slm"][1:] == [__version__, "the installed package", "ok"]
+
+
 def test_the_coach_is_told_the_action_that_the_setup_page_shows(browser):
     """The panel of the coach stands beside the page, and its situation is the next action
     of the study, the block that the page shows first."""

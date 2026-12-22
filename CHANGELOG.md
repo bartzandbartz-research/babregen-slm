@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Every page that the interface builds links the files of the project that it names to the editor, at the line that the page gives. A name with a part `sealed` and a name that is no file of the project stay plain text.
+- The name of a finished run in the progress of a part opens the module that the run ended with.
+- While the gate is prepared, the page Study names the four things that the preparation makes and which of them is made now.
+- The link "Open the report in the browser" stands on the page Study as soon as `REPORT.html` is committed and unchanged, also while the part Change runs, and on the pages of the jobs that wrote and committed the report.
+- The setup page shows the version of babregen-slm in the table "What the interface found", below the version of babregen.
+- The page of a mutation analysis counts the mutants that are done against the mutants of the module, such as "13 of 27 mutants done".
+
+### Changed
+- A deviation that is written down while no other file of the study waits for a commit is committed by the interface, by itself.
+- A part with one step shows no count of steps. The part Change names the change and counts inside it: "Part 8 of 8, change 2 of 3, step 3 of 6", and "the report after the changes, step 1 of 3" for its last steps. It shows no bar of steps: its table is its progress.
+- The page of a job no longer holds the block of the study with its table and its buttons. One line says the place of the job in its part and what the study does now, and links back to the page Study, which alone has the press of a part and "Stop after this step".
+- The progress of the parts Run and Reproduce lists the three finished runs that are newest. The ones before them are folded, so "Stop after this step" stays near the top of the page.
+- The panel of the coach shows its last answer only while the next action of the study is the one that the answer was asked at. After that it names that action and links the page of the answer.
+- The button "Explain this step" searches the documentation with the words of the next action, not with the words of its fixed question, which found the pages about the coach at every step. At the report and at a change the model is now given the sections about them.
+- The form of a deviation lists the numbered clauses of the protocol record, each with its number and its title, under a first entry "choose the clause that was deviated from". No clause is chosen beforehand. A record without numbered clauses gets a field for the number.
+- The page "Stopped" has no coach beside it, no link in its bar and no counter.
+
+### Fixed
+- The line "Gate stopped at: rate the survivors (stage 1)" named the stage at which the part had stopped, also after the gate had moved on. It names the action as it is now.
+
 ## [0.16.0] - 2026-12-22
 
 ### Added

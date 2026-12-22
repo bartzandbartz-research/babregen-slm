@@ -154,11 +154,12 @@ The bar at the top of every page links three pages: Setup, Study, and History. T
 opens on the setup page, at `/`.
 
 The table "What the interface found" has one row for each value that the interface
-detected: babregen, the project with its branch and its upstream, the person, the package
-under study, the protocol record, the study directory, the plan, the model server, the
-model file with its hash, and the freeze tag. The four columns are "what", "value", "comes
-from", and "state". The state is `ok`, `missing`, `differs`, or `by the freeze`. A state
-that is not `ok` comes with one sentence that says where the value is put right.
+detected: babregen, babregen-slm, the project with its branch and its upstream, the person,
+the package under study, the protocol record, the study directory, the plan, the model
+server, the model file with its hash, and the freeze tag. The four columns are "what",
+"value", "comes from", and "state". The state is `ok`, `missing`, `differs`, or `by the
+freeze`. A state that is not `ok` comes with one sentence that says where the value is put
+right.
 
 Below the table stands the block "Freeze the study", if the project has the templates of a
 study. In the example it is the one highlighted block of the page. Its control is the

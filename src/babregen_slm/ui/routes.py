@@ -33,8 +33,9 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
+from babregen.mutation import generate_mutants
 from babregen.review import coding
-from babregen.spec import SpecError
+from babregen.spec import SpecError, resolve_unit
 
 from babregen_slm.lmstudio import file_sha256
 from babregen_slm.lmstudio import model_files as _model_files
@@ -556,8 +557,34 @@ def _kind(st: state.StudyState) -> str:
 
 
 def _in_chain(st: state.StudyState, key: str) -> dict[str, int | str]:
-    """The inputs that tell a job that it is a step of a part."""
-    return {"part": st.part + 1, "step": key}
+    """The inputs that tell a job that it is a step of a part, and of which change of the
+    part Change."""
+    found: dict[str, int | str] = {"part": st.part + 1, "step": key}
+    if st.part == parts.CHANGE and st.change is not None and st.change.name:
+        found["change"] = st.change.name
+    return found
+
+
+def _place(index: int, key: str, change: str = "") -> str:
+    """Where the step `key` stands in the part `index`, to follow "Part 2 of 8": ``, step 3
+    of 4``, and nothing for a part of one step or a key that the part does not have.
+
+    The part Change takes its first steps once for each change and its last steps once,
+    for the report. A count over all its steps would stand still from change to change, so
+    the place names the change, `change` as ``2 of 3``, and counts inside it.
+    """
+    keys = parts.PARTS[index].keys
+    if key not in keys or len(keys) < 2:
+        return ""
+    at = keys.index(key)
+    if index != parts.CHANGE:
+        return f", step {at + 1} of {len(keys)}"
+    cut = keys.index("report")
+    if at >= cut:
+        return (
+            f", the report after the changes, step {at - cut + 1} of {len(keys) - cut}"
+        )
+    return (f", change {change}" if change else "") + f", step {at + 1} of {cut}"
 
 
 def _wait_for(app: App, job: Job) -> Job:
@@ -712,6 +739,10 @@ def _commit_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
     return chain.Step("commit", "commit the machine part", run)
 
 
+REPORT_COMMIT = "Commit the report"
+"""The title of the job of a part that commits the report of the study."""
+
+
 def _report_commit_step(app: App, st: state.StudyState) -> chain.Step:
     root, study = app.project.root, st.ui.study_dir
     # the files that differ from HEAD: a report that is written again leaves a chart that
@@ -721,7 +752,7 @@ def _report_commit_step(app: App, st: state.StudyState) -> chain.Step:
     digest = commit.plan_commit(root, made).digest
     key = st.step if st.part == parts.CHANGE else "commit"
     return _inprocess(
-        app, st, key, "commit", "Commit the report", {"study": study},
+        app, st, key, "commit", REPORT_COMMIT, {"study": study},
         lambda: commit.run_commit(root, made, digest),
     )  # fmt: skip
 
@@ -1003,16 +1034,22 @@ def _push_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
     )  # fmt: skip
 
 
+STOPPED_AT = "{part} stopped at: "
+"""How the sentence of a chain begins that stops because the next action is the person's."""
+
+
+def stopped_at(st: state.StudyState) -> str:
+    """The sentence of a chain that stops because the next action is the person's."""
+    return f"{STOPPED_AT.format(part=parts.PARTS[st.part].name)}{st.action.title}."
+
+
 def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
     """The next step of the chain of the part of `st`, or why the chain ends here: the
     next action is the person's, or the step cannot start. This is the one table of how a
     state of the guide is taken by the server."""
     kind = _kind(st)
     if not kind:
-        name = parts.PARTS[st.part].name
-        return chain.Halt(
-            f"{name} stopped at: {st.action.title}.", False, st.action.state
-        )
+        return chain.Halt(stopped_at(st), False, st.action.state)
     try:
         return {
             "push": _push_step,
@@ -1173,11 +1210,13 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
     that ends the chain after it. The caller read the chain once; a chain that ends meanwhile
     is no reason for an error."""
     part = parts.PARTS[running.part]
-    keys = part.keys
-    place = (
-        f", step {keys.index(running.key) + 1} of {len(keys)}: {running.title}"
-        if running.key in keys and len(keys) > 1
-        else f": {running.title}" if running.title else ""
+    change = (
+        f"{st.change.position} of {st.change.total}"
+        if st.change is not None and st.change.name
+        else ""
+    )
+    place = _place(running.part, running.key, change) + (
+        f": {running.title}" if running.title else ""
     )
     now = request.app.store.current()
     opened = (
@@ -1208,14 +1247,19 @@ def _progress(
 ) -> str:
     """The progress block of the part that runs: the runs of the plan with their verdicts
     for the parts Run and Reproduce, the steps of another part that has several, and
-    nothing for a part of one step."""
+    nothing for a part of one step or for the part Change, whose table is its progress.
+    """
     if st.part != running.part:
         return ""
     name = parts.PARTS[running.part].name
     title = running.title.split(": ", 1)[-1]
     if name not in ("Run", "Reproduce"):
         part = parts.PARTS[running.part]
-        if running.key not in part.keys or len(part.keys) < 2:
+        if (
+            running.key not in part.keys
+            or len(part.keys) < 2
+            or running.part == parts.CHANGE
+        ):
             return ""
         before = part.keys[: part.keys.index(running.key)]
         steps_done = [progress.Item(part.title_of(key), "done") for key in before]
@@ -1277,7 +1321,13 @@ def _ended_html(app: App, st: state.StudyState) -> str:
     said = ""
     if ended.sentence and ended.part == st.part:
         style = "error" if ended.failed else "note"
-        said = f'<p class="{style}">{html.esc(ended.sentence)}</p>'
+        sentence = ended.sentence
+        began = STOPPED_AT.format(part=parts.PARTS[st.part].name)
+        if not ended.failed and sentence.startswith(began):
+            # the stop at an action of the person: the action is named as it is now, with
+            # the stage of a gate that has moved on since the chain stopped
+            sentence = stopped_at(st)
+        said = f'<p class="{style}">{html.esc(sentence)}</p>'
         if ended.at == "commit":
             said += (
                 f"<p>{html.link('/study/commit', 'Open the page of the commit')}</p>"
@@ -1517,6 +1567,30 @@ def report_page(request: Request) -> Response:
     )
 
 
+def _report_open(study: str) -> str:
+    """The link that opens the HTML report of `study` in a tab of its own, with the name of
+    the file."""
+    return (
+        f"{html.link(REPORT_PAGE, 'Open the report in the browser', new_tab=True)} "
+        f"(<code>{html.esc(study)}/REPORT.html</code>, in a tab of its own)"
+    )
+
+
+def _report_line(app: App, study: str) -> str:
+    """One line that leads to the report of the study, for the page Study and for the page
+    of a job that wrote or committed the report; ``""`` until `report_page` serves the
+    file, which is when it is committed and unchanged."""
+    rel = f"{study}/REPORT.html"
+    if not study or not below_project(rel) or not (app.project.root / rel).is_file():
+        return ""
+    try:
+        if file_states(app, [rel])[rel] != "clean":
+            return ""
+    except ConfigurationError:
+        return ""
+    return f'<p class="note">The report of the study is committed. {_report_open(study)}.</p>'
+
+
 FINISHED_REFUSAL = (
     "The study is finished: its report is written and committed, and no part is left to "
     "press. Nothing was written."
@@ -1546,12 +1620,7 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
         )
     links = "".join(f"<li>{link}</li>" for link in opened)
     page = (root / study / "REPORT.html").is_file()
-    main = (
-        f"<p>{html.link(REPORT_PAGE, 'Open the report in the browser', new_tab=True)} "
-        f"(<code>{html.esc(study)}/REPORT.html</code>, in a tab of its own).</p>"
-        if page
-        else ""
-    )
+    main = f"<p>{_report_open(study)}.</p>" if page else ""
     way = "These open in the editor:" if page else "It opens in the editor:"
     branch = st.words.get("branch", "the branch")
     quiet = (
@@ -1609,7 +1678,7 @@ def post_stop(request: Request) -> Response:
             "the interface.</p>",
         )
     threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)).start()
-    return render(request, "Stopped", f"<p>{html.esc(STOPPED)}</p>")
+    return render(request, "Stopped", f"<p>{html.esc(STOPPED)}</p>", bare=True)
 
 
 def lead_html(request: Request, st: state.StudyState) -> str:
@@ -1700,6 +1769,8 @@ def study_page(request: Request) -> Response:
         f"{html.esc(ui.protocol)}.</p>"
         + freeze_pages.approval_notice(app.project.root)
         + _parts_html(st)
+        # the finished study names its report in its own block
+        + ("" if st.finished else _report_line(app, ui.study_dir))
         + lead
         + "<details><summary>Details</summary>"
         + single
@@ -1715,14 +1786,34 @@ def study_page(request: Request) -> Response:
     return render(request, "Study", body, refresh=refresh)
 
 
-def _next_of_study(request: Request) -> str:
-    """The block of the next action of the study, for the page of a result: the parts
-    and the one control of the study, which is never a step that a running chain takes.
-    """
+def _study_now(app: App, st: state.StudyState) -> str:
+    """What the study does now, in the words of the heading of the page Study: the part
+    that runs with its step, that the study is finished, the part whose press is next,
+    or the action that is next."""
+    if (running := app.chain) is not None:
+        name = parts.PARTS[running.part].name
+        return f"Running: {name}" + (f", {running.title}" if running.title else "")
+    if st.finished:
+        return "Done: the study is finished"
+    # the press of the study is the part, so the words name the part, not the step
+    if st.part >= 0:
+        return f"Next: {parts.PARTS[st.part].name}"
+    return f"{st.action.lead}: {st.action.title}"
+
+
+def _study_line(request: Request, job: Job, go: bool = False) -> str:
+    """The one line of a job page about the study: which step of which part the job was,
+    what the study does now, and the link back, which with `go` is the highlighted
+    control of the page. The page of a job holds no control of the study: the page Study
+    has the one press and the one stop."""
     st = state.of_request(request)
-    if st is None:
-        return ""
-    return _parts_html(st) + lead_html(request, st)
+    now = f" The study now: {html.esc(_study_now(request.app, st))}." if st else ""
+    said = f"{_in_part_html(job, st)}{now}".strip()
+    back = str(html.link("/study", "Back to the study"))
+    if go:
+        back = back.replace("<a ", '<a class="go" ', 1)
+        return f'<p class="note">{said}</p><p>{back}</p>'
+    return f'<p class="note">{said} {back}.</p>'
 
 
 def _back_to_study(request: Request, job: Job) -> dict | None:
@@ -1745,12 +1836,10 @@ def _back_to_study(request: Request, job: Job) -> dict | None:
     st = state.of_request(request)
     if st is None:
         return None
-    # the press of the study is the part, so the link names the part, not the step
-    if st.part >= 0 and not st.finished:
-        said = f"Next: {parts.PARTS[st.part].name}"
-    else:
-        said = f"{st.action.lead}: {st.action.title}"
-    return {"text": f"Back to the study. {said}", "href": "/study"}
+    return {
+        "text": f"Back to the study. {_study_now(request.app, st)}",
+        "href": "/study",
+    }
 
 
 REVIEW_JOBS = ("review-intake", "review-commit", "review-submit")
@@ -2415,7 +2504,7 @@ def _publish_option(request: Request, job: Job) -> str:
     """The quiet block "Optional: publish the branch" of the result of a freeze or of a
     rating that committed on a branch without an upstream, and again on the page of a push
     of such a commit that failed; ``""`` where there is nothing to offer. It is never a
-    lead: the lead of the page is the next action of the study. The page of a commit button
+    lead: the highlighted control of the page is the link back to the study. The page of a commit button
     has its push block in the section "Push" and needs none."""
     if job.kind == "push" and job.exit_class == "failed":
         origin = request.app.store.get(str(job.inputs.get("job", "")))
@@ -2525,6 +2614,24 @@ def _log_may_show(request: Request, job: Job) -> bool:
     return (request.app.project.root / where / "answers-final.toml").is_file()
 
 
+def _mutants_planned(root: Path, job: Job) -> int | None:
+    """How many mutants the mutation analysis of `job` plants: the mutants of the module
+    of its unit as the file is now, at most the limit of the job. ``None`` if the records,
+    the unit or the module cannot be read; the page then gives the count without a total.
+    """
+    spec = load(root).spec
+    try:
+        if spec is None:
+            return None
+        unit = resolve_unit(spec, str(job.inputs.get("unit", "")))
+        source = (root / unit.path).read_text(encoding="utf-8")
+        planned = len(generate_mutants(source))
+        limit = int(str(job.inputs.get("max") or planned))
+    except (SpecError, OSError, ValueError, SyntaxError):
+        return None
+    return min(planned, limit)
+
+
 def _process_section(request: Request, job: Job) -> str:
     """The command line, the progress, the end of the log and the cancel button of a long job."""
     if not job.argv:
@@ -2562,7 +2669,11 @@ def _process_section(request: Request, job: Job) -> str:
             for x in runner.tail(job.id, 100000, 1 << 20).splitlines()
             if re.match(r"M[0-9]+ ", x)
         )
-        blocks.append(f"<p>{html.counted(done, 'mutant')} done.</p>")
+        total = _mutants_planned(request.app.project.root, job)
+        if total is not None and total >= done:
+            blocks.append(f"<p>{done} of {html.counted(total, 'mutant')} done.</p>")
+        else:
+            blocks.append(f"<p>{html.counted(done, 'mutant')} done.</p>")
     shown = runner.tail(job.id, reveal=job.kind in HIDDEN_LOG_KINDS)
     blocks.append(f'<h2>Log</h2><pre class="log">{html.esc(shown)}</pre>')
     if job.running:
@@ -2623,24 +2734,26 @@ def _lower(text: object) -> str:
     return said[:1].lower() + said[1:]
 
 
-def _in_part_html(job: Job) -> str:
-    """The line of a job that a part took: which part and step it is, and the way back to
-    the page Study, where the part goes on by itself."""
+def _in_part_html(job: Job, st: state.StudyState | None) -> str:
+    """The words of a job that a part took: which part and which step it is; ``""`` for a
+    job that no part took. A step of a change names the change and its place in the plan
+    of `st`."""
     n = job.inputs.get("part")
     if not isinstance(n, int) or not 1 <= n <= len(parts.PARTS):
         return ""
     part = parts.PARTS[n - 1]
-    keys = part.keys
-    step = job.inputs.get("step")
-    place = (
-        f", step {keys.index(step) + 1} of {len(keys)}: {part.title_of(step)}"
-        if step in keys
+    step = str(job.inputs.get("step", ""))
+    name = job.inputs.get("change")
+    planned = [c.name for c in st.ui.plan.changes] if st and st.ui.plan else []
+    change = (
+        f"{name} ({planned.index(name) + 1} of {len(planned)})"
+        if name in planned
         else ""
     )
-    return (
-        f'<p class="note">Part {n} of {len(parts.PARTS)}: {html.esc(part.name)}'
-        f"{html.esc(place)}. {html.link('/study', 'Back to the study')}: the part goes "
-        "on there by itself.</p>"
+    title = f": {part.title_of(step)}" if part.title_of(step) else ""
+    return html.esc(
+        f"Part {n} of {len(parts.PARTS)}: {part.name}"
+        f"{_place(n - 1, step, change)}{title}."
     )
 
 
@@ -2667,29 +2780,28 @@ def job_page(request: Request) -> Response:
         + "".join(f"<dt>{html.esc(k)}</dt><dd>{html.cell(v)}</dd>" for k, v in facts)
         + "</dl>"
     ]
-    inside = _in_part_html(job)
-    if inside:
-        blocks.append(inside)
     back = None if job.running else _back_to_study(request, job)
     push = "" if job.running or not back else _push_lead(request, job)
     if not push and job.kind == "push" and job.exit_class == "failed":
         push = _push_again(request, job)
     lead = "" if job.running else _result_lead(app.store.result(job.id))
     approval = freeze_pages.approval_lead(request, job)
+    if job.inputs.get("phase") != "preview" and ("part" in job.inputs or back):
+        # a preview has one control, its Start button: a link back above it led in a loop.
+        # The link back is the highlighted control of a result that has none of its own:
+        # no push that waits, no approval, no page of a gate to open.
+        own = bool(push or approval or lead)
+        blocks.append(_study_line(request, job, go=bool(back) and not own))
+    if not job.running and (job.kind == "report" or job.title == REPORT_COMMIT):
+        st = state.of_request(request)
+        blocks.append(_report_line(app, st.ui.study_dir if st else ""))
     if push:
-        # a push that waits for an upstream comes before the next action of the study, and
-        # its button is the one highlighted control of the page
+        # a push that waits for an upstream is the one highlighted control of the page
         blocks.append(push)
     elif approval:
         # the approval of the agents is typed on the terminal: it is the lead, and it has
         # no control
         blocks.append(approval)
-    elif back and not lead and job.inputs.get("phase") != "preview":
-        # a preview has one control, its Start button: a link back above it led in a loop;
-        # a result with a way of its own (the link back to a review page whose answers were
-        # refused) is the one highlighted control instead. Otherwise the lead is the next
-        # action of the study, the same block as on the page Study.
-        blocks.append(_next_of_study(request))
     if not job.running:
         blocks.append(_publish_option(request, job))
     if job.kind == "push" and not job.running:
@@ -2767,7 +2879,7 @@ def job_page(request: Request) -> Response:
             for i in after
         )
         blocks.append(f"<h2>Next</h2><ul>{links}</ul>")
-    # the page of an ended run reloads while the chain is on: its block names the run
+    # the page of an ended job reloads while the chain is on: its line names the step
     # that runs now
     reloads = 3 if job.running else 5 if app.chain is not None and back else 0
     return render(request, job.title, "".join(blocks), refresh=reloads)

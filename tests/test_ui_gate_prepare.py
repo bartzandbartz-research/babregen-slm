@@ -227,7 +227,7 @@ def test_the_press_seals_the_gate_and_no_page_shows_a_verdict_a_reason_or_the_lo
     # the job page shows the counts that babregen printed, and the next action
     assert "started: 2 survivors from 1 mutation files" in job
     assert "proposer first: log in" in job and "sealed: 2 survivors" in job
-    assert re.search(r"<h2>(Next|Continue): Gate</h2>", job)  # the part leads on
+    assert "The study now: Next: Gate." in text_of(job)  # the part leads on
     assert "<h2>Next: the gate: commit seal.toml</h2>" not in job
     seen = [body for _, body in web.seen] + list(after.values())
     for body in seen:
@@ -372,13 +372,12 @@ def test_a_failed_preparation_is_offered_again_with_the_message_of_babregen(
     assert (study / GATE / "gate.toml").is_file() and not (
         study / GATE / "seal.toml"
     ).exists()
-    # the study offers the press again, and the job page too
+    # the study offers the press again, and the job page leads back to it
     study_page = web.get("/study").body
     assert "<h2>Next: prepare the gate again</h2>" in lead(study_page)
     assert "a step whose file exists is not repeated" in text_of(lead(study_page))
-    assert re.search(
-        r"<h2>(Next|Continue): Gate</h2>", job
-    )  # the job page leads to the part, not to a step
+    # the job page names the part, not a step of it
+    assert "The study now: Next: Gate." in text_of(job)
     # a proposer that works takes the gate on at the first proposal, without a second start
     (study / SCRIPT).write_text(PROPOSER, encoding="utf-8")
     git(study, "add", "-A")

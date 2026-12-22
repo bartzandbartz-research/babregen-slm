@@ -80,3 +80,8 @@ note = ""
 ref = "tests/test_ui_fifth_look.py"
 kind = "test"
 note = "the fifth look at a whole scratch study: the wording of the parts and of the stop of the runs, the sealed count of a commit"
+
+[[consumers]]
+ref = "tests/test_ui_study_finished.py"
+kind = "test"
+note = "the line of a chain that stopped at an action of the person"

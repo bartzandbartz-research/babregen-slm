@@ -616,7 +616,10 @@ def test_the_text_that_a_person_types_is_never_a_command_a_path_or_an_argument(
 def test_the_page_never_shows_a_path_of_the_disk(web, fake, sub):
     fake(files={"n.txt": "n\n"})
     turn(web)
-    page = unescape(web.get("/coach").body)
+    # a file of the project that the page names is a link to the editor; the test is about
+    # what the page says
+    page = re.sub(r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", web.get("/coach").body)
+    page = unescape(page)
     assert str(web.server.app.project.state_dir) not in page and str(sub) not in page
 
 

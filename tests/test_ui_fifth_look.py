@@ -172,8 +172,11 @@ def test_the_continued_gate_says_which_page_it_builds_and_not_the_whole_part(tmp
         address = ready(web, flow)
         job = wait_job(web, submit(web, flow, address, "blind", flow.export("blind")))
         said = lead_of(web.get("/study").body)
-        after = lead_of(web.get(f"/jobs/{job.id}").body)
-    assert "Continue: Gate" in said and said == after
+        after = web.get(f"/jobs/{job.id}").body
+    assert "Continue: Gate" in said
+    # the page of the job names the part and leaves its press to the page Study
+    assert "The study now: Next: Gate." in text(after)
+    assert '<div class="lead' not in after and "builds the page" not in text(after)
     assert re.search(r"Gate: builds the page of stage 2 of [23]\.", said), said
     assert "commits the seal" not in said and "prepares the gate" not in said
 

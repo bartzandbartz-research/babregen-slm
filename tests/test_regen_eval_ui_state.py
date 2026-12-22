@@ -77,4 +77,6 @@ def test_a_job_page_inside_a_chain_never_offers_a_step_of_the_chain(study):
         assert "/study/part" not in page
         wait_chain(web)
         ended = web.get(f"/jobs/{job.id}").body
-        assert "Next: Run" in text_of(ended) and "/study/part" in ended
+        # the page of a job says what the study does now and holds no press of a part
+        assert "The study now: Next: Run." in text_of(ended)
+        assert "/study/part" not in ended and '<div class="lead' not in ended

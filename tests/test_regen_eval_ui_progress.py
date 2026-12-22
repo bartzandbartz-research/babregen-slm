@@ -3,6 +3,8 @@
 
 """The progress block of a running part (`babregen_slm.ui.progress`)."""
 
+import re
+
 import pytest
 
 from babregen_slm.ui.progress import Item, duration, items_of, progress_html
@@ -87,3 +89,21 @@ def test_the_name_of_a_finished_run_opens_the_module_that_the_run_ended_with(tmp
     link = f'<a href="vscode://file{(run / "a-2.py").resolve().as_posix()}">a-seed1-try1</a>'
     assert link in page
     assert "<td>a-seed2-try1</td>" in page
+
+
+def test_the_newest_finished_items_are_listed_and_the_ones_before_them_are_folded():
+    """A table of all finished runs pushed "Stop after this step" far down the page
+    (study of 2026-12-22)."""
+    from babregen_slm.ui.progress import SHOWN
+
+    items = [Item(f"a-seed{n}-try1", "accepted", seconds=1.0) for n in range(1, 8)]
+    page = progress_html(items, 9, "a, seed 8")
+    assert "<details open" not in page  # a reload of the page opens nothing by itself
+    shown, folded = page.split("<details>", 1)
+    listed = re.findall(r"a-seed(\d)-try1</td>", shown.split("<table>", 1)[1])
+    assert listed == ["7", "6", "5"] and len(listed) == SHOWN
+    assert "<summary>The 4 finished before them</summary>" in folded
+    assert re.findall(r"a-seed(\d)-try1</td>", folded) == ["4", "3", "2", "1"]
+    # as many as are listed openly, or fewer, need no fold
+    few = progress_html(items[:SHOWN], 9, "a, seed 4")
+    assert "<details" not in few and few.count("<tr><td>") == SHOWN

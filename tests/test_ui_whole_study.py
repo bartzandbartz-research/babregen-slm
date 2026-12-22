@@ -632,8 +632,10 @@ def test_after_a_commit_the_push_is_the_one_next_action(study, tmp_path):
         and "Next: prepare" not in page.split("<h2>Inputs")[0]
     )
     assert sent.exit_class == "ok"
-    # the result of the push shows the next action of the study
-    assert 'class="lead"' in pushed and "Back to the study. Next: Gate" in pushed
+    # the result of the push names the next part and leads back to the study
+    assert "The study now: Next: Gate." in text_of(pushed)
+    assert '<a class="go" href="/study">' in pushed
+    assert "Back to the study. Next: Gate" in pushed
     # with the commit on the upstream, the page of the commit leads on with the study
     assert "<h2>Next: push this commit</h2>" not in later
     assert "holds every commit" in later

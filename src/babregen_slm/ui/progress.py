@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """The progress of a part that runs: one segment for each item, the time so far and the time
-that is left, and the items that are finished.
+that is left, and the items that are finished, the newest few openly and the rest folded.
 
 The block is built from what the study directory holds, so a reload of the page shows it
 again without a memory of the server. A mark is told by its sign and not by its colour: a
@@ -20,7 +20,11 @@ from pathlib import Path
 
 from babregen_slm.ui.html import editor_link, esc
 
-__all__ = ["Item", "duration", "items_of", "progress_html"]
+__all__ = ["SHOWN", "Item", "duration", "items_of", "progress_html"]
+
+SHOWN = 3
+"""How many finished items the block lists openly, the newest; the ones before them are
+folded, so that what follows the block stays near the top of the page."""
 
 _SIGNS = {"accepted": "&#10003;", "rejected": "&#10005;", "done": "&middot;"}
 
@@ -130,7 +134,8 @@ def progress_html(
         what: The word for one item.
 
     Returns:
-        str: HTML. The name of a finished run opens its module in the editor. The time
+        str: HTML. The newest `SHOWN` finished items are listed, the ones before them are
+            folded. The name of a finished run opens its module in the editor. The time
             that is left is the mean time of the finished items that record one, times the
             items that are not finished, less the time of the running item.
 
@@ -177,18 +182,22 @@ def progress_html(
         legend.append('<span><span class="seg now">n</span> running</span>')
     if total > done + (1 if running else 0):
         legend.append('<span><span class="seg"></span> waiting</span>')
-    rows = "".join(
+    rows = [
         f"<tr><td>{n}</td><td>{_named(i)}</td><td>{esc(i.said or i.result)}</td>"
         f"<td>{duration(i.seconds) if i.seconds is not None else '-'}</td></tr>"
         for n, i in reversed(list(enumerate(items, start=1)))
-    )
+    ]
+    head = f"<tr><th>no.</th><th>{esc(what)}</th><th>result</th><th>time</th></tr>"
     table = (
-        "<details open><summary>Finished, the newest first</summary>"
-        f"<table><tr><th>no.</th><th>{esc(what)}</th><th>result</th><th>time</th></tr>"
-        f"{rows}</table></details>"
+        f"<p>Finished, the newest first:</p><table>{head}{''.join(rows[:SHOWN])}</table>"
         if rows
         else ""
     )
+    if len(rows) > SHOWN:
+        table += (
+            f"<details><summary>The {len(rows) - SHOWN} finished before them</summary>"
+            f"<table>{head}{''.join(rows[SHOWN:])}</table></details>"
+        )
     return (
         f'<p>{" &middot; ".join(words)}</p>'
         f'<p class="progress" role="img" aria-label="{done} of {total} finished">'

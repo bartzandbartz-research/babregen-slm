@@ -527,14 +527,17 @@ def pushed_refs(bare: Path) -> set[str]:
 def test_with_an_upstream_the_result_offers_the_push_of_branch_and_tag(
     project, upstream
 ):
-    """The push is optional: the lead of the result is the next action of the study, the
-    same as on the page Study, and the push is a quiet block below it."""
+    """The push is optional: the one highlighted control of the result is the link back to
+    the study, whose page has the press of the next part, and the push is a quiet block
+    below it."""
     branch = branch_of(project)
     git(project, "push", "-q", "-u", "origin", branch)
     with browsing(project) as web:
         done = job_of(web, press(web))
         label = f"Push the branch and the tag {TAG} to origin"
-        assert highlighted(done) == highlighted(web.get("/study").body) != []
+        assert highlighted(done) == ["/study"]
+        assert highlighted(web.get("/study").body) == ["button Prepare"]
+        assert "The study now: Next: Prepare." in text(done)
         assert label not in " ".join(highlighted(done))
         assert "Next: push the branch and the tag" not in text(done)
         quiet = optional(done)
@@ -557,7 +560,9 @@ def test_without_an_upstream_the_first_push_publishes_the_tag_too(project, upstr
     with browsing(project) as web:
         done = job_of(web, press(web))
         label = f"Push the branch and the tag {TAG} to origin"
-        assert highlighted(done) == highlighted(web.get("/study").body) != []
+        assert highlighted(done) == ["/study"]
+        assert highlighted(web.get("/study").body) == ["button Prepare"]
+        assert "The study now: Next: Prepare." in text(done)
         assert label not in " ".join(highlighted(done))
         quiet = optional(done)
         assert "Optional: publish the branch" in text(quiet)

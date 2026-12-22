@@ -150,9 +150,10 @@ decisions = ["interface-from-babregen"]
 id = "UIFRZ-6"
 scope = "publish"
 invariant = """
-The result of a freeze offers the push of the branch and the tag to the remote as an optional block below
-its lead, with a button that is not highlighted. The lead of the page is the next action of the study, or
-the approval of the agents on the terminal while one waits. The push is two git commands with argument
+The result of a freeze offers the push of the branch and the tag to the remote as an optional block, with a
+button that is not highlighted. The one highlighted control of the page is the link back to the study, below
+a line that says what the study does next, or the lead is the approval of the agents on the terminal while
+one waits. The push is two git commands with argument
 lists, never forced. A branch without an upstream is published first, as the first push does, and then the
 tag is pushed. The block says that nothing waits for the push. Without a remote nothing is offered."""
 reason = """

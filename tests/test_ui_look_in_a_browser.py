@@ -645,7 +645,7 @@ def test_before_the_freeze_the_row_of_the_record_names_the_record_that_the_freez
         assert after[1] == fp.RECORD and after[3].startswith("ok")
 
 
-def test_the_result_of_the_freeze_shows_the_parts_and_names_the_next_part(
+def test_the_result_of_the_freeze_names_the_next_part_and_leads_back(
     git_repo,
 ):
     fp.add_templates(git_repo)
@@ -653,12 +653,16 @@ def test_the_result_of_the_freeze_shows_the_parts_and_names_the_next_part(
     with fp.browsing(git_repo) as web:
         done = fp.job_of(web, fp.press(web))
     main = fp.main_of(done)
-    assert '<ol class="steps parts">' in main and '<ol class="steps">' not in main
+    # the parts and the press are on the page Study: the result says what is next
+    assert '<ol class="steps parts">' not in main and '<ol class="steps">' not in main
+    assert "The study now: Next: Prepare." in fp.text(main)
     assert "Back to the study. Next: Prepare" in fp.text(main)
-    assert highlighted(done) == 1
+    assert highlighted(done) == 1 and '<a class="go" href="/study">' in main
 
 
-def test_the_result_of_a_setup_file_shows_the_parts(sub, monkeypatch):
+def test_the_result_of_a_setup_file_names_the_next_part_and_leads_back(
+    sub, monkeypatch
+):
     study(sub)
     monkeypatch.setattr(routes, "setup_test_command", command_of(GOOD))
     with running(sub) as server:
@@ -667,10 +671,10 @@ def test_the_result_of_a_setup_file_shows_the_parts(sub, monkeypatch):
         job = wait_for(web, web.post("/study/setup", {"name": "pytest.log"}))
         body = web.get(f"/jobs/{job.id}").body
     main = body.split("</main>")[0]
-    assert '<ol class="steps parts">' in main and '<ol class="steps">' not in main
-    assert '<li class="here" aria-current="step">Calibrate' in main
+    assert '<ol class="steps parts">' not in main and '<ol class="steps">' not in main
+    assert "The study now: Next: Calibrate." in text_of(main)
     assert "Back to the study. Next: Calibrate" in text_of(main)
-    assert highlighted(body) == 1
+    assert highlighted(body) == 1 and '<a class="go" href="/study">' in main
 
 
 def test_a_finished_part_is_named_and_a_part_that_stopped_names_its_step(

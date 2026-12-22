@@ -90,8 +90,9 @@ def test_the_launch_lands_on_the_setup_page_whether_or_not_a_study_is_named(sub)
 
 def test_the_parts_stand_above_the_action_and_on_the_page_of_a_result(sub):
     """The stages stood in a table below the block, and nothing on the page of a job said
-    how far the study was. The line is the eight parts, on the study page and on the page
-    of a result alike; the ten stages are the table of the details."""
+    how far the study was. The line is the eight parts on the study page; the page of a
+    result names the part that is next in one line; the ten stages are the table of the
+    details."""
     from study_walk import press_the_block, wait_job
 
     named(sub)
@@ -102,14 +103,16 @@ def test_the_parts_stand_above_the_action_and_on_the_page_of_a_result(sub):
         first = web.get("/study").body
         done = wait_job(web, press_the_block(web, first))
         result = web.get(f"/jobs/{done.id}").body
+        after = web.get("/study").body
+    strip = first.split('<ol class="steps parts">')[-1].split("</ol>")[0]
+    assert '<li class="here" aria-current="step">Calibrate' in strip
+    assert strip.count("<li") == 8 and "Report" in strip
+    assert "Change: not needed" in strip
+    assert "The study now: Next: Calibrate." in text_of(result)
     for body in (first, result):
-        strip = body.split('<ol class="steps parts">')[-1].split("</ol>")[0]
-        assert '<li class="here" aria-current="step">Calibrate' in strip
-        assert strip.count("<li") == 8 and "Report" in strip
-        assert "Change: not needed" in strip
         assert '<ol class="steps">' not in body  # the ten stages are no second line
     assert first.index('<ol class="steps parts">') < first.index("<details>")
-    assert "1 of 2" in result.split('<ol class="steps parts">')[-1].split("</ol>")[0]
+    assert "1 of 2" in after.split('<ol class="steps parts">')[-1].split("</ol>")[0]
 
 
 def test_the_results_of_the_study_fold_away_below_the_action(sub):
@@ -165,11 +168,11 @@ def test_one_press_of_the_block_starts_the_step_and_its_result_leads_on(sub):
         done = wait_job(web, press_the_block(web, web.get("/study").body))
         result = web.get(f"/jobs/{done.id}").body
     assert done.kind == "score" and done.exit_class in ("ok", "result"), done.summary
-    # the job page leads back to the part, never to a step of it
-    said = lead(result)
-    assert said.startswith("Continue: Calibrate")
-    assert "Score the control" not in said
-    assert result.index('<div class="lead') < result.index("<h2>Inputs</h2>")
+    # the job page leads back to the study and names the part, never a step of it
+    top = result.split("<h2>Inputs</h2>", 1)[0].split("<main>", 1)[1]
+    assert "The study now: Next: Calibrate." in text_of(top)
+    assert '<a class="go" href="/study">Back to the study</a>' in top
+    assert "Next: score the control" not in text_of(top) and "<form" not in top
     again = lead(web_get(sub, "/study"))
     assert again.startswith("Next: score the control calc-negative (2 of 2)")
 
@@ -263,11 +266,13 @@ def test_the_result_of_a_step_of_the_study_leads_back_at_its_top(sub):
         job = job_id(web.post("/step/check", {}))
         finish(web, job)
         body = web.get(f"/jobs/{job}").body
-    top = body.split("<h2>Inputs</h2>", 1)[0]
-    assert lead(top).startswith("Next: Calibrate")
-    assert ">Calibrate</button>" in top
+    top = body.split("<h2>Inputs</h2>", 1)[0].split("<main>", 1)[1]
+    assert "The study now: Next: Calibrate." in text_of(top)
+    assert '<a class="go" href="/study">Back to the study</a>' in top
+    assert ">Calibrate</button>" not in top  # the press is on the page Study
     assert "Score the control" not in top
-    assert body.count('href="/study"') == 2  # the bar and the list "Next"
+    # the bar, the link at the top and the list "Next"
+    assert body.count('href="/study"') == 3
 
 
 def test_a_result_page_outside_a_study_links_the_page_study_that_says_so(sub):
@@ -493,9 +498,9 @@ def test_the_result_of_a_setup_file_holds_the_next_action_of_the_study(
         saved = web.post("/study/setup", {"name": "pytest.log"})
         body = web.get(saved.headers["location"]).body
     main = body.split("</main>")[0]
-    assert '<ol class="steps parts">' in main and '<div class="lead' in main
-    assert "Next: Calibrate" in text_of(main)
-    # one link back to the study, the one that names the next part
+    assert '<ol class="steps parts">' not in main and '<div class="lead' not in main
+    assert "The study now: Next: Calibrate." in text_of(main)
+    # one link back to the study in the list "Next", the one that names the next part
     assert main.split("<h2>Next</h2>")[1].count('href="/study"') == 1
     assert "Back to the study. Next: Calibrate" in text_of(main)
 

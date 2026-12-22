@@ -224,6 +224,37 @@ def test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person(mocked
     assert refused.status == 403
 
 
+def test_the_form_of_a_deviation_lists_the_clauses_of_the_protocol_record(mocked, sub):
+    """The field of the clause was a small number field that looked like an empty list
+    (study of 2026-12-22)."""
+    from babregen import studyplan
+
+    (sub / "regen/runs/study").mkdir(parents=True)
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
+    # the protocol record of the sample project does not exist: a field for the number
+    form = mocked.get("/coach").body.split("Write down a deviation</h2>", 1)[1]
+    assert '<input type="number" name="clause"' in form
+    assert 'placeholder="number"' in form and "<select" not in form
+    record = sub / "regen/decisions/why-add.toml"
+    record.write_text(
+        record.read_text().replace(
+            'decision = "provide add"',
+            'decision = "A study. (1) Freeze: the tag. (2) Gate: blind, see (1)."',
+        )
+    )
+    studyplan.write_ui(sub, studyplan.UiConfig(protocol="why-add", study="study"))
+    form = mocked.get("/coach").body.split("Write down a deviation</h2>", 1)[1]
+    field = form.split('<select name="clause" required>', 1)[1].split("</select>")[0]
+    options = re.findall(r'<option value="([^"]*)"( selected)?>([^<]*)</option>', field)
+    # the first entry says what to choose, and no clause is chosen for the person
+    assert options == [
+        ("", "", coach_pages.CHOOSE_CLAUSE),
+        ("1", "", "(1) Freeze"),
+        ("2", "", "(2) Gate"),
+    ]
+    assert 'type="number"' not in form
+
+
 # -- the panel of the coach on every page
 
 
@@ -263,6 +294,66 @@ def test_explain_this_step_answers_in_the_panel_of_the_same_page(mocked):
     assert "Mock Local SLM" in panel and "Answered by the model" in panel
     (job,) = [j for j in jobs_of(mocked.server) if j.kind == "coach"]
     assert job.exit_class == "ok"
+
+
+def test_an_answer_of_the_panel_is_shown_only_at_the_action_that_it_was_asked_at(
+    mocked, sub
+):
+    """The panel explained the first change while the third ran and after the study was
+    finished (study of 2026-12-22)."""
+    from babregen import studyplan
+
+    mocked.post("/coach/explain", {"page": "/"})
+    assert "Mock Local SLM" in answered(mocked, "/")
+    (job,) = [j for j in jobs_of(mocked.server) if j.kind == "coach"]
+    asked_at = "Next: name the study directory on the setup page"
+    assert job.inputs["at"] == asked_at
+    # the study moves on: the next action is another one
+    (sub / "regen/runs/study").mkdir(parents=True)
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
+    for page in ("/", "/study", "/jobs"):
+        panel = panel_of(mocked.get(page).body)
+        assert "Mock Local SLM" not in panel and coach_pages.EXPLAIN not in panel, page
+        assert f"asked at an earlier action of the study ({asked_at})" in panel
+        assert f'<a href="/jobs/{job.id}">The page of this answer</a>' in panel
+    # the page of the answer still holds it
+    assert "Mock Local SLM" in mocked.get(f"/jobs/{job.id}").body
+    # a new question at the action of now is answered in the panel again
+    mocked.post("/coach/explain", {"page": "/study"})
+    assert "Mock Local SLM" in answered(mocked, "/study")
+
+
+def test_explain_this_step_searches_with_the_words_of_the_next_action(
+    mocked, monkeypatch
+):
+    """Asked at the report, the coach said that its excerpts were about the coach: the
+    fixed question found the pages that quote it (study of 2026-12-22)."""
+    from babregen_slm.coach import Situation, compose
+
+    asked = []
+
+    class Recorder:
+        def ask(self, question, situation, *, of_step=False):
+            asked.append((question, of_step))
+            return SimpleNamespace(content="said", model="m", source="model")
+
+    monkeypatch.setattr(coach_pages, "coach_of", lambda project, mock=False: Recorder())
+    mocked.post("/coach/explain", {"page": "/"})
+    answered(mocked, "/")
+    mocked.post("/coach/ask", {"question": "what is a unit?", "page": "/"})
+    answered(mocked, "/")
+    assert asked == [(coach_pages.EXPLAIN, True), ("what is a unit?", False)]
+    # the excerpts of the fixed question are those of the step, at the report and at a change
+    report = Situation(
+        title="write the report", command="babregen report regen/runs/study --html"
+    )
+    change = Situation(title="make the change 1-outside from its patch (1 of 3)")
+    for now, word in ((report, "report"), (change, "change")):
+        _, by_question = compose(coach_pages.EXPLAIN, now)
+        _, by_step = compose(coach_pages.EXPLAIN, now, of_step=True)
+        assert by_question[0].label.startswith("babregen-slm docs/coach.qmd")
+        assert word in by_step[0].label.lower(), by_step[0].label
+        assert not any("docs/coach.qmd" in chunk.label for chunk in by_step)
 
 
 def test_a_question_of_the_panel_does_not_hold_the_page_or_the_project(
@@ -363,10 +454,12 @@ def test_the_page_of_the_coach_shows_what_the_model_is_told_with_its_excerpts(mo
     from babregen_slm.coach import SYSTEM_PROMPT, compose
 
     body = mocked.get("/coach").body
+    # a file of the project that an excerpt names is a link to the editor; here it is text
+    body = re.sub(r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", body)
     assert "What the model is told" in body
     assert escape(SYSTEM_PROMPT) in body  # the rules, as the model gets them
     now = coach_pages.situation(mocked.server.app)
-    prompt, excerpts = compose(coach_pages.EXPLAIN, now)
+    prompt, excerpts = compose(coach_pages.EXPLAIN, now, of_step=True)
     assert excerpts
     assert escape(prompt) in body  # the whole prompt, excerpts included
     assert "[Excerpt 1] " in body and "Sources of the excerpts" in body

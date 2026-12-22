@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import time
+from types import SimpleNamespace
 
 import pytest
 from conftest import git
@@ -167,10 +168,177 @@ def test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface(
         busy = web.post("/stop", {"token": token[1]})
         server.app.chain = None
         assert "A step runs" in busy.body and not sent
+        assert '<nav class="nav">' in busy.body  # the server still answers
         reply = web.post("/stop", {"token": token[1]})
         assert reply.status == 200 and routes.STOPPED in text_of(reply.body)
+        # nothing answers after this page: no coach, no link of the bar, no counter
+        assert '<aside id="coach"' not in reply.body and "<nav" not in reply.body
+        assert "<form" not in reply.body and "not committed" not in reply.body
         for _ in range(100):
             if sent:
                 break
             time.sleep(0.05)
     assert sent == [routes.signal.SIGTERM]
+
+
+def test_the_page_of_a_job_holds_one_line_about_the_study_and_no_block_of_it(sub):
+    """The page of a job carried the whole block of the study, with the table of the part
+    Change and the stop button, between its facts and its inputs (study of 2026-12-22).
+    """
+    from babregen_slm.ui import routes
+
+    finished(sub)
+    part = routes.parts.PARTS[routes.parts.REPRODUCE]
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        job = server.app.store.run(
+            "home", "Replace", {"part": 4, "step": "home"}, lambda: Outcome("ok", "ok")
+        )
+        ended = web.get(f"/jobs/{job.id}").body
+        # a part runs: the line says so, and the page loads itself again to stay true
+        server.app.chain = SimpleNamespace(
+            part=routes.parts.CHANGE, title="Change 3-shared: regenerate x"
+        )
+        during = web.get(f"/jobs/{job.id}").body
+        server.app.chain = None
+    place = f"step {part.keys.index('home') + 1} of {len(part.keys)}"
+    line = f"Part 4 of 8: Reproduce, {place}: {part.title_of('home')}."
+    assert f"{line} The study now: Done: the study is finished." in main(ended)
+    said = "The study now: Running: Change, Change 3-shared: regenerate x."
+    assert f"{line} {said}" in main(during)
+    assert '<body data-refresh="5">' in during and '<body data-refresh="0">' in ended
+    for body in (ended, during):
+        inside = body.split("<main>")[1].split("</main>")[0]
+        # the link back is the one highlighted control of the page
+        assert inside.count('<a class="go" href="/study">Back to the study</a>') == 1
+        assert filled(body) == ["/study"]
+        # the controls and the tables of the study are on the page Study alone
+        assert 'class="lead' not in inside and 'class="steps parts"' not in inside
+        assert 'action="/stop"' not in inside and 'action="/study/chain"' not in inside
+        assert 'action="/study/part"' not in inside
+        assert routes.CHANGE_PURPOSE not in inside and "To finish" not in inside
+
+
+def test_a_job_of_a_change_names_the_change_and_counts_inside_it():
+    """ "Part 8 of 8, step 3 of 9" stood for the second change and for the third (study of
+    2026-12-22): the count ran over all the steps of the part and did not move."""
+    from babregen import studyplan
+
+    from babregen_slm.ui import routes
+
+    parts = routes.parts
+    place = routes._place
+    keys = parts.PARTS[parts.CALIBRATE].keys
+    assert place(parts.CALIBRATE, keys[2]) == f", step 3 of {len(keys)}"
+    alone = next(i for i, part in enumerate(parts.PARTS) if len(part.keys) == 1)
+    assert place(alone, parts.PARTS[alone].keys[0]) == ""
+    assert place(parts.CALIBRATE, "no-such-step") == ""
+    # the six steps of a change are counted inside the change, the three of the report apart
+    assert place(parts.CHANGE, "apply", "1 of 3") == ", change 1 of 3, step 1 of 6"
+    assert place(parts.CHANGE, "runs", "2 of 3") == ", change 2 of 3, step 3 of 6"
+    assert place(parts.CHANGE, "runs", "3 of 3") == ", change 3 of 3, step 3 of 6"
+    after = ", the report after the changes, step"
+    assert place(parts.CHANGE, "report") == f"{after} 1 of 3"
+    assert place(parts.CHANGE, "report-push") == f"{after} 3 of 3"
+    # the page of a job of a change
+    plan = SimpleNamespace(
+        changes=tuple(studyplan.Change(n, ()) for n in ("1-outside", "2-unit", "3"))
+    )
+    st = SimpleNamespace(ui=SimpleNamespace(plan=plan))
+    job = SimpleNamespace(inputs={"part": 8, "step": "runs", "change": "2-unit"})
+    assert routes._in_part_html(job, st) == (  # type: ignore[arg-type]
+        "Part 8 of 8: Change, change 2-unit (2 of 3), step 3 of 6: "
+        "regenerate every unit that it names."
+    )
+    # the block of the running part: the same place, and no bar over all the steps
+    ongoing = SimpleNamespace(
+        part=parts.CHANGE, key="runs", title="Change 2-unit: regenerate x", last=""
+    )
+    app = SimpleNamespace(store=SimpleNamespace(current=lambda: None), chain=ongoing)
+    st = SimpleNamespace(
+        part=parts.CHANGE,
+        change=SimpleNamespace(name="2-unit", position=2, total=3),
+        ui=SimpleNamespace(study_dir="study", plan=None),
+    )
+    request = SimpleNamespace(app=app, token="t")
+    lead = text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
+    assert (
+        "Part 8 of 8, change 2 of 3, step 3 of 6: Change 2-unit: regenerate x." in lead
+    )
+    assert "finished" not in lead and "of 9" not in lead
+
+
+def test_the_report_is_linked_from_the_page_study_and_from_its_jobs(sub):
+    """After the part Report the page Study went on to the part Change and showed no way
+    to the report (study of 2026-12-22)."""
+    finished(sub)
+    link = '<a href="/study/report.html" target="_blank" rel="noopener">Open the report'
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        store = server.app.store
+        wrote = store.run("report", "Write the report", {}, lambda: Outcome("ok", "ok"))
+        other = store.run("home", "Replace", {}, lambda: Outcome("ok", "ok"))
+        assert link in web.get(f"/jobs/{wrote.id}").body
+        assert link not in web.get(f"/jobs/{other.id}").body
+        # a study that is not finished and holds the committed page of the report
+        (sub / STUDY / "REPORT.md").unlink()
+        git(sub, "add", "-A")
+        git(sub, "commit", "-q", "-m", "the report is to be written again")
+        body = web.get("/study").body
+        assert "Next: Report" in body and "the study is finished" not in body
+        assert body.count(link) == 1
+        assert body.index('class="steps parts"') < body.index(link)
+        assert body.index(link) < body.index('<div class="lead"')
+        assert web.get("/study/report.html").status == 200
+        # a page that is changed since its commit is not served, so it is not linked
+        (sub / STUDY / "REPORT.html").write_text("<p>changed</p>\n")
+        assert link not in web.get("/study").body
+        assert link not in web.get(f"/jobs/{wrote.id}").body
+        assert web.get("/study/report.html").status == 409
+
+
+def test_a_stop_at_an_action_of_the_person_names_the_action_as_it_is_now():
+    """ "Gate stopped at: rate the survivors (stage 1)" stood on the page while the gate
+    was at a later stage (study of 2026-12-22)."""
+    from babregen_slm.ui import chain, routes
+
+    parts = routes.parts
+    now = SimpleNamespace(state="gate-rate", title="rate the survivors (stage 2)")
+    st = SimpleNamespace(part=parts.GATE, action=now)
+    old = "Gate stopped at: rate the survivors (stage 1)."
+    app = SimpleNamespace(ended=chain.Ended(parts.GATE, old, False, "gate-rate", "x."))
+    said = text_of(routes._ended_html(app, st))  # type: ignore[arg-type]
+    assert "Gate stopped at: rate the survivors (stage 2)." in said
+    assert "(stage 1)" not in said
+    # the sentence of the chain itself is the same one
+    assert routes.stopped_at(st) == "Gate stopped at: rate the survivors (stage 2)."  # type: ignore[arg-type]
+    # any other stop keeps its own words
+    for sentence, failed in (
+        ("Gate stopped before the commit: no.", True),
+        ("Gate stopped, as you asked.", False),
+    ):
+        app.ended = chain.Ended(parts.GATE, sentence, failed, "gate-rate", "x.")
+        assert sentence in text_of(routes._ended_html(app, st))  # type: ignore[arg-type]
+
+
+def test_a_mutation_analysis_counts_its_mutants_against_those_of_the_module(sub):
+    """ "13 mutants done" said no total (study of 2026-12-22)."""
+    from babregen.mutation import generate_mutants
+
+    from babregen_slm.ui import routes
+
+    source = (sub / "src/samplepkg/core/calc.py").read_text()
+    planned = len(generate_mutants(source))
+    assert planned > 1
+
+    def job(**inputs):
+        return SimpleNamespace(inputs=inputs)
+
+    count = routes._mutants_planned
+    assert count(sub, job(unit="core.calc")) == planned  # type: ignore[arg-type]
+    assert count(sub, job(unit="core.calc", max="1")) == 1  # type: ignore[arg-type]
+    # what cannot be known is not said: the page then counts without a total
+    assert count(sub, job(unit="no.such")) is None  # type: ignore[arg-type]
+    assert count(sub, job()) is None  # type: ignore[arg-type]

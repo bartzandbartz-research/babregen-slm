@@ -299,6 +299,7 @@ def select(
     picked: str = "",
     blank: str = "choose",
     optional: bool = False,
+    required: bool = False,
 ) -> Html:
     """A drop-down list; values and texts are escaped.
 
@@ -310,6 +311,8 @@ def select(
         optional: Whether the empty option stays when `picked` is an option: an empty
             value is then an answer. Otherwise the empty option is shown only as long as
             nothing is picked.
+        required: Whether the browser refuses to send the form while the empty option is
+            the chosen one.
 
     """
     listed = list(options)
@@ -320,7 +323,8 @@ def select(
         f"{esc(text)}</option>"
         for value, text in listed
     )
-    return Html(f'<select name="{esc(name)}">{first}{items}</select>')
+    must = " required" if required else ""
+    return Html(f'<select name="{esc(name)}"{must}>{first}{items}</select>')
 
 
 def form(action: str, token: str, inner: str, button: str = "Save") -> Html:

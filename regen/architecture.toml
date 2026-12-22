@@ -47,6 +47,7 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 # live reads the spans of a consumer (OTLP JSON Lines) as signals about intent items and asks
 # the model one closed question for each. It writes nothing: cli hands a signal to the writer
 # of babregen. The reader of the study of the live layer (ADR 0003 of babregen).
+# ui reads the version of the package from __init__, for the table of the setup page.
 # suggest asks the model for intent items of one unit and reads the reply. It writes nothing:
 # cli and ui.steps hand each suggestion to the writer of babregen (decision
 # suggestions-by-the-model).
@@ -65,4 +66,4 @@ pi = []
 proposal = ["pi"]
 preflight = ["lmstudio"]
 start = ["pi", "preflight", "ui"]
-ui = ["coach", "lmstudio", "pi", "preflight", "proposal", "suggest"]
+ui = ["__init__", "coach", "lmstudio", "pi", "preflight", "proposal", "suggest"]

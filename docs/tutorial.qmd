@@ -208,8 +208,8 @@ setup page again and read the new preview.
 
 ### The push of the freeze {#sec-tut-push}
 
-The lead of the result page of the freeze is the next action of the study. Below it stands
-the quiet block "Optional: publish the branch" with the outline button "Push the branch and
+The result page of the freeze says what the study does next, and its filled control leads
+back to the page "Study". Below it stands the quiet block "Optional: publish the branch" with the outline button "Push the branch and
 the tag my-study-v1 to origin". The branch `study` has no upstream, so the press would
 publish it as a new branch of the remote and then push the tag. Nothing is forced.
 

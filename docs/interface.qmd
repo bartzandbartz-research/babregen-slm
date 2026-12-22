@@ -74,6 +74,7 @@ The table "What the interface found" has one row for each value and four columns
 | what | comes from |
 |:--|:--|
 | babregen | the installed package and `uv.lock` |
+| babregen-slm | the installed package: the version of this interface |
 | project | git: the root, the branch, whether the working tree is clean, and the upstream |
 | person | `git config user.name` |
 | package under study | `regen/architecture.toml` |
@@ -169,8 +170,8 @@ tracked file that is changed outside the files of the freeze stop the press befo
 writes anything. A step that fails leaves what the earlier steps wrote in the working tree.
 The result names these files. A repeated press skips what exists and is equal.
 
-The lead of the result page of the freeze is the next action of the study, the same block
-as on the page "Study", with its one filled control. If `regen/agents.toml` holds a command
+The result page of the freeze says in one line what the study does next, and its one
+filled control is the link "Back to the study". If `regen/agents.toml` holds a command
 that is not approved, the lead is "Next: approve the agents" instead. It names the roles
 and says that the interface is stopped with Ctrl-C and `babregen-slm start` is run again
 (@sec-ui-agents). It has no button, because the approval is typed on the terminal.
@@ -239,8 +240,9 @@ The part that runs
     now, the time so far, an estimate of the time that is left, and one segment for each
     item. For the parts Run and Reproduce an item is a run of the plan, and its segment
     holds a check mark for an accepted run, a cross for a rejected one, and the number of
-    the run that runs now. The finished runs are listed below, the newest first, with the
-    time of each. The block links the log of the running step. Its one control is "Stop
+    the run that runs now. The three finished runs that are newest are listed below with
+    the time of each, and the ones before them are folded, so the control stays near the
+    top of the page. The block links the log of the running step. Its one control is "Stop
     after this step", which lets the running step end and keeps its result. The page
     reloads itself, so nothing needs to be pressed.
 
@@ -249,12 +251,16 @@ The part Change
     exactly the units that must be rebuilt after a change of the knowledge. A table holds
     one row for each change of the plan, with the files that its patch changes, the units
     that the plan expects to be stale, the units that `babregen stale` named, and the
-    verdict of each rebuild. The row of a change that is not made yet is empty.
+    verdict of each rebuild. The row of a change that is not made yet is empty. The part
+    takes six steps for each change and three for the report after the last change, so
+    its place names the change: "Part 8 of 8, change 2 of 3, step 3 of 6", and then
+    "Part 8 of 8, the report after the changes, step 1 of 3".
 
 A finished study
 :   Below the block "Done: the study is finished" a list says what is left to do. The
     button "Stop the interface" answers with one sentence and then stops the server as
-    Ctrl-C does. While a step runs, the button is refused.
+    Ctrl-C does. The page "Stopped" has no coach beside it and no link in its bar, because
+    nothing answers any more. While a step runs, the button is refused.
 
 The action that is yours
 :   Where the next action is not a step of the server, the block names it: a rating, an
@@ -389,9 +395,9 @@ with three steps.
    `gate(<name>): complete` for the last rating, which also takes the verdicts and the
    sealed files.
 3. It pushes to the upstream of the branch. If the push fails, the commit stays and the one
-   control of the result is "Push again". Without an upstream no push is tried. The lead
-   of the result is the next action of the study, the same block as on the page "Study".
-   Below it stands the quiet block "Optional: publish the branch", with an outline button.
+   control of the result is "Push again". Without an upstream no push is tried. The
+   result says in one line what the study does next, and its one filled control is the link
+   "Back to the study". Below it stands the quiet block "Optional: publish the branch", with an outline button.
    It says that nothing waits for it and that the later commits of the parts are pushed too
    once the branch is published.
 
@@ -464,6 +470,11 @@ The press "Report" runs
 Afterwards the page "Study" says "Done: the study is finished" and offers no press of a
 part.
 
+As soon as `REPORT.html` is committed and unchanged, the link "Open the report in the
+browser" leads to it: on the page "Study" below the list of the parts, where it stays while
+the part Change runs, on the page of the job that wrote the report and on the page of the
+job that committed it, and in the block of the finished study.
+
 ## The agents and their approval {#sec-ui-agents}
 
 `regen/agents.toml` holds one command for each role: `gate-propose`, `coding-propose`, and
@@ -498,9 +509,17 @@ are replaced.
 ## A job and the history {#sec-ui-jobs}
 
 Pressing a button makes a job and sends the browser to the page of that job, so a reload
-never runs a step twice. The page shows what the step wrote and what follows. A job inside
-a part says "Part 2 of 8: Calibrate, step 3 of 4" and links back to the page "Study", where
-the part goes on by itself.
+never runs a step twice. The page shows what the step wrote and what follows. One line
+says what the study does now, such as "The study now: Next: Gate" or "The study now:
+Running: Change, Change 3-shared: regenerate mathregen.fibonacci", and links back to the
+page "Study". For a job inside a part
+the line begins with its place, "Part 2 of 8: Calibrate, step 3 of 4". The page of a job
+holds no control of the study: the press of a part and "Stop after this step" are on the
+page "Study" alone. On the page of a result the link back is the one filled control,
+unless the result has a control of its own: a push that waits, or the page of a gate to
+open. While a part runs, the page of an ended job reloads itself, so the line
+stays true. The page of a mutation analysis counts the mutants that are done against the
+mutants of the module, such as "13 of 27 mutants done".
 
 The steps `score`, `mutate`, `run`, `rescore`, `report`, and the preparation of the gate
 run as a process of their own, `python -m babregen` with an argument list. The page of
@@ -583,7 +602,8 @@ It opens no file of a study ([the coach](coach.qmd)).
 
 | state | what the panel shows |
 |:--|:--|
-| idle | "Explain this step", a field for a question with the button "Ask", and the last answer |
+| idle | "Explain this step", a field for a question with the button "Ask", and the last answer if the next action is still the one that it was asked at |
+| the study has moved on since the last answer | one line that names the action at which the answer was asked, and a link to the page of that answer |
 | the page of a failed job | also "Explain this failure" |
 | a step runs | the buttons and no field. The model is not asked. The fixed list of known failures answers. |
 | a gate is blinded | the buttons and no field. The model is not asked until the last rating is taken in. |
@@ -598,10 +618,14 @@ coach propose changes" comes first, before that element, and a frozen study that
 finished gets a notice above the files of the proposal ([the coach](coach.qmd)). The page
 has three forms. "Ask about the next
 action" takes a question. "Explain a failed command" takes the output of a command as the
-terminal printed it. "Write down a deviation" takes the number of a clause and the words of
-the person. Its button "Append the deviation to" with the name of the file appends one
-block to `deviations.toml` of the study through `babregen add deviation`. Nothing is
-committed by it. A field holds at most 8000 characters.
+terminal printed it. "Write down a deviation" takes a clause and the words of the person.
+The clause is chosen from a list of the numbered clauses of the protocol record, each with
+its number and its title. The first entry of the list reads "choose the clause that was
+deviated from", and no clause is chosen beforehand. A record without numbered clauses gets
+a field for the number. The button "Append the deviation to" with the name of the file
+appends one block to `deviations.toml` of the study through `babregen add deviation`. If
+no other file of the study waits for a commit, the file is committed by itself. A field
+holds at most 8000 characters.
 
 ## The guards {#sec-ui-guards}
 

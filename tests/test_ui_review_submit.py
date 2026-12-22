@@ -185,12 +185,11 @@ def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path
     assert files == ["gate-blind.html", "rating-blind.toml"]
     head = git(flow.root, "rev-parse", "HEAD")
     assert git(bare, "rev-parse", "main") == head  # pushed
-    # the one highlighted block leads to the part Gate, which builds the page of the second
-    # stage; the job page offers no step of it
-    one_lead(page)
-    assert re.search(r"<h2>(Next|Continue): Gate</h2>", page), text(page)[:600]
-    assert "builds the page of stage 2" in text(page) and 'class="go"' not in page
-    assert "builds the blind page" not in text(page)
+    # the one highlighted control leads back to the page Study, which has the press of the
+    # part Gate; the job page offers no step of it and no press
+    assert filled(page) == ["/study"] and 'class="lead' not in page, text(page)[:600]
+    assert "The study now: Next: Gate." in text(page)
+    assert "builds the page" not in text(page) and "/study/part" not in page
 
 
 def test_line_ends_of_a_textarea_are_taken_as_the_file_that_babregen_wrote(tmp_path):
@@ -372,8 +371,8 @@ def test_without_an_upstream_the_commit_is_made_and_the_study_goes_on_without_a_
     assert job.exit_class == "ok", job.summary
     assert [m for m, _ in commits_since(flow)][-1] == "gate(core.calc): rating"
     assert git(bare, "branch", "--list") == ""  # nothing was pushed
-    one_lead(page)
-    assert filled(page) == filled(study) and len(filled(page)) == 1, filled(page)
+    assert filled(page) == ["/study"] and len(filled(study)) == 1, filled(page)
+    assert 'class="lead' not in page and "The study now: Next: Gate." in text(page)
     assert "Next: publish the branch" not in page
     assert "goes on when the commit is on the remote" not in text(page)
     assert "is the next action" not in text(page)
@@ -384,7 +383,7 @@ def test_without_an_upstream_the_commit_is_made_and_the_study_goes_on_without_a_
     assert "Nothing waits for it" in text(quiet)
     assert "later commits of the parts are pushed too" in text(quiet)
     assert "never written over" in text(quiet) and "never forced" in text(quiet)
-    assert page.index("Optional: publish the branch") > page.index('class="lead')
+    assert page.index("Optional: publish the branch") > page.index('class="go"')
 
 
 def filled(page: str) -> list[str]:

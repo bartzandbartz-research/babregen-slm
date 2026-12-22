@@ -197,7 +197,11 @@ def _excerpt_text(excerpts: tuple[Chunk, ...]) -> str:
 
 
 def compose(
-    question: str, situation: Situation, hits: list[TroubleRule] | None = None
+    question: str,
+    situation: Situation,
+    hits: list[TroubleRule] | None = None,
+    *,
+    of_step: bool = False,
 ) -> tuple[str, tuple[Chunk, ...]]:
     """The prompt of a question, and the excerpts in it: the situation, the known
     failures that match, the excerpts, then the question.
@@ -207,6 +211,10 @@ def compose(
     and the situation are never cut. The search takes the question and the words of the
     next action, so that "what does this step do?" finds the section of the step.
 
+    With `of_step` the question is the fixed one of the button "Explain this step". Its
+    words name no step and are the same at every step, so the search takes the words of
+    the next action alone: the excerpts are those of the step, not those of the coach.
+
     This searches the corpus. The caller must not call it while a gate is blinded or a
     step runs.
     """
@@ -215,7 +223,8 @@ def compose(
     tail = f"Question:\n{question.strip()}"
     room = PROMPT_CHARS - len(SYSTEM_PROMPT) - len(head) - len(tail) - FRAME
     budget = min(EXCERPT_CHARS, room)
-    excerpts = search(question, _words(situation), budget) if budget > 0 else ()
+    asked = (_words(situation), "") if of_step else (question, _words(situation))
+    excerpts = search(*asked, budget) if budget > 0 else ()
     prompt = (
         f"{head}\n\nExcerpts of the documentation:\n{_excerpt_text(excerpts)}\n\n{tail}"
     )
@@ -365,9 +374,13 @@ class SlmCoach:
         self.client = client
         self.model = model
 
-    def ask(self, question: str, situation: Situation) -> ChatReply:
+    def ask(
+        self, question: str, situation: Situation, *, of_step: bool = False
+    ) -> ChatReply:
         """Answer a question of the person from the situation of the study and from
-        excerpts of the documentation.
+        excerpts of the documentation. With `of_step` the question is the fixed one about
+        the next action, and the excerpts are searched with the words of that action
+        (`compose`).
 
         While a gate or a coding is blinded, a step runs, or the plan names no model, the corpus is
         not searched and the model is not asked. An answer of the model ends with the
@@ -387,7 +400,7 @@ class SlmCoach:
         silent = self._unasked(hits, situation)
         if silent is not None:
             return silent
-        prompt, excerpts = compose(question, situation, hits)
+        prompt, excerpts = compose(question, situation, hits, of_step=of_step)
         reply = self._send(prompt, hits, situation)
         if reply.source == "fallback":
             return reply

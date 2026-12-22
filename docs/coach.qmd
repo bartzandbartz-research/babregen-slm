@@ -53,6 +53,12 @@ command. The words of the next action weigh a quarter of a word of the question.
 "What does this step do?" finds the section of the step, and a question that names a command
 finds the command.
 
+The button "Explain this step" asks a fixed question, which is the same at every step and
+names none. Its words would find the pages about the coach at every step. For this button
+the search therefore takes the words of the next action alone. At the action "write the
+report" it finds the sections about the report, and at a change of the part Change the
+sections about the changes after the runs.
+
 The answer ends with the sources of the excerpts, for example
 "From: babregen docs/commands.qmd, section gate". The list is made from the search and not
 from the text of the model, so a model cannot invent a source. The page of the job that

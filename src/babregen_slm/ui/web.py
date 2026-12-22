@@ -237,10 +237,15 @@ def render(
     status_code: int = 200,
     refresh: int = 0,
     counters: list[tuple[str, object]] | None = None,
+    bare: bool = False,
 ) -> Response:
+    """One page of the interface. A `bare` page has no coach beside it, no link in its bar
+    and no counter: the page after which nothing answers any more."""
     app = request.app
-    shown = bar(app) if counters is None else counters
-    aside, awaited = app.panel(request, bool(refresh)) if app.panel else ("", False)
+    shown = [] if bare else bar(app) if counters is None else counters
+    aside, awaited = (
+        app.panel(request, bool(refresh)) if app.panel and not bare else ("", False)
+    )
     if awaited and not refresh and not is_typed(request.path):
         refresh = 3  # the answer of the coach: the page reloads until it is there
     text = html.page(
@@ -249,6 +254,7 @@ def render(
         counters=shown,
         body=body,
         refresh=refresh,
+        nav=not bare,
         here=request.path,
         aside=aside,
     )

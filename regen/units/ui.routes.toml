@@ -222,7 +222,7 @@ id = "UIRTE-11"
 scope = "what the interface found"
 invariant = """
 The setup page shows one table, "What the interface found", with a row for each detected value in
-the order of a study: babregen, the project, the person, the package under study, the protocol
+the order of a study: babregen, babregen-slm with the version of this interface, the project, the person, the package under study, the protocol
 record, the study directory, the plan, the model server, the model file with its hash and the
 freeze tag, and the agents if the project has a regen/agents.toml with a command. A row has the name, the value,
 the source and a state, ok, missing or differs, with one sentence when it is not ok. The row
@@ -245,6 +245,7 @@ evaluations = [
     "test_a_setup_hash_that_differs_is_shown_as_differing",
     "test_a_value_that_cannot_be_read_is_a_row_and_no_error_page",
     "test_the_rows_are_in_the_order_of_the_study",
+    "test_the_table_shows_the_version_of_the_interface_below_that_of_babregen",
     "test_the_coach_is_told_the_action_that_the_setup_page_shows",
     "test_a_page_with_a_field_is_not_reloaded_for_the_coach",
     "test_a_project_without_agents_toml_has_no_row_agents",
@@ -290,7 +291,10 @@ scope = "the block of a running part, the block of the part Change, the block of
 invariant = """
 While the part Run or Reproduce runs, the block of the page Study holds the progress of the runs of the
 plan from babregen_slm.ui.progress, and for another part of several steps the steps that are finished
-and the step that runs, with the same count as the sentence above it. While the gate is prepared, a
+and the step that runs, with the same count as the sentence above it. The part Change takes six steps
+for each change and three for the report after the last one: its place names the change and counts
+inside it, as in "change 2 of 3, step 3 of 6" and "the report after the changes, step 1 of 3", and it
+shows no bar of steps, because its table is its progress. While the gate is prepared, a
 second block names the four things that the preparation makes, the first proposals, the assignment, the
 second proposals and the seal, and which of them is made now; it is told from the next step that the gate
 directory names, and no proposal is read. It says
@@ -300,7 +304,10 @@ its patch changes, the units that the plan expects to be stale, the units that b
 the words as expected or NOT as expected, and the verdict of each rebuild. A cell of a change that is not
 made is empty. Below the block of a finished study a list says what is left to do, with a button Stop the
 interface. Its press answers with one sentence and then sends SIGTERM to the server itself, so the stop is
-the one of Ctrl-C. While a job or a chain runs the press is refused and no signal is sent."""
+the one of Ctrl-C. The page of that answer has no coach beside it, no link in its bar, no counter and no
+form, because nothing answers after it. While a job or a chain runs the press is refused and no signal
+is sent. The line of a chain that stopped at an action of the person names that action as it is now, so
+a gate that has moved on is not named by an earlier stage."""
 reason = """
 The person of the mathregen study of 2026-12-21 asked for a progress display, for an explanation of the
 part Change, and for a way to end the study without a terminal."""
@@ -309,6 +316,36 @@ evaluations = [
     "test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface",
     "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
     "test_the_preparation_of_the_gate_shows_which_of_its_four_stages_is_made",
+    "test_a_job_of_a_change_names_the_change_and_counts_inside_it",
+    "test_a_stop_at_an_action_of_the_person_names_the_action_as_it_is_now",
+]
+decisions = ["study-pages-support-the-person"]
+
+[[intent]]
+id = "UIRTE-15"
+scope = "the page of a job, the link to the report"
+invariant = """
+The page of a job of the study holds one line about the study: for a job that a part took its place, such
+as "Part 4 of 8: Reproduce, step 2 of 5", then what the study does now in the words of the heading of the
+page Study, and one link back to that page. It holds no block of the study: no list of the parts, no table
+of the part Change, no press of a part, no Stop after this step and no Stop the interface. On the page of
+a result the link back is the one highlighted control, unless the result has one of its own: a push that
+waits, the approval of the agents, or the page of a gate to open. While a part
+runs, the page of an ended job loads itself again, so the line names the step that runs. A step of a
+change names the change and its place in the plan. As soon as REPORT.html of the study is committed and
+unchanged, the link "Open the report in the browser" stands on the page Study below the list of the
+parts, whatever part is next, and on the page of a job that wrote or committed the report; a page that
+would be refused is not linked. The page of a mutation analysis counts the mutants that are done against
+the mutants of the module of the unit as the file is, at most the limit of the job, and without a total
+if the unit or the module cannot be read."""
+reason = """
+In the mathregen study of 2026-12-22 the page Study went on from the part Report to the part Change and
+showed no way to the report, and the page of a job carried the table of the part Change and the stop
+button of the study between its facts and its inputs."""
+evaluations = [
+    "test_the_page_of_a_job_holds_one_line_about_the_study_and_no_block_of_it",
+    "test_the_report_is_linked_from_the_page_study_and_from_its_jobs",
+    "test_a_mutation_analysis_counts_its_mutants_against_those_of_the_module",
 ]
 decisions = ["study-pages-support-the-person"]
 

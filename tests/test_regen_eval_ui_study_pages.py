@@ -443,7 +443,7 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
 
     app = Vanishing(store=SimpleNamespace(current=lambda: None))
     request = SimpleNamespace(app=app, token="t")
-    st = SimpleNamespace(count="", part=0)
+    st = SimpleNamespace(count="", part=0, change=None)
     page = routes.lead_html(request, st)  # type: ignore[arg-type]
     assert "Running: Prepare" in page and "step 1 of 2: run the tests" in page
     assert "Last step: One, done." in page
@@ -462,7 +462,7 @@ def test_the_preparation_of_the_gate_shows_which_of_its_four_stages_is_made():
 
     def page(reviews):
         st = SimpleNamespace(
-            count="", part=parts.GATE, reviews=reviews,
+            count="", part=parts.GATE, reviews=reviews, change=None,
             ui=SimpleNamespace(study_dir="study", plan=None),
         )  # fmt: skip
         return text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
