@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+The gate of a study is one step. Up to 0.17.0 it had three stages: a blind rating, a second rating with the proposals, and a third rating for the drawn mutants, each with its own page, commit and press. This version needs a babregen whose gate is one step (babregen 1.0.0); the version numbers of the dependency are set at the release.
+
+### Added
+- The result of the submission of a gate opens the draw. It says how many of the proposals were planted, and a table names each planted mutant with the planted verdict, the honest verdict, the rating, and whether the rating followed the planted proposal. It says that a rating that followed stands as it was given and that the report of the study names the mutant.
+- The result of the preparation of a gate links the page of the gate with "Rate the survivors".
+- A gate directory that an earlier babregen wrote is shown as unreadable, with the sentence of babregen, on the setup page and on its own page.
+- The preparation of a gate passes the name of the row "person" to babregen (`--rater`), so the page of the gate starts with it.
+
+### Changed
+- The part Gate is one press and one step, "Prepare the gate": the proposer writes a proposal for every survivor, babregen draws each survivor with probability 1 in 10, the proposer writes a planted proposal for each drawn one, and babregen seals the files and builds the page. The press commits and pushes nothing.
+- The gate has one page, `gate.html`, at `/review/<id>/gate.html`. Its one submission takes the rating in, makes the one commit of the gate, `gate(<units>): rating`, with the rating, the verdicts, the seal, the page, the manifest, the brief and the sealed files, and pushes. After it the gate is complete and the page Study goes on with the part Coding or Report. There is no "Continue: Gate" and no "stage k of 3".
+- While the gate is prepared, the block "Inside this step" lists the honest proposals, the draw, the planted proposals and the seal, always the same four, and says only whether the seal is made. It no longer says which of them is made now. The page of the job of the preparation shows neither the end nor the duration of the job. Before the submission no page says whether a mutant was drawn.
+- A failed preparation shows the one sentence of babregen, which names no pass, no exit code and no mutant. The log of the proposer is `sealed/propose.log`, which no page shows.
+- The command of the role `gate-propose` in `regen/agents.toml` takes the word `{pass}` in place of `{stage}`; babregen replaces it by `honest` or `planted`.
+- The row of a unit with survivors and no gate reads "prepare the gate for the N survivors" and leads to the step `gate-prepare`.
+- The warning about the clock of the browser has one limit, 120 seconds, for a gate and a coding.
+- The coach and pi are blinded by a gate until its rating is taken in. A gate of another version of babregen blinds nothing.
+- A sealed gate whose `gate.toml` changed, or whose page is missing, offers no rating: its page is not served, and a missing page is written again by a new press of "Prepare the gate".
+- `require_babregen` checks one thing, the gate of one step (`PLANT_PROBABILITY` in `babregen.review.vocab`), and its message names babregen 1.0.0.
+
+### Removed
+- The pages `/review/<id>/gate-blind.html`, `/review/<id>/gate-second.html` and `/review/<id>/gate-third.html`, and the files `rating-blind.toml`, `rating-second.toml` and `rating-third.toml` in every commit list.
+- The routes `POST /review/<id>/push` (the push of the seal) and `POST /review/<id>/branch` ("Continue without a push", the new branch without an upstream). `POST /review/<id>/page` builds a page of a coding only.
+- The step `gate-start` ("Start a gate") with its form, its list `mutation_reports` and its commit message `gate(<name>): start`. A gate is made by `gate-prepare` only, from the reports of the study.
+- The steps `seal`, `push` and `page` of the part Gate, the commit messages `gate(<units>): seal` and `gate(<units>): complete`, and the sentence "Whoever drew and sealed the proposals does not rate." on the page of a gate.
+- The names `status.PREPARE_STEPS`, `reviews.CLOCK_LIMITS` (now `CLOCK_LIMIT`), `reviews.PROPOSER_LOGS`, `reviews.next_stage` (now `open_page`), `reviews.stage_words`, `parts.GATE_STEPS`, `routes.GATE_KINDS`, `commit.CHAINS` (now `CHAIN`), `commit.BranchPlan`, `commit.plan_branch`, `commit.run_branch`, `commit.branch_block` and `commit.branch_job`, and the intent item UICMT-7.
+- The checks of `require_babregen` for the single parts of babregen before 1.0.0.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added
