@@ -40,12 +40,15 @@ invariant = """
 The items are the rows of one part, in their order. The result of an item is accepted or rejected
 if the words of its row end with that verdict, and done otherwise. Its time is the time from
 started to finished of the run.toml in its directory, and it is absent if the record cannot be
-read or lacks one of the two."""
+read or lacks one of the two. Its module is the file of the last attempt that the record names, if the
+directory holds it, and the name of such an item in the list of the finished items is a link that opens
+the module in the editor."""
 reason = """
 The study directory is the one source of the state of a study, so a reload of the page and a new
 start of the interface show the same block."""
 evaluations = [
     "test_the_items_come_from_the_rows_of_one_part_with_the_time_of_their_record",
+    "test_the_name_of_a_finished_run_opens_the_module_that_the_run_ended_with",
 ]
 decisions = ["study-pages-support-the-person"]
 

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from babregen_slm.ui.html import esc
+from babregen_slm.ui.html import editor_link, esc
 
 __all__ = ["Item", "duration", "items_of", "progress_html"]
 
@@ -34,12 +34,14 @@ class Item:
         result (str): ``accepted``, ``rejected`` or ``done`` for an item without a verdict.
         said (str): The result in the words of the study page.
         seconds (float | None): How long it took, if its record says so.
+        module (Path | None): The module that a run ended with, if its directory holds it.
     """
 
     name: str
     result: str
     said: str = ""
     seconds: float | None = None
+    module: Path | None = None
 
 
 def duration(seconds: float) -> str:
@@ -60,15 +62,23 @@ def duration(seconds: float) -> str:
     return f"{whole // 3600} h {whole % 3600 // 60} min"
 
 
-def _seconds(record: Path) -> float | None:
-    """The time from ``started`` to ``finished`` of a run record, if it holds both."""
+def _record(record: Path) -> tuple[float | None, Path | None]:
+    """What a run record says: the time from ``started`` to ``finished``, and the module of
+    the last attempt, each only if the record and its directory hold it."""
     try:
         data = tomllib.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    try:
         first = datetime.fromisoformat(str(data["started"]))
         last = datetime.fromisoformat(str(data["finished"]))
-    except (OSError, KeyError, ValueError):
-        return None
-    return max((last - first).total_seconds(), 0.0)
+        seconds = max((last - first).total_seconds(), 0.0)
+    except (KeyError, ValueError):
+        seconds = None
+    final = data.get("final")
+    attempt = final.get("attempt") if isinstance(final, dict) else None
+    module = record.parent / f"{data.get('unit')}-{attempt}.py"
+    return seconds, module if module.is_file() else None
 
 
 def items_of(
@@ -91,9 +101,16 @@ def items_of(
         said = row[3]
         result = next((w for w in ("accepted", "rejected") if said.endswith(w)), "done")
         found.append(
-            Item(row[1], result, said, _seconds(directory / row[1] / "run.toml"))
+            Item(row[1], result, said, *_record(directory / row[1] / "run.toml"))
         )
     return tuple(found)
+
+
+def _named(item: Item) -> str:
+    """The name of an item; it opens the module that the run ended with if there is one."""
+    if item.module is None:
+        return esc(item.name)
+    return editor_link(item.module, text=item.name)
 
 
 def progress_html(
@@ -113,8 +130,9 @@ def progress_html(
         what: The word for one item.
 
     Returns:
-        str: HTML. The time that is left is the mean time of the finished items that record
-            one, times the items that are not finished, less the time of the running item.
+        str: HTML. The name of a finished run opens its module in the editor. The time
+            that is left is the mean time of the finished items that record one, times the
+            items that are not finished, less the time of the running item.
 
     Examples:
         ```{python}
@@ -160,7 +178,7 @@ def progress_html(
     if total > done + (1 if running else 0):
         legend.append('<span><span class="seg"></span> waiting</span>')
     rows = "".join(
-        f"<tr><td>{n}</td><td>{esc(i.name)}</td><td>{esc(i.said or i.result)}</td>"
+        f"<tr><td>{n}</td><td>{_named(i)}</td><td>{esc(i.said or i.result)}</td>"
         f"<td>{duration(i.seconds) if i.seconds is not None else '-'}</td></tr>"
         for n, i in reversed(list(enumerate(items, start=1)))
     )

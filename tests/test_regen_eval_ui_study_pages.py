@@ -447,6 +447,36 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
     page = routes.lead_html(request, st)  # type: ignore[arg-type]
     assert "Running: Prepare" in page and "step 1 of 2: run the tests" in page
     assert "Last step: One, done." in page
+    assert "0 of 2 finished" in page and "now step 1: run the tests" in page
+
+
+def test_the_preparation_of_the_gate_shows_which_of_its_four_stages_is_made():
+    """The long step of the gate asks the model twice; the block names what is made and
+    what is made now, from the next step that the gate directory names."""
+    parts = routes.parts
+    ongoing = SimpleNamespace(
+        part=parts.GATE, key="prepare", title="Prepare the gate", last="", ran=[]
+    )
+    app = SimpleNamespace(store=SimpleNamespace(current=lambda: None), chain=ongoing)
+    request = SimpleNamespace(app=app, token="t")
+
+    def page(reviews):
+        st = SimpleNamespace(
+            count="", part=parts.GATE, reviews=reviews,
+            ui=SimpleNamespace(study_dir="study", plan=None),
+        )  # fmt: skip
+        return text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
+
+    start = page(())
+    assert "Inside this step:" in start
+    assert "now stage 1: the first proposals" in start
+    gate = SimpleNamespace(
+        path="study/gate", raw=SimpleNamespace(next_step="write-second")
+    )
+    later = page((gate,))
+    assert "2 of 4 finished" in later and "now stage 3: the second proposals" in later
+    # the bar of the steps of the part stays above it
+    assert "now step 1: Prepare the gate" in later
 
 
 def test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan(

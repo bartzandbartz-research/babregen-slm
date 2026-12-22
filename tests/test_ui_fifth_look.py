@@ -338,10 +338,10 @@ def test_the_finished_lead_links_the_report_for_the_browser_and_the_editor_for_t
         body = web.get("/study").body
     lead = body.split('<div class="lead done', 1)[1].split("</div>", 1)[0]
     main = '<a href="/study/report.html" target="_blank" rel="noopener">'
-    assert main in lead and lead.index(main) < lead.index("vscode://file")
+    assert main in lead
     shown = text_of(lead)
     assert "Open the report in the browser" in shown
-    assert lead.count("vscode://file") == 2  # REPORT.md and figures, not REPORT.html
+    assert '/REPORT.md">' in lead and '/figures">' in lead  # links of the editor
     assert "in the editor" in shown and f"{STUDY}/REPORT.md" in shown
     assert f"{STUDY}/figures" in shown
     assert 'class="go"' not in lead and "<button" not in lead
@@ -360,7 +360,7 @@ def test_without_a_report_page_the_finished_lead_has_the_editor_links_only(sub):
         body = web.get("/study").body
     lead = body.split('<div class="lead done', 1)[1].split("</div>", 1)[0]
     assert "/study/report.html" not in lead
-    assert lead.count("vscode://file") == 2
+    assert '/REPORT.md">' in lead and '/figures">' in lead
 
 
 # --- sixth look: a stop that the person has acted on is not said again --------------------------

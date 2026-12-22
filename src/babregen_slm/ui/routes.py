@@ -1176,7 +1176,7 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
     keys = part.keys
     place = (
         f", step {keys.index(running.key) + 1} of {len(keys)}: {running.title}"
-        if running.key in keys
+        if running.key in keys and len(keys) > 1
         else f": {running.title}" if running.title else ""
     )
     now = request.app.store.current()
@@ -1188,7 +1188,7 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
     shown = _progress(request, st, running, now)
     last = (
         f"<p>Last step: {html.esc(running.last)}</p>"
-        if running.last and not shown
+        if running.last and part.name not in ("Run", "Reproduce")
         else ""
     )
     return (
@@ -1207,20 +1207,22 @@ def _progress(
     request: Request, st: state.StudyState, running: chain.Chain, now: Job | None
 ) -> str:
     """The progress block of the part that runs: the runs of the plan with their verdicts
-    for the parts Run and Reproduce, the count of the stage for another part that has one,
-    and nothing for a part without a count."""
+    for the parts Run and Reproduce, the steps of another part that has several, and
+    nothing for a part of one step."""
     if st.part != running.part:
         return ""
     name = parts.PARTS[running.part].name
     title = running.title.split(": ", 1)[-1]
     if name not in ("Run", "Reproduce"):
-        found = re.fullmatch(r"([0-9]+) of ([0-9]+)", st.count)
-        if not found:
+        part = parts.PARTS[running.part]
+        if running.key not in part.keys or len(part.keys) < 2:
             return ""
-        steps_done = [progress.Item(str(n + 1), "done") for n in range(int(found[1]))]
-        return progress.progress_html(
-            steps_done, int(found[2]), title, None, what="step"
+        before = part.keys[: part.keys.index(running.key)]
+        steps_done = [progress.Item(part.title_of(key), "done") for key in before]
+        shown = progress.progress_html(
+            steps_done, len(part.keys), title, None, what="step"
         )
+        return shown + _preparing(st, running)
     directory = request.app.project.root / st.ui.study_dir
     total = st.ui.plan.planned if st.ui.plan else 0
     since = None
@@ -1235,6 +1237,33 @@ def _progress(
         return progress.progress_html(items, total, title, since)
     items = progress.items_of(st.rows, "rescore", directory / "rescore")
     return progress.progress_html(items, total, title, None)
+
+
+PREPARING = (
+    "the first proposals",
+    "the assignment",
+    "the second proposals",
+    "the seal",
+)
+"""What the preparation of a gate makes, in its order: one name for each step of
+`status.PREPARE_STEPS`."""
+
+
+def _preparing(st: state.StudyState, running: chain.Chain) -> str:
+    """The progress inside the preparation of the gate, which asks the model twice and is
+    the long step of the part: what is made and what is made now. It is told from the
+    state of the gate directory, which names files and reads no proposal."""
+    if parts.PARTS[running.part].name != "Gate" or running.key != "prepare":
+        return ""
+    mine = state.review_dir(st.reviews, st.ui.study_dir, "gate")
+    step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
+    if step and step not in status.PREPARE_STEPS:
+        return ""
+    made = status.PREPARE_STEPS.index(step) if step else 0
+    items = [progress.Item(name, "done") for name in PREPARING[:made]]
+    return "<p>Inside this step:</p>" + progress.progress_html(
+        items, len(PREPARING), PREPARING[made], None, what="stage"
+    )
 
 
 def _ended_html(app: App, st: state.StudyState) -> str:

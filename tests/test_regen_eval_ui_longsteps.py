@@ -268,6 +268,7 @@ def test_the_exit_code_one_is_a_result_and_two_is_a_failure(sub, tmp_path):
 
 def test_local_says_what_is_missing_instead_of_offering_the_button(browser, sub):
     page = browser.get("/step/run").body
+    page = re.sub(r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", page)
     assert "cannot start yet" in page and "<button" not in page.split("</main>")[0]
     for missing in (
         "regen/ui.toml has no table [plan.generator]",

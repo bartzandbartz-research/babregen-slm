@@ -76,9 +76,7 @@ def test_the_finished_study_links_the_report_and_the_figures(sub):
     lead = body.split('<div class="lead done', 1)[1].split("</div>", 1)[0]
     assert "REPORT.md" in lead and "REPORT.html" in lead and "figures" in lead
     assert 'href="/study/report.html" target="_blank"' in lead
-    assert (
-        lead.count("vscode://file") == 2
-    )  # REPORT.md and figures; the page opens in the browser
+    assert '/REPORT.md">' in lead and '/figures">' in lead  # links of the editor
 
 
 def test_without_an_upstream_the_finished_study_says_quietly_that_it_is_not_published(

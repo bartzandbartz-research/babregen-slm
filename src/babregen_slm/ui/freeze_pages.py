@@ -166,8 +166,9 @@ def _preview(fz: freeze.Freeze, root: Path) -> str:
         "</details>"
         "<h3>The files of the commit</h3>"
         '<p class="note">The paths are relative to the project. After the freeze the '
-        f"files are all below <code>{html.esc(str(root))}</code>, and the page of the "
-        "result lists them with links that open in the editor.</p>"
+        f"files are all below <code>{html.esc(str(root))}</code>. A file that is there "
+        "already is a link that opens it in the editor. The freeze writes the others, "
+        "and the page of the result links them all.</p>"
         f"{_items(fz.files)}"
     )
 
@@ -436,7 +437,9 @@ def approval_lead(request: Request, job: Job) -> str:
         f"<p>The commands of regen/agents.toml wait for your approval: {html.esc(roles)}. "
         f"{_restart()}</p>"
         "<ol><li>Go to the terminal that runs the interface and press Ctrl-C.</li>"
-        f"<li>Type <code>cd {root}</code> and then <code>{agents.APPROVE_COMMAND}</code>.</li>"
+        "<li>Start the interface again in the way in which you started it: with your "
+        f"start script if you used one, and otherwise with <code>cd {root}</code> and "
+        f"then <code>{agents.APPROVE_COMMAND}</code>.</li>"
         "<li>Answer the question of the terminal for each command.</li>"
         "<li>Come back to the browser and open the page that the terminal names.</li></ol>"
         '<p class="note">Prepare, Calibrate, Run and Reproduce need no agent. The Gate and '

@@ -17,6 +17,7 @@ no hash.
 from __future__ import annotations
 
 import html as _html
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from urllib.parse import quote
@@ -40,6 +41,7 @@ __all__ = [
     "select",
     "stylesheet",
     "table",
+    "with_file_links",
 ]
 
 EXTRA_STYLE = """\
@@ -92,7 +94,7 @@ aside.coach{background:#fff;border:1px solid #d8d8d2;border-radius:8px;padding:.
 aside.coach h2{margin-top:.6rem;font-size:1.05rem}
 aside.coach textarea{width:100%;box-sizing:border-box;font:inherit}
 aside.coach form{border:0;margin:.4rem 0;padding:0}
-aside.coach .answer{border-left:.25rem solid #1f3a5f;padding-left:.7rem;margin:.5rem 0;max-height:60vh;overflow-y:auto}
+aside.coach .answer{border-left:.25rem solid #1f3a5f;padding-left:.7rem;margin:.5rem 0;max-height:60vh;overflow-y:auto;overflow-wrap:anywhere}
 aside.coach .answer p{margin:.4rem 0}aside.coach .answer ul,aside.coach .answer ol{margin:.3rem 0;padding-left:1.2rem}
 aside.coach .asked{color:#555;white-space:pre-wrap}
 @media (min-width:72rem){
@@ -193,6 +195,70 @@ def editor_link(path: Path, line: int | None = None, text: str | None = None) ->
     if line:
         where += f":{int(line)}"
     return Html(f'<a href="vscode://file{esc(where)}">{esc(text or path.name)}</a>')
+
+
+_TAG = re.compile(r"<(/?)([A-Za-z0-9]*)[^>]*>")
+_NAMED = re.compile(r"(?<![\w./~+-])([\w./~+-]*[\w~+-])(?::([0-9]+))?")
+_NOT_LINKED = frozenset(
+    {
+        "a",
+        "button",
+        "label",
+        "option",
+        "script",
+        "style",
+        "summary",
+        "textarea",
+        "title",
+    }
+)
+"""The elements whose text stays as it is: a link, what is pressed or typed, and what is
+no text of the page."""
+
+
+def with_file_links(page: str, root: Path) -> str:
+    """A page in which every file of the project that it names opens in the editor.
+
+    A name in the text of the page becomes a link if it is a file below `root`, given
+    relative to `root` or in full, and no part of it is ``sealed``. A number after a colon
+    is the line that the editor opens. A name that is no file yet stays plain text, and so
+    does the text of the elements in `_NOT_LINKED`. The attributes of an element are never
+    touched.
+    """
+    base = root.resolve()
+    known: dict[str, Path | None] = {}
+
+    def file_of(name: str) -> Path | None:
+        if name not in known:
+            known[name] = None
+            path = Path(name)
+            if ("/" in name or "." in name) and not {"..", "sealed"} & set(path.parts):
+                try:
+                    full = (base / path).resolve()
+                    inside = full.is_relative_to(base) and full.is_file()
+                    if inside and "sealed" not in full.relative_to(base).parts:
+                        known[name] = full
+                except OSError:
+                    pass
+        return known[name]
+
+    def link(found: re.Match[str]) -> str:
+        file = file_of(found[1])
+        if file is None:
+            return found[0]
+        return editor_link(file, int(found[2]) if found[2] else None, text=found[0])
+
+    out: list[str] = []
+    at = closed = 0
+    for tag in _TAG.finditer(page):
+        text = page[at : tag.start()]
+        out.append(text if closed else _NAMED.sub(link, text))
+        out.append(tag[0])
+        at = tag.end()
+        if tag[2].lower() in _NOT_LINKED:
+            closed = max(0, closed - 1) if tag[1] else closed + 1
+    out.append(page[at:])
+    return "".join(out)
 
 
 def _kind(kind: str) -> str:

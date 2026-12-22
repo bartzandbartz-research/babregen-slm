@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import re
 import threading
+from pathlib import Path
 
+import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.commands import add_deviation
@@ -34,7 +36,7 @@ from babregen_slm.coach import (
     compose,
 )
 from babregen_slm.lmstudio import LmStudioClient
-from babregen_slm.ui import config, guide, html, prose, state, status
+from babregen_slm.ui import commit, config, guide, html, prose, state, status
 from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Outcome
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import (
@@ -294,8 +296,9 @@ def coach_page(request: Request) -> Response:
             '<p class="note">A deviation from the protocol record is entered when it '
             f"occurs, as one block of {html.esc(now.study)}/deviations.toml. The button "
             "appends the block with your words, through babregen add deviation, which "
-            "counts the ids. An earlier block stays as it is, and nothing is "
-            "committed.</p>"
+            "counts the ids. An earlier block stays as it is. If no other file of the "
+            "study waits for a commit, the file is committed by itself; otherwise it "
+            "goes into the commit of those files.</p>"
         )
         parts.append(
             html.form(
@@ -602,13 +605,45 @@ def post_diagnose(request: Request) -> Response:
     return _answer(request, "output", "failed command for the coach")
 
 
+DEVIATION_MESSAGE = "study: a deviation"
+"""The message of the commit that holds a deviation alone."""
+
+
+def _commit_alone(root: Path, study: str, target: str) -> str:
+    """Commit the file of the deviations by itself if nothing else of the study waits for a
+    commit, and say what was done.
+
+    While other files of the study are not committed, the file goes into their commit: the
+    commit of the machine part takes it. After that commit the study directory is clean,
+    and a file that stays uncommitted there would stop the next part, so the entry gets a
+    commit of its own. Only this one file is committed.
+    """
+    mine = _git.prefix(root) + target  # git names a file from the top of the repository
+    others = [f for _state, f in _git.status_entries(root, [study]) if f != mine]
+    if others:
+        return (
+            "Nothing was committed: the file is committed with the other files of the "
+            "study that wait for their commit."
+        )
+    try:
+        plan = commit.plan_files(root, [target], DEVIATION_MESSAGE)
+        done = commit.run_plan(root, plan, plan.digest)
+    except ConfigurationError as exc:
+        return (
+            f"The file could not be committed: {exc} Commit it in a terminal with "
+            f'git add {target} && git commit -m "{DEVIATION_MESSAGE}".'
+        )
+    return f"It was committed by itself: {done.message}"
+
+
 def post_deviation(request: Request) -> Response:
     """``POST /coach/deviation``: append one deviation to ``deviations.toml`` of the study.
 
     The block holds the words of the person and is written by babregen
     (``babregen add deviation``), which counts the ids and leaves earlier blocks as they
-    are. A wording of the model stands beside it and never inside it. Nothing is
-    committed.
+    are. A wording of the model stands beside it and never inside it. The file is
+    committed by itself if no other file of the study waits for a commit
+    (`_commit_alone`).
     """
     app = request.app
     now = situation(app)
@@ -629,14 +664,8 @@ def post_deviation(request: Request) -> Response:
         except (SpecError, ConfigurationError) as exc:
             raise ValueError(str(exc)) from exc
         target = path.relative_to(app.project.root).as_posix()
-        texts = [
-            {"title": f"The block that was appended to {target}", "text": block},
-            {
-                "title": "After the commit of the machine part, a later entry gets a "
-                "commit of its own, in a terminal",
-                "text": f'git add {target} && git commit -m "study: a deviation"',
-            },
-        ]
+        texts = [{"title": f"The block that was appended to {target}", "text": block}]
+        kept = _commit_alone(app.project.root, now.study, target)
         draft = coach.draft_deviation(int(clause), text, block_id, polish=not now.busy)
         if draft.suggestion:
             texts.append(
@@ -650,8 +679,7 @@ def post_deviation(request: Request) -> Response:
             "ok",
             f"deviation {block_id} appended",
             message=f"The deviation {block_id} was appended to {target} with your "
-            "words. Nothing was committed: before the commit of the machine part the "
-            "file is committed with the archive.",
+            f"words. {kept}",
             texts=tuple(texts),
             next=({"text": "Back to the coach", "href": "/coach"},),
         )

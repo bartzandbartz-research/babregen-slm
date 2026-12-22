@@ -289,7 +289,11 @@ id = "UIRTE-13"
 scope = "the block of a running part, the block of the part Change, the block of a finished study, post_stop"
 invariant = """
 While the part Run or Reproduce runs, the block of the page Study holds the progress of the runs of the
-plan from babregen_slm.ui.progress, and for another part with a count the progress of its steps. It says
+plan from babregen_slm.ui.progress, and for another part of several steps the steps that are finished
+and the step that runs, with the same count as the sentence above it. While the gate is prepared, a
+second block names the four things that the preparation makes, the first proposals, the assignment, the
+second proposals and the seal, and which of them is made now; it is told from the next step that the gate
+directory names, and no proposal is read. It says
 that nothing needs to be pressed and what Stop after this step does. In the part Change every block of the
 page says which question the part answers and holds a table with one row for each change of the plan: what
 its patch changes, the units that the plan expects to be stale, the units that babregen stale named with
@@ -304,6 +308,28 @@ evaluations = [
     "test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan",
     "test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface",
     "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
+    "test_the_preparation_of_the_gate_shows_which_of_its_four_stages_is_made",
+]
+decisions = ["study-pages-support-the-person"]
+
+[[intent]]
+id = "UIRTE-14"
+scope = "every page that the interface builds"
+invariant = """
+A file of the project that a page names in its text is a link that opens the file in the editor, whether
+the name is given relative to the project root or in full. A number after a colon is the line that the
+editor opens. A name that is no file of the project stays plain text, and so does every name with a part
+sealed, so no page opens what a blind stage must not show. The text of a link, a button, a field, a
+summary and a script is not touched, and no attribute is. The review pages are not built here: they keep
+their own links."""
+reason = """
+The person of the mathregen study of 2026-12-22 read file names on the page of the freeze that were no
+links, and asked that every file name that a page shows opens its file."""
+evaluations = [
+    "test_a_named_file_of_the_project_is_a_link_and_a_line_is_kept",
+    "test_what_is_no_file_of_the_project_or_is_sealed_stays_plain_text",
+    "test_links_fields_buttons_and_attributes_are_not_touched",
+    "test_a_served_page_links_the_files_of_the_project_that_it_names",
 ]
 decisions = ["study-pages-support-the-person"]
 

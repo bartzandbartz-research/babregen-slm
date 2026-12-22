@@ -252,6 +252,8 @@ def render(
         here=request.path,
         aside=aside,
     )
+    if status_code < 400:  # a refusal names no path of this machine
+        text = html.with_file_links(text, app.project.root)
     return Response(status_code, text.encode("utf-8"))
 
 

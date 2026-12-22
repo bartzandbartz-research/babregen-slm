@@ -10,10 +10,12 @@ the coach. No model is loaded: the server answers with the fixed text of the moc
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import git
 from gate_project import Flow
 from ui_client import Client, running
 
@@ -185,14 +187,24 @@ def test_a_deviation_is_appended_by_babregen_with_the_words_of_the_person(mocked
     assert 'name="id"' not in form  # babregen counts the ids
     sent = mocked.post("/coach/deviation", fields)
     page = mocked.get(sent.headers["location"]).body
+    page = re.sub(r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", page)
     assert "The deviation D1 was appended to regen/runs/study/deviations.toml" in page
     assert "id = &quot;D1&quot;" in page and "clause = 8" in page
-    assert "Nothing was committed" in page
+    # nothing else of the study waits for a commit: the entry is committed by itself
+    assert "It was committed by itself: study: a deviation" in page
+    last = git(sub, "show", "--name-only", "--format=%s", "HEAD").split()
+    assert last[:3] == ["study:", "a", "deviation"] and len(last) == 4
+    assert last[3].endswith("regen/runs/study/deviations.toml")
     held = tomllib.loads((sub / "regen/runs/study/deviations.toml").read_text())
     assert held["deviation"] == [
         {"id": "D1", "clause": 8, "text": 'Seed 3 was "stopped" by a power cut.'}
     ]
-    mocked.post("/coach/deviation", {"clause": "13", "text": "second"})
+    # a result of the study waits for its commit: the entry goes into that commit
+    (sub / "regen/runs/study/pytest.log").write_text("1 passed\n")
+    head = git(sub, "rev-parse", "HEAD")
+    sent = mocked.post("/coach/deviation", {"clause": "13", "text": "second"})
+    assert "Nothing was committed" in mocked.get(sent.headers["location"]).body
+    assert git(sub, "rev-parse", "HEAD") == head
     held = tomllib.loads((sub / "regen/runs/study/deviations.toml").read_text())
     assert [b["id"] for b in held["deviation"]] == ["D1", "D2"]
     for bad in ({**fields, "clause": "x"}, {**fields, "text": " "}):

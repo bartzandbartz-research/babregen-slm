@@ -168,6 +168,9 @@ def test_the_page_study_offers_prepare_the_gate_as_its_one_control(study, web, h
     assert block.count("<form") == 1 and 'class="go"' not in block
     assert "Prepare the gate</button>" in block
     shown = re.search(r'<pre class="log">(.*?)</pre>', block, re.DOTALL)[1]
+    shown = re.sub(
+        r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", shown
+    )  # a file of the command is a link
     assert unescape(shown) == expected_command(study)
     # {stage} and {dir} are left for babregen, {model} is the model of the plan
     assert "{stage}" in shown and "{dir}" in shown and "{model}" not in shown

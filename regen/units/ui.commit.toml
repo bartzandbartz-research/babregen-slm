@@ -203,6 +203,11 @@ kind = "code"
 note = ""
 
 [[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"
+note = "a deviation is committed by itself"
+
+[[consumers]]
 ref = "tests/test_regen_eval_ui_review.py"
 kind = "test"
 note = ""

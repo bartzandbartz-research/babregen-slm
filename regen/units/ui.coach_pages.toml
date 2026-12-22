@@ -24,6 +24,7 @@ depends_on = [
     "babregen_slm.coach",
     "babregen_slm.lmstudio",
     "babregen_slm.ui",
+    "babregen_slm.ui.commit",
     "babregen_slm.ui.jobs",
     "babregen_slm.ui.project",
     "babregen_slm.ui.web",
@@ -135,8 +136,10 @@ id = "COA-4"
 scope = "post_deviation"
 invariant = """
 A deviation is appended to deviations.toml of the study by babregen, with the words of the
-person. The wording of the model stands beside it and is never written, and nothing is
-committed."""
+person. The wording of the model stands beside it and is never written. If no other file of the
+study waits for a commit, the file of the deviations is committed by itself, and the commit holds
+this one file; otherwise nothing is committed and the page says that the file goes into the commit
+of the other files. A commit that git refuses is said with the command for a terminal."""
 reason = """
 The record of a study is written by babregen and decided by the person. The coach explains and
 decides nothing."""

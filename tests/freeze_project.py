@@ -148,6 +148,9 @@ def snapshot(root: Path) -> dict[str, bytes]:
 
 def text(page: str) -> str:
     """The text of a page without tags, with single spaces and no entities."""
+    page = re.sub(
+        r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", page
+    )  # a file link is text
     return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
 
 

@@ -70,6 +70,9 @@ def main_of(page: str) -> str:
 
 def table_rows(page: str) -> dict[str, list[str]]:
     """The first table of the page: the name of a row -> its cells as text."""
+    page = re.sub(
+        r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", page
+    )  # a file link is text
     table = main_of(page).split("<table", 1)[1].split("</table>", 1)[0]
     rows = {}
     for row in re.findall(r"<tr>(.*?)</tr>", table, re.DOTALL)[1:]:
@@ -368,3 +371,52 @@ def test_the_row_agents_for_a_file_that_does_not_load_gives_the_reason(
     row = agents_row(browser)
     assert "missing" in row[3] and "agents.toml" in row[3]
     assert "surprise" in row[3] or "unknown" in row[3]
+
+
+def _project(tmp_path):
+    (tmp_path / "regen" / "gate" / "sealed").mkdir(parents=True)
+    (tmp_path / "regen" / "ui.toml").write_text("")
+    (tmp_path / "regen" / "gate" / "sealed" / "p.toml").write_text("")
+    (tmp_path / "uv.lock").write_text("")
+    (tmp_path.parent / "outside.txt").write_text("")
+    return tmp_path.resolve()
+
+
+def test_a_named_file_of_the_project_is_a_link_and_a_line_is_kept(tmp_path):
+    root = _project(tmp_path)
+    page = html.with_file_links(
+        f"<p>See regen/ui.toml. Or uv.lock:7, or <code>{root}/uv.lock</code>.</p>", root
+    )
+    assert f'<a href="vscode://file{root}/regen/ui.toml">regen/ui.toml</a>. Or' in page
+    assert f'<a href="vscode://file{root}/uv.lock:7">uv.lock:7</a>' in page
+    assert (
+        f'<code><a href="vscode://file{root}/uv.lock">{root}/uv.lock</a></code>' in page
+    )
+
+
+def test_what_is_no_file_of_the_project_or_is_sealed_stays_plain_text(tmp_path):
+    root = _project(tmp_path)
+    text = (
+        "<p>regen/later.toml, regen, 0.35.0, ../outside.txt, "
+        f"{root.parent}/outside.txt, regen/gate/sealed/p.toml</p>"
+    )
+    assert html.with_file_links(text, root) == text
+
+
+def test_links_fields_buttons_and_attributes_are_not_touched(tmp_path):
+    root = _project(tmp_path)
+    text = (
+        '<p title="uv.lock"><a href="/x">uv.lock</a></p><textarea>uv.lock</textarea>'
+        "<button>uv.lock</button><summary>uv.lock</summary><script>uv.lock</script>"
+    )
+    assert html.with_file_links(text, root) == text
+
+
+def test_a_served_page_links_the_files_of_the_project_that_it_names(browser):
+    endpoint_of(browser, dead_endpoint())
+    body = browser.get("/").body
+    assert re.search(
+        r'<a href="vscode://file[^"]*/regen/architecture\.toml">'
+        r"regen/architecture\.toml</a>",
+        body,
+    )

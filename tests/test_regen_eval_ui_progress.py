@@ -67,3 +67,23 @@ def test_the_items_come_from_the_rows_of_one_part_with_the_time_of_their_record(
         29.0,
     )
     assert (second.result, second.seconds) == ("done", None)
+
+
+def test_the_name_of_a_finished_run_opens_the_module_that_the_run_ended_with(tmp_path):
+    run = tmp_path / "a-seed1-try1"
+    run.mkdir()
+    (run / "run.toml").write_text('unit = "a"\n[final]\nattempt = 2\n')
+    (run / "a-1.py").write_text("x = 1\n")
+    (run / "a-2.py").write_text("x = 2\n")
+    (tmp_path / "a-seed2-try1").mkdir()
+    (tmp_path / "a-seed2-try1" / "run.toml").write_text('unit = "a"\n')
+    rows = [
+        ["run", "a-seed1-try1", "a", "seed 1: accepted"],
+        ["run", "a-seed2-try1", "a", "seed 2: aborted"],
+    ]
+    first, second = items_of(rows, "run", tmp_path)
+    assert first.module == run / "a-2.py" and second.module is None
+    page = progress_html([first, second], 2)
+    link = f'<a href="vscode://file{(run / "a-2.py").resolve().as_posix()}">a-seed1-try1</a>'
+    assert link in page
+    assert "<td>a-seed2-try1</td>" in page
