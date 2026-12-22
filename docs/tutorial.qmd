@@ -481,7 +481,7 @@ the tool named, and whether the regenerated candidates were accepted.
 Then the page "Study" says "Done: the study is finished". The block names the report and the
 commit that holds it, links the files, and offers no press. Its first link shows
 `REPORT.html` in a tab of its own. If the branch has no upstream, one quiet sentence says
-that the study is not published.
+that the study is not published. Below the block a list says what is left to do.
 
 The part judges nothing. If the tool names other units than the plan expects, or a
 regenerated candidate is rejected, the press goes on, and the report states it. If a
@@ -530,7 +530,8 @@ appends one block to `regen/runs/study/deviations.toml` through `babregen add de
 
 ## Clean up
 
-Stop the server with Ctrl-C. The study is one directory. Removing it removes the study:
+Stop the server with the button "Stop the interface" below the block of the finished study,
+or with Ctrl-C. The study is one directory. Removing it removes the study:
 
 ```bash
 rm -rf ~/regen-example
