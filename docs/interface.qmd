@@ -260,7 +260,8 @@ A finished study
 :   Below the block "Done: the study is finished" a list says what is left to do. The
     button "Stop the interface" answers with one sentence and then stops the server as
     Ctrl-C does. The page "Stopped" has no coach beside it and no link in its bar, because
-    nothing answers any more. While a step runs, the button is refused.
+    nothing answers any more. It names the command that frees the memory of the model
+    of the plan, `lms unload MODEL`, because the model stays loaded in the model server. While a step runs, the button is refused.
 
 The action that is yours
 :   Where the next action is not a step of the server, the block names it: a rating, an

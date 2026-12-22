@@ -296,8 +296,9 @@ While the part Run or Reproduce runs, the block of the page Study holds the prog
 plan from babregen_slm.ui.progress, and for another part of several steps the steps that are finished
 and the step that runs, with the same count as the sentence above it. The part Change takes six steps
 for each change and three for the report after the last one: its place names the change and counts
-inside it, as in "change 2 of 3, step 3 of 6" and "the report after the changes, step 1 of 3", and it
-shows no bar of steps, because its table is its progress. While the gate is prepared, the
+inside it, as in "change 2 of 3, step 3 of 6" and "the report after the changes, step 1 of 3". Its
+bar has one item for each change of the plan and one for the report after them, not one for each
+step, and a change is finished when a later change or the report runs. While the gate is prepared, the
 block names the four things that the preparation makes, the honest proposals, the draw, the planted
 proposals and the seal, always the same four, and says only whether the seal is made: it marks none
 of them as made, counts none and shows no time, because each of these would tell whether a mutant was
@@ -309,7 +310,9 @@ the words as expected or NOT as expected, and the verdict of each rebuild. A cel
 made is empty. Below the block of a finished study a list says what is left to do, with a button Stop the
 interface. Its press answers with one sentence and then sends SIGTERM to the server itself, so the stop is
 the one of Ctrl-C. The page of that answer has no coach beside it, no link in its bar, no counter and no
-form, because nothing answers after it. While a job or a chain runs the press is refused and no signal
+form, because nothing answers after it. It names the command lms unload with the model of the plan,
+because the model stays loaded in the model server, and says nothing of it if the plan names no model.
+While a job or a chain runs the press is refused and no signal
 is sent. The line of a chain that stopped at an action of the person names that action as it is now."""
 reason = """
 The person of the mathregen study of 2026-12-21 asked for a progress display, for an explanation of the
@@ -317,6 +320,7 @@ part Change, and for a way to end the study without a terminal."""
 evaluations = [
     "test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan",
     "test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface",
+    "test_the_page_stopped_names_the_command_that_unloads_the_model_of_the_plan",
     "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
     "test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_it_is_sealed",
     "test_the_job_of_the_preparation_of_a_gate_shows_no_end_and_no_duration",

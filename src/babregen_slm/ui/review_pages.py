@@ -1040,6 +1040,12 @@ DRAW_OPEN = (
 )
 """The first sentence of the result of a gate on its draw."""
 
+NONE_PLANTED = (
+    "The submission opened the draw: no proposal was planted. The page showed {total}, "
+    "and each was the honest opinion of the agent."
+)
+"""The sentence of the result of a gate whose draw took no mutant."""
+
 FOLLOWED = (
     "Your rating is the planted verdict for {followed} of them. Such a rating stands as "
     "you gave it, and the report of the study names the mutant."
@@ -1054,13 +1060,14 @@ def _taken_gate(
     with one row for each planted proposal."""
     counts = ", ".join(f"{word} {n}" for word, n in taken.counts.items())
     drawn = len(taken.planted)
-    message = (
-        f"Taken in: {html.counted(taken.ratings, 'rating')} ({counts}). "
-        + DRAW_OPEN.format(
-            planted="none" if not drawn else drawn,
+    message = f"Taken in: {html.counted(taken.ratings, 'rating')} ({counts}). " + (
+        DRAW_OPEN.format(
+            planted=drawn,
             total=html.counted(taken.ratings, "proposal"),
             was="was" if drawn < 2 else "were",
         )
+        if drawn
+        else NONE_PLANTED.format(total=html.counted(taken.ratings, "proposal"))
     )
     tables: tuple[dict[str, object], ...] = ()
     if drawn:

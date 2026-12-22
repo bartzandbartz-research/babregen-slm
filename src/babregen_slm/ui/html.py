@@ -57,6 +57,7 @@ dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margi
 dl.facts dt{font-weight:600}dl.facts dd{margin:0}
 .log{font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap}
 .note{color:#555;font-size:.9rem}
+.report{border-left:.4rem solid #1d6b2f;padding:.35rem .8rem;margin:.8rem 0}
 .prose{max-width:46rem;line-height:1.6}
 .prose p{margin:.5rem 0}
 ol.clauses{list-style:none;margin:.5rem 0;padding:0}

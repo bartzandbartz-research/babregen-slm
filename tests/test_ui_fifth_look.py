@@ -140,7 +140,7 @@ def test_one_survivor_one_rating_are_said_in_the_singular(tmp_path):
         page = text(web.get(f"/jobs/{job.id}").body)
     assert "1 survivor " in facts and "1 survivors" not in facts
     assert "Taken in: 1 rating (output 1)." in page, page[:800]
-    assert "none of the 1 proposal was planted" in page
+    assert "no proposal was planted. The page showed 1 proposal, and each" in page
     assert "1 ratings" not in page
 
 

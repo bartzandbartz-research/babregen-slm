@@ -168,7 +168,7 @@ def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path
     assert filled(page) == ["/study"] and 'class="lead' not in page, text(page)[:600]
     said = text(page)
     assert "The gate is complete." in said and "The study now: Next: Report." in said
-    assert "none of the 2 proposals was planted" in said
+    assert "no proposal was planted. The page showed 2 proposals, and each" in said
     assert "Gate" not in said.split("The study now:")[1].split(".")[0]
     assert "/study/part" not in page
 

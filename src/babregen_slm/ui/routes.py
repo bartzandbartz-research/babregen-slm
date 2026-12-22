@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import tomllib
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1207,8 +1208,9 @@ def _progress(
     request: Request, st: state.StudyState, running: chain.Chain, now: Job | None
 ) -> str:
     """The progress block of the part that runs: the runs of the plan with their verdicts
-    for the parts Run and Reproduce, the steps of another part that has several, and
-    nothing for a part of one step or for the part Change, whose table is its progress.
+    for the parts Run and Reproduce, the changes of the plan and the report after them for
+    the part Change, the steps of another part that has several, and nothing for a part of
+    one step.
     """
     if st.part != running.part:
         return ""
@@ -1216,8 +1218,10 @@ def _progress(
     title = running.title.split(": ", 1)[-1]
     if name not in ("Run", "Reproduce"):
         part = parts.PARTS[running.part]
-        if running.key not in part.keys or running.part == parts.CHANGE:
+        if running.key not in part.keys:
             return ""
+        if running.part == parts.CHANGE:
+            return _changes_progress(st, part.keys, running.key, title)
         if len(part.keys) < 2:
             return _preparing(st, running)
         before = part.keys[: part.keys.index(running.key)]
@@ -1239,6 +1243,23 @@ def _progress(
         return progress.progress_html(items, total, title, since)
     items = progress.items_of(st.rows, "rescore", directory / "rescore")
     return progress.progress_html(items, total, title, None)
+
+
+def _changes_progress(
+    st: state.StudyState, keys: Sequence[str], key: str, title: str
+) -> str:
+    """The progress of the part Change: one item for each change of the plan and one for the
+    report after them. A change is finished when a later change or the report runs."""
+    planned = [c.name for c in st.ui.plan.changes] if st.ui.plan else []
+    if not planned:
+        return ""
+    name = st.change.name if st.change is not None else ""
+    if keys.index(key) >= keys.index("report"):
+        done = len(planned)
+    else:
+        done = planned.index(name) if name in planned else 0
+    items = [progress.Item(f"change {n}", "done") for n in planned[:done]]
+    return progress.progress_html(items, len(planned) + 1, title, None, what="step")
 
 
 PREPARING = (
@@ -1541,7 +1562,10 @@ def _report_line(app: App, study: str) -> str:
             return ""
     except ConfigurationError:
         return ""
-    return f'<p class="note">The report of the study is committed. {_report_open(study)}.</p>'
+    return (
+        f'<p class="report"><strong>The report of the study is committed.</strong> '
+        f"{_report_open(study)}.</p>"
+    )
 
 
 FINISHED_REFUSAL = (
@@ -1631,7 +1655,24 @@ def post_stop(request: Request) -> Response:
             "the interface.</p>",
         )
     threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)).start()
-    return render(request, "Stopped", f"<p>{html.esc(STOPPED)}</p>", bare=True)
+    body = f"<p>{html.esc(STOPPED)}</p>{_unload_html(request.app)}"
+    return render(request, "Stopped", body, bare=True)
+
+
+def _unload_html(app: App) -> str:
+    """The sentence of the page "Stopped" about the model of the plan, which stays loaded
+    in the model server after the interface stops; ``""`` if the plan names no model."""
+    try:
+        plan = studyplan.load_ui(app.project.root).plan
+    except (ConfigurationError, OSError, ValueError):
+        return ""
+    model = plan.generator.model if plan and plan.generator else ""
+    if not model:
+        return ""
+    return (
+        "<p>The model stays loaded in the model server. To free its memory, run in a "
+        f"terminal: <code>lms unload {html.esc(model)}</code></p>"
+    )
 
 
 def lead_html(request: Request, st: state.StudyState) -> str:

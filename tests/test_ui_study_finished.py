@@ -171,6 +171,9 @@ def test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface(
         assert '<nav class="nav">' in busy.body  # the server still answers
         reply = web.post("/stop", {"token": token[1]})
         assert reply.status == 200 and routes.STOPPED in text_of(reply.body)
+        # the model outlives the interface, and the page says how to free its memory
+        named = re.search(r"<code>lms unload [^<]+</code>", body)
+        assert (named[0] in reply.body) if named else ("lms unload" not in reply.body)
         # nothing answers after this page: no coach, no link of the bar, no counter
         assert '<aside id="coach"' not in reply.body and "<nav" not in reply.body
         assert "<form" not in reply.body and "not committed" not in reply.body
@@ -220,7 +223,7 @@ def test_the_page_of_a_job_holds_one_line_about_the_study_and_no_block_of_it(sub
         assert routes.CHANGE_PURPOSE not in inside and "To finish" not in inside
 
 
-def test_a_job_of_a_change_names_the_change_and_counts_inside_it():
+def test_a_job_of_a_change_names_the_change_and_counts_inside_it(tmp_path):
     """ "Part 8 of 8, step 3 of 9" stood for the second change and for the third (study of
     2026-12-22): the count ran over all the steps of the part and did not move."""
     from babregen import studyplan
@@ -267,6 +270,15 @@ def test_a_job_of_a_change_names_the_change_and_counts_inside_it():
         "Part 8 of 8, change 2 of 3, step 3 of 6: Change 2-unit: regenerate x." in lead
     )
     assert "finished" not in lead and "of 9" not in lead
+    # with the plan: a bar of the changes and of the report after them, not of the steps
+    app.project = SimpleNamespace(root=tmp_path)
+    st.ui.plan = plan
+    lead = text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
+    assert "1 of 4 finished" in lead and "change 1-outside" in lead
+    assert "change 2-unit" not in lead.split("Finished, the newest first")[1]
+    ongoing.key = "report"
+    lead = text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
+    assert "3 of 4 finished" in lead and "of 9" not in lead
 
 
 def test_the_report_is_linked_from_the_page_study_and_from_its_jobs(sub):
@@ -342,3 +354,22 @@ def test_a_mutation_analysis_counts_its_mutants_against_those_of_the_module(sub)
     # what cannot be known is not said: the page then counts without a total
     assert count(sub, job(unit="no.such")) is None  # type: ignore[arg-type]
     assert count(sub, job()) is None  # type: ignore[arg-type]
+
+
+def test_the_page_stopped_names_the_command_that_unloads_the_model_of_the_plan(sub):
+    """The model stays loaded in the model server after the interface stops, and the page
+    "Stopped" said nothing about it (study of 2026-12-22)."""
+    from babregen import studyplan
+
+    from babregen_slm.ui import routes
+
+    app = SimpleNamespace(project=SimpleNamespace(root=sub))
+    # a project whose plan names no model gets no sentence
+    assert routes._unload_html(app) == ""  # type: ignore[arg-type]
+    generator = studyplan.Generator("plan-model", "ab" * 32, 8192, "qwen4", "off")
+    plan = studyplan.StudyPlan(
+        units=("samplepkg.core.calc",), seeds=(1,), generator=generator
+    )
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study", plan=plan))
+    said = routes._unload_html(app)  # type: ignore[arg-type]
+    assert "<code>lms unload plan-model</code>" in said and "stays loaded" in said
