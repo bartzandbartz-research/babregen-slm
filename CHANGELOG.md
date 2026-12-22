@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [0.16.0] - 2026-12-22
 
 ### Added
-- While a part runs, the page Study shows its progress: how many runs of the plan are finished, the run that runs now, the time so far, an estimate of the time that is left, one segment for each run with a sign for accepted, rejected, running and waiting, and the finished runs with their times, the newest first (module `babregen_slm.ui.progress`).
+- While a part runs, the page Study shows its progress: how many runs of the plan are finished, the run that runs now, the time so far, an estimate of the time that is left, one segment for each run with a sign for accepted, rejected, running and waiting, and the finished runs with their times, the newest first.
 - A served gate or coding page links every file of the project that it names to VS Code, at the line that the page gives, and one line opens the project directory. The links are added when the page is served. No file below a directory named `sealed` is linked, and the data, the style and the script of the page are served byte for byte.
 - The part Change says which question it answers and shows a table with one row for each change of the plan: the files of its patch, the expected and the named stale units, and the verdict of each rebuild.
 - A finished study lists what is left to do, and the button "Stop the interface" stops the server as Ctrl-C does (`POST /stop`). The button is refused while a step runs.

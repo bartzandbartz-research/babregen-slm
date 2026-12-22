@@ -1222,6 +1222,7 @@ def _progress(
             steps_done, int(found[2]), title, None, what="step"
         )
     directory = request.app.project.root / st.ui.study_dir
+    total = st.ui.plan.planned if st.ui.plan else 0
     since = None
     if now is not None:
         try:
@@ -1231,9 +1232,9 @@ def _progress(
             since = None
     if name == "Run":
         items = progress.items_of(st.rows, "run", directory)
-        return progress.progress_html(items, st.ui.plan.planned, title, since)
+        return progress.progress_html(items, total, title, since)
     items = progress.items_of(st.rows, "rescore", directory / "rescore")
-    return progress.progress_html(items, st.ui.plan.planned, title, None)
+    return progress.progress_html(items, total, title, None)
 
 
 def _ended_html(app: App, st: state.StudyState) -> str:
