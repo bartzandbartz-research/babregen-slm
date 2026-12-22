@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from babregen_slm.ui import html
 
-__all__ = ["render"]
+__all__ = ["render", "render_answer"]
 
 _LABEL_MAX = 60
 _STOPS = ".!?:()"
@@ -151,6 +151,70 @@ def _list(text: str, starts: list[tuple[int, int, int]]) -> str:
         items.append(f'<li value="{number}"><strong>{label}</strong> {rest}</li>')
     out.append('<ol class="clauses">' + "".join(items) + "</ol>")
     return "".join(out)
+
+
+def _item(line: str) -> tuple[str, str] | None:
+    """The kind of list (``ul`` or ``ol``) and the text of a line that is a list item."""
+    if line[:2] in ("- ", "* "):
+        return "ul", line[2:].strip()
+    head, dot, rest = line.partition(". ")
+    if dot and head.isdigit() and len(head) <= 3:
+        return "ol", rest.strip()
+    return None
+
+
+def render_answer(text: str) -> html.Html:
+    """The answer of a model as safe HTML: paragraphs, lists and headings line by line.
+
+    A line that starts with ``- ``, ``* `` or a number and a full stop is a list item, a
+    line that starts with ``#`` is a heading, shown as a bold line, and other lines form
+    paragraphs. The inline marks are those of `render`. Every piece of the text is escaped,
+    so no tag, no link and no attribute comes from the model.
+
+    Examples:
+        ```{python}
+        from babregen_slm.ui.prose import render_answer
+
+        print(render_answer("**Next:** press *Run*.\\n- one\\n- `two`"))
+        ```
+    """
+    out: list[str] = []
+    words: list[str] = []
+    items: list[str] = []
+    kind = ""
+
+    def close() -> None:
+        nonlocal kind
+        if words:
+            out.append(_paragraph(" ".join(words)))
+            words.clear()
+        if items:
+            out.append(
+                f"<{kind}>" + "".join(f"<li>{i}</li>" for i in items) + f"</{kind}>"
+            )
+            items.clear()
+        kind = ""
+
+    for raw in [*text.splitlines(), ""]:
+        line = raw.strip()
+        found = _item(line)
+        if not line:
+            close()
+        elif line.startswith("#"):
+            close()
+            out.append(
+                f"<p><strong>{_inline(line.lstrip('#').strip(), False)}</strong></p>"
+            )
+        elif found:
+            if words or (items and kind != found[0]):
+                close()
+            kind = found[0]
+            items.append(_inline(found[1]))
+        elif items:
+            items[-1] += " " + _inline(line)
+        else:
+            words.append(line)
+    return html.Html("".join(out))
 
 
 def render(text: str) -> html.Html:

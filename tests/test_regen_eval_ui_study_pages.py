@@ -449,6 +449,41 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
     assert "Last step: One, done." in page
 
 
+def test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan(
+    tmp_path,
+):
+    """One row for each change of the plan; a change that is not made has empty cells."""
+    parts = routes.parts
+    plan = SimpleNamespace(
+        changes=(
+            studyplan.Change("1-outside", ()),
+            studyplan.Change("2-unit", ("pkg.calc",)),
+            studyplan.Change("3-later", ("pkg.calc",)),
+        )
+    )
+    st = SimpleNamespace(
+        part=parts.CHANGE, ui=SimpleNamespace(study_dir="study", plan=plan)
+    )
+    app = SimpleNamespace(project=SimpleNamespace(root=tmp_path))
+    base = tmp_path / "study" / "change"
+    (base / "1-outside").mkdir(parents=True)
+    (base / "1-outside" / "stale.json").write_text('{"stale": []}')
+    (base / "2-unit" / "calc-seed7-try1").mkdir(parents=True)
+    (base / "2-unit" / "stale.json").write_text('{"stale": [{"unit": "pkg.other"}]}')
+    (base / "2-unit" / "calc-seed7-try1" / "run.toml").write_text(
+        'unit = "pkg.other"\naccepted = true\n'
+    )
+    shown = text_of(routes._change_table(app, st))  # type: ignore[arg-type]
+    assert "does babregen name exactly the units that must be rebuilt?" in shown
+    assert "change its patch changes expected stale named stale rebuilt" in shown
+    assert "1-outside - none none (as expected) -" in shown
+    assert "2-unit - calc other (NOT as expected) other accepted" in shown
+    assert shown.rstrip().endswith("3-later - calc")
+    # no other part shows the table
+    st.part = parts.REPORT
+    assert routes._change_table(app, st) == ""  # type: ignore[arg-type]
+
+
 def bar_of(page: str) -> str:
     return text_of(page.split("<main>")[0])
 

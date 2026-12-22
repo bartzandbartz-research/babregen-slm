@@ -52,6 +52,7 @@ __all__ = [
     "change_state",
     "machine_changes",
     "message",
+    "named_units",
     "patch_files",
     "patch_of",
     "patch_problem",
@@ -317,7 +318,7 @@ def _unpushed(root: Path) -> int:
         return 0
 
 
-def _named_units(path: Path) -> list[str]:
+def named_units(path: Path) -> list[str]:
     """The units that a ``stale.json`` names as stale, in its order.
 
     Raises:
@@ -546,7 +547,7 @@ def change_state(
                 **common,
             )
         try:
-            named = _named_units(folder / STALE_FILE)
+            named = named_units(folder / STALE_FILE)
         except ConfigurationError as exc:
             return ChangeState(
                 "stop",
@@ -767,7 +768,7 @@ def stale_work(
         with target.open("xb") as handle:
             handle.write(done.stdout)
         try:
-            named = _named_units(target)
+            named = named_units(target)
         except ConfigurationError as exc:
             return Outcome("failed", str(exc))
         agrees = sorted(named) == sorted(change.stale)

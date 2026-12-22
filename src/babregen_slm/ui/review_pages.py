@@ -35,6 +35,7 @@ import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
@@ -78,6 +79,7 @@ __all__ = [
     "page_work",
     "prepare_agent",
     "report_policy",
+    "with_editor_links",
 ]
 
 _ID = r"((?:gate|coding)-[0-9a-f]{10})"
@@ -668,17 +670,56 @@ def _without_name(data: bytes) -> bytes:
         return data
 
 
+_NAMED_FILE = re.compile(r"<code>([^<>]+)</code>(, lines? ([0-9]+))?")
+_DATA_BLOCK = '<script type="application/json"'
+
+
+def with_editor_links(page: str, root: Path) -> str:
+    """A review page in which every file of the project that it names opens in the editor.
+
+    A path in a ``code`` element becomes a link if it is a file below `root` and no part of
+    it is ``sealed``; a line number that follows it is the line that the editor opens. One
+    line under the title links the project directory. Only the markup above the data block
+    is touched: the data, the style and the script stay as they are, so the hash that the
+    answers carry stays the hash of the file, and the policy of the page still holds. The
+    links hold the absolute path of this machine and exist only in the served copy.
+    """
+    head, mark, rest = page.partition(_DATA_BLOCK)
+
+    def link(found: re.Match[str]) -> str:
+        rel = PurePosixPath(unescape(found[1]))
+        if rel.is_absolute() or ".." in rel.parts or "sealed" in rel.parts:
+            return found[0]
+        file = root / rel
+        if not file.is_file():
+            return found[0]
+        line = int(found[3]) if found[3] else None
+        opened = html.editor_link(file, line, text=str(rel))
+        return f"{opened}{found[2] or ''}"
+
+    head = _NAMED_FILE.sub(link, head)
+    note = (
+        '<p class="small">A file name on this page opens the file in the editor. '
+        f"{html.editor_link(root, text='Open the project directory')}. The links exist "
+        "only while the interface serves this page.</p>"
+    )
+    return head.replace("</h1>", "</h1>\n" + note, 1) + mark + rest
+
+
 def serve_page(request: Request) -> Response:
     """``GET /review/<id>/<page>.html``: the review page, if it is the open one and equals
     the rebuild.
 
-    The page is served byte for byte, with a policy for this route alone (`page_policy`):
-    nothing is injected, so the hash that the answers carry stays the hash of the file.
+    The page is the file with one addition (`with_editor_links`): the files that it names
+    are links that open in the editor. The data block, the style and the script are served
+    byte for byte, with a policy for this route alone (`page_policy`), so the hash that the
+    answers carry stays the hash of the file.
     """
     got = _verified(request)
     if isinstance(got, Response):
         return got
-    data = got[3]
+    text = with_editor_links(got[3].decode("utf-8"), request.app.project.root)
+    data = text.encode("utf-8")
     return Response(200, data, "text/html; charset=utf-8", policy=page_policy(data))
 
 

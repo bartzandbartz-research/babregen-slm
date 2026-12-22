@@ -8,7 +8,7 @@ its stages, the pages of a step and of a job, the files of the setup, and the co
 part of a study. There is no page of settings and no overview: the generator of a run is the plan,
 and the setup page is the first page."""
 pace = "slow"
-public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STUDY_MESSAGE", "advance", "job_title", "lead_html", "model_files", "resolve", "server_ready", "setup_test_command", "unit_rows"]
+public = ["NOT_ENDED", "NO_STUDY", "ROUTES", "STOPPED", "STUDY_MESSAGE", "advance", "job_title", "lead_html", "model_files", "resolve", "server_ready", "setup_test_command", "unit_rows"]
 depends_on = [
     "babregen_slm.lmstudio",
     "babregen_slm.preflight",
@@ -283,6 +283,29 @@ decisions = ["interface-from-babregen"]
 ref = "tests/test_ui_gate_prepare.py"
 kind = "test"
 note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"
+
+[[intent]]
+id = "UIRTE-13"
+scope = "the block of a running part, the block of the part Change, the block of a finished study, post_stop"
+invariant = """
+While the part Run or Reproduce runs, the block of the page Study holds the progress of the runs of the
+plan from babregen_slm.ui.progress, and for another part with a count the progress of its steps. It says
+that nothing needs to be pressed and what Stop after this step does. In the part Change every block of the
+page says which question the part answers and holds a table with one row for each change of the plan: what
+its patch changes, the units that the plan expects to be stale, the units that babregen stale named with
+the words as expected or NOT as expected, and the verdict of each rebuild. A cell of a change that is not
+made is empty. Below the block of a finished study a list says what is left to do, with a button Stop the
+interface. Its press answers with one sentence and then sends SIGTERM to the server itself, so the stop is
+the one of Ctrl-C. While a job or a chain runs the press is refused and no signal is sent."""
+reason = """
+The person of the mathregen study of 2026-12-21 asked for a progress display, for an explanation of the
+part Change, and for a way to end the study without a terminal."""
+evaluations = [
+    "test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan",
+    "test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface",
+    "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
+]
+decisions = ["study-pages-support-the-person"]
 
 [[consumers]]
 ref = "tests/test_regen_eval_ui_freeze.py"

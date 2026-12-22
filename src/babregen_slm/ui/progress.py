@@ -1,0 +1,179 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The progress of a part that runs: one segment for each item, the time so far and the time
+that is left, and the items that are finished.
+
+The block is built from what the study directory holds, so a reload of the page shows it
+again without a memory of the server. A mark is told by its sign and not by its colour: a
+check mark for an accepted run, a cross for a rejected one, a dot for an item without a
+verdict, the number of the item that runs, and nothing for an item that waits.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from babregen_slm.ui.html import esc
+
+__all__ = ["Item", "duration", "items_of", "progress_html"]
+
+_SIGNS = {"accepted": "&#10003;", "rejected": "&#10005;", "done": "&middot;"}
+
+
+@dataclass(frozen=True)
+class Item:
+    """One finished item of a part.
+
+    Attributes:
+        name (str): What it is, such as the name of a run directory.
+        result (str): ``accepted``, ``rejected`` or ``done`` for an item without a verdict.
+        said (str): The result in the words of the study page.
+        seconds (float | None): How long it took, if its record says so.
+    """
+
+    name: str
+    result: str
+    said: str = ""
+    seconds: float | None = None
+
+
+def duration(seconds: float) -> str:
+    """Seconds as a short text: ``45 s``, ``3 min 10 s`` or ``1 h 5 min``.
+
+    Examples:
+        ```{python}
+        from babregen_slm.ui.progress import duration
+
+        print(duration(45), "|", duration(190), "|", duration(3900))
+        ```
+    """
+    whole = round(seconds)
+    if whole < 60:
+        return f"{whole} s"
+    if whole < 3600:
+        return f"{whole // 60} min {whole % 60} s"
+    return f"{whole // 3600} h {whole % 3600 // 60} min"
+
+
+def _seconds(record: Path) -> float | None:
+    """The time from ``started`` to ``finished`` of a run record, if it holds both."""
+    try:
+        data = tomllib.loads(record.read_text(encoding="utf-8"))
+        first = datetime.fromisoformat(str(data["started"]))
+        last = datetime.fromisoformat(str(data["finished"]))
+    except (OSError, KeyError, ValueError):
+        return None
+    return max((last - first).total_seconds(), 0.0)
+
+
+def items_of(
+    rows: Sequence[Sequence[str]], part: str, directory: Path
+) -> tuple[Item, ...]:
+    """The finished items of one part of a study, from the rows of its results.
+
+    Args:
+        rows: The rows of `babregen_slm.ui.status.study_rows`: part, name, unit, result.
+        part: The part of the rows to take, such as ``run``.
+        directory: The directory that holds one directory with a ``run.toml`` for each row.
+
+    Returns:
+        tuple[Item, ...]: The items in the order of the rows.
+    """
+    found = []
+    for row in rows:
+        if row[0] != part:
+            continue
+        said = row[3]
+        result = next((w for w in ("accepted", "rejected") if said.endswith(w)), "done")
+        found.append(
+            Item(row[1], result, said, _seconds(directory / row[1] / "run.toml"))
+        )
+    return tuple(found)
+
+
+def progress_html(
+    items: Sequence[Item],
+    total: int,
+    running: str = "",
+    since: float | None = None,
+    what: str = "run",
+) -> str:
+    """The progress block: a sentence, the bar of segments, the legend and the finished items.
+
+    Args:
+        items: The finished items, in their order.
+        total: How many items the part has.
+        running: What runs now; ``""`` if nothing does.
+        since: The seconds that the running item has taken so far, if known.
+        what: The word for one item.
+
+    Returns:
+        str: HTML. The time that is left is the mean time of the finished items that record
+            one, times the items that are not finished, less the time of the running item.
+
+    Examples:
+        ```{python}
+        from babregen_slm.ui.progress import Item, progress_html
+
+        page = progress_html([Item("a", "accepted", seconds=60.0)], 3, "b", 20.0)
+        print("1 of 3 finished" in page, "about 1 min 40 s left" in page)
+        ```
+    """
+    done = len(items)
+    total = max(total, done + (1 if running else 0))
+    timed = [i.seconds for i in items if i.seconds is not None]
+    words = [f"<strong>{done} of {total} finished</strong>"]
+    if running:
+        words.append(f"now {esc(what)} {done + 1}: {esc(running)}")
+    if timed:
+        words.append(f"{duration(sum(timed))} so far")
+        left = sum(timed) / len(timed) * (total - done) - (since or 0.0)
+        if total > done:
+            words.append(f"about {duration(max(left, 0.0))} left")
+    segments = [
+        f'<span class="seg {i.result}" title="{esc(i.name)}: {esc(i.said or i.result)}">'
+        f"{_SIGNS[i.result]}</span>"
+        for i in items
+    ]
+    if running:
+        segments.append(
+            f'<span class="seg now" title="{esc(running)}">{done + 1}</span>'
+        )
+    segments += ['<span class="seg"></span>'] * (total - len(segments))
+    used = {i.result for i in items}
+    legend = [
+        f'<span><span class="seg {name}">{_SIGNS[name]}</span> {text}</span>'
+        for name, text in (
+            ("accepted", "accepted"),
+            ("rejected", "rejected"),
+            ("done", "finished"),
+        )
+        if name in used
+    ]
+    if running:
+        legend.append('<span><span class="seg now">n</span> running</span>')
+    if total > done + (1 if running else 0):
+        legend.append('<span><span class="seg"></span> waiting</span>')
+    rows = "".join(
+        f"<tr><td>{n}</td><td>{esc(i.name)}</td><td>{esc(i.said or i.result)}</td>"
+        f"<td>{duration(i.seconds) if i.seconds is not None else '-'}</td></tr>"
+        for n, i in reversed(list(enumerate(items, start=1)))
+    )
+    table = (
+        "<details open><summary>Finished, the newest first</summary>"
+        f"<table><tr><th>no.</th><th>{esc(what)}</th><th>result</th><th>time</th></tr>"
+        f"{rows}</table></details>"
+        if rows
+        else ""
+    )
+    return (
+        f'<p>{" &middot; ".join(words)}</p>'
+        f'<div class="progress" role="img" aria-label="{done} of {total} finished">'
+        f'{"".join(segments)}</div>'
+        f'<p class="legend">{"".join(legend)}</p>{table}'
+    )

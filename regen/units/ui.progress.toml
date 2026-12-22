@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The progress of a part that runs, as HTML: one segment for each item, the time so far, the time
+that is left, and the finished items. The block is built from the rows of the results and the run
+records of the study directory."""
+pace = "slow"
+public = ["Item", "duration", "items_of", "progress_html"]
+depends_on = ["babregen_slm.ui.html"]
+evaluations = ["tests/test_regen_eval_ui_progress.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIPRG-1"
+scope = "progress_html, duration"
+invariant = """
+The block says how many items of the total are finished and what runs now. It holds exactly one
+segment for each item of the total: a check mark for an accepted item, a cross for a rejected one,
+a dot for an item without a verdict, the number of the item that runs, and nothing for an item
+that waits, so a state is told by its sign and not by its colour alone. The legend names only the
+states that occur. If finished items record their time, the block gives their sum and an estimate
+of the time that is left: the mean time times the items that are not finished, less the time of
+the running item, and never less than zero. Without times and for a finished part it gives no
+estimate. The finished items are listed with the newest first. Every text is escaped."""
+reason = """
+The part Run of the mathregen study took about an hour and showed one sentence. A person who sees
+neither a count nor a time cannot tell a long run from one that hangs."""
+evaluations = [
+    "test_a_duration_is_short_and_has_its_unit",
+    "test_the_block_counts_marks_each_item_by_a_sign_and_estimates_the_time_left",
+    "test_a_part_without_times_and_a_finished_part_say_no_time_left",
+]
+decisions = ["study-pages-support-the-person"]
+
+[[intent]]
+id = "UIPRG-2"
+scope = "items_of"
+invariant = """
+The items are the rows of one part, in their order. The result of an item is accepted or rejected
+if the words of its row end with that verdict, and done otherwise. Its time is the time from
+started to finished of the run.toml in its directory, and it is absent if the record cannot be
+read or lacks one of the two."""
+reason = """
+The study directory is the one source of the state of a study, so a reload of the page and a new
+start of the interface show the same block."""
+evaluations = [
+    "test_the_items_come_from_the_rows_of_one_part_with_the_time_of_their_record",
+]
+decisions = ["study-pages-support-the-person"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the block of the running part on the page Study"

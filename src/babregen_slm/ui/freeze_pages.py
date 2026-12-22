@@ -130,7 +130,7 @@ def _sentence(fz: freeze.Freeze) -> str:
     )
 
 
-def _preview(fz: freeze.Freeze) -> str:
+def _preview(fz: freeze.Freeze, root: Path) -> str:
     t = fz.template
     facts = [
         ("id", t.id),
@@ -164,7 +164,11 @@ def _preview(fz: freeze.Freeze) -> str:
         "</details>"
         f"<details><summary>regen/ui.toml as it is written</summary>{_pre(fz.ui_text)}"
         "</details>"
-        f"<h3>The files of the commit</h3>{_items(fz.files)}"
+        "<h3>The files of the commit</h3>"
+        '<p class="note">The paths are relative to the project. After the freeze the '
+        f"files are all below <code>{html.esc(str(root))}</code>, and the page of the "
+        "result lists them with links that open in the editor.</p>"
+        f"{_items(fz.files)}"
     )
 
 
@@ -282,7 +286,7 @@ def block(
         return _wrap(inner, True, HASH_PRESS, True), True
     fz = found.freeze
     assert fz is not None
-    inner = f"<p>{html.esc(_sentence(fz))}</p>" + _preview(fz)
+    inner = f"<p>{html.esc(_sentence(fz))}</p>" + _preview(fz, request.app.project.root)
     if state == "blocked":
         return _wrap(f'<p class="error">{html.esc(why)}</p>' + inner, True), True
     field = f'<input type="hidden" name="digest" value="{fz.digest}">'

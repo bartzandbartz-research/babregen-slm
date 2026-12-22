@@ -28,7 +28,7 @@ from ui_review_helpers import (
     wait_job,
 )
 
-from babregen_slm.ui import agents, reviews
+from babregen_slm.ui import agents, review_pages, reviews
 
 pytestmark = pytest.mark.regen
 
@@ -150,9 +150,9 @@ def test_a_gate_from_its_start_to_verdicts_toml(web, flow):
         name = f"gate-{stage}.html"
         served = web.get(f"{address}{name}")
         assert served.status == 200
-        assert served.body == (flow.dir / name).read_text(
-            encoding="utf-8"
-        )  # byte for byte
+        assert served.body == review_pages.with_editor_links(
+            (flow.dir / name).read_text(encoding="utf-8"), flow.root.resolve()
+        )
         answers = flow.export(stage)
         taken = wait_job(web, give(web, address, answers))
         assert taken.exit_class == "ok", taken.summary
@@ -700,9 +700,10 @@ def test_a_coding_from_its_start_to_the_final_answers_with_an_approved_agent(
     )
     assert wait_job(cweb, press(cweb, address, "page", page)).exit_class == "ok"
     served = cweb.get(f"{address}coding-own.html")
-    assert served.status == 200 and served.body == (
-        project.coding / "coding-own.html"
-    ).read_text(encoding="utf-8")
+    assert served.status == 200 and served.body == review_pages.with_editor_links(
+        (project.coding / "coding-own.html").read_text(encoding="utf-8"),
+        project.root.resolve(),
+    )
     assert (
         cweb.get(f"{address}coding-final.html").status == 404
     )  # the second page is not reachable yet
@@ -1274,11 +1275,40 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
             and '<script src="/static/ui.js"></script>' in body
         ), route
         assert not re.search(r"<[^>]+\son[a-z]+=", body) and "javascript:" not in body
-    # the one script that is not of the interface is the page of the engine, served unchanged
+    # the one script that is not of the interface is the page of the engine: its data, its
+    # style and its script are served byte for byte, and the file names above them are links
     served = web.get(f"{address}gate-blind.html").body
-    assert "babregen-review:" in served and served == (
-        flow.dir / "gate-blind.html"
-    ).read_text(encoding="utf-8")
+    file = (flow.dir / "gate-blind.html").read_text(encoding="utf-8")
+    mark = '<script type="application/json"'
+    assert "babregen-review:" in served and mark in file
+    assert served.split(mark, 1)[1] == file.split(mark, 1)[1]
+    assert "vscode://file" in served and "vscode://file" not in file
+
+
+def test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed(
+    tmp_path,
+):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "calc.py").write_text("x = 1\n")
+    (tmp_path / "gate" / "sealed").mkdir(parents=True)
+    (tmp_path / "gate" / "sealed" / "plan.toml").write_text("")
+    page = (
+        "<h1>Gate</h1><p>Mutated source: <code>src/calc.py</code>, line 7. "
+        "Also <code>src/calc.py</code>, <code>gate/sealed/plan.toml</code>, "
+        "<code>../outside.py</code>, <code>no/file.py</code> and <code>a + b</code>.</p>"
+        '<script type="application/json" id="d">{"f": "<code>src/calc.py</code>"}</script>'
+    )
+    served = review_pages.with_editor_links(page, tmp_path)
+    where = f"vscode://file{tmp_path.resolve().as_posix()}/src/calc.py"
+    # the file opens at its line; a file without a line opens at its start
+    assert f'<a href="{where}:7">src/calc.py</a>, line 7' in served
+    assert f'<a href="{where}">src/calc.py</a>,' in served
+    # nothing sealed, nothing outside the project, no missing file and no code is linked
+    for kept in ("gate/sealed/plan.toml", "../outside.py", "no/file.py", "a + b"):
+        assert f"<code>{kept}</code>" in served
+    # the data block is not touched, and the project directory is offered once
+    assert served.endswith(page[page.index("<script") :])
+    assert served.count("Open the project directory") == 1
 
 
 def test_the_directory_pages_show_what_a_status_allows_and_nothing_more(web, flow):

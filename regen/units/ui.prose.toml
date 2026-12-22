@@ -6,7 +6,7 @@ A decision text as safe HTML for reading: paragraphs, one ordered list of number
 inline marks bold, italic and code. It is a pure function of a string, and the freeze block of the
 setup page shows the decision text through it."""
 pace = "slow"
-public = ["render"]
+public = ["render", "render_answer"]
 depends_on = ["babregen_slm.ui.html"]
 evaluations = ["tests/test_regen_eval_ui_prose.py"]
 unit_tests = []
@@ -43,6 +43,24 @@ evaluations = [
 decisions = ["interface-from-babregen"]
 
 [[intent]]
+id = "UIPRS-3"
+scope = "render_answer, the panel of the coach"
+invariant = """
+The answer of a model is shown line by line: a line that starts with a hyphen or an asterisk and a space,
+or with a number and a full stop, is an item of a list, a line that follows an item belongs to it, a line
+that starts with a hash sign is a bold line, and other lines form paragraphs that a blank line ends. The
+inline marks are those of render, and an unclosed mark stays as written. Every piece of the text is escaped,
+so only p, ul, ol, li, strong, em and code are produced. The function is total and deterministic. The panel
+of the coach shows its answer through it."""
+reason = """
+A model answers in Markdown. The coach of the study of 2026-12-21 showed the asterisks of bold words as
+characters, which made its steps hard to read."""
+evaluations = [
+    "test_the_answer_of_a_model_is_shown_with_its_marks_and_lists_and_stays_escaped",
+]
+decisions = ["study-pages-support-the-person"]
+
+[[intent]]
 id = "UIPRS-2"
 scope = "the freeze block of the setup page"
 invariant = """
@@ -58,6 +76,11 @@ evaluations = [
     "test_the_style_sheet_has_the_rules_and_the_page_stays_without_inline_style",
 ]
 decisions = ["interface-from-babregen"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/coach_pages.py"
+kind = "code"
+note = "the answer of the coach in its panel"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/freeze_pages.py"

@@ -19,6 +19,7 @@ public = [
     "page_work",
     "prepare_agent",
     "submit_sentence",
+    "with_editor_links",
 ]
 depends_on = [
     "babregen_slm.ui",
@@ -75,8 +76,12 @@ invariant = """
 A review page is served only if its bytes equal what the engine rebuilds for that stage, after the name of the
 person in the field of the name (the row "person", built into the page by page_work) was taken out. A file that somebody
 placed there, a page that differs by one byte, a page of a stage that is not reached, and a page of a directory
-of another version are not served. A served page is byte for byte the file, with a policy for this route
-alone that allows exactly its own inline style and script by their hashes, and the form of the page to post
+of another version are not served. A served page is the file with one addition: a path in a code element
+that is a file of the project is a link that opens it in the editor, at the line that the page names after
+it, and one line under the title links the project directory. No path with a part named sealed, no path
+outside the project and no missing file is linked. From its data block on, the served page is byte for
+byte the file, so its style, its script and the hash that the answers carry are unchanged. It has a policy
+for this route alone that allows exactly its own inline style and script by their hashes, and the form of the page to post
 to the address that served it, and nothing else. Only the page of the stage that is open for answers is
 served."""
 reason = """
@@ -85,6 +90,7 @@ The order of the stages stays the only way to a proposal."""
 evaluations = [
     "test_a_page_that_is_not_built_or_of_a_later_stage_is_not_reachable_by_its_address",
     "test_a_page_that_differs_from_the_rebuild_by_one_byte_is_not_served",
+    "test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed",
     "test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_own_inline_code",
     "test_a_page_text_with_crlf_is_hashed_the_way_a_browser_hashes_it",
     "test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it",

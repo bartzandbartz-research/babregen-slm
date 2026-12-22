@@ -16,12 +16,16 @@ with `babregen_slm.ui.html` and, if it changes anything, a job made by `babregen
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
+import tomllib
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -48,6 +52,7 @@ from babregen_slm.ui import (
     html,
     parts,
     pi_pages,
+    progress,
     review_pages,
     reviews,
     state,
@@ -78,6 +83,7 @@ __all__ = [
     "NOT_ENDED",
     "NO_STUDY",
     "ROUTES",
+    "STOPPED",
     "lead_html",
     "resolve",
     "setup_test_command",
@@ -1173,21 +1179,61 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
         if running.key in keys
         else f": {running.title}" if running.title else ""
     )
-    count = f" {st.count}." if st.count and st.part == running.part else ""
     now = request.app.store.current()
     opened = (
-        f"<p>{html.link(f'/jobs/{now.id}', 'Open the page of the running step')}</p>"
+        f"<p>{html.link(f'/jobs/{now.id}', 'The log of the running step')}</p>"
         if now is not None
         else ""
     )
-    last = f"<p>Last step: {html.esc(running.last)}</p>" if running.last else ""
+    shown = _progress(request, st, running, now)
+    last = (
+        f"<p>Last step: {html.esc(running.last)}</p>"
+        if running.last and not shown
+        else ""
+    )
     return (
         f'<div class="lead"><h2>Running: {html.esc(part.name)}</h2>'
-        f"<p>Part {running.part + 1} of {len(parts.PARTS)}{html.esc(place)}.{count}</p>"
-        f"{last}<p>This page reloads itself. Press nothing while it runs.</p>{opened}"
+        f"<p>Part {running.part + 1} of {len(parts.PARTS)}{html.esc(place)}.</p>"
+        f"{_change_table(request.app, st)}"
+        f"{shown}{last}<p>Nothing needs to be pressed: this page updates itself. "
+        "<em>Stop after this step</em> lets the running step end, keeps its result, and "
+        f"the same part goes on later from there.</p>{opened}"
         + str(html.form("/study/chain", request.token, "", "Stop after this step"))
         + "</div>"
     )
+
+
+def _progress(
+    request: Request, st: state.StudyState, running: chain.Chain, now: Job | None
+) -> str:
+    """The progress block of the part that runs: the runs of the plan with their verdicts
+    for the parts Run and Reproduce, the count of the stage for another part that has one,
+    and nothing for a part without a count."""
+    if st.part != running.part:
+        return ""
+    name = parts.PARTS[running.part].name
+    title = running.title.split(": ", 1)[-1]
+    if name not in ("Run", "Reproduce"):
+        found = re.fullmatch(r"([0-9]+) of ([0-9]+)", st.count)
+        if not found:
+            return ""
+        steps_done = [progress.Item(str(n + 1), "done") for n in range(int(found[1]))]
+        return progress.progress_html(
+            steps_done, int(found[2]), title, None, what="step"
+        )
+    directory = request.app.project.root / st.ui.study_dir
+    since = None
+    if now is not None:
+        try:
+            began = datetime.fromisoformat(now.started)
+            since = max((datetime.now(UTC) - began).total_seconds(), 0.0)
+        except (TypeError, ValueError):
+            since = None
+    if name == "Run":
+        items = progress.items_of(st.rows, "run", directory)
+        return progress.progress_html(items, st.ui.plan.planned, title, since)
+    items = progress.items_of(st.rows, "rescore", directory / "rescore")
+    return progress.progress_html(items, st.ui.plan.planned, title, None)
 
 
 def _ended_html(app: App, st: state.StudyState) -> str:
@@ -1282,6 +1328,65 @@ def _patch_fold(app: App, st: state.StudyState) -> str:
     )
 
 
+CHANGE_PURPOSE = (
+    "This part answers one question: when the knowledge of the project changes, does "
+    "babregen name exactly the units that must be rebuilt? Each change of the plan is "
+    "made from its patch and committed. Then babregen stale names the units whose bundle "
+    "is no longer the one of their newest run, and the model rebuilds each named unit "
+    "once, so the model server must be running. One press makes all the changes one "
+    "after the other, and the table fills as they are made."
+)
+"""What the part Change is for, above its table."""
+
+
+def _change_table(app: App, st: state.StudyState) -> str:
+    """The purpose of the part Change and one row for each change of the plan: what its
+    patch touches, the units that the plan expects to be stale, the units that babregen
+    stale named, and the verdict of each regeneration. A cell of a change that is not made
+    yet is empty."""
+    if st.part != parts.CHANGE or not st.ui.plan or not st.ui.plan.changes:
+        return ""
+    root, base = app.project.root, app.project.root / st.ui.study_dir / "change"
+    short = lambda names: ", ".join(n.rsplit(".", 1)[-1] for n in names) or "none"
+    rows = []
+    for change in st.ui.plan.changes:
+        try:
+            touched = ", ".join(changes.patch_files(root, change.name))
+        except ConfigurationError:
+            touched = "-"
+        found = rebuilt = ""
+        named: list[str] = []
+        stale = base / change.name / "stale.json"
+        if stale.is_file():
+            try:
+                named = changes.named_units(stale)
+                same = sorted(named) == sorted(change.stale)
+                found = (
+                    f"{short(named)} ({'as expected' if same else 'NOT as expected'})"
+                )
+            except ConfigurationError:
+                found = "not readable"
+            runs = []
+            for record in sorted((base / change.name).glob("*/run.toml")):
+                try:
+                    data = tomllib.loads(record.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                unit = str(data.get("unit", "")).rsplit(".", 1)[-1]
+                runs.append(f"{unit} {studyfacts.verdict_of(data)}")
+            rebuilt = ", ".join(runs) or ("-" if not named else "")
+        rows.append(
+            f"<tr><td>{html.esc(change.name)}</td><td>{html.esc(touched)}</td>"
+            f"<td>{html.esc(short(change.stale))}</td><td>{html.esc(found)}</td>"
+            f"<td>{html.esc(rebuilt)}</td></tr>"
+        )
+    return (
+        f"<p>{html.esc(CHANGE_PURPOSE)}</p>"
+        "<table><tr><th>change</th><th>its patch changes</th><th>expected stale</th>"
+        f"<th>named stale</th><th>rebuilt</th></tr>{''.join(rows)}</table>"
+    )
+
+
 def _press_lead(request: Request, st: state.StudyState) -> str:
     """The lead that offers the press of the current part."""
     part = parts.PARTS[st.part]
@@ -1303,6 +1408,7 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     return (
         f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
         f"<p>{html.esc(said)}</p>"
+        + _change_table(request.app, st)
         + _patch_fold(request.app, st)
         + str(html.form("/study/part", request.token, fields, label))
         + "</div>"
@@ -1425,12 +1531,55 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
         "is not published. Nothing waits for that. To publish it, run "
         f"<code>git push -u REMOTE {html.esc(branch)}</code> in a terminal.</p>"
     )
+    plan = st.ui.plan
+    model = plan.generator.model if plan and plan.generator else ""
+    unload = (
+        f"<li>Free the memory of the model if you like, in a terminal: "
+        f"<code>lms unload {html.esc(model)}</code>.</li>"
+        if model
+        else ""
+    )
+    closing = (
+        "<h2>To finish</h2><ol>"
+        "<li>Nothing is left to press: every part is complete and committed.</li>"
+        "<li>Stop the interface with the button below, or with Ctrl-C in the terminal "
+        "that started it.</li>"
+        f"{unload}"
+        f"<li>The study stays in <code>{html.esc(str(root))}</code>. To look at it "
+        "again, start the interface in that directory. To remove the study, delete "
+        "the directory.</li></ol>"
+        + str(html.form("/stop", request.token, "", "Stop the interface"))
+    )
     return (
         '<div class="lead done"><h2>Done: the study is finished</h2>'
         f'<p class="note">{html.esc(guide.WHO["nobody"])}</p>'
         f"<p>The report of the study is <code>{html.esc(study)}/REPORT.md</code>"
-        f"{where}.</p>{main}<p>{way}</p><ul>{links}</ul>{quiet}</div>"
+        f"{where}.</p>{main}<p>{way}</p><ul>{links}</ul>{quiet}</div>{closing}"
     )
+
+
+STOPPED = (
+    "The interface is stopped. This tab can be closed. Nothing of the study is lost: "
+    "start the interface again in the project directory to go on."
+)
+"""What the page says after the press of "Stop the interface"."""
+
+
+def post_stop(request: Request) -> Response:
+    """``POST /stop``: answer with one sentence, then end the server as Ctrl-C does.
+
+    The signal goes to this process a moment after the answer is sent, so the handler of
+    `babregen_slm.ui.serve` stops a long job and removes the server file as for any stop.
+    A step that runs is refused: it is stopped with its own control first."""
+    if request.app.store.current() is not None or request.app.chain is not None:
+        return render(
+            request,
+            "A step runs",
+            '<p class="error">A step runs. Stop it on the page Study first, then stop '
+            "the interface.</p>",
+        )
+    threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)).start()
+    return render(request, "Stopped", f"<p>{html.esc(STOPPED)}</p>")
 
 
 def lead_html(request: Request, st: state.StudyState) -> str:
@@ -1444,10 +1593,14 @@ def lead_html(request: Request, st: state.StudyState) -> str:
         return _finished_lead(request, st)
     if _kind(st):
         return _press_lead(request, st)
-    return _ended_html(app, st) + _action_html(
-        _rating_action(app, st),
-        _start_form(request, st.action, st.spec, st.ui),
-        str(app.project.root),
+    return (
+        _ended_html(app, st)
+        + _change_table(app, st)
+        + _action_html(
+            _rating_action(app, st),
+            _start_form(request, st.action, st.spec, st.ui),
+            str(app.project.root),
+        )
     )
 
 
@@ -2845,6 +2998,7 @@ ROUTES: tuple[Route, ...] = (
     _route("GET", r"/study", study_page),
     _route("POST", r"/study/part", post_part),
     _route("POST", r"/study/chain", post_chain),
+    _route("POST", r"/stop", post_stop),
     _route("GET", r"/study/report\.html", report_page),
     _route("GET", r"/study/setup", study_setup_page),
     _route("POST", r"/study/setup", post_study_setup),

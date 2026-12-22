@@ -34,7 +34,7 @@ from babregen_slm.coach import (
     compose,
 )
 from babregen_slm.lmstudio import LmStudioClient
-from babregen_slm.ui import config, guide, html, state, status
+from babregen_slm.ui import config, guide, html, prose, state, status
 from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Outcome
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import (
@@ -509,7 +509,7 @@ def _last(app: App) -> tuple[str, bool]:
         return f'<p class="error">{html.esc(job.summary)}</p>', False
     shown = (
         f'<p class="asked">{html.esc(texts.get("You wrote", ""))}</p>'
-        f'<div class="answer">{html.esc(texts["The coach"])}</div>'
+        f'<div class="answer">{prose.render_answer(texts["The coach"])}</div>'
         f'<p class="note">{html.esc(job.summary.capitalize())}, {html.esc(job.ended)}. '
         f"{html.link(f'/jobs/{job.id}', 'The page of this answer')}.</p>"
     )

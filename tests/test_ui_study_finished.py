@@ -11,6 +11,7 @@ offered the press of the part Report, and the person pressed it twice.
 from __future__ import annotations
 
 import re
+import time
 
 import pytest
 from conftest import git
@@ -145,3 +146,33 @@ def test_a_job_that_started_no_program_shows_no_empty_command(sub):
         body = web.get(f"/jobs/{job.id}").body
     assert job.argv == ()
     assert "<h2>Command</h2>" not in body and "<pre" not in body.split("<main>")[1]
+
+
+def test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface(
+    sub, monkeypatch
+):
+    from babregen_slm.ui import routes
+
+    finished(sub)
+    sent = []
+    monkeypatch.setattr(routes.os, "kill", lambda pid, number: sent.append(number))
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+        assert "To finish" in body and "Ctrl-C in the terminal" in body
+        assert 'action="/stop"' in body and "Stop the interface</button>" in body
+        token = re.search(r'name="token" value="([^"]+)"', body)
+        assert token
+        # a step that runs is not cut off by the button
+        server.app.chain = object()
+        busy = web.post("/stop", {"token": token[1]})
+        server.app.chain = None
+        assert "A step runs" in busy.body and not sent
+        reply = web.post("/stop", {"token": token[1]})
+        assert reply.status == 200 and routes.STOPPED in text_of(reply.body)
+        for _ in range(100):
+            if sent:
+                break
+            time.sleep(0.05)
+    assert sent == [routes.signal.SIGTERM]

@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The progress block of a running part (`babregen_slm.ui.progress`)."""
+
+import pytest
+
+from babregen_slm.ui.progress import Item, duration, items_of, progress_html
+
+pytestmark = pytest.mark.regen
+
+
+def test_a_duration_is_short_and_has_its_unit():
+    assert [duration(s) for s in (0.4, 59.6, 190, 3900)] == [
+        "0 s",
+        "1 min 0 s",
+        "3 min 10 s",
+        "1 h 5 min",
+    ]
+
+
+def test_the_block_counts_marks_each_item_by_a_sign_and_estimates_the_time_left():
+    items = [
+        Item("a-seed1-try1", "accepted", "seed 1: accepted", 60.0),
+        Item("a-seed2-try1", "rejected", "seed 2: rejected", 120.0),
+    ]
+    page = progress_html(items, 5, "a, seed 3", since=30.0)
+    assert "<strong>2 of 5 finished</strong>" in page and "now run 3: a, seed 3" in page
+    # mean 90 s for each of the 3 runs that are left, less the 30 s of the running one
+    assert "3 min 0 s so far" in page and "about 4 min 0 s left" in page
+    # one segment for each run of the plan: the sign tells the state, not the colour
+    bar = page.split('<div class="progress"')[1].split("</div>")[0]
+    assert bar.count('<span class="seg') == 5
+    assert bar.count("&#10003;") == 1 and bar.count("&#10005;") == 1
+    assert '<span class="seg now" title="a, seed 3">3</span>' in bar
+    assert bar.count('<span class="seg"></span>') == 2
+    # the legend names the states that occur, and the newest finished item is first
+    legend = page.split('<p class="legend">')[1].split("</p>")[0]
+    assert all(w in legend for w in ("accepted", "rejected", "running", "waiting"))
+    table = page.split("<table>")[1]
+    assert table.index("a-seed2-try1") < table.index("a-seed1-try1")
+
+
+def test_a_part_without_times_and_a_finished_part_say_no_time_left():
+    page = progress_html([Item("1", "done"), Item("2", "done")], 2, what="step")
+    assert "2 of 2 finished" in page and "left" not in page and "so far" not in page
+    assert "waiting" not in page and "running" not in page
+
+
+def test_the_items_come_from_the_rows_of_one_part_with_the_time_of_their_record(
+    tmp_path,
+):
+    run = tmp_path / "a-seed1-try1"
+    run.mkdir()
+    (run / "run.toml").write_text(
+        'started = "2026-12-21T22:39:40Z"\nfinished = "2026-12-21T22:40:09Z"\n'
+    )
+    rows = [
+        ["control", "a-positive", "a", "accepted"],
+        ["run", "a-seed1-try1", "a", "seed 1: accepted"],
+        ["run", "a-seed2-try1", "a", "seed 2: aborted"],
+    ]
+    first, second = items_of(rows, "run", tmp_path)
+    assert (first.name, first.result, first.seconds) == (
+        "a-seed1-try1",
+        "accepted",
+        29.0,
+    )
+    assert (second.result, second.seconds) == ("done", None)

@@ -16,6 +16,7 @@ public = [
     "change_state",
     "machine_changes",
     "message",
+    "named_units",
     "patch_files",
     "patch_of",
     "patch_problem",

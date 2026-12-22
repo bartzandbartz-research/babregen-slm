@@ -172,3 +172,22 @@ def test_a_mark_whose_partner_is_far_away_stays_a_character():
     assert prose.render(near) == "<p><em>" + "a" * 100 + "</em></p>"
     assert prose.render(far) == "<p>" + far + "</p>"
     assert str(prose.render("*a " * 20000)).count("<em>") == 0
+
+
+def test_the_answer_of_a_model_is_shown_with_its_marks_and_lists_and_stays_escaped():
+    from babregen_slm.ui.prose import render_answer
+
+    text = (
+        "## Next step\n**Press** *Run* now,\nthen wait.\n\n"
+        "- the `plan` is frozen\n- <b>41</b> runs\n  follow\n\n1. first\n2. second\n"
+        "**never closed"
+    )
+    shown = str(render_answer(text))
+    assert "<p><strong>Next step</strong></p>" in shown
+    assert "<p><strong>Press</strong> <em>Run</em> now, then wait.</p>" in shown
+    assert (
+        "<ul><li>the <code>plan</code> is frozen</li>"
+        "<li>&lt;b&gt;41&lt;/b&gt; runs follow</li></ul>" in shown
+    )
+    assert "<ol><li>first</li><li>second **never closed</li></ol>" in shown
+    assert "<b>" not in shown and render_answer(text) == render_answer(text)

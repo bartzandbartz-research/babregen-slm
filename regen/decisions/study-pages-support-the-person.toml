@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The pages of a study show the progress, the context of a rating and the way to a clean end"""
+date = 2026-12-22
+status = "active"
+driver = """
+One person ran the mathregen study of 41 runs through the interface on 2026-12-21, and every step
+was recorded as a screenshot. The part Run showed one sentence for about an hour. A rating page
+named files that the person had to find in a terminal. The coach showed the marks of its answer
+as characters. The part Change did not say what it is for, and a finished study did not say how
+to stop the interface."""
+decision = """
+(1) Progress: While a part runs, the page Study shows one segment for each run of the plan, with a
+sign for accepted, rejected, running and waiting, the time so far, an estimate of the time that
+is left, and the finished runs, the newest first. (2) Context: A served review page links every
+file of the project that it names to the editor, at the line if the page gives one. The links are
+added when the page is served. Nothing below a directory named sealed is linked, and the data,
+the style and the script of the page stay byte for byte. (3) Coach: The answer of the coach is
+shown with bold, italic, code, lists and headings, and every piece of it is escaped. (4) Change:
+The part Change says which question it answers and shows one row for each change of the plan,
+with the expected and the named stale units and the verdict of each rebuild. (5) End: A finished
+study lists what is left to do, and one button stops the interface as Ctrl-C does, unless a step
+runs."""
+approved_by = "Thomas Bartz-Beielstein, 2026-12-22"
+evidence = ["file:regen/decisions/part-by-press.toml"]
+
+[[alternatives]]
+option = "Serve a review page byte for byte and list the links on the page of the directory"
+rejected_because = """
+The person rates on the review page, and a link on another page is not at hand when the question
+comes up."""
+
+[[alternatives]]
+option = "A script on the page Study that asks the server for the progress"
+rejected_because = """
+The page reloads itself already, and a block that is built from the study directory needs no
+second way to the server."""

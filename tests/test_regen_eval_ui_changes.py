@@ -173,6 +173,8 @@ def test_the_press_stores_what_stale_names_and_commits_the_folder_of_the_change(
     ]
     assert "make the change 2-unit and commit it (2 of 2)" in after
     assert "Change stopped at" in after
+    # the table of the changes fills as the changes are made
+    assert "1-outside - none none (as expected) -" in after
 
 
 def test_a_unit_that_stale_named_is_regenerated_before_the_commit(sub):
