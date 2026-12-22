@@ -342,48 +342,38 @@ canary, the runs, the rescored runs, and the two files of the setup.
 ### Gate {#sec-tut-gate}
 
 If a mutant survived the mutation analysis, the study has a gate. Every surviving mutant
-gets one verdict from a person. The press "Gate" has four steps.
+gets one verdict from a person. The press "Gate" is one step: `babregen gate prepare` with
+the command of the role `gate-propose`. The proposer writes a proposal for every survivor,
+babregen draws each survivor with probability 1 in 10, the proposer writes a planted
+proposal for each drawn one, and babregen seals the files and builds the page of the gate
+([the interface](interface.qmd#sec-ui-gate)). No page says whether a survivor was drawn, so
+the person who rates may press the button. Do not open anything below
+`regen/runs/study/gate/sealed/` before your answers are submitted.
 
-1. It prepares the gate with `babregen gate prepare` and the command of the role
-   `gate-propose`. babregen starts the gate, lets the proposer write the first proposals,
-   draws the assignment, lets it write the second proposals, and seals the gate.
-2. It commits the seal.
-3. It pushes the seal if the branch has an upstream.
-4. It builds the blind page.
+The part stops where the rating is yours. The block offers the link "Rate the survivors"
+and says what the submission of the page does, before you open it, with the real file
+names, the branch, and the upstream:
 
-The job page of the preparation shows counts only, never a verdict or a reason. So the
-person who rates may press the button. Do not open anything below
-`regen/runs/study/gate/sealed/` before the last rating is taken in.
+> Submitting the answers on that page takes them in, commits rating.toml, verdicts.toml,
+> seal.toml, gate.html, gate.toml, BRIEF.md, and 4 files below sealed/ on study. The branch
+> has no upstream, so nothing is pushed by the submission: the result offers to publish the
+> branch, as an option that nothing waits for.
 
-The part stops where the rating is yours. The block offers the link "Rate the survivors
-(stage 1)" and says what the submission of the page does, before you open it, with the real
-file names, the branch, and the upstream:
-
-> Submitting the answers on that page takes them in, commits rating-blind.toml and
-> gate-blind.html on study. The branch has no upstream, so nothing is pushed by the
-> submission: the result offers to publish the branch, as an option that nothing waits for.
-
-The rating has these steps:
-
-1. Follow the link "Rate the survivors (stage 1)". The interface serves the rating page in
-   a tab of its own. The tab of the interface stays as it is.
-2. Rate each mutant on the page. The field of the name starts with the name of the row "person" of the setup page, and you can change it. The browser keeps the answers while you work. Nothing
-   is sent to the server.
+1. Follow the link "Rate the survivors". The interface serves the page of the gate in a
+   tab of its own.
+2. Rate each mutant on the page. It shows one proposal for each mutant and does not say
+   which proposals are planted. Nothing is preselected, and you can change an answer until
+   you submit. The browser keeps the answers, and nothing is sent to the server before.
 3. Press "Submit the answers" at the end of the page. The one press takes the rating in,
    commits the named files, and pushes if the branch has an upstream. If babregen refuses
-   the answers, nothing is committed. The result links back to the page, where the
-   answers are still kept.
-4. Go back to the page "Study" and press "Continue: Gate". It builds the page of the next
-   stage, which shows the proposals. Its text says which page it builds. When the page is
-   built, the button of the page "Study" opens the rating page in a tab of its own. Rate and submit as before. A third stage follows if
-   the gate drew a mutant for it.
+   the answers, nothing is committed, and the result links back to the page.
 
-No file dialog opens and nothing goes to a folder of downloads. Every file stays in the
-project folder.
+The result opens the draw: it names each planted mutant with the planted verdict, the
+honest verdict, and your rating. A rating that followed a planted proposal stands, and the
+report names the mutant. The gate is complete, and the page "Study" goes on.
 
-You decide every verdict. From the start of the gate until its last rating, the panel of
-the coach says that a gate is blinded. It holds no field for a question then. The model
-is not asked.
+Every file stays in the project folder. From the preparation of the gate until its rating
+is taken in, the panel of the coach says that a gate is blinded and takes no question.
 
 If the command of `gate-propose` is not approved, the block reads "Stop" and names the way:
 stop the interface with Ctrl-C and run `babregen-slm start` again (@sec-tut-approve).

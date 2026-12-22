@@ -218,7 +218,7 @@ need reads "not needed".
 | Calibrate | write the candidates of the controls, score the controls, run the mutation analysis, and run the canary |
 | Run | run the runs of the plan |
 | Reproduce | score every final candidate again, replace the home directory in the logs, check the records strictly, commit the machine part, and push the commit |
-| Gate | prepare the gate, commit the seal, push the seal, and build the blind page |
+| Gate | prepare the gate: the proposals, the sealed draw, the seal, and the page of the gate |
 | Coding | start the coding and build the page of the own answers. Then let the proposing agent write the proposals, let the checking agent review them, check every quotation, and build the page of the final answers. |
 | Report | write the report with its figures, commit the report, and push the commit |
 | Change | make the change from its patch and commit it, if the project holds one; store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit. After the last change write the report again, commit it, and push the commit. |
@@ -345,45 +345,51 @@ passes is never replaced.
 ## The gate {#sec-ui-gate}
 
 One press of the part Gate prepares the gate. It runs
-`babregen gate prepare <study>/gate <reports with survivors> -- <command of gate-propose>`
-with an argument list and no shell. babregen starts the gate, runs the proposer for the
-first proposals, draws the assignment, runs the proposer for the second proposals, and
-seals the gate. A step whose file exists is not repeated, so a press after a failure goes
-on where the last one stopped. The part then commits `seal.toml`, pushes it if the branch
-has an upstream, and builds the blind page.
+`babregen gate prepare <study>/gate <reports with survivors> --rater <person> -- <command of gate-propose>`
+with an argument list and no shell. babregen lets the proposer write a proposal for every
+survivor, draws each survivor with probability 1 in 10, lets the proposer write a planted
+proposal for each drawn one, seals the files, and builds the page `gate.html`. What is made
+already is not made again, so a press after a failure goes on where the last one stopped.
+The press commits nothing.
 
-The job page of the preparation shows counts and no verdict or reason. The output of the
-proposer goes to `sealed/propose-first.log` and `sealed/propose-second.log`. No page
-serves, lists, or links these logs or anything else below `sealed/`. So the person who
-rates may press the button. Whoever drew and sealed the proposals does not rate.
+While the step runs, the block "Inside this step" lists these four things, always the same
+four, and says only whether the seal is made. The job page of the preparation shows counts
+and no verdict or reason, and it shows neither the end nor the duration of the job. The
+output of the proposer goes to `sealed/propose.log`. No page serves, lists, or links this
+log or anything else below `sealed/`, and before the submission no page says whether a
+survivor was drawn. So the person who rates may press the button.
 
 ### The rating page {#sec-ui-submit}
 
-The one action of a stage is "Rate the survivors (stage 1)". The number of stages is told
-once it is known, as in "stage 2 of 3". The action is a link that opens the rating page in
-a tab of its own. The tab of the interface stays as it is.
+The one action of a prepared gate is "Rate the survivors". It is a link that opens the page
+of the gate in a tab of its own. The tab of the interface stays as it is. The same link
+stands on the result of the preparation, on the page "Study", and on the page of the
+directory.
 
 The interface serves the page that babregen wrote, with one addition: a file of the project
 that the page names is a link that opens it in VS Code, at the line that the page gives, and
 one line under the title opens the project directory. The links are added when the page is
 served. They are not in the file, and no file below a directory named `sealed` is linked.
 The data, the style and the script of the page are served byte for byte. It serves only the page
-of the stage that is open for answers, and only if the file equals what the records give
-for that stage, apart from the name of the person in the field of the name. That field starts with the name of the row "person" of the setup page (`git config user.name`), and the person can change it. A page of a later stage cannot be opened early. A file that somebody
+that is open for answers, and only if the file is the page that the files of the directory give.
+The field of the name starts with the name of the row "person" of the setup page (`git config user.name`), and the person can change it. The page of a gate is served from its seal until its
+rating is taken in. The final page of a coding cannot be opened early. A file that somebody
 placed in the directory is not served.
 
 The block that links the page says what the submission does before the page is opened,
 with the real file names, the branch, and the upstream:
 
-> Submitting the answers on that page takes them in, commits rating-blind.toml and
-> gate-blind.html on main and pushes to origin/main.
+> Submitting the answers on that page takes them in, commits rating.toml, verdicts.toml,
+> seal.toml, gate.html, gate.toml, BRIEF.md, and 4 files below sealed/ on main and pushes
+> to origin/main.
 
 For a branch without an upstream it says that nothing is pushed by the submission and that
 the result offers to publish the branch, as an option that nothing waits for. If the project
 has no remote at all it says that nothing is pushed and that the project has no remote, and
 the result offers nothing to publish.
 
-The browser keeps the answers while the person works, for the address of the server.
+The browser keeps the answers while the person works, for the address of the server. No
+answer is preselected, and every answer can be changed until the submission.
 Nothing is sent to the server before the submission. The button "Submit the answers" at the
 end of the page posts the form to the address of the page. The interface then runs one job
 with three steps.
@@ -391,9 +397,9 @@ with three steps.
 1. It passes the answers to `babregen gate intake`, or `babregen coding intake` for a
    coding. If babregen refuses them, nothing is committed. The result links back to the
    page, where the answers are still kept.
-2. It commits the files of the stage. The message is `gate(<name>): rating`, or
-   `gate(<name>): complete` for the last rating, which also takes the verdicts and the
-   sealed files.
+2. It commits the files that the block named. For a gate that is one commit with the
+   message `gate(<name>): rating`, which holds the rating, the verdicts, the seal, the
+   page, and the sealed files.
 3. It pushes to the upstream of the branch. If the push fails, the commit stays and the one
    control of the result is "Push again". Without an upstream no push is tried. The
    result says in one line what the study does next, and its one filled control is the link
@@ -401,13 +407,16 @@ with three steps.
    It says that nothing waits for it and that the later commits of the parts are pushed too
    once the branch is published.
 
-After the submission the press "Continue: Gate" of the page "Study" builds the page of the
-next stage, and its text names that stage ("builds the page of stage 2 of 3"). When the page
-of a stage is built, the button of the page "Study" opens the rating page itself, in a tab of
-its own, at the same address as the button of the directory page. A quiet link leads to the
-page of the directory. After a press has begun a part, its text says what the press does
-next: for the coding it lets the agents write and check the proposals, checks every
-quotation, and builds the page of the final answers.
+The result of the submission of a gate opens the draw. It says how many of the proposals
+were planted, written for a verdict that is not the honest opinion of the agent. A table
+names each planted mutant with the planted verdict, the honest verdict, the rating, and
+whether the rating followed the planted proposal. A rating that followed stands as it was
+given, and the report of the study names the mutant. The result says that the gate is
+complete, and the page "Study" goes on with the part Coding or Report.
+
+After a press has begun the part Coding, its text says what the press does next: it lets
+the agents write and check the proposals, checks every quotation, and builds the page of
+the final answers.
 
 When a run ended aborted, the page "Study" says "ended aborted (network)" and under it what
 the press "Continue: Run" does: it runs this seed again as a new attempt and then the runs
@@ -422,8 +431,8 @@ The page of a gate or coding directory keeps a closed section, "Without the inte
 download and take in a file". It serves a rating page that was opened as a file, which
 cannot submit and can only download. The section takes the downloaded answers file,
 unchanged, through a file chooser, with the button "Take the answers in". Nothing is
-committed or pushed by that button. The commit and the push follow by their own buttons on
-the page of the directory. Answers that were begun at one address are not visible at
+committed or pushed by that button. The commit follows by its own button on the page of the
+directory, and the push on the result of the commit. Answers that were begun at one address are not visible at
 another, so begin and finish a page at the same address.
 
 ### The page of a directory
@@ -434,9 +443,8 @@ stage that is reached. If a committed file of the directory differs now, the pag
 next step, names the file, and links the check. A directory that another version of
 babregen started gets the check only.
 
-Whoever cannot push to the upstream of the branch continues on a new branch. The page of
-the gate offers "Continue without a push" at the push of the seal. It creates a branch at
-the commit of the seal, switches to it, and pushes nothing.
+A gate directory that an earlier babregen wrote is not read. Its row and its page say so in
+the sentence of babregen.
 
 ## The coding {#sec-ui-coding}
 
@@ -502,7 +510,7 @@ approval. An agent command runs with the rights and the environment of the user,
 sandbox. The approval covers what the terminal showed, not what the program does.
 
 In every role the word `{model}` is replaced by the model of `[plan.generator]`, so the
-file does not name the model. In `gate-propose` the words `{stage}` and `{dir}` are passed
+file does not name the model. In `gate-propose` the words `{pass}` and `{dir}` are passed
 on as they are. Babregen fills them. In the roles of a coding `{brief}` and `{target}`
 are replaced.
 
@@ -546,8 +554,8 @@ project has exactly one remote. A name that the remote holds is never written ov
 The table "Files written" gives the git state of each file. A file that git ignores has the
 state `ignored`, in the neutral style, and the note "not meant for a commit". The state
 `untracked` stays for a file that is new and not ignored. A listed file that is not on the
-disk and that HEAD does not hold, such as the `.gitignore` that babregen removes after the
-last stage of a gate, has the state `removed`, in the neutral style. A commit that takes in
+disk and that HEAD does not hold, such as the `.gitignore` that babregen removes when the
+rating of a gate is taken in, has the state `removed`, in the neutral style. A commit that takes in
 files below `sealed/` says how many, and names no file and no content. Counts of one use the
 singular ("1 rating", "1 run").
 
@@ -606,7 +614,7 @@ It opens no file of a study ([the coach](coach.qmd)).
 | the study has moved on since the last answer | one line that names the action at which the answer was asked, and a link to the page of that answer |
 | the page of a failed job | also "Explain this failure" |
 | a step runs | the buttons and no field. The model is not asked. The fixed list of known failures answers. |
-| a gate is blinded | the buttons and no field. The model is not asked until the last rating is taken in. |
+| a gate is blinded | the buttons and no field. The model is not asked until the rating is taken in. |
 | the page reloads itself | the buttons, no field, and a link to the page of the coach |
 
 : The states of the panel of the coach. {#tbl-ui-coach-panel}

@@ -157,12 +157,13 @@ the page "Study" with its command line.
 
 ## Blinding by access {#sec-coach-blinding}
 
-A gate is rated blind: whoever rates does not know the sealed proposals. The coach keeps
-this by what it is given, not by a filter of file names or words.
+Whoever rates a gate does not know the sealed files: the draw, the honest proposals, and
+the log of the proposer. The coach keeps this by what it is given, not by a filter of file
+names or words.
 
 - The coach opens no file, and the situation is built from functions that open nothing
   below `sealed/` or `proposals/`.
-- A gate counts as blinded until its ratings are complete. A gate whose status cannot be
+- A gate counts as blinded until its rating is taken in. A gate whose status cannot be
   made counts as blinded too.
 - While a gate of the project is blinded, nothing is passed to the model: no question
   and no output of a command. The fixed list of known failures answers. This holds for
@@ -493,7 +494,7 @@ that a failure of the sandbox does not go unseen. The checks that need no git co
 
 ### Stopping
 
-When a step begins, a press starts a gate, or a part is pressed, a pi that runs is stopped
+When a step begins or a part is pressed, a pi that runs is stopped
 first: abort, close the input, wait for the process group, terminate it, and kill it after
 a short wait. The call returns only when no process of pi is left, for every caller. The
 page says why. The pid and the process group of pi are in the record of the job and in a

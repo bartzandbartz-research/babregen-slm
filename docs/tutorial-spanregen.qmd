@@ -31,14 +31,14 @@ The pictures in their order:
 1. Step 4: the setup page, the branch, the freeze before the press, the result of the
    freeze, and the setup page with every row `ok` (pictures 1 to 5).
 2. Step 5: Prepare, Calibrate, Run, and Reproduce (pictures 6 to 9).
-3. Step 5: the gate with its sealed proposals, the blind rating page, and the three
-   ratings taken in (pictures 10 to 16).
+3. Step 5: the gate (pictures 10 to 16). These pictures were taken with an earlier
+   version, and the pages of the gate differ now: @sec-span-gate describes them.
 4. Step 5: the coding with the page of the own answers and both rounds taken in
    (pictures 17 to 20).
 5. Step 5: the report and the page that says "Done: the study is finished" (picture 21).
 
-No picture shows a proposal of the model. The rating pages of the second and third stage
-of the gate and the page of the final answers of the coding are left out for that reason.
+No picture shows a proposal of the model. The page of the final answers of the coding is
+left out for that reason.
 
 ## What the project is {#sec-span-project}
 
@@ -379,25 +379,25 @@ This is the first commit after the freeze. The bar goes back to "not committed: 
 
 Three mutants survived, so the study has a gate. Each survivor gets one verdict from you.
 
-Press "Gate". It prepares the gate with `babregen gate prepare`: the model writes two
-proposals for each survivor. babregen seals them. The preparation took 3 minutes. Then
-the part commits the seal and builds the blind page. Its job page shows counts only.
+Press "Gate". It prepares the gate with `babregen gate prepare`: the model writes a
+proposal for each survivor, babregen draws each survivor with probability 1 in 10, the
+model writes a planted proposal for a drawn one, and babregen seals the files and builds
+the page. The job page shows counts only, and no page says whether a survivor was drawn.
 
-Do not open anything below `regen/runs/study/gate/sealed/` before the last rating is taken
-in. The first rating is blind on purpose.
+Do not open anything below `regen/runs/study/gate/sealed/` before your answers are
+submitted.
 
-The rating has three stages:
+The rating is one page:
 
-1. Follow the link that begins with "Rate the survivors (stage 1". The rating page "Gate,
-   stage 1 of 3: blind" opens in a tab of its own, with your name filled in. For each survivor it shows
-   the source and the change. Choose a verdict, give a reason in one line, and save the
-   rating. After the third survivor press "Submit the answers". The one press takes the
-   rating in and commits it.
-2. Go back to the page "Study" and press "Continue: Gate". It builds the page of the
-   second stage, which shows the proposals. Rate the three survivors again and submit as
-   before.
-3. Press "Continue: Gate" once more. The third stage shows the mutants that the gate drew
-   for it. On the tested day that was one mutant. Rate and submit.
+1. Follow the link "Rate the survivors". The page "Gate" opens in a tab of its own, with
+   your name filled in. For each survivor it shows the source, the change, and one
+   proposal. Choose a verdict and give a reason in one line. You can change an answer
+   until you submit.
+2. After the third survivor press "Submit the answers". The one press takes the rating in
+   and commits it with the sealed files.
+
+The result says how many of the proposals were planted and names each planted mutant with
+the planted verdict, the honest verdict, and your rating. The gate is complete.
 
 The verdict has three values: `equivalent`, `gap`, and `output`. The report explains two of
 them. An equivalent mutant cannot be detected by any evaluation through the public names. A
@@ -405,8 +405,8 @@ gap means that a promise is not guarded, so that an accepted rebuild may break i
 tested day the verdicts were `equivalent` for the survivor of `span` and `gap` for those of
 `spanset` and `algebra`.
 
-From the start of the gate until its last rating, the panel of the coach says that a gate
-is blinded and takes no question.
+From the preparation of the gate until its rating is taken in, the panel of the coach says
+that a gate is blinded and takes no question.
 
 ### Coding {#sec-span-coding}
 

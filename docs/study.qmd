@@ -179,7 +179,7 @@ with, with the real numbers, the branch, and the upstream.
 | Calibrate | the candidates of the controls, the scoring of every control, the mutation analysis of every unit, and the canary | nothing |
 | Run | every run of the plan, one after the other | when to stop and take up again |
 | Reproduce | the second scoring of every final candidate, the replacement of the home directory in the logs, `babregen check --strict`, the commit of the machine part, and its push | nothing, unless a file is in the way |
-| Gate | `babregen gate prepare` with the role `gate-propose`, the commit and the push of the seal, and the blind page | every verdict, on the rating pages |
+| Gate | `babregen gate prepare` with the role `gate-propose`: the proposals, the sealed draw, the seal, and the page of the gate | every verdict, on the page of the gate |
 | Coding | `babregen coding start` and the page of your own answers. After their commit, the agents `coding-propose` and `coding-check`, `babregen coding check`, and the final page. | every answer, on the two pages |
 | Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push | nothing |
 | Change | after each change that you committed: `babregen stale --order --format json`, stored as `stale.json`, one `babregen run` for every unit that it names, the commit of the folder of the change, and its push. After the last change the report again, its commit, and its push. | what each change is, and its commit |
@@ -310,7 +310,7 @@ The model must be loaded as for the runs: the press asks the model server before
 regeneration and starts nothing if the model or the context length differ from the plan.
 
 The changes are made with the version of babregen that made the study. If the gate was
-built by another version, the page leads to the gate, because a page of the gate is built
+built by another version, the page leads to the gate, because the page of a gate is built
 and taken in by one version.
 
 A plan without `[[plan.changes]]` has no part Change. The list of the parts then shows
@@ -328,8 +328,8 @@ another base.
 | "Push the branch and the tag" | none | the branch and the tag |
 | Prepare, Calibrate, Run | none | no |
 | Reproduce | `chore(regen): record the controls, the mutation analysis and the runs of the study`: the setup, the controls, the mutation reports, the canary, the runs, and the rescored runs | yes |
-| Gate, the press | the seal | yes |
-| Gate, "Submit the answers" of a rating page | the rating and its page. The last rating also takes the verdicts and the sealed files. | yes |
+| Gate, the press | none | no |
+| Gate, "Submit the answers" of its page | `gate(<units>): rating`: the rating, the verdicts, the seal, the page, the manifest, the brief, and the sealed files | yes |
 | Coding, "Submit the answers" of the first page | `coding: own answers` | yes |
 | Coding, "Submit the answers" of the final page | `coding: final answers` | yes |
 | Report | `docs(study): write the report of the study`: `REPORT.md`, `REPORT.html`, and the figures | yes |
@@ -341,7 +341,7 @@ another base.
 
 Every push goes to the upstream of the branch and is never forced. A branch without an
 upstream is not pushed. The sentence of the press then says "does not push because" with
-the name of the branch. The result pages of the freeze and of a rating offer to publish
+the name of the branch. The result pages of the freeze and of a submission offer to publish
 the branch as an option below their lead. Nothing waits for it. Once the branch is
 published, the later commits of the parts are pushed too.
 
@@ -349,13 +349,14 @@ A commit holds exactly the files that the page named. The interface never amends
 or pulls. If a push is refused, the commit is kept, the page shows the words of git. Its
 one control is "Push again".
 
-The field of the name on a rating page or a coding page starts with the name of the row "person" of the setup page, and you can change it.
+The field of the name on the page of a gate or a coding starts with the name of the row "person" of the setup page, and you can change it.
 
-A submission of a rating page or a coding page says beforehand what it does. The block that
+A submission of the page of a gate or a coding says beforehand what it does. The block that
 links the page names the files, the branch, and the upstream, for example:
 
-> Submitting the answers on that page takes them in, commits rating-blind.toml and
-> gate-blind.html on study and pushes to origin/study.
+> Submitting the answers on that page takes them in, commits rating.toml, verdicts.toml,
+> seal.toml, gate.html, gate.toml, BRIEF.md, and 4 files below sealed/ on study and pushes
+> to origin/study.
 
 If babregen refuses the answers, nothing is taken in and nothing is committed.
 

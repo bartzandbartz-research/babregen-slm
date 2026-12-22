@@ -27,9 +27,8 @@ it in a terminal.
 the first directory upwards that holds a record, else the current directory. `--version`
 prints the version.
 
-Every start checks the installed babregen first. The package needs babregen 0.31.0 or
-later. The check refuses a missing babregen and one that lacks the module
-`babregen.studyplan` or `babregen.studyfacts`.
+Every start checks the installed babregen first. The check refuses a missing babregen
+and one whose gate is not one step, which exists from babregen 1.0.0 on.
 
 | exit code | meaning |
 |:--|:--|
@@ -243,7 +242,7 @@ format = 1
 
 [[agent]]
 role = "gate-propose"
-argv = ["uv", "run", "python", "regen/runs/study/propose_gate.py", "{stage}", "{dir}", "--model", "{model}"]
+argv = ["uv", "run", "python", "regen/runs/study/propose_gate.py", "{pass}", "{dir}", "--model", "{model}"]
 timeout_s = 3600
 ```
 
@@ -261,23 +260,23 @@ The words in braces that an argument may hold depend on the role.
 | role | runs | words that are replaced |
 |:--|:--|:--|
 | `coding-propose`, `coding-check` | the button of the page of a coding | `{brief}`, `{target}` and `{model}` |
-| `gate-propose` | the proposer of the step "Prepare the gate" | `{model}`, and `{stage}` and `{dir}` as they are |
+| `gate-propose` | the proposer of the step "Prepare the gate" | `{model}`, and `{pass}` and `{dir}` as they are |
 
 : The words of an argument by role. {#tbl-ref-agents-words}
 
 `{model}` is the model of `[plan.generator]` in `regen/ui.toml`, so the file does not name the
 model. If the plan names no model, a role that holds `{model}` is not run, and the page says
 so. `{brief}` is the path of the brief and `{target}` the path of the `proposals/` directory of
-the coding. In `gate-propose`, `{stage}` and `{dir}` are not replaced by the interface. The
-step passes them to `babregen gate prepare`, which replaces them by `first` or `second` and by
+the coding. In `gate-propose`, `{pass}` and `{dir}` are not replaced by the interface. The
+step passes them to `babregen gate prepare`, which replaces them by `honest` or `planted` and by
 the gate directory, once for each call of the proposer. Any other word in braces is an error
 that names the file. The role `gate-propose` has no button on a page of a coding.
 
 The step runs `babregen gate prepare DIR REPORT... -- ARGV...` with the expanded argument list
 as `ARGV`. The proposer runs without a shell, in the project root. Its output goes to
-`DIR/sealed/propose-<stage>.log`, which no page of the interface shows. The time limit of the
+`DIR/sealed/propose.log`, which no page of the interface shows. The time limit of the
 entry is the limit of one call, and the job is stopped after twice that time, because it
-calls the proposer twice. If the entry is missing, is not approved, or needs a model that the
+may call the proposer twice. If the entry is missing, is not approved, or needs a model that the
 plan does not name, the action of the page "Study" is a "Stop" that names the file and the
 role.
 
