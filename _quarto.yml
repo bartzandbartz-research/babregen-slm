@@ -30,8 +30,6 @@ website:
   title: "babregen-slm"
   description: "The graphical interface of babregen in the browser, with a small local language model as coach"
   site-url: "https://advm1.gm.fh-koeln.de/~bartz/babregen-slm/"
-  # repo-actions stays off: Quarto builds GitHub-style edit/issue links (404 on GitLab),
-  # and the GitLab repository is currently kept private during pre-release.
   navbar:
     background: primary
     search: true

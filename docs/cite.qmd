@@ -16,7 +16,7 @@ The button in the upper right corner of the listing copies the entry.
 {{< include /CITATION.bib >}}
 ```
 
-The file `CITATION.bib` in the root of the [repository](https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm) is the source of this
+The file `CITATION.bib` in the root of the [repository](https://github.com/bartzandbartz-research/babregen-slm) is the source of this
 listing. `CITATION.cff` beside it holds the same reference in the
 [Citation File Format](https://citation-file-format.github.io/), which Zenodo and Zotero
 read.

@@ -72,7 +72,7 @@ The command takes a person from nothing to the interface. In this order it
 | `--no-browser` | the browser is not opened. The address with the launch token, which is valid once, is printed. |
 | `--check` | the checks of step 1 run, the configuration is loaded and the address is printed. Nothing is prepared, asked, served or written. |
 | `--mock-model` | the coach of the panel and of the page "Coach" answers with a fixed text and asks no model server. |
-| `--example [DIR]` | for a person without a project. Shows `git clone --branch babregen-v<version> -- https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git DIR` and `uv sync` in `DIR/mathregen`, with `<version>` the installed babregen, asks `Run them? [y/N]`, runs them, and goes on as with the root `DIR/mathregen`. `DIR` is `./babregen-examples` if not named. A `DIR` that exists is refused: nothing is overwritten. Without a terminal the commands are only named (exit code 2). |
+| `--example [DIR]` | for a person without a project. Shows `git clone --branch babregen-v<version> -- https://github.com/bartzandbartz-research/babregen-examples.git DIR` and `uv sync` in `DIR/mathregen`, with `<version>` the installed babregen, asks `Run them? [y/N]`, runs them, and goes on as with the root `DIR/mathregen`. `DIR` is `./babregen-examples` if not named. A `DIR` that exists is refused: nothing is overwritten. Without a terminal the commands are only named (exit code 2). |
 
 : The options of `start`. {#tbl-ref-start}
 

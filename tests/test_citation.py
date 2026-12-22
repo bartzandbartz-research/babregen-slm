@@ -34,7 +34,7 @@ def test_the_entry_names_the_article_on_arxiv():
 def test_the_readme_shows_the_entry_of_the_file():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert f"```bibtex\n{BIB}```" in readme
-    assert "/-/raw/main/CITATION.bib" in readme and field("doi") in readme
+    assert "/raw/main/CITATION.bib" in readme and field("doi") in readme
 
 
 def test_the_cff_file_holds_the_same_reference():

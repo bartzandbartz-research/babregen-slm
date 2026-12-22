@@ -42,7 +42,7 @@ __all__ = [
     "start",
 ]
 
-EXAMPLES_URL = "https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git"
+EXAMPLES_URL = "https://github.com/bartzandbartz-research/babregen-examples.git"
 """The repository of the examples; its tags are ``babregen-v<version>``."""
 
 EXAMPLE_PROJECT = "mathregen"

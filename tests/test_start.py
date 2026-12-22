@@ -353,7 +353,7 @@ def test_example_prints_both_commands_and_runs_them_after_a_yes(
 
 def test_the_address_of_the_examples_is_the_one_of_the_tutorials():
     assert EXAMPLES_URL == (
-        "https://gitlab.git.nrw/thomas.bartz-beielstein/babregen-examples.git"
+        "https://github.com/bartzandbartz-research/babregen-examples.git"
     )
     docs = Path(__file__).parent.parent / "docs" / "tutorial.qmd"
     assert EXAMPLES_URL in docs.read_text(encoding="utf-8")

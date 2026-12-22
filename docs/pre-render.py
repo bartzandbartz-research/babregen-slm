@@ -38,7 +38,7 @@ def main() -> None:
     project = data["project"]
     version: str = project["version"]
     repo_url: str = project.get("urls", {}).get(
-        "Repository", "https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm"
+        "Repository", "https://github.com/bartzandbartz-research/babregen-slm"
     )
 
     content = (

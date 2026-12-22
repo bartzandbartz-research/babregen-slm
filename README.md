@@ -20,11 +20,11 @@ the next action. babregen-slm drives babregen and never replaces its checks.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.36.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=1.0.0`.
 Everything else is the standard library.
 
 ```bash
-git clone git@maans04.gm.fh-koeln.de:bartzbeielstein/babregen-slm.git
+git clone https://github.com/bartzandbartz-research/babregen-slm.git
 cd babregen-slm
 ```
 
@@ -52,8 +52,8 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.36.0` for babregen 0.36.0, or the newest state of the examples for that version,
-such as `babregen-v0.36.0-1`, and
+of babregen at the tag of the installed version, `babregen-v1.0.0` for babregen 1.0.0, or the newest state of the examples for that version,
+such as `babregen-v1.0.0-1`, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 
@@ -107,7 +107,7 @@ A publication that uses babregen-slm cites the article that introduces the tool:
 > Bartz-Beielstein, T., Klimm, M. S., and Hinterleitner, A. (2026). Regenerative Coding: Deleting Code Without Losing Knowledge? A Case Study with babregen and Local Small Language Models. arXiv:2610.17197. <https://doi.org/10.48550/arXiv.2610.17197>
 
 The entry for BibTeX is the file
-[CITATION.bib](https://maans04.gm.fh-koeln.de/bartzbeielstein/babregen-slm/-/raw/main/CITATION.bib?inline=false) of the repository, to copy or to download:
+[CITATION.bib](https://github.com/bartzandbartz-research/babregen-slm/raw/main/CITATION.bib) of the repository, to copy or to download:
 
 ```bibtex
 @misc{bart26x,
