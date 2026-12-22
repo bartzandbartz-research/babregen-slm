@@ -20,7 +20,7 @@ the next action. babregen-slm drives babregen and never replaces its checks.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.31.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=0.35.0`.
 Everything else is the standard library.
 
 ```bash
@@ -52,8 +52,8 @@ serves `127.0.0.1`, opens the setup page in the browser, and prints its address.
 it. With `--mock-model` the coach answers with a fixed text and asks no model server.
 
 Without a project, `babregen-slm start --example` shows the commands that clone the examples
-of babregen at the tag of the installed version, `babregen-v0.34.0` for babregen 0.34.0, or the newest state of the examples for that version,
-`babregen-v0.34.0-1`, and
+of babregen at the tag of the installed version, `babregen-v0.35.0` for babregen 0.35.0, or the newest state of the examples for that version,
+such as `babregen-v0.35.0-1`, and
 create the environment of `mathregen`. It asks `Run them? [y/N]`, runs them, and starts that
 project.
 

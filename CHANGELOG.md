@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
 ### Added
 - While a part runs, the page Study shows its progress: how many runs of the plan are finished, the run that runs now, the time so far, an estimate of the time that is left, one segment for each run with a sign for accepted, rejected, running and waiting, and the finished runs with their times, the newest first (module `babregen_slm.ui.progress`).
 - A served gate or coding page links every file of the project that it names to VS Code, at the line that the page gives, and one line opens the project directory. The links are added when the page is served. No file below a directory named `sealed` is linked, and the data, the style and the script of the page are served byte for byte.
@@ -18,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The coach shows its answer formatted: bold, italic, code, lists and headings of the answer are rendered, and every piece of the text is escaped. A long answer scrolls inside the panel.
 - The block of a running part says "Nothing needs to be pressed" and explains what "Stop after this step" does.
 - A review page is no longer served byte for byte as a whole: the markup above its data block carries the links to the editor.
+- The package requires babregen 0.35.0 or newer, and the two tutorials name babregen 0.35.0, babregen-slm 0.16.0 and the tag `babregen-v0.35.0` of the examples.
 - The gate pages, the coding pages and the report are those of babregen 0.35.0: a rating can be changed until the answers of its stage are submitted, the gate page shows the change in the lines of the file and where the line is reached from, and the report opens with what needs a decision and lists the regenerated modules.
 
 ### Fixed
