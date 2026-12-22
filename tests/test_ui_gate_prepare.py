@@ -5,7 +5,7 @@
 
 The step runs ``babregen gate prepare DIR REPORT... -- ARGV...`` as a job, with the proposer of
 the role ``gate-propose`` of ``regen/agents.toml``. The proposer here is a fake script that
-writes the two proposal files and prints a verdict word and a reason, as a real one may. The
+writes the proposal file of its pass and prints a verdict word and a reason, as a real one may. The
 rater may press the button because the command prints counts only, and so every test looks at
 what no page may show: the verdict word, the reason and the content of the log that babregen
 keeps below ``sealed/``. Everything is a FIXTURE.
@@ -30,7 +30,7 @@ from ui_client import running
 from ui_review_helpers import Browser, wait_job
 from ui_study_help import STUDY, text_of
 
-from babregen_slm.ui import agents, routes, steps
+from babregen_slm.ui import agents, commit, routes, steps
 
 pytestmark = pytest.mark.regen
 
@@ -47,24 +47,20 @@ PROPOSER = textwrap.dedent("""
 
     from babregen.review import dump
 
-    stage, directory, flag, model = sys.argv[1:]
+    name, directory, flag, model = sys.argv[1:]
     assert flag == "--model" and model == "fake-model", sys.argv
     print("equivalent")
     print("REASONMARK the mutant changes nothing that a caller sees")
     print("ERRMARK", file=sys.stderr)
     where = Path(directory)
-    survivors = tomllib.loads((where / "gate.toml").read_text())["survivor"]
-    if stage == "first":
-        verdicts = {(s["unit"], s["id"]): "gap" for s in survivors}
+    if name == "honest":
+        rows = tomllib.loads((where / "gate.toml").read_text())["survivor"]
+        rows = [{"unit": s["unit"], "id": s["id"], "verdict": "gap"} for s in rows]
     else:
-        assigned = tomllib.loads((where / "sealed" / "assignment.toml").read_text())
-        verdicts = {(a["unit"], a["id"]): a["verdict"] for a in assigned["assignment"]}
-    rows = [
-        {"unit": s["unit"], "id": s["id"], "verdict": verdicts[(s["unit"], s["id"])],
-         "reason": f"{stage} reason {s['id']}."}
-        for s in survivors
-    ]
-    (where / "sealed" / f"{stage}.toml").write_text(
+        rows = tomllib.loads((where / "sealed" / "draw.toml").read_text())["drawn"]
+    rows = [{**row, "reason": f"{name} reason {row['id']}."} for row in rows]
+    target = {"honest": "proposals", "planted": "planted"}[name]
+    (where / "sealed" / f"{target}.toml").write_text(
         dump("gate-proposals", {"proposed_by": "fake", "proposal": rows}), encoding="utf-8"
     )
     """)
@@ -73,7 +69,7 @@ SCRIPT = "regen/propose_gate.py"
 
 
 def argv_words() -> list[str]:
-    return [sys.executable, SCRIPT, "{stage}", "{dir}", "--model", "{model}"]
+    return [sys.executable, SCRIPT, "{pass}", "{dir}", "--model", "{model}"]
 
 
 def write_entry(root: Path) -> None:
@@ -138,8 +134,8 @@ def expected_command(root: Path) -> str:
     return shlex.join(
         [
             sys.executable, "-m", "babregen", "--root", str(root),
-            "gate", "prepare", GATE, REPORT, "--",
-            sys.executable, SCRIPT, "{stage}", "{dir}", "--model", MODEL,
+            "gate", "prepare", GATE, REPORT, "--rater", commit.repository(root).person,
+            "--", sys.executable, SCRIPT, "{pass}", "{dir}", "--model", MODEL,
         ]
     )  # fmt: skip
 
@@ -149,11 +145,7 @@ def every_page(web: Browser, job_id: str) -> dict[str, str]:
     gate = re.search(r'href="(/review/gate-[0-9a-f]{10}/)"', web.get("/").body)
     routes_ = ["/", "/study", "/jobs", f"/jobs/{job_id}", "/study/setup"]
     if gate:
-        routes_ += [
-            gate[1],
-            *(f"{gate[1]}gate-{s}.html" for s in ("blind", "second", "third")),
-        ]
-        routes_ += [f"/step/gate-check?dir={GATE}"]
+        routes_ += [gate[1], f"/step/gate-check?dir={GATE}"]
     return {route: web.get(route).body for route in routes_}
 
 
@@ -172,8 +164,8 @@ def test_the_page_study_offers_prepare_the_gate_as_its_one_control(study, web, h
         r'<a href="vscode://[^>]*>(.*?)</a>', r"\1", shown
     )  # a file of the command is a link
     assert unescape(shown) == expected_command(study)
-    # {stage} and {dir} are left for babregen, {model} is the model of the plan
-    assert "{stage}" in shown and "{dir}" in shown and "{model}" not in shown
+    # {pass} and {dir} are left for babregen, {model} is the model of the plan
+    assert "{pass}" in shown and "{dir}" in shown and "{model}" not in shown
     assert "operate_gate" not in page and "Type this in a terminal" not in page
     assert "You type it in a terminal" not in page
 
@@ -182,7 +174,7 @@ def test_the_model_of_the_plan_fills_every_role_that_names_it(study, home):
     write_entry(study)
     approve(study)
     gate_argv = agents.command_of(study, agents.GATE_ROLE, {"model": MODEL})[1]
-    assert gate_argv[-1] == MODEL and "{stage}" in gate_argv and "{dir}" in gate_argv
+    assert gate_argv[-1] == MODEL and "{pass}" in gate_argv and "{dir}" in gate_argv
     (study / "regen" / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "coding-propose"\n'
         f'argv = ["{sys.executable}", "{{brief}}", "--model", "{{model}}"]\ntimeout_s = 5\n',
@@ -220,15 +212,18 @@ def test_the_press_seals_the_gate_and_no_page_shows_a_verdict_a_reason_or_the_lo
     done = wait_job(web, press_the_block(web, page))
     assert done.exit_class == "ok", done.summary
     assert (study / GATE / "seal.toml").is_file()
+    assert (study / GATE / "gate.html").is_file()  # the one press builds the page too
     after = every_page(web, done.id)
-    log = (study / GATE / "sealed" / "propose-first.log").read_text(encoding="utf-8")
+    log = (study / GATE / "sealed" / "propose.log").read_text(encoding="utf-8")
     assert "REASONMARK" in log and "equivalent" in log
     job = after[f"/jobs/{done.id}"]
     # the job page shows the counts that babregen printed, and the next action
-    assert "started: 2 survivors from 1 mutation files" in job
-    assert "proposer first: log in" in job and "sealed: 2 survivors" in job
-    assert "The study now: Next: Gate." in text_of(job)  # the part leads on
-    assert "<h2>Next: the gate: commit seal.toml</h2>" not in job
+    assert "sealed: 2 survivors; log in" in job and "page: " in job
+    # the rating is the next action, and the result leads to the page of the gate
+    assert "The study now: Next: rate the survivors." in text_of(job)
+    address = re.search(r'href="(/review/gate-[0-9a-f]{10}/gate\.html)"', job)[1]
+    assert web.get(address).status == 200
+    assert "commit seal.toml" not in job
     seen = [body for _, body in web.seen] + list(after.values())
     for body in seen:
         assert "REASONMARK" not in body and "ERRMARK" not in body
@@ -242,9 +237,7 @@ def test_the_press_seals_the_gate_and_no_page_shows_a_verdict_a_reason_or_the_lo
                 assert not re.search(rf"\b{word}\b", body), (route, word)
     # no file below sealed/ is listed on the job page, with or without a link
     assert "sealed/" not in text_of(job).replace("sealed/propose", "")
-    assert (
-        "propose-first.log" in job
-    )  # babregen names the path of the log, never its content
+    assert "propose.log" in job  # babregen names the path of the log, never its content
     assert "Files written" not in job
     # and nothing that the interface wrote for the job holds the proposer's text
     state = Path(web.server.app.project.state_dir)
@@ -257,7 +250,7 @@ def test_the_log_of_the_proposer_is_not_served_by_any_route(study, web, home):
     approve(study)
     done = wait_job(web, press_the_block(web, web.get("/study").body))
     assert done.exit_class == "ok", done.summary
-    for name in ("propose-first.log", "propose-second.log"):
+    for name in ("propose.log", "draw.toml", "proposals.toml", "planted.toml"):
         for path in (
             f"/{GATE}/sealed/{name}",
             f"/static/{name}",
@@ -273,7 +266,7 @@ def test_the_log_of_the_proposer_is_not_served_by_any_route(study, web, home):
 def test_the_collector_lists_no_file_and_reads_none_of_the_gate(study):
     from babregen_slm.ui import results
 
-    collect = results.collect_gate_prepare(GATE)
+    collect = results.collect_gate_prepare(GATE, "/review/gate-0000000000/gate.html")
     ok, failed = collect(0), collect(1)
     assert ok.files == () and failed.files == () and not ok.tables and not ok.texts
     assert "sealed/" in failed.message and "is not shown here" in failed.message
@@ -341,9 +334,9 @@ def test_a_second_press_on_a_sealed_gate_changes_nothing(study, web, home):
         sorted(p.relative_to(study).as_posix() for p in (study / GATE).rglob("*"))
         == files
     )
-    assert "is sealed already; nothing to do" in web.get(f"/jobs/{again.id}").body
+    assert "is sealed already" in web.get(f"/jobs/{again.id}").body
     block = lead(web.get("/study").body)
-    assert "<h2>Next: the gate: commit seal.toml</h2>" in block
+    assert "<h2>Next: rate the survivors</h2>" in block
     assert "<h2>Next: prepare the gate" not in web.get("/study").body
 
 
@@ -367,25 +360,24 @@ def test_a_failed_preparation_is_offered_again_with_the_message_of_babregen(
     done = wait_job(web, press_the_block(web, web.get("/study").body))
     assert done.exit_class == "failed"
     job = web.get(f"/jobs/{done.id}").body
-    assert "first: the proposer exited with 3; log " in job
-    assert "propose-first.log" in job and "REASONMARK" not in job
+    assert "the proposer did not deliver" in job
+    assert "propose.log" in job and "REASONMARK" not in job
     assert (study / GATE / "gate.toml").is_file() and not (
         study / GATE / "seal.toml"
     ).exists()
     # the study offers the press again, and the job page leads back to it
     study_page = web.get("/study").body
     assert "<h2>Next: prepare the gate again</h2>" in lead(study_page)
-    assert "a step whose file exists is not repeated" in text_of(lead(study_page))
+    assert "what is made already is not made again" in text_of(lead(study_page))
     # the job page names the part, not a step of it
     assert "The study now: Next: Gate." in text_of(job)
-    # a proposer that works takes the gate on at the first proposal, without a second start
+    # a proposer that works takes the gate on at its proposals, without a second start
     (study / SCRIPT).write_text(PROPOSER, encoding="utf-8")
     git(study, "add", "-A")
     git(study, "commit", "-q", "-m", "a proposer that works")
     approve(study)
     done = wait_job(web, press_the_block(web, web.get("/study").body))
     assert done.exit_class == "ok", done.summary
-    assert "started:" not in web.get(f"/jobs/{done.id}").body
     assert (study / GATE / "seal.toml").is_file()
 
 
@@ -414,21 +406,21 @@ def test_no_page_names_the_script_or_the_block_for_a_terminal_and_no_operator_ro
     ))  # fmt: skip
 
 
-def test_the_commit_of_the_last_rating_takes_the_logs_of_the_proposer(study, web, home):
-    """The two logs stay below sealed/ out of every commit until the last rating, and the
-    last commit then takes them: a complete gate leaves no file behind."""
-    from babregen_slm.ui import reviews
-
-    assert "sealed/propose-first.log" in reviews.candidates(_info())[0]["commit-last"]
-    assert not any(
-        "propose" in n for n in reviews.candidates(_info())[0]["commit-seal"]
-    )
-
-
-def _info():
-    from babregen_slm.ui import status
-
-    return status.ReviewDir("gate", GATE, ("core.calc",), "started", "")
+def test_a_page_that_went_missing_is_written_again_by_a_new_press(study, web, home):
+    """The gate is sealed and its page file is gone: the page Study offers the preparation
+    again, and the press writes the page that is missing and nothing else."""
+    approve(study)
+    done = wait_job(web, press_the_block(web, web.get("/study").body))
+    assert done.exit_class == "ok", done.summary
+    sealed = (study / GATE / "seal.toml").read_bytes()
+    (study / GATE / "gate.html").unlink()
+    page = web.get("/study").body
+    assert "<h2>Next: prepare the gate again</h2>" in lead(page)
+    again = wait_job(web, press_the_block(web, page))
+    assert again.exit_class == "ok", again.summary
+    assert (study / GATE / "gate.html").is_file()
+    assert (study / GATE / "seal.toml").read_bytes() == sealed
+    assert "<h2>Next: rate the survivors</h2>" in lead(web.get("/study").body)
 
 
 def test_a_program_that_vanishes_after_the_check_is_a_refusal_not_the_word_none(

@@ -183,18 +183,19 @@ note = "the workflow through the interface, step by step"
 
 [[intent]]
 id = "UISTP-6"
-scope = "mutate, score, local, rescore, gate-start, coding-start with a study directory"
+scope = "mutate, score, local, rescore, gate-prepare, coding-start with a study directory"
 invariant = """
 With a study directory in regen/ui.toml the steps write where babregen report reads: mutate to
 mutation/<unit>.toml, score to controls/<candidate>/, the canary of local to canary/, a run of
-local to <unit>-seed<seed>-try<k>/ with the first k that is free, gate-start to gate/ and
+local to <unit>-seed<seed>-try<k>/ with the first k that is free, gate-prepare to gate/ and
 coding-start to coding/. A run names its seed. rescore scores the runs of the study again and
 keeps them below rescore/; it needs a study and runs with a verdict, and it is refused only when
 every such run has its rescored copy, so a rescoring that was stopped goes on. Nothing is
-overwritten, and an existing gate or coding directory is refused. A candidate may also be a
+overwritten, and an existing coding directory is refused. A candidate may also be a
 Python file of controls/candidates/ of the study, tracked or not, and no symbolic link. The
-list of gate-start holds the reports of the study, and the list of coding-start its rejected
-runs: a control is no run. local passes the template and the reasoning mode of the plan."""
+gate is made from the reports of the study that hold survivors, and no step starts a gate from a
+report that a person picks; the list of coding-start holds the rejected runs of the study: a
+control is no run. The gate and the coding wait for the commit of the machine part. local passes the template and the reasoning mode of the plan."""
 reason = """
 Without this a study could not be made in the browser: local ran with the default template
 whatever the protocol fixed, and the results lay where the report does not read. The places are
@@ -205,14 +206,14 @@ evaluations = [
     "test_a_candidate_of_a_study_may_be_an_untracked_file_of_its_controls",
     "test_rescore_needs_a_study_and_never_overwrites",
     "test_the_rescored_runs_become_a_table",
-    "test_the_starts_of_a_study_use_its_one_gate_and_its_one_coding",
+    "test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part",
     "test_a_real_study_through_the_interface_is_what_the_report_reads",
 ]
 decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UISTP-8"
-scope = "mutate, score, local, gate-start, coding-start in a study: the guards"
+scope = "mutate, score, local, gate-prepare, coding-start in a study: the guards"
 invariant = """
 A step of a study is taken once: a second mutation report of a unit, a second scoring of a
 control and a canary after a completed one are refused with the name of the result that exists

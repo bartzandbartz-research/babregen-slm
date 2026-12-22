@@ -120,7 +120,7 @@ if (clock) {
     clock.className = "error";
     clock.textContent = "The clock of this browser differs from the clock of the server by " +
       Math.round(gap) + " seconds; the limit of this step is " + limit + " seconds. Set the " +
-      "clock before you open the page: the times of your answers are compared with the commit time.";
+      "clock before you open the page: the times of your answers are compared with the times of this machine.";
   }
 }
 })();

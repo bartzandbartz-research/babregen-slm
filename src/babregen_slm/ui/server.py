@@ -75,8 +75,7 @@ UPLOAD_PATH = re.compile(r"/review/[a-z]+-[0-9a-f]{10}/intake")
 """The one route whose POST is an upload (``multipart/form-data``) and not a form."""
 
 SUBMIT_PATH = re.compile(
-    r"/review/(?:gate|coding)-[0-9a-f]{10}/"
-    r"(?:gate-(?:blind|second|third)|coding-(?:own|final))\.html"
+    r"/review/(?:gate|coding)-[0-9a-f]{10}/" r"(?:gate|coding-(?:own|final))\.html"
 )
 """The routes whose POST is the form of a review page. The page is served byte for byte, so
 its form cannot carry the token of the session: this POST is guarded by the session cookie and

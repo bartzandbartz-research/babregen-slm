@@ -17,12 +17,10 @@ import re
 from pathlib import Path
 
 from babregen.cli import main as cli_main
-from babregen.review import dump, gate
+from babregen.review import dump
 from conftest import git
 from gate_project import mutation_report
 from ui_review_helpers import Browser, SubFlow, address_of, give, press, wait_job
-
-START_FILES = ("gate.toml", "BRIEF-first.md", "BRIEF-second.md", ".gitignore")
 
 
 def text(page: str) -> str:
@@ -70,24 +68,8 @@ def many_report(root: Path, survivors: int) -> dict:
 class ManyFlow(SubFlow):
     """`SubFlow` with any number of survivors."""
 
-    def mutation_report(self, name: str | None = None) -> str:
-        name = name or "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-        data = many_report(self.root, self.survivors) | {
-            "base": git(self.root, "rev-parse", "HEAD")
-        }
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dump("mutation", data), encoding="utf-8")
-        git(self.root, "add", name)
-        git(self.root, "commit", "-q", "-m", "a mutation report")
-        return name
-
-    def operator(self) -> None:
-        """What the operator does in a terminal: the two agents, assign and seal."""
-        self.write_first()
-        gate.assign(self.spec, self.dir)
-        self.write_second()
-        gate.seal(self.spec, self.dir)
+    def report(self, data: dict | None = None) -> None:
+        super().report(many_report(self.root, self.survivors))
 
 
 def log(root: Path, since: str) -> list[tuple[str, list[str]]]:
@@ -160,7 +142,6 @@ def export_coding(directory: Path, stage: str, out: Path, **tweak: object) -> Pa
 
 
 __all__ = [
-    "START_FILES",
     "Browser",
     "ManyFlow",
     "address_of",

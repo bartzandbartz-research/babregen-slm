@@ -56,7 +56,7 @@ def test_a_repeated_report_is_counted_once_in_the_stage_and_in_the_gate(sub):
     fixture_report(sub, f"{STUDY}/mutation/core.calc-r2.toml", survivors=2)
     now = stages(sub)
     row = unit_row(sub)
-    assert "start the gate for the 2 survivors" in row.next  # the newest report
+    assert "prepare the gate for the 2 survivors" in row.next  # the newest report
     # the report sums as well: both sources count the same two mutants twice
     assert len([s for m in report(sub).mutation for s in m["survivors"]]) == 4
     assert now["mutation analysis"].holds.startswith("2 reports, 2 survivors")

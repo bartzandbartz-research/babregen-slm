@@ -548,7 +548,7 @@ def proposer(sub, tmp_path, monkeypatch, approved: bool = True) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     (sub / "regen" / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "gate-propose"\n'
-        f'argv = ["{sys.executable}", "propose.py", "{{stage}}", "{{dir}}", "--model", "{{model}}"]\n'
+        f'argv = ["{sys.executable}", "propose.py", "{{pass}}", "{{dir}}", "--model", "{{model}}"]\n'
         "timeout_s = 60\n",
         encoding="utf-8",
     )

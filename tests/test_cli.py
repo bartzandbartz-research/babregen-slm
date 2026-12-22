@@ -68,11 +68,11 @@ def test_a_problem_is_one_line_with_exit_code_2_and_no_traceback(
 
 
 def test_a_babregen_that_is_too_old_stops_every_command(git_repo, capsys, monkeypatch):
-    import sys
+    import babregen.review.vocab
 
-    monkeypatch.setitem(sys.modules, "babregen.studyfacts", None)
+    monkeypatch.delattr(babregen.review.vocab, "PLANT_PROBABILITY")
     assert main(["--root", str(git_repo), "start", "--check"]) == 2
-    assert "This package needs babregen >=0.31.0" in capsys.readouterr().err
+    assert "This package needs babregen >=1.0.0" in capsys.readouterr().err
 
 
 def test_diagnose_opens_nothing_below_sealed_or_proposals(git_repo, capsys):

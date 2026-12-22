@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 from babregen import studyplan
+from babregen.review import gate, load, vocab
 from conftest import git_available
 from study_walk import (
     CONTROLS,
@@ -47,6 +48,7 @@ from study_walk import (
     Walk,
     approve,
     babregen,
+    browser_coding,
     browser_gate,
     coding_download,
     comparable,
@@ -226,7 +228,7 @@ def section(report: str, name: str) -> str:
 def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     """Every part of the browser page is one press of the page Study, apart from what the
     page itself leaves to the person: the candidates of the controls, the approval of the
-    agents, the three ratings, the two submissions of the coding and the last listing. The walk is
+    agents, the rating, the two submissions of the coding and the last listing. The walk is
     `study_walk.walk_browser`."""
     said = walks["browser"].said
     jobs = said["jobs"]
@@ -245,11 +247,11 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     assert "ok: runs rescored: 4, every run is reproduced" in jobs
     assert "write pytest.log: ok" in jobs and "write model-sha256.txt: ok" in jobs
     assert said["status after the machine part"] == ""
-    for stage in ("blind", "second", "third"):
-        assert f"review-page: Build a page of {G}: ok: built gate-{stage}.html" in jobs
-        assert said[f"gate intake {stage}"].startswith(
-            f"ok: taken in: {stage}, committed "
-        )
+    assert (
+        "gate-prepare: Prepare the gate: ok: the gate is sealed and its page is built"
+        in jobs
+    )
+    assert said["gate intake"].startswith("ok: taken in: 2 ratings, committed ")
     for role in ("coding-propose", "coding-check"):
         assert f"agent: Run the {role} agent: ok: the {role} agent ended" in jobs
     for page in ("own", "final"):
@@ -266,35 +268,31 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     names = [message for message, _ in walks["browser"].commits]
     assert names == [
         "chore(regen): record the controls, the mutation analysis and the runs of the study",
-        "gate(core.calc): seal",
         "gate(core.calc): rating",
-        "gate(core.calc): rating",
-        "gate(core.calc): complete",
         "coding: own answers",
         "coding: final answers",
     ]
 
 
-def test_a_person_makes_at_most_twelve_presses_from_the_freeze_to_the_pushed_report(
+def test_a_person_makes_at_most_ten_presses_from_the_freeze_to_the_pushed_report(
     walks,
 ):
     """Before the parts, the walk below made 41 requests that change something, for the
     controls, the runs, the reproduction, the gate and the coding alone, and each long
-    step was a preview and a start. Now the parts and the three ratings are the presses.
+    step was a preview and a start. Now the parts and the one rating are the presses.
     The report is one more press (`test_the_report_is_one_press`), and the coding is four
     more: a study with one rejected run has two presses of the part Coding and two
-    submissions, so that no person makes more than 16 presses from the freeze to the
+    submissions, so that no person makes more than 12 presses from the freeze to the
     pushed report."""
     said = walks["browser"].said
     before_the_coding = int(said["posts before the coding"])
-    assert before_the_coding <= 11, said["seen"]  # + the report: at most 12
-    # Prepare, Calibrate, Run twice (an aborted run ends the chain), Reproduce, Gate, two
-    # presses that build a page, three submissions
-    assert before_the_coding == 11, said["seen"]
+    # Prepare, Calibrate, Run twice (an aborted run ends the chain), Reproduce, Gate, and
+    # the one submission of the rating
+    assert before_the_coding == 7, said["seen"]
     # Coding: the press that starts it and builds the own page, the submission of the own
     # answers, the press that runs the agents and builds the final page, the submission
     assert int(said["posts of the coding"]) - before_the_coding == 4, said["seen"]
-    assert before_the_coding + 4 + 1 <= 16  # + the report
+    assert before_the_coding + 4 + 1 == 12  # + the report
 
 
 def test_an_aborted_run_is_called_aborted_on_its_result_page(walks):
@@ -332,19 +330,14 @@ def test_both_paths_leave_the_same_files(walks):
 
 
 def test_both_paths_leave_the_same_history(walks):
-    """Seven commits after the freeze in both. The differences, all named by the pages:
-    the messages; the logs (terminal only); the files of the start of the gate, which the
-    terminal page commits with the last rating and the button "commit seal.toml" with the
-    seal; and ``gate/.gitignore``, which only the browser path ever commits and removes.
+    """Four commits after the freeze in both. The differences, both named by the pages:
+    the messages and the logs (terminal only). The gate is one commit with the same files.
     """
     terminal, browser = walks["terminal"].commits, walks["browser"].commits
-    assert len(terminal) == len(browser) == 7
+    assert len(terminal) == len(browser) == 4
     assert [m for m, _ in terminal] == [
         MACHINE_MESSAGE_TERMINAL,
-        "gate: seal",
-        "gate: blind rating",
-        "gate: second rating",
-        "gate: third rating and verdicts",
+        "gate: rating",
         "coding: own answers",
         "coding: final answers",
     ]
@@ -354,16 +347,12 @@ def test_both_paths_leave_the_same_history(walks):
             line.split("\t")[1].removeprefix(f"demo/{A}/") for line in commits[index][1]
         }
 
-    start = {"gate/gate.toml", "gate/BRIEF-first.md", "gate/BRIEF-second.md"}
     assert files(terminal, 0) - files(browser, 0) == LOGS
     assert files(browser, 0) <= files(terminal, 0)
-    assert files(terminal, 1) == {"gate/seal.toml"}
-    assert files(browser, 1) == {"gate/seal.toml", "gate/.gitignore"} | start
+    assert files(terminal, 1) == files(browser, 1)
+    assert "gate/sealed/draw.toml" in files(browser, 1)
     assert files(terminal, 2) == files(browser, 2)
     assert files(terminal, 3) == files(browser, 3)
-    assert files(terminal, 4) - start == files(browser, 4) - {"gate/.gitignore"}
-    assert files(terminal, 5) == files(browser, 5)
-    assert files(terminal, 6) == files(browser, 6)
     # at the end both hold the same tracked files below the study, apart from the logs
     listed = {
         name: set(plain_git(walks[name].root, "ls-files", A).splitlines())
@@ -556,10 +545,9 @@ def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_p
 
 
 def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
-    """The row "gate" of the study linked "start the gate" as soon as a mutant survived.
-    The page of the gate then led through four commit buttons, and the runs afterwards
-    named another base commit than the controls. The gate is now offered after the commit
-    of the machine part, and its start is refused before."""
+    """The gate is offered after the commit of the machine part, and its preparation is
+    refused before: a gate that is committed between the runs gives them another base
+    commit than the controls."""
     lean_plan(study)
     approve(study)
     with simple_model() as model, interface(study) as web:
@@ -569,8 +557,8 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
         person.control(*CONTROLS[0])
         person.mutate()
         row = study_table(web.get("/study").body)["gate"]
-        early = web.post("/step/gate-start", {"reports": [f"{A}/mutation/{STEM}.toml"]})
-        form = web.get("/step/gate-start")
+        early = web.post("/step/gate-prepare", {"phase": "preview"})
+        form = web.get("/step/gate-prepare")
         person.canary()
         person.run(1)
         person.rescore()
@@ -582,7 +570,7 @@ def test_the_gate_is_not_led_before_the_runs(study, tmp_path):
     assert row["holds"] == (
         "not started: 2 survivors. It starts after the commit of the machine part"
     )
-    assert early.status == form.status == 409
+    assert early.status == form.status == 409, text_of(early.body)[:900]
     assert "come after its machine part" in text_of(early.body)
     assert not (study / A / "gate").exists()
     assert before["action"] == ""  # rescored, not committed yet
@@ -670,49 +658,73 @@ def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
     assert "the files name 2 base commits" not in section(report, "Deviations")
 
 
-def test_a_gate_started_by_the_step_start_a_gate_is_prepared_by_the_same_press(
-    machine_part, walks, tmp_path
+def drawing_seed(drawn: str, honest: dict[str, str]) -> str:
+    """A seed whose draw takes the mutant `drawn` of `honest` and no other."""
+    for n in range(10_000):
+        seed = f"{n:064x}"
+        if list(gate.draw(seed, honest, vocab.PLANT_PROBABILITY)) == [drawn]:
+            return seed
+    raise AssertionError("no seed draws the mutant alone")
+
+
+def test_a_study_with_a_drawn_mutant_names_it_after_the_submission_and_in_the_report(
+    machine_part, tmp_path
 ):
-    """The gate is started by the step "Start a gate", which the row of the study no longer
-    links, and its start is committed by the button of the result page. The page Study
-    then offers "Prepare the gate again", and the press goes on at the first proposal
-    without starting the gate again. The commit of the seal lists one file, and the gate
-    ends with the same files and the same ``gate report`` as the gate that was prepared in
-    one press."""
+    """The seed of the draw is forced so that one of the two survivors is drawn. Before the
+    submission no answer of the interface names the planted verdict or says that a mutant
+    was drawn. The person follows the planted proposal: the result of the one submission
+    names the mutant with its planted verdict, its honest verdict and the rating, and says
+    that the rating stands and that the report names it. The study goes on through the
+    coding to the report, which names the mutant."""
     root = machine_part
+    survivors = [
+        f"{UNIT}:{row['id']}"
+        for row in load(root / A / "mutation" / f"{STEM}.toml", "mutation")["mutant"]
+        if not row["killed"]
+    ]
+    drawn = survivors[1]
+    seed = drawing_seed(drawn, dict.fromkeys(survivors, "gap"))
+    planted = gate.draw(seed, dict.fromkeys(survivors, "gap"))[drawn]
+    mutant = drawn.rsplit(":", 1)[1]
+    downloads = tmp_path / "downloads"
     with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
-        fixed_draws_in_children(Path(tmp), patch)
+        fixed_draws_in_children(Path(tmp), patch, seed)
         with interface(root) as web:
             walk = Walk(root)
-            row = study_table(web.get("/study").body)["gate"]
-            assert row["action"] == "prepare the gate" and row["next"]
-            form = web.get("/step/gate-start").body
-            offered = re.findall(r'name="reports" value="([^"]+)"', form)
-            assert offered == [f"{A}/mutation/{STEM}.toml"]
-            started = wait_job(web, web.post("/step/gate-start", {"reports": offered}))
-            assert started.summary == "2 survivors in 1 report"
-            Clicks(web, root, walk).commit_of_result_page(started)
-            assert "<h2>Next: prepare the gate again</h2>" in web.get("/study").body
-            browser_gate(web, root, tmp_path / "downloads", walk)
+            done = browser_gate(web, downloads, walk, {mutant: planted})
+            for what, body in web.seen:
+                if what != f"GET /jobs/{done.id}":
+                    assert (
+                        "planted verdict" not in body and " planted, " not in body
+                    ), what
+            result = web.get(f"/jobs/{done.id}").body
+            said = text_of(result)
+            assert "1 of the 2 proposals was planted" in said, said[:2000]
+            row = re.search(rf"<tr><td>[^<]*{mutant}</td>(.*?)</tr>", result, re.DOTALL)
+            assert row, said[:2000]
+            assert re.findall(r"<td>([^<]*)</td>", row[1]) == [
+                planted,
+                "gap",
+                planted,
+                "yes",
+            ]
+            assert "Your rating is the planted verdict for 1 of them." in said
+            assert "the report of the study names the mutant" in said
+            assert "The gate is complete." in said
+            assert "Next: Coding" in text_of(study_lead(web.get("/study").body))
             checked = wait_job(web, web.post("/step/gate-check", {"dir": G}))
-        assert (
-            f"{checked.exit_class}: {checked.summary}"
-            == "ok: reached complete: 0 problems"
-        )
-    commits = history(root)
-    assert [m for m, _ in commits[1:]] == [
-        "gate(study): start",
-        "gate(core.calc): seal",
+            assert checked.exit_class == "ok", checked.summary
+            browser_coding(web, root, downloads, walk)
+            press_part(web, walk, "Report")
+            end = text_of(study_lead(web.get("/study").body))
+            assert "Done: the study is finished" in end, end
+    assert [m for m, _ in history(root)[1:3]] == [
         "gate(core.calc): rating",
-        "gate(core.calc): rating",
-        "gate(core.calc): complete",
+        "coding: own answers",
     ]
-    assert commits[2][1] == [f"A\tdemo/{G}/seal.toml"]
-    code, out = babregen(root, "gate", "report", G)
-    assert f"exit {code}\n{out}" == walks["browser"].said["gate report"]
-    mine = {n: d for n, d in tree(root).items() if n.startswith("gate/")}
-    theirs = {n: d for n, d in walks["browser"].files.items() if n.startswith("gate/")}
-    assert sorted(mine) == sorted(theirs)
+    report = (root / A / "REPORT.md").read_text(encoding="utf-8")
+    assert mutant in section(report, "Deviations") or f"{mutant}" in report
+    assert "planted" in report
     assert plain_git(root, "status", "--short") == ""
 
 
@@ -728,35 +740,41 @@ def with_upstream(root: Path, tmp_path: Path) -> Path:
     return bare
 
 
-def test_the_gate_part_prepares_seals_pushes_and_builds_the_blind_page(
+def test_the_gate_part_prepares_the_gate_and_stops_at_the_rating(
     machine_part, tmp_path
 ):
-    """One press: the gate is prepared, its seal is committed and pushed, and the blind page
-    is built. The chain stops BEFORE the rating, which is the person's. That nothing sealed
-    is shown on the way is tested in `test_ui_review_blindness`."""
+    """One press: the gate is prepared and sealed and its page is built, in one job. The
+    chain stops BEFORE the rating, which is the person's, and commits nothing: the one
+    submission does. That nothing sealed is shown on the way is tested in
+    `test_ui_review_blindness`."""
     root = machine_part
     bare = with_upstream(root, tmp_path)
     with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
         fixed_draws_in_children(Path(tmp), patch)
         with interface(root) as web:
             said = text_of(study_lead(web.get("/study").body))
-            assert "Gate: prepares the gate with the proposer" in said
-            assert "commits the seal on study, pushes to origin/study" in said
-            assert "builds the blind page" in said
+            assert "Gate: lets the proposer write a proposal for every survivor" in said
+            assert "makes the sealed draw and the planted proposals" in said
+            assert (
+                "commits it with the sealed files on study and pushes to origin/study"
+                in said
+            )
             asked = len(web.server.app.store.all())
             walk = Walk(root)
             press_part(web, walk, "Gate")
             kinds = [j.kind for j in reversed(web.server.app.store.all())][asked:]
-            assert kinds == ["gate-prepare", "review-commit", "push", "review-page"]
+            assert kinds == ["gate-prepare"]
             page = web.get("/study").body
-            assert "Next: rate the survivors (stage 1" in text_of(study_lead(page))
+            assert "Next: rate the survivors" in text_of(study_lead(page))
+            assert "(stage" not in text_of(page)
             assert (
                 "Submitting the answers on that page takes them in, commits"
                 in text_of(page)
             )
             assert "pushes to origin/study" in text_of(page)
-            # the blind page is committed with the rating, as it is without the chain
-            assert plain_git(root, "status", "--short") == f"?? {G}/gate-blind.html"
+            # the whole gate is committed with the rating; sealed/ is ignored until then
+            assert plain_git(root, "status", "--short") == f"?? {G}/"
+            assert (root / G / ".gitignore").read_text() == "sealed/\n"
             head = plain_git(root, "rev-parse", "HEAD")
             assert (
                 plain_git(bare.parent, "--git-dir", str(bare), "rev-parse", "study")
@@ -1004,8 +1022,8 @@ def test_the_page_of_the_study_leads_through_the_machine_part(study):
         "press Next: Reproduce",
         "press Next: Gate",
     ]
-    # the press prepares the gate, commits its seal and builds the blind page: the rating is next
-    assert "Next: rate the survivors (stage 1" in text_of(last)
+    # the press prepares the gate and builds its page: the rating is next
+    assert "Next: rate the survivors" in text_of(last)
     assert "commit seal.toml" not in text_of(study_lead(last))
     assert "operate_gate" not in last and "Type this in a terminal" not in last
     assert "This step has no button" not in last

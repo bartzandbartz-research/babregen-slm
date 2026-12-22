@@ -220,9 +220,6 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
     pushing = bool(waiting) and not reviews and not reported
     part = parts.part_of(action.state, upcoming, pushing)
     step = parts.step_of(action.state, guide.missing_setup(root, study, ui.plan))
-    gate = review_dir(reviews, study, "gate")
-    if part == parts.GATE and gate is not None and gate.raw is not None:
-        step = parts.GATE_STEPS.get(gate.raw.next_step, step)
     coded = review_dir(reviews, study, "coding")
     if part == parts.CODING and coded is not None and coded.raw is not None:
         step = parts.coding_step(coded.raw.stage, coded.raw.next_step)

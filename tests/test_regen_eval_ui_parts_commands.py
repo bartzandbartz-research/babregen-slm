@@ -45,8 +45,6 @@ DRIFT = {
     ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Reproduce", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Gate", "prepare"): "test_the_steps_that_the_table_builds_run_as_it_says",
-    ("Gate", "seal"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
-    ("Gate", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Report", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
     ("Report", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Report", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
@@ -69,7 +67,7 @@ DRIFT = {
 
 CALLS = {
     ("Prepare", "model"), ("Calibrate", "candidates"), ("Reproduce", "home"),
-    ("Reproduce", "check"), ("Gate", "page"), ("Coding", "start"), ("Coding", "own"),
+    ("Reproduce", "check"), ("Coding", "start"), ("Coding", "own"),
     ("Coding", "check"), ("Coding", "final"), ("Change", "home"),
 }  # fmt: skip
 """The steps that no subprocess runs: the server does the work, and the table describes it."""
@@ -104,7 +102,7 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
     rows = parts.table()
     expected = [(p.name, s.key) for p in parts.PARTS for s in p.steps]
     assert [(r["part"], r["step"]) for r in rows] == expected
-    assert len(rows) == len(set(expected)) == 34
+    assert len(rows) == len(set(expected)) == 31
     for row in rows:
         assert set(row) == {"part", "step", "title", "kind", "command"}
         assert row["command"].strip() and row["title"].strip(), row
@@ -231,7 +229,7 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
     monkeypatch.setattr(steps, "_study_reports", lambda c: ["a.toml", "b.toml"])
     monkeypatch.setattr(
         agents, "command_of",
-        lambda root, role, found: (SimpleNamespace(timeout_s=1), ["prop", "{stage}"]),
+        lambda root, role, found: (SimpleNamespace(timeout_s=1), ["prop", "{pass}"]),
     )  # fmt: skip
     ctx = planned(sub)
     rescore = steps.STEPS["rescore"].plan(ctx, {})
@@ -241,14 +239,17 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
     assert real(rescore.argv, sub) == (
         "babregen", "rescore", STUDY, "--out", f"{STUDY}/rescore"
     )  # fmt: skip
+    monkeypatch.setattr(
+        commit, "repository", lambda root: SimpleNamespace(person="Ada Lovelace")
+    )
     gate = steps.STEPS["gate-prepare"].plan(ctx, {})
     assert real(gate.argv, sub) == (
-        "babregen", "gate", "prepare", f"{STUDY}/gate", "a.toml", "b.toml", "--",
-        "prop", "{stage}",
+        "babregen", "gate", "prepare", f"{STUDY}/gate", "a.toml", "b.toml",
+        "--rater", "Ada Lovelace", "--", "prop", "{pass}",
     )  # fmt: skip
     assert real(gate.argv, sub) == parts.fill(
-        parts.step("Gate", "prepare").commands[0], study=STUDY,
-        reports=["a.toml", "b.toml"], proposer=["prop", "{stage}"],
+        parts.step("Gate", "prepare").commands[0], study=STUDY, rater="Ada Lovelace",
+        reports=["a.toml", "b.toml"], proposer=["prop", "{pass}"],
     )  # fmt: skip
     report = steps.STEPS["report"].plan(ctx, {})
     assert real(report.argv, sub) == (
@@ -343,7 +344,6 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
         (clone / name).write_text("x = 1\n")
     kinds = (
         ("Reproduce", "commit", routes.STUDY_MESSAGE),
-        ("Gate", "seal", "gate(study): seal"),
         ("Report", "commit", "docs(study): write the report of the study"),
         ("Change", "commit", changes.message("2-unit")),
         ("Change", "report-commit", "docs(study): write the report of the study"),
@@ -361,12 +361,12 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
             (clone / name).write_text(f"x = {len(message)}\n")
     # the fixed messages of the interface are the messages of the table
     report = Job("-", "report", "", {}, "", files=("a",), exit_class="ok")
-    assert commit.message_for(report) == kinds[2][2]
+    assert commit.message_for(report) == kinds[1][2]
     assert changes.message("2-unit") == (
         "study: change 2-unit, what was stale and the regenerated units"
     )
     pushes = (
-        ("Reproduce", "push"), ("Gate", "push"), ("Report", "push"),
+        ("Reproduce", "push"), ("Report", "push"),
         ("Change", "push"), ("Change", "report-push"),
     )  # fmt: skip
     for part, key in pushes:

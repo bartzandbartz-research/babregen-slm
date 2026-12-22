@@ -126,7 +126,7 @@ def test_the_counter_of_the_bar_and_the_row_of_the_study_count_the_same(sub):
 
 def test_the_counter_returns_to_zero_when_everything_is_committed(sub):
     """R3-23. A file that a job wrote, that was committed and later removed with a commit
-    (the ``.gitignore`` of a gate at its last commit, a ``rescore`` directory that was
+    (the ``.gitignore`` of a gate at its commit, a ``rescore`` directory that was
     removed to rescore again) counts as not committed for ever: `_git.states` calls a path
     that is neither on disk nor in HEAD "untracked"."""
     with running(sub) as server:
@@ -139,12 +139,12 @@ def test_the_counter_returns_to_zero_when_everything_is_committed(sub):
             path.write_text("sealed/\n")
             return Outcome("ok", "written", files=("regen/runs/gate/.gitignore",))
 
-        server.app.store.run("gate-start", "Start a gate", {}, work, writes=True)
+        server.app.store.run("setup", "Write a file", {}, work, writes=True)
         git(sub, "add", "-A")
-        git(sub, "commit", "-q", "-m", "gate: start")
+        git(sub, "commit", "-q", "-m", "gate: seal")
         path.unlink()
         git(sub, "add", "-A")
-        git(sub, "commit", "-q", "-m", "gate: last rating")
+        git(sub, "commit", "-q", "-m", "gate: rating")
         assert git(sub, "status", "--porcelain") == ""  # everything is committed
         page = web.get("/").body
     assert "not committed: 0" in text_of(page.split("<main>")[0])
@@ -205,19 +205,21 @@ def test_ignored_files_and_the_gate_stay_out_of_the_commit(sub):
 def test_the_setup_page_never_reloads_and_the_page_study_reloads_only_for_a_job(sub):
     """Sound: the setup page holds the form of the study directory, so it never reloads
     itself, and a reload would empty what is typed. The page Study holds no field to type
-    in, and it reloads only while a job runs or a chain is on, no longer for a gate that waits
-    for an operator. R3-24 (reading only) is what
+    in, and it reloads only while a job runs or a chain is on, not for a gate that is
+    started and not sealed. R3-24 (reading only) is what
     it does hide: the list "The results of the study" is a ``<details>`` without
     ``open``, which every reload closes again."""
     from babregen import load_spec
     from babregen.review import gate
 
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml")
-    gate.start(
-        load_spec(sub),
-        sub / STUDY / "gate",
-        [sub / STUDY / "mutation" / "core.calc.toml"],
-    )
+    with pytest.raises(gate.Failed):  # a preparation that stops at its proposer
+        gate.prepare(
+            load_spec(sub),
+            sub / STUDY / "gate",
+            [sub / STUDY / "mutation" / "core.calc.toml"],
+            ["/usr/bin/false"],
+        )
     name_the_study(sub)
     with running(sub) as server:
         web = Client(server)
@@ -450,9 +452,11 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
     assert "0 of 2 finished" in page and "now step 1: run the tests" in page
 
 
-def test_the_preparation_of_the_gate_shows_which_of_its_four_stages_is_made():
-    """The long step of the gate asks the model twice; the block names what is made and
-    what is made now, from the next step that the gate directory names."""
+def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_it_is_sealed():
+    """The long step of the gate: the block names the four things that the preparation
+    makes, always the same four, and says whether the seal is made. It marks none of them
+    as made, counts none and shows no time: that would tell whether a mutant was drawn.
+    """
     parts = routes.parts
     ongoing = SimpleNamespace(
         part=parts.GATE, key="prepare", title="Prepare the gate", last="", ran=[]
@@ -467,16 +471,39 @@ def test_the_preparation_of_the_gate_shows_which_of_its_four_stages_is_made():
         )  # fmt: skip
         return text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
 
+    def block(said):
+        return said.split("Inside this step:")[1]
+
+    listed = "the honest proposals the draw the planted proposals the seal"
     start = page(())
-    assert "Inside this step:" in start
-    assert "now stage 1: the first proposals" in start
-    gate = SimpleNamespace(
-        path="study/gate", raw=SimpleNamespace(next_step="write-second")
-    )
-    later = page((gate,))
-    assert "2 of 4 finished" in later and "now stage 3: the second proposals" in later
-    # the bar of the steps of the part stays above it
-    assert "now step 1: Prepare the gate" in later
+    assert " ".join(block(start).split()).startswith(listed)
+    assert "The seal is not made yet." in start and routes.PREPARING_NOTE in start
+    begun = SimpleNamespace(kind="gate", path="study/gate", stage="started")
+    assert block(page((begun,))) == block(start)
+    sealed = SimpleNamespace(kind="gate", path="study/gate", stage="sealed")
+    later = block(page((sealed,)))
+    assert " ".join(later.split()).startswith(listed)
+    assert "The seal is made, and the page is built now." in later
+    for said in (block(start), later):
+        assert not re.search(r"\d|finished|now stage|skipped", said), said
+    # a part of one step has no bar of steps above the block
+    assert "Running: Gate" in start and "now step" not in start
+
+
+def test_the_job_of_the_preparation_of_a_gate_shows_no_end_and_no_duration(sub):
+    """The preparation takes longer if a mutant was drawn, so its page says when it started
+    and not when it ended or how long it took. Every other job shows both."""
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        pages = {}
+        for kind in ("gate-prepare", "check"):
+            job = server.app.store.run(kind, "A job", {}, lambda: Outcome("ok", "done"))
+            pages[kind] = text_of(web.get(f"/jobs/{job.id}").body)
+    assert " started " in pages["gate-prepare"]
+    assert " ended " not in pages["gate-prepare"]
+    assert " elapsed " not in pages["gate-prepare"]
+    assert " ended " in pages["check"] and " elapsed " in pages["check"]
 
 
 def test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan(

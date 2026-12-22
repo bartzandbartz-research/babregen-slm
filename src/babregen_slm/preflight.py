@@ -11,7 +11,6 @@ one lacks them.
 
 from __future__ import annotations
 
-import importlib.util
 import re
 import tomllib
 from importlib import metadata
@@ -34,7 +33,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (0, 31, 0)
+MINIMUM_BABREGEN = (1, 0, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -152,23 +151,14 @@ def _range() -> str:
 def require_babregen() -> str:
     """The version of the installed babregen, if this package supports it.
 
-    There is no upper bound. The lower bound is what this package calls: the modules
-    ``babregen.studyplan`` and ``babregen.studyfacts``, which exist from 0.12.0 on, and the
-    generator of a plan and ``add-deviation``, which exist from 0.13.0 on, and the
-    sampling of that generator, which exists from 0.15.0 on, and the name of the rater in a
-    page and ``strip_rater``, which exist from 0.16.0 on, and the module
-    ``babregen.redraft``, whose comparison the report of a study holds from 0.19.0 on, and
-    ``read_deviations`` in ``babregen.studyfacts``, which the report that checks the hashes of
-    the archive against the plan uses from 0.20.0 on, and the writer of a suggestion
-    record, ``add_suggestion`` in ``babregen.write``, from 0.28.0 on, and the changes after
-    the runs in the plan of a study, ``Change`` in ``babregen.studyplan``, from 0.29.0 on,
-    and an evidence record without an intent item, which the command ``live`` writes, from
-    0.31.0 on. The
-    check looks at what is there and not at the number, so that a checkout of babregen
-    before its release is accepted too.
+    There is no upper bound. The lower bound is what this package calls: the gate of one
+    step, whose rule is ``PLANT_PROBABILITY`` in ``babregen.review.vocab``, from 1.0.0 on.
+    A babregen that has it has every older part that this package calls. The check looks
+    at what is there and not at the number, so that a checkout of babregen before its
+    release is accepted too.
 
     Raises:
-        UnsupportedBabregen: If babregen is not installed or lacks a module.
+        UnsupportedBabregen: If babregen is not installed or its gate is not one step.
     """
     try:
         text = metadata.version("babregen")
@@ -182,59 +172,16 @@ def require_babregen() -> str:
             ) from exc
         text = str(getattr(babregen, "__version__", "of a source tree"))
     try:
-        import babregen.commands.add_deviation  # from 0.13.0 on
-        import babregen.studyfacts
-        import babregen.studyplan
+        import babregen.review.vocab
     except ImportError as exc:
         raise UnsupportedBabregen(
             f"babregen {text} is installed, and it has no module {exc.name}. This "
             f"package needs babregen {_range()}."
         ) from exc
-    if not hasattr(babregen.studyplan.Generator, "options"):  # from 0.15.0 on
+    if not hasattr(babregen.review.vocab, "PLANT_PROBABILITY"):
         raise UnsupportedBabregen(
-            f"babregen {text} is installed, and the generator of its plan names no "
-            f"sampling. This package needs babregen {_range()}."
-        )
-    import babregen.review.page
-
-    if not hasattr(babregen.review.page, "strip_rater"):  # from 0.16.0 on
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and its pages take no name of the rater. "
-            f"This package needs babregen {_range()}."
-        )
-    if importlib.util.find_spec("babregen.redraft") is None:  # from 0.19.0 on
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and its report compares no draft of a unit "
-            f"record. This package needs babregen {_range()}."
-        )
-    import babregen.studyfacts
-
-    if not hasattr(babregen.studyfacts, "read_deviations"):  # from 0.20.0 on
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and its report checks no hash of the "
-            f"archive. This package needs babregen {_range()}."
-        )
-    import babregen.write
-
-    if not hasattr(babregen.write, "add_suggestion"):  # from 0.28.0 on
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and it writes no suggestion record. "
-            f"This package needs babregen {_range()}."
-        )
-    if not hasattr(babregen.studyplan, "Change"):  # from 0.29.0 on
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and the plan of its studies names no change "
-            f"after the runs. This package needs babregen {_range()}."
-        )
-    import babregen.spec
-
-    if any(  # from 0.31.0 on the key is optional
-        entry.key == "intent" and entry.required
-        for entry in babregen.spec.FIELDS["evidence"]
-    ):
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and its evidence records need an intent "
-            f"item. This package needs babregen {_range()}."
+            f"babregen {text} is installed, and its gate is not one step. This package "
+            f"needs babregen {_range()}."
         )
     return text
 

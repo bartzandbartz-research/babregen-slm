@@ -136,10 +136,11 @@ def test_one_survivor_one_rating_are_said_in_the_singular(tmp_path):
     with served(flow) as (_, web):
         address = ready(web, flow)
         facts = text(web.get(address).body)
-        job = wait_job(web, submit(web, flow, address, "blind", flow.export("blind")))
+        job = wait_job(web, submit(web, flow, address, flow.export()))
         page = text(web.get(f"/jobs/{job.id}").body)
     assert "1 survivor " in facts and "1 survivors" not in facts
-    assert "Taken in: the blind stage, 1 rating." in page, page[:800]
+    assert "Taken in: 1 rating (output 1)." in page, page[:800]
+    assert "none of the 1 proposal was planted" in page
     assert "1 ratings" not in page
 
 
@@ -155,7 +156,7 @@ def test_the_study_page_opens_the_rating_page_in_a_tab_and_keeps_the_directory_q
         study = web.get("/study").body
         directory = web.get(address).body
     lead = study.split('<div class="lead', 1)[1].split("</div>", 1)[0]
-    opened = f'class="go" href="{address}gate-blind.html" target="_blank"'
+    opened = f'class="go" href="{address}gate.html" target="_blank"'
     assert opened in lead and opened in directory  # the same target, the same address
     assert f'class="go" href="{address}"' not in lead
     assert f'<a href="{address}">the page of the directory</a>' in lead
@@ -166,32 +167,15 @@ def test_the_study_page_opens_the_rating_page_in_a_tab_and_keeps_the_directory_q
 # --- 5: a continued part says what its press does next ------------------------------------------
 
 
-def test_the_continued_gate_says_which_page_it_builds_and_not_the_whole_part(tmp_path):
-    flow, _ = sealed(tmp_path)
-    with served(flow) as (_, web):
-        address = ready(web, flow)
-        job = wait_job(web, submit(web, flow, address, "blind", flow.export("blind")))
-        said = lead_of(web.get("/study").body)
-        after = web.get(f"/jobs/{job.id}").body
-    assert "Continue: Gate" in said
-    # the page of the job names the part and leaves its press to the page Study
-    assert "The study now: Next: Gate." in text(after)
-    assert '<div class="lead' not in after and "builds the page" not in text(after)
-    assert re.search(r"Gate: builds the page of stage 2 of [23]\.", said), said
-    assert "commits the seal" not in said and "prepares the gate" not in said
-
-
-def test_the_press_of_the_first_gate_part_still_names_the_whole_part():
+def test_the_press_of_the_gate_part_says_what_it_makes_and_what_the_submission_does():
     whole = parts.sentence(parts.GATE, branch="study", upstream="origin/study")
-    assert "prepares the gate with the proposer, commits the seal on study" in whole
-    later = parts.sentence(
-        parts.GATE,
-        "page",
-        branch="study",
-        upstream="origin/study",
-        stage="stage 3 of 3",
+    assert whole.startswith(
+        "Gate: lets the proposer write a proposal for every survivor"
     )
-    assert later.startswith("Gate: builds the page of stage 3 of 3.")
+    assert "It stops where the rating is yours." in whole
+    assert (
+        "commits it with the sealed files on study and pushes to origin/study" in whole
+    )
 
 
 def test_the_continued_coding_says_what_the_agents_do_next():

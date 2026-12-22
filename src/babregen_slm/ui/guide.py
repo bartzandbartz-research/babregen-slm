@@ -38,7 +38,7 @@ from babregen_slm.ui import agents, freeze, html, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
-from babregen_slm.ui.reviews import next_stage, rate_label
+from babregen_slm.ui.reviews import open_page, rate_label
 
 __all__ = [
     "FREEZE_HREF",
@@ -922,23 +922,21 @@ def _run(
 
 
 def _prepare(root: Path, ui: UiConfig, holds: str, started: bool) -> Action:
-    """The preparation of the gate: one press runs ``babregen gate prepare``, which starts
-    the gate if it is not started, lets the proposer write the two proposals, draws the
-    assignment and seals. It prints counts only, so the rater may press it. The press is
-    a Stop that says what is missing, if the command of the role ``gate-propose`` cannot
-    run: the file, the role, the model of the plan or the approval."""
+    """The preparation of the gate: one press runs ``babregen gate prepare``, which lets the
+    proposer write the honest proposals, makes the draw and the planted proposals, seals and
+    builds the page. It prints counts only, so the rater presses it. The press is a Stop
+    that says what is missing, if the command of the role ``gate-propose`` cannot run: the
+    file, the role, the model of the plan or the approval."""
     title = "prepare the gate again" if started else "prepare the gate"
     try:
         agents.command_of(root, agents.GATE_ROLE, {"model": _model(ui)})
-    except agents.NotApproved as exc:
-        # the sentence of the error says how to approve: stop the interface and start it
-        # again, which a second terminal would not do
-        return Action("gate-agent", title, "terminal", str(exc), lead="Stop")
     except ConfigurationError as exc:
+        # the sentence of a missing approval says how to approve: stop the interface and
+        # start it again, which a second terminal would not do
         return Action("gate-agent", title, "terminal", str(exc), lead="Stop")
     now = (
-        "The gate is started and not sealed: a step whose file exists is not repeated, "
-        "so the press goes on where the last one stopped."
+        "The gate is started and its page is not there: what is made already is not made "
+        "again, so the press goes on where the last one stopped."
         if started
         else f"{holds.removeprefix('not started: ').capitalize()} of the study get a gate."
     )
@@ -946,11 +944,10 @@ def _prepare(root: Path, ui: UiConfig, holds: str, started: bool) -> Action:
         "gate-prepare",
         title,
         "browser",
-        f"{now} One press starts the gate, lets the proposer of regen/agents.toml write the "
-        "first proposals, draws the assignment, lets it write the second proposals and "
-        "seals the gate. The log shows counts only, never a verdict or a reason, so you "
-        "may press it and still rate. Do not open anything below gate/sealed/ before the "
-        "last rating is taken in.",
+        f"{now} One press lets the proposer of regen/agents.toml write a proposal for every "
+        "survivor, makes the sealed draw, seals the gate and builds its page. The log shows "
+        "counts only, never a verdict or a reason, so you press it and then rate. Do not "
+        "open anything below gate/sealed/ before your answers are submitted.",
         title,
         _step("gate-prepare"),
     )
@@ -965,11 +962,11 @@ def _review(
     ui: UiConfig,
     spec: RegenSpec,
 ) -> Action:
-    """The gate or the coding: its start, the rating of its stage, or the page of its
+    """The gate or the coding: its start, the rating on its page, or the page of its
     directory."""
     mine = next((r for r in reviews if r.path == f"{study}/{kind}"), None)
     step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
-    if kind == "gate" and (mine is None or step in status.PREPARE_STEPS):
+    if kind == "gate" and (mine is None or step == "prepare"):
         return _prepare(root, ui, stage.holds, mine is not None)
     if mine is None:
         return Action(
@@ -983,24 +980,23 @@ def _review(
             _step("coding-start"),
         )
     st = mine.raw
-    stage_now = next_stage(spec, mine) if st is not None else ""
+    page = open_page(spec, mine) if st is not None else ""
     if (
         st is not None
-        and stage_now
+        and page
         and st.next_step in ("page", "intake")
         and not st.blocked
     ):
-        label = rate_label(mine, stage_now)
+        label = rate_label(mine, page)
         building = st.next_step == "page"
         return Action(
             kind,
             label[:1].lower() + label[1:],
             "browser",
             (
-                "The button builds the page of this stage from the records, and the result "
-                "leads to it. "
+                "The button builds the page from the records, and the result leads to it. "
                 if building
-                else "The page of this stage is built and waits for the answers. "
+                else "The page is built and waits for the answers. "
             )
             + "The directory page says, before the page is opened, what submitting the "
             "answers does.",

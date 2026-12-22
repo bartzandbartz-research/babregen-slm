@@ -327,25 +327,37 @@ def collect_report(root: Path, study: str) -> Callable[[int], Outcome]:
     return collect
 
 
-def collect_gate_prepare(out: str) -> Callable[[int], Outcome]:
-    """The collector of a ``gate prepare`` job for the gate directory `out`.
+def collect_gate_prepare(out: str, page: str) -> Callable[[int], Outcome]:
+    """The collector of a ``gate prepare`` job for the gate directory `out`, whose page the
+    interface serves at the address `page`.
 
     It reads nothing: the counts are in the log of the job, which babregen wrote and which
     holds counts only, and the directory below ``sealed/`` is never opened or listed. No file
-    is listed for a commit button either, because the commit of ``seal.toml`` is the next
-    action of the page Study and takes the files of the start with it.
+    is listed for a commit button either, because the submission of the page commits the
+    gate in one commit.
     """
 
     def collect(code: int) -> Outcome:
         if code == 0:
+            opens = {
+                "text": "Rate the survivors",
+                "href": page,
+                "lead": "The page opens in a tab of its own, and this tab stays as it is. "
+                "Answer there, and press Submit the answers at the end of the page: the "
+                "one submission takes the rating in and commits the gate.",
+                "new_tab": True,
+            }
             return Outcome(
-                summary="the gate is sealed",
-                message=f"The gate {out} is sealed. The log above shows the counts and "
-                "nothing else. The next action is the commit of seal.toml.",
+                summary="the gate is sealed and its page is built",
+                message=f"The gate {out} is sealed and its page is built. The log above "
+                "shows the counts and nothing else. The next action is yours: rate the "
+                "survivors on the page, in the browser. No command of a terminal is "
+                "needed.",
+                next=(opens,),
             )
         return Outcome(
-            message=f"The preparation of {out} did not end. A step whose file exists is "
-            "not repeated, so a new press goes on where it stopped. The log of the "
+            message=f"The preparation of {out} did not end. What is made already is not "
+            "made again, so a new press goes on where it stopped. The log of the "
             "proposer is kept below sealed/ in the directory and is not shown here: it "
             "can hold a verdict and a reason.",
         )

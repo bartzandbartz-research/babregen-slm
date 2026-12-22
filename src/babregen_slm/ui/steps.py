@@ -64,7 +64,7 @@ from babregen.write import (
 from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.preflight import generator_gap, setup_hash_gap
 from babregen_slm.suggest import MAX_COUNT, SYSTEM_PROMPT, request_text, suggest_intent
-from babregen_slm.ui import agents, html, parts, results, reviews, status
+from babregen_slm.ui import agents, commit, html, parts, results, reviews, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
@@ -228,7 +228,6 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "examples": lambda c: _pairs(sorted(EXAMPLES)),
     "checks": lambda c: [(i, f"{i}: {text}") for i, _level, text in CHECKS],
     "candidates": lambda c: _pairs(_candidates(c)),
-    "mutation_reports": lambda c: _reports(c),
     "rejected_runs": lambda c: rejected_runs(c),
     "gate_dirs": lambda c: _dirs(c, "gate"),
     "coding_dirs": lambda c: _dirs(c, "coding"),
@@ -290,17 +289,15 @@ ABOUT: dict[str, str] = {
     '"Integrity of the archive" recomputes the hashes of the archived files and compares '
     'them with the records. The section "Deviations" compares the runs with the plan. '
     "A report that is there is replaced.",
-    "gate-prepare": "Takes the gate of the study to its seal in one command: it starts the gate, "
-    "lets the proposer of regen/agents.toml write the first proposals, draws the assignment, "
-    "lets it write the second proposals and seals the gate. A step whose file exists is not "
-    "repeated. The command prints counts only, and the output of the proposer is kept below "
-    "gate/sealed/, where nobody reads it before the last rating.",
-    "gate-start": "Opens a gate for the surviving mutants of the chosen reports. In a gate "
-    "two agents propose a verdict for each survivor, and a person rates the survivors "
-    "blind.",
+    "gate-prepare": "Takes the gate of the study to its page in one command: the proposer of "
+    "regen/agents.toml writes a proposal for every survivor, babregen draws each survivor "
+    "with probability 1 in 10, the proposer writes a planted proposal for each drawn one, "
+    "and babregen seals the gate and builds its page. What is made already is not made "
+    "again. The command prints counts only, and the output of the proposer is kept below "
+    "gate/sealed/, where nobody reads it before the answers are submitted.",
     "coding-start": "Opens a coding for the chosen rejected runs. In a coding a person "
     "names why each run failed, with the proposal of an agent or without one.",
-    "gate-check": "Verifies what the gate directory holds at the stage it has reached. "
+    "gate-check": "Verifies what the gate directory holds as far as it has come. "
     "Nothing is written.",
     "coding-check": "Compares every quote of a proposal with its file and verifies the "
     "pages and the answers. Nothing is written.",
@@ -376,17 +373,8 @@ def _where(c: Context, step: str) -> list[str]:
             (
                 f"The gate goes to {s}/gate, from the reports of {s}/mutation that have "
                 "survivors. The proposer is the entry gate-propose of regen/agents.toml, "
-                "approved in a terminal. A gate that was started and not sealed is taken "
+                "approved in a terminal. A gate that was started and has no page is taken "
                 "on where it stopped."
-            )
-        ]
-    if step == "gate-start":
-        if not s:
-            return ["The gate goes below regen/runs/gate/."]
-        return [
-            (
-                f"The gate goes to {s}/gate, and the list holds the reports of {s}/mutation. "
-                "A study has one gate."
             )
         ]
     if step == "coding-start":
@@ -446,10 +434,6 @@ def read_values(step: Step, context: Context, form: Mapping[str, list[str]]) -> 
     return values
 
 
-STARTS = ("gate-start", "coding-start")
-"""The steps that start a review of the results of a study."""
-
-
 def form_html(
     step: Step, context: Context, token: str, chosen: Mapping[str, str]
 ) -> html.Html:
@@ -480,7 +464,7 @@ def form_html(
             )
         elif f.kind == "pick":
             # a study asks for every listed result: leaving one out is a deviation
-            on = " checked" if context.study and step.name in STARTS else ""
+            on = " checked" if context.study and step.name == "coding-start" else ""
             boxes = (
                 "".join(
                     f'<label><input type="checkbox" name="{name}" value="{e(v)}"{on}> {e(t)}</label> '
@@ -1142,11 +1126,12 @@ def _study_reports(c: Context) -> list[str]:
 
 
 def _plan_gate_prepare(c: Context, v: Values) -> Plan:
-    """``gate prepare`` takes the gate of the study, ``<study>/gate``, to its seal. The
+    """``gate prepare`` takes the gate of the study, ``<study>/gate``, to its page. The
     proposer is the approved command of the role ``gate-propose`` with ``{model}`` replaced
-    and ``{stage}`` and ``{dir}`` as they are: babregen fills them. The command line is
-    fixed: no text of a person or a model reaches it. Its time limit is two calls of the
-    proposer, one for each stage."""
+    and ``{pass}`` and ``{dir}`` as they are: babregen fills them. The command line is
+    fixed: no text of a person or a model reaches it but the name of the person from git,
+    which starts the field of the name on the page. Its time limit is two calls of the
+    proposer, one for each pass."""
     reports = _study_reports(c)
     if not reports:
         raise ValueError(f"{c.study}/mutation holds no report with survivors")
@@ -1156,10 +1141,14 @@ def _plan_gate_prepare(c: Context, v: Values) -> Plan:
     )
     out = f"{c.study}/gate"
     argv = _from_data(
-        c, "Gate", "prepare", study=c.study, reports=reports, proposer=proposer
-    )
+        c, "Gate", "prepare", study=c.study, reports=reports, proposer=proposer,
+        rater=commit.repository(c.root).person,
+    )  # fmt: skip
     return Plan(
-        tuple(argv), out, lambda: results.collect_gate_prepare(out),
+        tuple(argv), out,
+        lambda: results.collect_gate_prepare(
+            out, f"/review/{status.review_id('gate', out)}/gate.html"
+        ),
         timeout=2 * agent.timeout_s, results=False,
     )  # fmt: skip
 
@@ -1176,32 +1165,6 @@ def _plan_report(c: Context, v: Values) -> Plan:
     )
 
 
-def _in_study(c: Context, rel: str, *places: str) -> bool:
-    """Whether the result `rel` belongs to the lists of a start: without a study every
-    result does, with a study one whose directory is one of `places` of the study."""
-    if not c.study:
-        return True
-    return Path(rel).parent.as_posix() in [f"{c.study}{p}" for p in places]
-
-
-def _reports(c: Context) -> list[tuple[str, str]]:
-    """The mutation reports that have survivors, for ``gate start``; in a study those of
-    the study."""
-    listed = []
-    for rel, data in studyfacts.find_results(c.root, c.study).mutations:
-        if not _in_study(c, rel, "/mutation"):
-            continue
-        planted, killed = data.get("planted"), data.get("killed")
-        if type(planted) is int and type(killed) is int and killed < planted:
-            listed.append(
-                (
-                    rel,
-                    f"{rel}: {data.get('unit')}, {html.counted(planted - killed, "survivor")}",
-                )
-            )
-    return listed
-
-
 def rejected_runs(c: Context) -> list[tuple[str, str]]:
     """The completed runs that were rejected, for ``coding start``; in a study its runs.
     A control is no run: the coding of a study, which babregen report reads, holds none.
@@ -1211,7 +1174,7 @@ def rejected_runs(c: Context) -> list[tuple[str, str]]:
         for rel, data in studyfacts.find_results(c.root).runs
         if data.get("accepted") is False
         and data.get("status") == "completed"
-        and _in_study(c, rel, "")
+        and (not c.study or Path(rel).parent.as_posix() == c.study)
     ]
 
 
@@ -1241,51 +1204,25 @@ def _dirs(c: Context, kind: str) -> list[tuple[str, str]]:
     return [(i.path, i.path) for i in status.review_dirs(c.records) if i.kind == kind]
 
 
-def _start_dir(c: Context, kind: str, stem: str) -> Path:
-    """The new directory of a gate or a coding; in a study ``<study>/gate`` or
-    ``<study>/coding``, which is refused if it exists, because the report reads one."""
+def _coding_dir(c: Context) -> Path:
+    """The new directory of a coding; in a study ``<study>/coding``, which is refused if it
+    exists, because the report reads one."""
     if c.study:
-        where = c.root / c.study / kind
+        where = c.root / c.study / "coding"
         if where.exists():
             raise ValueError(
-                f"{c.study}/{kind} exists: the study has its {kind} already, and "
+                f"{c.study}/coding exists: the study has its coding already, and "
                 "babregen report reads this one directory"
             )
         return where
-    name = f"{_today()}-{stem}" if stem else _today()
-    return results.free_path(c.root / "regen" / "runs" / kind, name, "")
-
-
-def _gate_start(c: Context, v: Values, phase: str) -> Outcome:
-    picked = list(v["reports"])
-    if not picked:
-        raise ValueError("choose at least one mutation report")
-    units = {
-        rel: data.get("unit")
-        for rel, data in studyfacts.find_results(c.root, c.study).mutations
-    }
-    stem = unit_stem(c.records, str(units.get(picked[0], "gate")))
-    where = _start_dir(c, "gate", stem)
-    done = gate.start(c.records, where, [c.root / rel for rel in picked])
-    rel = where.relative_to(c.root).as_posix()
-    files = tuple(
-        f"{rel}/{n}"
-        for n in ("gate.toml", "BRIEF-first.md", "BRIEF-second.md", ".gitignore")
-    )
-    return Outcome(
-        "ok", f"{html.counted(done.survivors, 'survivor')} in {html.counted(done.reports, 'report')}",
-        message=f"The gate directory is {rel}. It is started and not prepared: the proposals "
-        "and the seal are still to come. The page Study has the step Prepare the gate, which "
-        "takes it on from here.",
-        files=files, next=({"text": "Open the gate", "href": f"/review/{status.review_id('gate', rel)}/"},),
-    )  # fmt: skip
+    return results.free_path(c.root / "regen" / "runs" / "coding", _today(), "")
 
 
 def _coding_start(c: Context, v: Values, phase: str) -> Outcome:
     picked = list(v["runs"])
     if not picked:
         raise ValueError("choose at least one rejected run")
-    where = _start_dir(c, "coding", "")
+    where = _coding_dir(c)
     written = coding.start(c.root, where, [c.root / rel for rel in picked])
     rel = where.relative_to(c.root).as_posix()
     files = tuple(f for f in written if (c.root / f).is_file())
@@ -1575,7 +1512,6 @@ STEPS: dict[str, Step] = {
         Step("context", "Context", _fields(_UNIT, "save|Save it below regen/runs/context/|check||*"), _context),
         Step("compact", "Compaction", (), _compact),
         Step("gate-prepare", "Prepare the gate", (), _never, plan=_plan_gate_prepare, blockers=_study_missing, refuses=_after_machine_part),
-        Step("gate-start", "Start a gate", _fields("reports|Mutation reports with survivors|pick|mutation_reports|*"), _gate_start, locks=True, refuses=_after_machine_part),
         Step("coding-start", "Start a coding", _fields("runs|Rejected runs|pick|rejected_runs|*"), _coding_start, locks=True, refuses=_after_machine_part),
         Step("gate-check", "Check a gate", _fields("dir|Gate directory|select|gate_dirs"), _gate_check),
         Step("coding-check", "Check a coding", _fields("dir|Coding directory|select|coding_dirs"), _coding_check, refuses=_coding_refusal),

@@ -12,9 +12,9 @@ root, the role and the text of the command including its time limit: a changed a
 or project needs a new approval. A request from the browser cannot approve anything, and no
 code of the server writes an approval except `approve`, which asks on a terminal.
 
-The role ``gate-propose`` is the proposer of the gate: the program that writes the two
-proposals, which ``babregen gate prepare`` runs, once for each stage. The rater may start the
-preparation, because it prints no verdict and no reason. ``{stage}`` and ``{dir}`` of its command
+The role ``gate-propose`` is the proposer of the gate: the program that writes the
+proposals, which ``babregen gate prepare`` runs, once for each pass. The rater may start the
+preparation, because it prints no verdict and no reason. ``{pass}`` and ``{dir}`` of its command
 go to babregen unchanged, and babregen fills them. ``{model}`` is the model of the plan in
 ``regen/ui.toml`` for every role.
 """
@@ -80,11 +80,11 @@ ROLES = (*CODING_ROLES, GATE_ROLE)
 PLACEHOLDERS = {
     "coding-propose": ("{brief}", "{target}", "{model}"),
     "coding-check": ("{brief}", "{target}", "{model}"),
-    GATE_ROLE: ("{stage}", "{dir}", "{model}"),
+    GATE_ROLE: ("{pass}", "{dir}", "{model}"),
 }
 """The words of an argument that a role may hold, by role."""
 
-PASSED = ("{stage}", "{dir}")
+PASSED = ("{pass}", "{dir}")
 """The words that the interface leaves as they are: ``babregen gate prepare`` fills them."""
 
 APPROVE_COMMAND = "babregen-slm start"

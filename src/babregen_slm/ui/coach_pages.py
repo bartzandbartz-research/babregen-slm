@@ -68,8 +68,9 @@ DEFAULT_ENDPOINT = config.DEFAULT_ENDPOINT
 MAX_TEXT = 8000
 """The most characters of a question or of pasted output that a request may hold."""
 
-_OPEN_GATE = ("check", "none")
-"""The next steps of a gate whose ratings are complete: it is no longer blinded."""
+_OPEN_GATE = ("commit", "none")
+"""The next steps of a gate whose rating is taken in: its draw is open, and it is no longer
+blinded."""
 
 _OPEN_CODING = ("commit-final", "none")
 """The next steps of a coding whose final answers are taken in: it is no longer blinded.
@@ -82,7 +83,8 @@ def blinded_by(reviews: tuple[status.ReviewDir, ...]) -> tuple[str, ...]:
     kind is not rated or answered to its end.
 
     A directory whose status cannot be made counts as blinded: what is not known is not
-    assumed to be open.
+    assumed to be open. A gate of another version of babregen blinds nothing: this
+    interface takes no rating into it.
     """
     shut = {
         review.kind
@@ -90,8 +92,12 @@ def blinded_by(reviews: tuple[status.ReviewDir, ...]) -> tuple[str, ...]:
         if review.kind in ("gate", "coding")
         and (
             review.raw is None
-            or review.raw.next_step
-            not in (_OPEN_GATE if review.kind == "gate" else _OPEN_CODING)
+            or (
+                review.raw.next_step not in _OPEN_GATE
+                and review.raw.stage != "other-version"
+                if review.kind == "gate"
+                else review.raw.next_step not in _OPEN_CODING
+            )
         )
     }
     return tuple(kind for kind in ("gate", "coding") if kind in shut)
@@ -596,7 +602,7 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
         silent = "A step runs: the model is not asked. The fixed list of known failures answers."
     elif now.blinded:
         silent = (
-            f"{now.what.capitalize()} is blinded: the model is not asked until its last "
+            f"{now.what.capitalize()} is blinded: the model is not asked until its "
             "rating or its final answers are taken in. The fixed list of known failures answers."
         )
     if silent:

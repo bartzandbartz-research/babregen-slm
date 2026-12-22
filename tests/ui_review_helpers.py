@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from babregen import make_sample_repo, studyplan
-from babregen.review import dump
+from babregen.review import dump, gate
 from coding_project import (
     EVAL_FILE,
     EVAL_TEXT,
@@ -25,7 +25,7 @@ from coding_project import (
     Project,
 )
 from conftest import git, write
-from gate_project import DIR, Flow, mutation_report
+from gate_project import DIR, PROPOSER, Flow, mutation_report
 from review_data import FIXTURES
 from ui_client import Client, Reply
 
@@ -33,11 +33,9 @@ BOUNDARY = "----babregen-test-boundary"
 
 
 class SubFlow(Flow):
-    """A gate session in a project that lies in the subdirectory ``demo`` of its repository.
-
-    The operator steps (the two agents, ``assign``, ``seal``) are the methods that `Flow`
-    has; a test calls them between the requests, as an operator in a terminal would.
-    """
+    """A gate in a project that lies in the subdirectory ``demo`` of its repository, with a
+    mutation report that is committed when the gate is prepared. `prepare` prepares it as ``babregen gate prepare`` does,
+    with the proposer of the fixture and a draw that the test names."""
 
     def __init__(self, tmp_path: Path, survivors: int = 3) -> None:
         self.tmp = tmp_path
@@ -53,7 +51,29 @@ class SubFlow(Flow):
         git(outer, "commit", "-q", "-m", "init")
         self.root = root
         self.survivors = survivors
-        self.dir = root / DIR  # set again when the interface made the directory
+        self.dir = root / DIR
+        self.script = tmp_path / "proposer.py"
+        self.script.write_text(PROPOSER, encoding="utf-8")
+
+    def report(self, data: dict | None = None) -> None:
+        """The committed mutation report that the gate is made from, unless it is there."""
+        path = self.root / self.report_rel
+        if path.exists():
+            return
+        data = data or mutation_report(self.root, self.survivors)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        base = git(self.root, "rev-parse", "HEAD")
+        path.write_text(dump("mutation", data | {"base": base}), encoding="utf-8")
+        git(self.root, "add", self.report_rel)
+        git(self.root, "commit", "-q", "-m", "a mutation report")
+
+    def prepare(self, *args, **kwargs) -> gate.Prepared:
+        self.report()
+        return super().prepare(*args, **kwargs)
+
+    def started(self) -> None:
+        self.report()
+        super().started()
 
     def upstream(self) -> Path:
         """A bare upstream that the branch tracks."""
@@ -62,19 +82,6 @@ class SubFlow(Flow):
         git(self.outer, "remote", "add", "origin", str(bare))
         git(self.outer, "push", "-q", "-u", "origin", "main")
         return bare
-
-    def mutation_report(self) -> str:
-        """A committed mutation report in the place of ``mutate``; its path below the project."""
-        name = "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-        data = mutation_report(self.root, self.survivors) | {
-            "base": git(self.root, "rev-parse", "HEAD")
-        }
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dump("mutation", data), encoding="utf-8")
-        git(self.root, "add", name)
-        git(self.root, "commit", "-q", "-m", "a mutation report")
-        return name
 
 
 def sub_coding(tmp_path: Path) -> Project:
@@ -176,6 +183,24 @@ def give(
         content_type=f"multipart/form-data; boundary={BOUNDARY}",
         **kw,
     )
+
+
+def digest_of(flow: Flow) -> str:
+    """The page hash that the form of the page of the gate posts."""
+    found = re.search(r'name="page_sha256" value="([0-9a-f]{64})"', flow.page())
+    assert found is not None
+    return found.group(1)
+
+
+def submit(web: Browser, flow: Flow, address: str, answers: Path | str, **kw) -> Reply:
+    """What the form of the page of a gate posts: the answers with the line ends of a
+    textarea and the page hash. The form carries no token."""
+    body = answers.read_text(encoding="utf-8") if isinstance(answers, Path) else answers
+    fields = {
+        "answers": body.replace("\n", "\r\n"),
+        "page_sha256": kw.pop("sha", None) or digest_of(flow),
+    }
+    return web.post(f"{address}gate.html", fields, token=False, **kw)
 
 
 def hidden(page: str, action: str) -> dict[str, str]:

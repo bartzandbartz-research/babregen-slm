@@ -5,9 +5,9 @@
 
 The two human steps through the interface, over a real socket, in projects that lie in a
 subdirectory of their repository. The answers are dummy answers that a helper writes from the
-data of the page, in a temporary project; nothing here is a human rating. The steps
-of a gate before its seal (the two proposals, assign, seal) are done by the test between the requests, as
-the button "Prepare the gate" of the page Study does them.
+data of the page, in a temporary project; nothing here is a human rating. The gate is
+prepared by the test with the proposer of the fixture, as the button "Prepare the gate" of
+the page Study prepares it.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from babregen.review import gate
 from conftest import git
+from gate_project import DIR
 from ui_client import running
 from ui_review_helpers import (
     Browser,
@@ -32,7 +33,7 @@ from babregen_slm.ui import agents, review_pages, reviews
 
 pytestmark = pytest.mark.regen
 
-SEALED_MARKERS = ("FIRSTMARK", "SECONDMARK")
+SEALED_MARKERS = ("HONESTMARK", "PLANTEDMARK", "REASONMARK")
 
 
 @pytest.fixture
@@ -49,227 +50,101 @@ def web(flow):
         yield who
 
 
-def start_gate(web, flow):
-    """The person starts the gate from a mutation report; returns the address of its page."""
-    report = flow.mutation_report()
-    done = wait_job(web, web.post("/step/gate-start", {"reports": report}))
-    assert done.exit_class == "ok", done.summary
-    address = address_of(web, "gate")
-    flow.dir = flow.root / done.files[0].rsplit("/", 1)[0]
-    return address, done
-
-
-def operator_section(web, address):
-    return web.get(address).body.split("<h2>Next")[1].split("Run the check")[0]
-
-
-def test_the_page_of_an_unsealed_gate_points_to_the_button_of_the_page_study(web, flow):
-    """A gate that is started and not sealed has no form on its page, whatever step is next:
-    the page says that the page Study prepares it, and it names no brief, no prompt and no
-    command line for a terminal. The step is a to do, no error."""
-    address, started = start_gate(web, flow)
-    job = web.get(f"/jobs/{started.id}").body
-    assert "Prepare the gate" in job and "operator" not in job
-
-    def told():
-        part = operator_section(web, address)
-        assert reviews.PREPARE_TEXT in part.replace("&#x27;", "'")
-        assert "BRIEF-" not in part and "uv run babregen" not in part
-        assert "operator" not in part and "<form" not in part
-        assert 'class="error"' not in part
-
-    told()  # the first proposal is missing
-    flow.write_first()
-    told()  # the assignment is not drawn
-    gate.assign(flow.spec, flow.dir)
-    told()  # the second proposal is missing
-    flow.write_second()
-    told()  # the seal is not made
-
-
-def test_a_gate_from_its_start_to_verdicts_toml(web, flow):
+def sealed_gate(web, flow, drawn=()):
+    """A gate that is prepared, with an upstream; returns the address of its page."""
     flow.upstream()
-    address, started = start_gate(web, flow)
-    assert re.fullmatch(
-        r"regen/runs/gate/\d{4}-\d\d-\d\d-core\.calc/gate\.toml", started.files[0]
-    )
+    flow.prepare(drawn)
+    return address_of(web, "gate")
+
+
+def test_a_gate_from_its_page_to_verdicts_toml_by_a_file_that_is_taken_in(web, flow):
+    """The way without the form of the page: the answers are a file that the person
+    uploads, and the commit is a button. One commit holds the rating with the sealed files.
+    """
+    address = sealed_gate(web, flow, drawn=("M002",))
     page = web.get(address).body
-    # no button for the proposals, assign or seal: the page Study prepares the gate
-    assert "the first proposal is missing: prepare the gate" in page
-    assert "Whoever drew and sealed the proposals does not rate." in page
-    assert "<form" not in page.split("<h2>Next")[1].split("Run the check")[0]
-    assert web.post(f"{address}agent", {"role": "gate-propose"}).status in (
-        400,
-        404,
-        405,
-        409,
-    )
-    flow.write_first()
-    assert "the assignment is not drawn: prepare the gate" in web.get(address).body
-    gate.assign(flow.spec, flow.dir)
-    flow.write_second()
-    assert "the seal is not made: prepare the gate" in web.get(address).body
-    gate.seal(flow.spec, flow.dir)
-    # the seal is committed from the page, with the files of the start that are not committed
-    page = web.get(address).body
-    assert "Commit seal.toml" in page and "gate(core.calc): seal" in page
-    assert "BRIEF-first.md" in page and "gate.toml" in page and ".gitignore" in page
-    done = wait_job(web, press(web, address, "commit", page))
-    assert done.exit_class == "ok", done.summary
-    assert (
-        git(flow.root, "show", "--name-only", "--format=%s", "HEAD").split("\n\n")[0]
-        == "gate(core.calc): seal"
-    )
-    shown = git(flow.root, "show", "--name-only", "--format=", "HEAD").splitlines()
-    assert sorted(shown) == sorted(
-        f"demo/{flow.dir.relative_to(flow.root).as_posix()}/{n}"
-        for n in (
-            "seal.toml",
-            "gate.toml",
-            "BRIEF-first.md",
-            "BRIEF-second.md",
-            ".gitignore",
+    assert "Rate the survivors" in page and "(stage" not in page
+    for role in ("gate-propose", "coding-propose"):
+        assert web.post(f"{address}agent", {"role": role}).status in (
+            400,
+            404,
+            405,
+            409,
         )
+    served = web.get(f"{address}gate.html")
+    assert served.status == 200
+    assert served.body == review_pages.with_editor_links(
+        (flow.dir / "gate.html").read_text(encoding="utf-8"), flow.root.resolve()
     )
-    # the blind page records whether the seal is on the upstream: the push button first
+    answers = flow.export()
+    taken = wait_job(web, give(web, address, answers))
+    assert taken.exit_class == "ok", taken.summary
+    assert "rating.toml" in " ".join(taken.files)
+    assert (flow.dir / "rating.toml").read_bytes() == answers.read_bytes()
+    result = web.get(f"/jobs/{taken.id}").body
+    assert "1 of the 3 proposals was planted" in result and "M002" in result
     page = web.get(address).body
-    assert (
-        "Push the commit of seal.toml" in page
-        and "<h2>Next: push the commit of seal.toml" in page
-    )
-    assert (
-        web.post(f"{address}page", {}).status == 409
-    )  # a page is not built before the push
-    done = wait_job(web, press(web, address, "push", page))
-    assert done.exit_class == "ok", done.summary
-    for number, stage in enumerate(("blind", "second", "third"), start=1):
-        page = web.get(address).body
-        assert f"Rate the survivors (stage {number}" in page
-        done = wait_job(web, press(web, address, "page", page))
-        assert done.exit_class == "ok", done.summary
-        name = f"gate-{stage}.html"
-        served = web.get(f"{address}{name}")
-        assert served.status == 200
-        assert served.body == review_pages.with_editor_links(
-            (flow.dir / name).read_text(encoding="utf-8"), flow.root.resolve()
-        )
-        answers = flow.export(stage)
-        taken = wait_job(web, give(web, address, answers))
-        assert taken.exit_class == "ok", taken.summary
-        assert f"rating-{stage}.toml" in " ".join(taken.files)
-        assert (flow.dir / f"rating-{stage}.toml").read_bytes() == answers.read_bytes()
-        page = web.get(address).body
-        assert "Commit" in page
-        committed = wait_job(web, press(web, address, "commit", page))
-        assert committed.exit_class == "ok", committed.summary
-        if stage != "third":
-            git(flow.root, "push", "-q")
-    assert (flow.dir / "verdicts.toml").is_file() and not (
-        flow.dir / ".gitignore"
-    ).exists()
+    assert "gate(core.calc): rating" in page
+    committed = wait_job(web, press(web, address, "commit", page))
+    assert committed.exit_class == "ok", committed.summary
+    assert (flow.dir / "verdicts.toml").is_file()
+    assert not (flow.dir / ".gitignore").exists()
     assert git(flow.root, "status", "--porcelain") == ""
     final = git(flow.root, "show", "--name-only", "--format=%s", "HEAD").split("\n\n")
-    assert final[0] == "gate(core.calc): complete"
-    assert (
-        "verdicts.toml" in final[1]
-        and "rating-third.toml" in final[1]
-        and "sealed/key.toml" in final[1]
-    )
-    assert ".gitignore" in final[1]
+    assert final[0] == "gate(core.calc): rating"
+    for name in ("verdicts.toml", "rating.toml", "seal.toml", "sealed/draw.toml"):
+        assert f"{DIR}/{name}" in final[1], name
     # the check of the gate, as a step page with a table
-    checked = wait_job(
-        web,
-        web.post(
-            "/step/gate-check", {"dir": flow.dir.relative_to(flow.root).as_posix()}
-        ),
-    )
+    checked = wait_job(web, web.post("/step/gate-check", {"dir": DIR}))
     assert checked.exit_class == "ok" and "complete" in checked.summary
     assert not gate.check(flow.spec, flow.dir).problems
-    # nothing below sealed/ is in any response of the interface; the review pages hold what
-    # their own stage may show (the second page the first proposal, the third the second)
-    for marker in SEALED_MARKERS:
-        assert [w for w in web.everywhere(marker) if not w.endswith(".html")] == []
-    assert "GET " + f"{address}gate-blind.html" not in web.everywhere(
-        "FIRSTMARK"
-    ) + web.everywhere("SECONDMARK")
-    engine = next(v for k, v in vars(gate).items() if k.endswith("SEALED_FILES"))
-    assert reviews.SEALED_FILES == engine  # pinned to the engine's own names
+    # a text of a proposal is in the page of the gate and in no other answer, the honest
+    # proposal of the drawn mutant and the log of the proposer are in none
+    shown = {w for m in SEALED_MARKERS for w in web.everywhere(m)}
+    assert shown == {f"GET {address}gate.html"}
+    assert web.everywhere("HONESTMARK-M002") == web.everywhere("REASONMARK") == []
 
 
-def sealed_and_pushed(web, flow):
-    """Start, the operator steps, the commit and the push of the seal, done in a terminal."""
-    flow.upstream()
-    address, _ = start_gate(web, flow)
-    rel = flow.dir.relative_to(flow.root).as_posix()
-    flow.write_first()
-    gate.assign(flow.spec, flow.dir)
-    flow.write_second()
-    gate.seal(flow.spec, flow.dir)
-    for name in (
-        "seal.toml",
-        "gate.toml",
-        "BRIEF-first.md",
-        "BRIEF-second.md",
-        ".gitignore",
-    ):
-        git(flow.root, "add", "-f", f"{rel}/{name}")
-    git(flow.root, "commit", "-q", "-m", "seal")
-    git(flow.root, "push", "-q")
-    return address, rel
+# -- a review page is served only if it is the page that the files give
 
 
-# -- a review page is served only if it equals the rebuild
-
-
-def test_a_page_that_is_not_built_or_of_a_later_stage_is_not_reachable_by_its_address(
+def test_a_page_that_is_not_built_or_has_another_name_is_not_reachable_by_its_address(
     web, flow
 ):
-    address, _rel = sealed_and_pushed(web, flow)
-    for stage in ("blind", "second", "third"):
-        assert (
-            web.get(f"{address}gate-{stage}.html").status == 404
-        )  # nothing is built yet
-    done = wait_job(web, press(web, address, "page"))
-    assert done.exit_class == "ok"
-    assert web.get(f"{address}gate-blind.html").status == 200
-    for stage in ("second", "third"):
-        assert web.get(f"{address}gate-{stage}.html").status == 404  # before its stage
+    flow.started()
+    address = address_of(web, "gate")
+    assert web.get(f"{address}gate.html").status in (404, 409)  # nothing is built yet
+    flow.prepare()
+    assert web.get(f"{address}gate.html").status == 200
     # a file that somebody placed there is not served, even if it is a page of the engine
-    (flow.dir / "gate-second.html").write_bytes(
-        (flow.dir / "gate-blind.html").read_bytes()
-    )
-    refused = web.get(f"{address}gate-second.html")
-    assert (
-        refused.status
-        == 404  # the stage is not open, so the file is not even looked at
-        and "<html lang" in refused.body
-        and "page-sha256" not in refused.body
-    )
-    assert (
-        web.get(f"{address}coding-own.html").status == 404
-        and web.get("/review/gate-0000000000/gate-blind.html").status == 404
-    )
+    for name in ("gate-blind.html", "gate-second.html", "coding-own.html"):
+        (flow.dir / name).write_bytes((flow.dir / "gate.html").read_bytes())
+        refused = web.get(f"{address}{name}")
+        assert refused.status == 404 and "page-sha256" not in refused.body, name
+    assert web.get("/review/gate-0000000000/gate.html").status == 404
 
 
-def test_a_page_that_differs_from_the_rebuild_by_one_byte_is_not_served(web, flow):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
-    path = flow.dir / "gate-blind.html"
+def test_a_page_that_differs_from_the_page_of_the_files_by_one_byte_is_not_served(
+    web, flow
+):
+    address = sealed_gate(web, flow)
+    path = flow.dir / "gate.html"
     original = path.read_bytes()
-    assert web.get(f"{address}gate-blind.html").status == 200
+    assert web.get(f"{address}gate.html").status == 200
     for changed in (
         original + b" ",
         original.replace(b"<", b"<!--x-->", 1),
         original[:-1],
     ):
         path.write_bytes(changed)
-        refused = web.get(f"{address}gate-blind.html")
+        refused = web.get(f"{address}gate.html")
         assert refused.status == 409 and "is not served" in refused.body
         assert (
             "page-sha256" not in refused.body and "babregen-review" not in refused.body
         )
+        assert not any(m in refused.body for m in SEALED_MARKERS)
     path.write_bytes(original)
-    assert web.get(f"{address}gate-blind.html").status == 200
+    assert web.get(f"{address}gate.html").status == 200
 
 
 def test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_own_inline_code(
@@ -278,10 +153,9 @@ def test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_o
     import base64
     import hashlib
 
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
-    served = web.get(f"{address}gate-blind.html")
-    text = (flow.dir / "gate-blind.html").read_text(encoding="utf-8")
+    address = sealed_gate(web, flow)
+    served = web.get(f"{address}gate.html")
+    text = (flow.dir / "gate.html").read_text(encoding="utf-8")
     style = re.search(r"<style>(.*?)</style>", text, re.DOTALL).group(1)
     script = re.search(r"<script>(.*?)</script>", text, re.DOTALL).group(1)
     sha = (
@@ -319,7 +193,7 @@ def test_the_page_of_a_directory_from_another_version_offers_the_check_only(
 ):
     from babregen.review import _engine
 
-    address, rel = sealed_and_pushed(web, flow)
+    address = sealed_gate(web, flow)
     monkeypatch.setattr(_engine, "__version__", "9.9.9")
     page = web.get(address).body
     assert "use babregen" in page and "Only the check is offered here" in page
@@ -328,24 +202,40 @@ def test_the_page_of_a_directory_from_another_version_offers_the_check_only(
         and 'action="/review/' not in page
         and "enctype" not in page
     )
-    assert web.get(f"{address}gate-blind.html").status == 409
-    for action in ("page", "intake", "commit", "push", "agent"):
+    assert web.get(f"{address}gate.html").status == 409
+    for action in ("page", "intake", "commit", "agent"):
         assert web.post(f"{address}{action}", {"role": "coding-propose"}).status in (
             400,
             403,
             409,
             415,
         )
-    assert web.get("/step/gate-check?dir=" + rel).status == 200
+    assert web.get("/step/gate-check?dir=" + DIR).status == 200
+
+
+def test_a_gate_directory_of_an_earlier_babregen_is_shown_as_unreadable(web, flow):
+    """A gate of three stages is not read: its row and its page say so in the sentence of
+    babregen, and nothing is offered but the check."""
+    from babregen.review import _engine
+
+    sealed_gate(web, flow)
+    address = address_of(web, "gate")
+    (flow.dir / "rating-blind.toml").write_text("format = 1\n", encoding="utf-8")
+    assert _engine.old_gate(flow.dir)
+    for route in ("/", address):
+        assert _engine.OLD_GATE in web.get(route).body, route
+    page = web.get(address).body
+    assert "<h2>Next" not in page and 'action="/review/' not in page
+    assert web.get(f"{address}gate.html").status == 409
+    assert give(web, address, b"format = 1\n").status == 409
 
 
 # -- intake: the bytes of the file go to the existing intake, which decides
 
 
 def test_an_answers_file_that_was_changed_is_refused_in_the_words_of_intake(web, flow):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
-    answers = flow.export("blind", page_sha256="0" * 64)
+    address = sealed_gate(web, flow)
+    answers = flow.export(page_sha256="0" * 64)
     with pytest.raises(gate.Failed) as expected:
         gate.intake(flow.spec, flow.dir, answers)
     done = wait_job(web, give(web, address, answers))
@@ -358,20 +248,19 @@ def test_an_answers_file_that_was_changed_is_refused_in_the_words_of_intake(web,
     assert (
         str(web.server.app.project.state_dir) not in page and "upload.toml" not in page
     )
-    assert not (flow.dir / "rating-blind.toml").exists() and not any(
+    assert not (flow.dir / "rating.toml").exists() and not any(
         p.name == "upload.toml"
         for p in (web.server.app.project.state_dir / "jobs").rglob("*")
     )
-    good = wait_job(web, give(web, address, flow.export("blind")))
+    good = wait_job(web, give(web, address, flow.export()))
     assert good.exit_class == "ok"
-    again = give(web, address, flow.export("blind"))  # a stage is taken in once
+    again = give(web, address, flow.export())  # a gate is taken in once
     assert again.status == 409 and "The next step is not this one" in again.body
 
 
 def test_the_bytes_of_the_upload_reach_intake_unchanged(web, flow, monkeypatch):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
-    answers = flow.export("blind")
+    address = sealed_gate(web, flow)
+    answers = flow.export()
     seen = {}
     real = gate.intake
 
@@ -405,7 +294,8 @@ def test_the_bytes_of_the_upload_reach_intake_unchanged(web, flow, monkeypatch):
 
 
 def test_an_intake_is_refused_unless_the_next_step_is_the_intake(web, flow):
-    address, _rel = sealed_and_pushed(web, flow)
+    flow.started()  # not sealed: the next step is the preparation
+    address = address_of(web, "gate")
     answers = flow.root / "x.toml"
     answers.write_text("format = 1\n")
     refused = give(web, address, answers)
@@ -543,8 +433,7 @@ def test_the_upload_over_the_socket_has_the_same_rules_as_every_post_and_a_limit
 
     from babregen_slm.ui import multipart
 
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
+    address = sealed_gate(web, flow)
     kind = f"multipart/form-data; boundary={BOUNDARY}"
     body = multipart_body(ok_parts(token=web.token()))
     where = f"{address}intake"
@@ -589,7 +478,7 @@ def test_the_upload_over_the_socket_has_the_same_rules_as_every_post_and_a_limit
         j.kind == "review-intake" for j in web.server.app.store.all()
     )  # no job was made
     # the same upload that is valid is taken to the intake, which then decides
-    assert give(web, address, flow.export("blind")).status == 303
+    assert give(web, address, flow.export()).status == 303
 
 
 # -- the coding, with an agent button after the own answers are committed
@@ -961,12 +850,12 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
             "role must be one of coding-propose, coding-check, gate-propose",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{stage}", "{dir}", "{model}"]\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{pass}", "{dir}", "{model}"]\ntimeout_s = 5\n',
             None,
         ),
         (
             'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{brief}"]\ntimeout_s = 5\n',
-            "{brief} is not a word that is replaced; only {stage}, {dir}, {model} are",
+            "{brief} is not a word that is replaced; only {pass}, {dir}, {model} are",
         ),
         (
             'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{model}", "{brief}", "{target}"]\ntimeout_s = 5\n',
@@ -1147,28 +1036,11 @@ def test_nothing_of_a_proposal_is_shown_before_the_final_stage(
 # -- the forms that start a gate and a coding, the addresses, the clocks and the script
 
 
-def test_a_gate_and_a_coding_are_started_from_lists_that_the_server_made(web, flow):
-    report = flow.mutation_report()
-    page = web.get("/step/gate-start").body
-    assert f'value="{report}"' in page and "3 survivors" in page and "<button" in page
-    for bad in ("nope.toml", "../../etc/passwd", "regen/ui.toml", "regen/runs/mutate"):
-        assert web.post("/step/gate-start", {"reports": bad}).status == 400
-    assert (
-        web.post("/step/gate-start", {}).status == 303
-    )  # no report: the job fails with the reason
-    first = wait_job(web, web.post("/step/gate-start", {"reports": report}))
-    second = wait_job(web, web.post("/step/gate-start", {"reports": report}))
-    assert first.exit_class == second.exit_class == "ok"
-    assert (
-        first.files[0].split("/")[3] + "-r2" == second.files[0].split("/")[3]
-    )  # never into an existing directory
-    assert (
-        "chore" not in web.get(f"/jobs/{first.id}").body
-    )  # the start has its own message:
-    assert (
-        "gate(" in web.get(f"/jobs/{first.id}").body
-        and ": start" in web.get(f"/jobs/{first.id}").body
-    )
+def test_a_coding_is_started_from_a_list_that_the_server_made_and_a_gate_by_no_step(
+    web,
+):
+    assert web.get("/step/gate-start").status == 404
+    assert web.post("/step/gate-start", {"reports": "x.toml"}).status == 404
     assert (
         web.get("/step/coding-start").status == 200
         and "<button" in web.get("/step/coding-start").body
@@ -1179,7 +1051,7 @@ def test_a_gate_and_a_coding_are_started_from_lists_that_the_server_made(web, fl
 def test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path(
     web, flow
 ):
-    address, rel = sealed_and_pushed(web, flow)
+    address, rel = sealed_gate(web, flow), DIR
     assert re.fullmatch(r"/review/gate-[0-9a-f]{10}/", address) and rel not in address
     for bad in (
         "/review/gate-0000000000/",
@@ -1190,27 +1062,28 @@ def test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path
         "/review/gate-" + "g" * 10 + "/",
     ):
         assert web.get(bad).status == 404, bad
-    for action in ("page", "intake", "commit", "push", "agent"):
+    for action in ("page", "intake", "commit", "agent"):
         assert web.post(f"/review/gate-0000000000/{action}", {}).status in (404, 415)
+    for gone in ("push", "branch"):
+        assert web.post(f"{address}{gone}", {"head": "0" * 40}).status == 404
     assert web.get(address).status == 200
 
 
 def test_the_page_that_opens_a_review_page_warns_about_the_clock_and_the_storage(
     web, flow
 ):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
+    address = sealed_gate(web, flow)
     page = web.get(address).body
     assert re.search(
-        r'<p id="clock" class="note" data-server-time="\d{10}" data-limit="2"></p>',
+        r'<p id="clock" class="note" data-server-time="\d{10}" data-limit="120"></p>',
         page,
     )
-    assert f'href="{address}gate-blind.html" target="_blank" rel="noopener"' in page
+    assert f'href="{address}gate.html" target="_blank" rel="noopener"' in page
     assert "for this address, which includes the port" in page and "fixed" in page
     assert (
         'enctype="multipart/form-data"' in page and 'type="file" name="answers"' in page
     )
-    assert reviews.CLOCK_LIMITS == {"gate": 2, "coding": 120}
+    assert reviews.CLOCK_LIMIT == 120
     script = web.get("/static/ui.js").body
     assert (
         'getElementById("clock")' in script
@@ -1230,8 +1103,7 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
 ):
     from babregen_slm.ui import html
 
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
+    address = sealed_gate(web, flow)
     sources = {
         "html.SCRIPT": html.SCRIPT,
         "/static/ui.js": web.get("/static/ui.js").body,
@@ -1266,7 +1138,7 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
         "/",
         "/jobs",
         address,
-        "/step/gate-start",
+        "/step/coding-start",
         "/step/check",
     ):
         body = web.get(route).body
@@ -1277,8 +1149,8 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
         assert not re.search(r"<[^>]+\son[a-z]+=", body) and "javascript:" not in body
     # the one script that is not of the interface is the page of the engine: its data, its
     # style and its script are served byte for byte, and the file names above them are links
-    served = web.get(f"{address}gate-blind.html").body
-    file = (flow.dir / "gate-blind.html").read_text(encoding="utf-8")
+    served = web.get(f"{address}gate.html").body
+    file = (flow.dir / "gate.html").read_text(encoding="utf-8")
     mark = '<script type="application/json"'
     assert "babregen-review:" in served and mark in file
     assert served.split(mark, 1)[1] == file.split(mark, 1)[1]
@@ -1312,42 +1184,23 @@ def test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed(
 
 
 def test_the_directory_pages_show_what_a_status_allows_and_nothing_more(web, flow):
-    address, _rel = sealed_and_pushed(web, flow)
-    seen = []
-    for stage in ("blind", "second", "third"):
-        page = web.get(address).body
-        seen.append(page)
-        if stage == "blind":
-            assert (
-                "3 survivors" in page and "drawn" not in page
-            )  # the drawn count waits for the second stage
-        wait_job(web, press(web, address, "page", page))
-        seen.append(web.get(address).body)
-        wait_job(web, give(web, address, flow.export(stage)))
-        page = web.get(address).body
-        seen.append(page)
-        if stage != "blind":
-            assert "1 drawn" in page
-        wait_job(web, press(web, address, "commit", page))
-        git(flow.root, "push", "-q")
-    seen.append(web.get(address).body)
-    for body in seen:
-        for marker in SEALED_MARKERS:
-            assert marker not in body
-        assert (
-            "sealed/key" not in body
-            and "sealed/first" not in body
-            and "sealed/second" not in body
-            and "assignment.toml" not in body
-        )
-        assert (
-            "verdict"
-            not in body.split("<main>")[1]
-            .split("Run the check")[0]
-            .replace("verdicts.toml", "")
-            or "complete" in body
-        )
+    """Before the rating, after it and after its commit: the page of the directory names
+    no file below ``sealed/`` and no text of one, and before the rating it says nothing
+    about the draw."""
+    address = sealed_gate(web, flow, drawn=("M002",))
+    before = web.get(address).body
+    assert "3 survivors" in before
+    assert "drawn" not in before and "planted" not in before and "M002" not in before
+    wait_job(web, give(web, address, flow.export()))
+    rated = web.get(address).body
+    wait_job(web, press(web, address, "commit", rated))
     last = web.get(address).body
+    for body in (before, rated, last):
+        plain = re.sub(r"<[^>]*>", " ", body)
+        assert not any(marker in body for marker in SEALED_MARKERS)
+        assert not re.search(r"sealed/\w", plain)
+    assert "files below sealed/" in re.sub(r"<[^>]*>", " ", rated)
+    assert "held back, not displayed" in rated
     assert (
         "Nothing: the gate is complete" in last
         and "held back, not displayed" not in last
@@ -1636,14 +1489,13 @@ def test_a_corrupt_approvals_file_is_a_plain_message_and_never_a_500_or_a_path(
 
 
 def test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it(web, flow):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
-    assert web.get(f"{address}gate-blind.html").status == 200
+    address = sealed_gate(web, flow)
+    assert web.get(f"{address}gate.html").status == 200
     machine = (str(flow.root), str(flow.root.resolve()), str(flow.tmp))
     seal = flow.dir / "seal.toml"
     good = seal.read_bytes()
     seal.write_text("this is [not toml\n")  # a damaged seal
-    gone = web.get(f"{address}gate-blind.html")
+    gone = web.get(f"{address}gate.html")
     assert (
         gone.status == 409
         and "Not served" in gone.body
@@ -1659,7 +1511,7 @@ def test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it(web, flow):
     gate_toml.write_text(
         gate_toml.read_text() + "\n"
     )  # gate.toml changed since the seal
-    changed = web.get(f"{address}gate-blind.html")
+    changed = web.get(f"{address}gate.html")
     assert changed.status == 409 and "gate.toml changed since the seal" in changed.body
     assert not any(m in changed.body for m in machine)
 
@@ -1679,18 +1531,19 @@ def test_a_coding_page_whose_records_changed_is_a_409_with_no_path_in_it(
     )
 
 
-def out_of_order_file(flow):
-    """The answers of the blind stage that say they are of the second: the engine refuses them."""
-    path = flow.export("blind")
-    path.write_text(path.read_text().replace('stage = "blind"', 'stage = "second"', 1))
+def other_proposal(flow):
+    """Answers that name another proposal than the page showed: the engine refuses them."""
+    path = flow.export()
+    text = path.read_text()
+    path.write_text(text.replace('proposal = "gap"', 'proposal = "output"', 1))
+    assert path.read_text() != text
     return path
 
 
 def test_every_message_of_an_intake_is_the_engines_without_the_upload_or_any_path(
     web, flow, cweb_none=None
 ):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
+    address = sealed_gate(web, flow)
     machine = (
         str(flow.root),
         str(flow.root.resolve()),
@@ -1698,9 +1551,10 @@ def test_every_message_of_an_intake_is_the_engines_without_the_upload_or_any_pat
         "upload.toml",
         str(web.server.app.project.state_dir),
     )
-    out_of_order = out_of_order_file(flow)
-    done = wait_job(web, give(web, address, out_of_order))
-    assert done.exit_class == "failed" and "out of order" in done.summary
+    done = wait_job(web, give(web, address, other_proposal(flow)))
+    assert done.exit_class in ("failed", "result") and done.summary.startswith(
+        "refused"
+    )
     for route in (f"/jobs/{done.id}", "/jobs", address):
         body = re.sub(r'href="[^"]*"', "", web.get(route).body)
         assert not any(m in body for m in machine), (
@@ -1711,23 +1565,19 @@ def test_every_message_of_an_intake_is_the_engines_without_the_upload_or_any_pat
         web.server.app.project.state_dir / "jobs" / done.id / "job.toml"
     ).read_text()
     assert not any(m in record for m in machine)
-    assert (
-        "the uploaded file" in web.get(f"/jobs/{done.id}").body
-        or "out of order" in web.get(f"/jobs/{done.id}").body
-    )
+    assert "proposal" in web.get(f"/jobs/{done.id}").body
 
 
 def test_the_temporary_file_of_an_upload_is_gone_on_every_path(web, flow, monkeypatch):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
+    address = sealed_gate(web, flow)
     jobs = web.server.app.project.state_dir / "jobs"
 
     def leftovers():
         return list(jobs.rglob("upload.toml"))
 
-    refused = wait_job(web, give(web, address, out_of_order_file(flow)))
+    refused = wait_job(web, give(web, address, other_proposal(flow)))
     assert refused.exit_class in ("failed", "result") and leftovers() == []
-    good = flow.export("blind")
+    good = flow.export()
     real = gate.intake
 
     def boom(*a, **k):
@@ -1831,43 +1681,26 @@ def test_a_page_text_with_crlf_is_hashed_the_way_a_browser_hashes_it():
     assert review_pages.page_policy(page.replace(b"\r\n", b"\r")) == policy
 
 
-def test_the_stages_of_a_gate_follow_its_seal_and_the_pages_follow_them(tmp_path):
-    one = SubFlow(
-        tmp_path, survivors=1
-    )  # one survivor: no mutant is drawn, so no third stage
-    with running(one.root) as server:
-        server.app.store.runner.grace = 0.5
-        web = Browser(server)
-        web.login()
-        address, _rel = sealed_and_pushed(web, one)
-        from babregen_slm.ui import status
+def test_the_page_of_a_gate_is_open_from_its_seal_to_its_rating(web, flow):
+    from babregen_slm.ui import status
 
-        (info,) = status.review_dirs(one.spec)
-        assert reviews.next_stage(one.spec, info) == "blind"
-        for stage in ("blind", "second"):
-            assert (
-                reviews.next_stage(one.spec, status.review_dirs(one.spec)[0]) == stage
-            )
-            page = web.get(address).body
-            assert "Rate the survivors (stage" in page
-            wait_job(web, press(web, address, "page", page))
-            assert f'href="{address}gate-{stage}.html"' in web.get(address).body
-            wait_job(web, give(web, address, one.export(stage)))
-            if stage == "blind":
-                wait_job(web, press(web, address, "commit"))
-                git(one.root, "push", "-q")
-        assert (one.dir / "verdicts.toml").is_file() and reviews.next_stage(
-            one.spec, status.review_dirs(one.spec)[0]
-        ) == ""
-        assert web.get(f"{address}gate-third.html").status == 404
-        assert (
-            "Rate the survivors" not in web.get(address).body.split("Run the check")[0]
-        )
+    def open_now():
+        return reviews.open_page(flow.spec, status.review_dirs(flow.spec)[0])
+
+    flow.started()
+    address = address_of(web, "gate")
+    assert open_now() == "" and "Rate the survivors" not in web.get(address).body
+    flow.prepare()
+    assert open_now() == "gate"
+    assert f'href="{address}gate.html"' in web.get(address).body
+    wait_job(web, give(web, address, flow.export()))
+    assert (flow.dir / "verdicts.toml").is_file() and open_now() == ""
+    assert web.get(f"{address}gate.html").status == 404
+    assert "Rate the survivors" not in web.get(address).body.split("Run the check")[0]
 
 
 def test_the_upload_does_not_ask_the_store_which_job_runs(web, flow, monkeypatch):
-    address, _rel = sealed_and_pushed(web, flow)
-    wait_job(web, press(web, address, "page"))
+    address = sealed_gate(web, flow)
 
     import inspect
 
@@ -1887,7 +1720,7 @@ def test_the_upload_does_not_ask_the_store_which_job_runs(web, flow, monkeypatch
         return real(spec, directory, file)
 
     monkeypatch.setattr(gate, "intake", spy)
-    done = wait_job(web, give(web, address, flow.export("blind")))
+    done = wait_job(web, give(web, address, flow.export()))
     assert (
         done.exit_class == "ok" and seen["dir"] == done.id
     )  # the directory of the very job
@@ -1914,18 +1747,18 @@ def test_a_directory_of_another_version_refuses_every_post_with_its_version_text
 ):
     from babregen.review import _engine
 
-    address, _rel = sealed_and_pushed(web, flow)
-    answers = flow.export("blind") if (flow.dir / "gate-blind.html").exists() else None
+    address = sealed_gate(web, flow)
+    answers = flow.export()
     monkeypatch.setattr(_engine, "__version__", "9.9.9")
-    for action in ("page", "commit", "push", "agent"):
+    for action in ("page", "commit", "agent"):
         refused = web.post(
             f"{address}{action}",
             {"role": "coding-propose", "digest": "0" * 64, "head": "0" * 40},
         )
         assert refused.status == 409 and "use babregen" in refused.body, action
-    upload = give(web, address, answers or b"format = 1\n")
+    upload = give(web, address, answers)
     assert upload.status == 409 and "use babregen" in upload.body
-    assert web.get(f"{address}gate-blind.html").status == 409
+    assert web.get(f"{address}gate.html").status == 409
     assert not [
         j
         for j in web.server.app.store.all()
@@ -1933,56 +1766,24 @@ def test_a_directory_of_another_version_refuses_every_post_with_its_version_text
     ]
 
 
-def test_a_post_of_a_step_that_is_not_next_is_a_409_for_page_commit_push_and_agent_alike(
+def test_a_post_of_a_step_that_is_not_next_is_a_409_for_page_commit_and_agent_alike(
     web, flow
 ):
-    address, _rel = sealed_and_pushed(
-        web, flow
-    )  # sealed and pushed: the next step is the page
-    for action in ("commit", "push", "agent", "intake"):
-        refused = (
-            web.post(
-                f"{address}{action}",
-                {"role": "coding-propose", "digest": "0" * 64, "head": "0" * 40},
-            )
-            if action != "intake"
-            else give(web, address, b"format = 1\n")
-        )
+    """A sealed gate waits for its rating: no page is built by a press, nothing is
+    committed and no agent runs. Before the seal an upload is refused too."""
+    flow.started()
+    address = address_of(web, "gate")
+    form = {"role": "coding-propose", "digest": "0" * 64, "head": "0" * 40}
+    assert give(web, address, b"format = 1\n").status == 409
+    flow.prepare()
+    for action in ("page", "commit", "agent"):
+        refused = web.post(f"{address}{action}", form)
         assert refused.status == 409, action
         assert (
             "The next step is not this one" in refused.body
             or "Only a coding has agents" in refused.body
         ), action
-    wait_job(web, press(web, address, "page"))  # now the intake is next
-    for action in ("page", "commit", "push", "agent"):
-        refused = web.post(
-            f"{address}{action}",
-            {"role": "coding-propose", "digest": "0" * 64, "head": "0" * 40},
-        )
-        assert refused.status == 409, action
-    assert not [j for j in web.server.app.store.all() if j.kind == "push"]
-
-
-def test_a_commit_step_names_at_most_one_file_of_a_chain_and_never_lists_a_sealed_file(
-    web, flow
-):
-    address, _rel = sealed_and_pushed(web, flow)
-    pages = []
-    for stage in ("blind", "second", "third"):
-        wait_job(web, press(web, address, "page"))
-        wait_job(web, give(web, address, flow.export(stage)))
-        page = web.get(address).body
-        pages.append(page)
-        text = re.sub(r"<[^>]*>", " ", page)
-        assert (
-            len(set(re.findall(r"rating-(?:blind|second|third)\.toml", text))) <= 1
-        ), stage
-        wait_job(web, press(web, address, "commit", page))
-        git(flow.root, "push", "-q")
-    last = re.sub(r"<[^>]*>", " ", pages[-1])
-    assert "files below sealed/" in last and "held back, not displayed" in last
-    for page in pages:
-        assert not re.search(r"sealed/\w", re.sub(r"<[^>]*>", " ", page))
+    assert not [j for j in web.server.app.store.all() if j.kind.startswith("review")]
 
 
 def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):

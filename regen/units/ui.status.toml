@@ -13,7 +13,6 @@ public = [
     "COLUMNS",
     "STOP_CLASSES",
     "GATE_NEXT",
-    "PREPARE_STEPS",
     "study_gaps",
     "Cell",
     "ReviewDir",
@@ -74,18 +73,17 @@ invariant = """
 Every gate and coding directory below regen/runs/ is listed with the stage, the next step in
 plain words and the reason, all from the two status functions and the words of the step
 vocabularies. A directory whose status cannot be made shows as unreadable with the reason.
-The reason is labelled by the next step: to do at a step that the button "Prepare the gate" takes
-(the two proposals, the assignment and the seal of a gate) and at a commit or a push that the
-reason itself asks for, blocked at every other step.
-A directory named sealed or proposals is never entered."""
+A gate directory of an earlier babregen and a manifest that is no TOML are such directories.
+The reason is labelled by the next step: to do at the preparation of a gate and at a commit that
+the reason itself asks for, blocked at every other step. No fact of a gate says whether a mutant
+was drawn. A directory named sealed or proposals is never entered."""
 reason = """
 The setup page shows what the page of the current stage shows and nothing more; a second source
 for the reasons would drift from the commands that refuse. In 0.8.0 the owner read "blocked"
-beside "next: commit seal.toml" as an error, although the commit was the step to take."""
+beside a commit that was the step to take as an error."""
 evaluations = [
-    "test_the_steps_that_the_preparation_takes_are_to_do_and_a_refusal_is_blocked",
     "test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status",
-    "test_the_text_of_the_setup_page_is_the_text_of_the_status",
+    "test_the_setup_page_says_to_do_for_a_gate_that_is_not_sealed",
     "test_a_gate_of_another_version_says_why",
     "test_a_review_directory_that_cannot_be_read_is_shown_not_hidden",
     "test_the_words_cover_every_step_of_the_status_vocabularies",
@@ -183,13 +181,12 @@ id = "UISTA-6"
 scope = "UnitRow: next, go, review, where"
 invariant = """
 A row that names a next step holds a way to take it: a step page, the page of its gate or coding
-directory, or a file for the editor. A step of a gate before its seal (the two proposals, the
-assignment, the seal) is taken by the step "Prepare the gate" of the page Study, and the row
-leads to the page of its gate, which says so."""
+directory, or a file for the editor. A gate that is not sealed is prepared by the step "Prepare
+the gate" of the page Study, and the row leads to the page of its gate, which says so."""
 reason = """
 In 0.3.1 the owner stood at 'waiting for the operator' with a link and no word that somebody has
-to act in a terminal, and a coding in progress had no link in its row. The steps before the seal
-are now one button, and the words must still lead to it."""
+to act in a terminal, and a coding in progress had no link in its row. The preparation is one
+button, and the words must lead to it."""
 evaluations = ["test_every_next_step_of_a_row_has_a_way_to_take_it"]
 decisions = ["interface-from-babregen"]
 
@@ -248,7 +245,7 @@ git ignores, a symbolic link or anything below sealed/ or proposals/.
 reviews_wait says what the gate and the coding of a study wait for: "runs" until a run has a
 verdict and every run with a verdict has its rescored copy, then "commit" with the files of
 study_changes while one is listed, and nothing after that. The step of the interface and the
-commands gate start and coding start ask this one function.
+commands gate prepare and coding start ask this one function.
 A run record whose generator, base, final or judge is no table is listed with the files that
 cannot be read and takes no page down. For the row of a unit, a canary, a rescored copy, a
 control and a practice coding are no run of the unit; a rejected run without a coding asks for
@@ -304,10 +301,6 @@ note = "finds the results of the fixture study"
 ref = "src/babregen_slm/ui/coach_pages.py"
 kind = "code"
 
-[[consumers]]
-ref = "tests/test_ui_gate_prepare.py"
-kind = "test"
-note = "the press of the step Prepare the gate: the page Study, the job and what no page shows"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/state.py"

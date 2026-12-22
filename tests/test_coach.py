@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 
 import pytest
@@ -189,7 +190,9 @@ def test_the_prompt_holds_the_situation_then_the_excerpts_with_sources_then_the_
         )
     ]
     assert at == sorted(at) and prompt.endswith("what does gate prepare do")
-    assert "[Excerpt 1] babregen gate prepare --help" in prompt  # a source name
+    assert re.search(
+        r"\[Excerpt \d\] babregen gate prepare --help", prompt
+    )  # a source name
 
 
 def test_the_search_takes_the_question_and_the_words_of_the_next_action(monkeypatch):
@@ -204,7 +207,7 @@ def test_the_answer_lists_the_sources_that_the_search_found_not_those_of_the_mod
     client = Recorder()
     reply = SlmCoach(client, "m").ask("what does gate prepare do", NOW)
     assert reply.content.startswith("a better wording\n\nFrom:\n- ")
-    labels = [c.label for c in reply.excerpts]
+    labels = list(dict.fromkeys(c.label for c in reply.excerpts))  # each source once
     assert labels and reply.content.endswith("\n".join(f"- {x}" for x in labels))
     assert "- babregen gate prepare --help" in reply.content
     # a model that names an invented source changes nothing under "From:"

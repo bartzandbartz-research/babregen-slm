@@ -27,7 +27,6 @@ the plan comes from.
 
 from __future__ import annotations
 
-import fnmatch
 import hashlib
 import os
 import re
@@ -45,22 +44,18 @@ from babregen_slm.ui.project import below_project
 from babregen_slm.ui.web import Request, Response, start
 
 __all__ = [
-    "CHAINS",
+    "CHAIN",
     "COMMIT_TIMEOUT",
     "PUSH_TIMEOUT",
-    "BranchPlan",
     "Plan",
     "PushPlan",
     "Repository",
-    "branch_block",
-    "branch_job",
     "chain_conflict",
     "commit_block",
     "commit_job",
     "explain_refusal",
     "git_text",
     "message_for",
-    "plan_branch",
     "plan_commit",
     "plan_files",
     "plan_push",
@@ -68,7 +63,6 @@ __all__ = [
     "push_block",
     "push_job",
     "repository",
-    "run_branch",
     "run_commit",
     "run_files",
     "run_git",
@@ -82,9 +76,9 @@ COMMIT_TIMEOUT = 60
 PUSH_TIMEOUT = 120
 """Seconds that ``git push`` may take."""
 
-CHAINS = (("seal.toml", "rating-*.toml"), ("answers-own.toml", "answers-final.toml"))
-"""Groups of evidence files of which one commit may hold only one: the checks reject two
-of them in one commit."""
+CHAIN = ("answers-own.toml", "answers-final.toml")
+"""The evidence files of a coding of which one commit may hold only one: the check rejects
+both in one commit."""
 
 _UNSET = ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")
 _ENGLISH = {"LC_ALL": "C", "LANGUAGE": "C"}
@@ -146,23 +140,6 @@ class PushPlan:
     head: str
     commits: tuple[str, ...]
     count: int
-
-
-@dataclass(frozen=True)
-class BranchPlan:
-    """What the button for a branch without an upstream would do.
-
-    Attributes:
-        branch (str): The current branch, which stays as it is.
-        upstream (str): Its upstream, such as ``origin/main``.
-        name (str): The new branch, which does not exist yet.
-        head (str): The full commit at which the new branch starts.
-    """
-
-    branch: str
-    upstream: str
-    name: str
-    head: str
 
 
 _BATCH = " -o BatchMode=yes"
@@ -321,7 +298,6 @@ def message_for(job: Job) -> str | None:
         "run": lambda: f"chore(regen): record the local run of {_one_line(i['unit'])}",
         "rescore": lambda: "chore(regen): record the rescored runs of the study",
         "report": lambda: "docs(study): write the report of the study",
-        "gate-start": lambda: f"gate({_where(job)}): start",
         "coding-start": lambda: f"coding({_where(job)}): start",
     }
     make = kinds.get(job.kind)
@@ -340,14 +316,9 @@ def _where(job: Job) -> str:
 
 def chain_conflict(paths: Sequence[str]) -> str | None:
     """The reason that two files of one evidence chain may not share a commit, or ``None``."""
-    for chain in CHAINS:
-        hit = [
-            p
-            for p in paths
-            if any(fnmatch.fnmatch(PurePosixPath(p).name, c) for c in chain)
-        ]
-        if len(hit) > 1:
-            return f"one commit holds at most one of {', '.join(hit)}: commit them one at a time"
+    hit = [p for p in paths if PurePosixPath(p).name in CHAIN]
+    if len(hit) > 1:
+        return f"one commit holds at most one of {', '.join(hit)}: commit them one at a time"
     return None
 
 
@@ -776,73 +747,6 @@ def run_push(root: Path, offered_head: str) -> Outcome:
     )
 
 
-def plan_branch(root: Path) -> BranchPlan:
-    """The new branch without an upstream on which the work can go on without a push.
-
-    The name is that of the current branch with ``-unpushed`` added, and a number if that
-    name is taken.
-
-    Raises:
-        ConfigurationError: If the head is detached, a merge or rebase is in progress, or
-            the branch has no upstream, so that no push is asked for.
-    """
-    branch = _branch(root)
-    upstream = _upstream(root)
-    if upstream is None:
-        raise ConfigurationError(
-            f"The branch {branch} has no upstream, so no push is asked for."
-        )
-    head = _text(root, "rev-parse", "HEAD") or ""
-    name, n = f"{branch}-unpushed", 1
-    while (
-        _git(root, "show-ref", "--verify", "--quiet", f"refs/heads/{name}").returncode
-        == 0
-    ):
-        n += 1
-        name = f"{branch}-unpushed-{n}"
-    return BranchPlan(branch, upstream, name, head)
-
-
-def run_branch(root: Path, offered_head: str, offered_name: str) -> Outcome:
-    """Create the branch of `plan_branch` at the head and switch to it; it tracks nothing.
-
-    The branch that was current, its upstream and every commit stay as they are, and
-    nothing is pushed.
-
-    Raises:
-        ConfigurationError: With the reason, if the head or the name is not what the page
-            showed, git refuses, or the new branch is not the current one, moved the head
-            or has an upstream afterwards.
-    """
-    plan = plan_branch(root)
-    if plan.head != offered_head or plan.name != offered_name:
-        raise ConfigurationError(
-            "The head or the branches changed since the page was shown; reload the page."
-        )
-    done = _git(root, "switch", "--no-track", "-c", plan.name)
-    if done.returncode != 0:
-        raise ConfigurationError(f"git switch was refused or failed: {_shown(done)}.")
-    if (
-        _branch(root) != plan.name
-        or (_text(root, "rev-parse", "HEAD") or "") != plan.head
-        or _upstream(root) is not None
-    ):
-        raise ConfigurationError(
-            f"The branch {plan.name} is not the current branch at {plan.head[:12]} "
-            "without an upstream after the switch; look at it in a terminal."
-        )
-    return Outcome(
-        "ok",
-        f"now on the branch {plan.name}, which has no upstream",
-        message=(
-            f"Created {plan.name} at {plan.head[:12]} and switched to it. Nothing was "
-            f"pushed, and {plan.branch} with its upstream {plan.upstream} is unchanged. "
-            f"To go back: git switch {plan.branch}."
-        ),
-        next=({"text": "Back to the study", "href": "/study"},),
-    )
-
-
 # --- what a page shows of a commit and a push, and the jobs that run them -------------
 
 COMMIT_NOTE = (
@@ -1002,46 +906,3 @@ def push_job(
     else:
         run = lambda: run_push(root, head)
     return start(request, "push", title, inputs, _led(run, back), True)
-
-
-BRANCH_NOTE = (
-    "Nothing is pushed and nothing is deleted. The push is what shows that the seal was "
-    "there before the rating; without it the blind page records pushed = false."
-)
-
-
-def branch_block(request: Request, action: str) -> str:
-    """The way on for who cannot push: the new branch without an upstream, and its button.
-    Empty if the branch has no upstream or git is in a state that allows no switch."""
-    try:
-        plan = plan_branch(request.app.project.root)
-    except ConfigurationError:
-        return ""
-    fields = html.Html(
-        f'<input type="hidden" name="head" value="{html.esc(plan.head)}">'
-        f'<input type="hidden" name="name" value="{html.esc(plan.name)}">'
-    )
-    return (
-        f"<h2>If you cannot push to {html.esc(plan.upstream)}</h2>"
-        f"<p>The work can go on from a new branch without an upstream, "
-        f"<code>{html.esc(plan.name)}</code>, which starts at this commit. The branch "
-        f"{html.esc(plan.branch)} stays as it is.</p>"
-        + html.form(action, request.token, fields, "Continue without a push")
-        + f'<p class="note">{BRANCH_NOTE}</p>'
-    )
-
-
-def branch_job(
-    request: Request, title: str, inputs: dict, back: tuple[dict[str, str], ...] = ()
-) -> Response:
-    """Switch to the new branch as a job of its own: head and name are checked first."""
-    root = request.app.project.root
-    head, name = request.one("head"), request.one("name")
-    return start(
-        request,
-        "branch",
-        title,
-        inputs,
-        _led(lambda: run_branch(root, head, name), back),
-        True,
-    )

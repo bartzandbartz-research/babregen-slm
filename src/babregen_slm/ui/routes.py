@@ -497,11 +497,6 @@ NOT_ANNOUNCED = (
 )
 
 
-GATE_KINDS = {"commit-seal": "gate-commit", "push-seal": "push", "page": "gate-page"}
-"""The next steps of a gate that the chain takes after its preparation: the commit of the
-seal, its push and the build of the blind page. The rating that follows is the person's."""
-
-
 CHANGE_KINDS = {
     "apply": "change-apply",
     "stale": "change-stale",
@@ -517,17 +512,6 @@ CHANGE_KINDS = {
 and a stop, have no step: the page shows their action."""
 
 
-def _gate_dir(st: state.StudyState) -> tuple[status.ReviewDir | None, str]:
-    """The directory of the gate of the study and its next step; ``""`` if it has none."""
-    mine = state.review_dir(st.reviews, st.ui.study_dir, "gate")
-    raw = mine.raw if mine is not None else None
-    if raw is None:
-        return mine, ""
-    # the commit of the seal and its push are blocked by the very file that they take in
-    open_ = raw.next_step in ("commit-seal", "push-seal") or not raw.blocked
-    return mine, raw.next_step if open_ else ""
-
-
 def _kind(st: state.StudyState) -> str:
     """What the chain does at the state `st`: the key of the executor, ``""`` if the next
     action is the person's."""
@@ -536,8 +520,6 @@ def _kind(st: state.StudyState) -> str:
     if st.part == parts.CHANGE:
         return CHANGE_KINDS.get(st.step, "")
     last = parts.REPORT
-    if st.part == parts.GATE and (found := GATE_KINDS.get(_gate_dir(st)[1])):
-        return found
     if st.part == parts.CODING:
         return "coding" if _coding_is_machine(st) else ""
     if st.pushing or (st.part == last and st.step == "push"):
@@ -859,36 +841,15 @@ def _change_commit_step(app: App, st: state.StudyState) -> chain.Step:
     )  # fmt: skip
 
 
-def _gate_commit_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
-    info, _next = _gate_dir(st)
-    assert info is not None
-    made = review_pages.commit_work(app, info)
-    if isinstance(made, str):
-        return chain.Halt(f"Gate stopped before the commit: {made}", True, "gate")
-    inputs, files, message = made
-    root = app.project.root
-    plan = commit.plan_files(root, files, message)
-    return _inprocess(
-        app, st, "seal", "review-commit", f"Commit the files of {info.path}", inputs,
-        lambda: commit.run_plan(root, plan, plan.digest),
-    )  # fmt: skip
-
-
 def _page_step(
     app: App, st: state.StudyState, info: status.ReviewDir, key: str
 ) -> chain.Step:
-    """The build of the next page of the gate or the coding `info`, as the button of its
-    directory page does it."""
+    """The build of the next page of the coding `info`, as the button of its directory page
+    does it."""
     return _inprocess(
         app, st, key, "review-page", f"Build a page of {info.path}",
         {"dir": info.path}, review_pages.page_work(app, st.spec, info),
     )  # fmt: skip
-
-
-def _gate_page_step(app: App, st: state.StudyState) -> chain.Step:
-    info, _next = _gate_dir(st)
-    assert info is not None
-    return _page_step(app, st, info, "page")
 
 
 def _coding_dir(st: state.StudyState) -> status.ReviewDir | None:
@@ -1059,8 +1020,6 @@ def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
             "change-run": _change_run_step,
             "change-home": _change_home_step,
             "change-commit": _change_commit_step,
-            "gate-commit": _gate_commit_step,
-            "gate-page": _gate_page_step,
             "coding": _coding_step,
             "setup": _setup_step,
             "candidates": _candidates_step,
@@ -1255,18 +1214,15 @@ def _progress(
     title = running.title.split(": ", 1)[-1]
     if name not in ("Run", "Reproduce"):
         part = parts.PARTS[running.part]
-        if (
-            running.key not in part.keys
-            or len(part.keys) < 2
-            or running.part == parts.CHANGE
-        ):
+        if running.key not in part.keys or running.part == parts.CHANGE:
             return ""
+        if len(part.keys) < 2:
+            return _preparing(st, running)
         before = part.keys[: part.keys.index(running.key)]
         steps_done = [progress.Item(part.title_of(key), "done") for key in before]
-        shown = progress.progress_html(
+        return progress.progress_html(
             steps_done, len(part.keys), title, None, what="step"
         )
-        return shown + _preparing(st, running)
     directory = request.app.project.root / st.ui.study_dir
     total = st.ui.plan.planned if st.ui.plan else 0
     since = None
@@ -1284,30 +1240,37 @@ def _progress(
 
 
 PREPARING = (
-    "the first proposals",
-    "the assignment",
-    "the second proposals",
+    "the honest proposals",
+    "the draw",
+    "the planted proposals",
     "the seal",
 )
-"""What the preparation of a gate makes, in its order: one name for each step of
-`status.PREPARE_STEPS`."""
+"""What the preparation of a gate makes, in its order."""
+
+PREPARING_NOTE = (
+    "The proposer asks the model once for every survivor, so this takes its time. Which of "
+    "the four is made is not shown before the seal: that would tell whether a mutant was "
+    "drawn."
+)
+"""Why the progress inside the preparation of a gate names the seal alone."""
 
 
 def _preparing(st: state.StudyState, running: chain.Chain) -> str:
-    """The progress inside the preparation of the gate, which asks the model twice and is
-    the long step of the part: what is made and what is made now. It is told from the
-    state of the gate directory, which names files and reads no proposal."""
-    if parts.PARTS[running.part].name != "Gate" or running.key != "prepare":
+    """The progress inside the preparation of the gate, the one long step of its part: what
+    is made, and whether the seal is. It is told from the status of the gate directory,
+    which reads nothing below ``sealed/`` and does not say whether a mutant was drawn.
+    """
+    if parts.PARTS[running.part].name != "Gate":
         return ""
     mine = state.review_dir(st.reviews, st.ui.study_dir, "gate")
-    step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
-    if step and step not in status.PREPARE_STEPS:
-        return ""
-    made = status.PREPARE_STEPS.index(step) if step else 0
-    items = [progress.Item(name, "done") for name in PREPARING[:made]]
-    return "<p>Inside this step:</p>" + progress.progress_html(
-        items, len(PREPARING), PREPARING[made], None, what="stage"
+    sealed = mine is not None and mine.stage == "sealed"
+    made = (
+        "The seal is made, and the page is built now."
+        if sealed
+        else f"The seal is not made yet. {PREPARING_NOTE}"
     )
+    listed = "".join(f"<li>{html.esc(name)}</li>" for name in PREPARING)
+    return f"<p>Inside this step:</p><ol>{listed}</ol><p>{html.esc(made)}</p>"
 
 
 def _ended_html(app: App, st: state.StudyState) -> str:
@@ -1324,8 +1287,7 @@ def _ended_html(app: App, st: state.StudyState) -> str:
         sentence = ended.sentence
         began = STOPPED_AT.format(part=parts.PARTS[st.part].name)
         if not ended.failed and sentence.startswith(began):
-            # the stop at an action of the person: the action is named as it is now, with
-            # the stage of a gate that has moved on since the chain stopped
+            # the stop at an action of the person: the action is named as it is now
             sentence = stopped_at(st)
         said = f'<p class="{style}">{html.esc(sentence)}</p>'
         if ended.at == "commit":
@@ -1380,13 +1342,6 @@ def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
     # a change that the press makes from its patch is said as such from the first press on
     if began or (st.part == parts.CHANGE and st.step == "apply"):
         key = "aborted" if st.action.state == "aborted" else st.step
-        if st.part == parts.GATE:
-            mine = _gate_dir(st)[0]
-            stage = reviews.next_stage(st.spec, mine) if mine is not None else ""
-            if mine is None or not stage:
-                key = ""
-            else:
-                fields["stage"] = reviews.stage_words(mine, stage)
     return parts.sentence(st.part, key, **fields)
 
 
@@ -1499,23 +1454,19 @@ def _rating_action(app: App, st: state.StudyState) -> guide.Action:
     """The action of the study; at the rating of a gate or the answering of a coding its text
     says what the submission of the page does, with the real file names, branch and
     upstream."""
-    if st.part == parts.GATE:
-        mine, step = _gate_dir(st)
-    elif st.part == parts.CODING:
-        mine = _coding_dir(st)
-        step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
-    else:
+    if st.part not in (parts.GATE, parts.CODING):
         return st.action
+    kind = "gate" if st.part == parts.GATE else "coding"
+    mine = state.review_dir(st.reviews, st.ui.study_dir, kind)
+    step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
     if step == "intake" and mine is not None:
-        said = review_pages.submit_sentence(
-            app, mine, reviews.next_stage(st.spec, mine)
-        )
+        page = reviews.open_page(st.spec, mine)
+        said = review_pages.submit_sentence(app, mine, page)
         if said:
-            stage = reviews.next_stage(st.spec, mine)
             return replace(
                 st.action,
-                text=f"The page of this stage is built and waits for the answers. {said}",
-                href=f"/review/{mine.id}/{mine.kind}-{stage}.html",
+                text=f"The page is built and waits for the answers. {said}",
+                href=f"/review/{mine.id}/{page}.html",
                 new_tab=True,
                 also=(("the page of the directory", f"/review/{mine.id}/"),),
             )
@@ -1796,7 +1747,7 @@ def _study_now(app: App, st: state.StudyState) -> str:
     if st.finished:
         return "Done: the study is finished"
     # the press of the study is the part, so the words name the part, not the step
-    if st.part >= 0:
+    if st.part >= 0 and _kind(st):
         return f"Next: {parts.PARTS[st.part].name}"
     return f"{st.action.lead}: {st.action.title}"
 
@@ -1851,7 +1802,6 @@ STUDY_STEPS = (
     "run",
     "rescore",
     "gate-prepare",
-    "gate-start",
     "coding-start",
 )
 """The steps that write into the study directory, in the order of a study."""
@@ -2775,6 +2725,11 @@ def job_page(request: Request) -> Response:
         ("state", html.badge(job.exit_class, job.exit_class)),
         ("summary", job.summary),
     ]
+    if job.kind == "gate-prepare":
+        # how long the preparation took grows with the number of drawn survivors
+        facts = [fact for fact in facts if fact[0] not in ("ended", "elapsed")]
+        if job.running:
+            facts.insert(3, ("ended", "still running"))
     blocks = [
         '<dl class="facts">'
         + "".join(f"<dt>{html.esc(k)}</dt><dd>{html.cell(v)}</dd>" for k, v in facts)

@@ -3,7 +3,7 @@
 
 """The review page is served by the interface and submits its answers by its own form.
 
-Submitting takes the answers in, commits the files of the stage and pushes, without a further
+Submitting takes the answers in, commits the files of the gate and pushes, without a further
 press, and the page that leads to the review page says so before the person opens it. The
 tests build real pages with babregen, write the answers with babregen's own format and post
 them as the form of the page does: ``application/x-www-form-urlencoded`` with CRLF line ends in
@@ -22,14 +22,13 @@ import pytest
 from conftest import git
 from test_ui_study_stage_links import machine_part
 from ui_client import running
+from ui_review_helpers import digest_of, submit
 from ui_review_walk import (
     Browser,
     ManyFlow,
     address_of,
-    cli,
     give,
     log,
-    press,
     text,
     wait_job,
 )
@@ -40,13 +39,12 @@ from babregen_slm.ui import review_pages
 pytestmark = pytest.mark.regen
 
 REL = f"{STUDY}/gate"
-STAGES = ("gate-blind", "gate-second", "gate-third")
 
 
 def sealed(
     tmp: Path, *, upstream: str = "tracked", survivors: int = 2
 ) -> tuple[ManyFlow, Path]:
-    """A sealed gate of a study whose machine part is committed, with two survivors.
+    """A prepared gate of a study whose machine part is committed, with two survivors.
     `upstream` is ``tracked`` (the branch has an upstream), ``remote`` (a remote, no
     upstream) or ``none``."""
     flow = ManyFlow(tmp, survivors=survivors)
@@ -58,10 +56,8 @@ def sealed(
         git(tmp, "init", "-q", "--bare", "-b", "main", str(bare))
         git(flow.outer, "remote", "add", "origin", str(bare))
     flow.dir = flow.root / REL
-    assert (
-        cli(flow.root, "gate", "start", REL, f"{STUDY}/mutation/core.calc.toml")[0] == 0
-    )
-    flow.operator()
+    flow.report_rel = f"{STUDY}/mutation/core.calc.toml"
+    flow.prepare()
     flow.since = git(flow.root, "rev-parse", "HEAD")
     return flow, bare
 
@@ -73,32 +69,9 @@ def login(server) -> Browser:
     return who
 
 
-def ready(web: Browser, flow: ManyFlow, stage: str = "blind") -> str:
-    """The seal is committed and the page of `stage` is built: the address of the gate."""
-    address = address_of(web, "gate")
-    if stage == "blind":
-        assert wait_job(web, press(web, address, "commit")).exit_class == "ok"
-        if f'action="{address}push"' in web.get(address).body:
-            assert wait_job(web, press(web, address, "push")).exit_class == "ok"
-    flow.page_job = wait_job(web, press(web, address, "page"))
-    assert flow.page_job.exit_class == "ok"
-    return address
-
-
-def digest_of(flow: ManyFlow, stage: str) -> str:
-    page = (flow.dir / f"gate-{stage}.html").read_text(encoding="utf-8")
-    return re.search(r'name="page_sha256" value="([0-9a-f]{64})"', page).group(1)
-
-
-def submit(web, flow, address, stage, answers: Path | str, **kw):
-    """What the form of the page posts: the answers with the line ends of a textarea and
-    the page hash. The form carries no token."""
-    body = answers.read_text(encoding="utf-8") if isinstance(answers, Path) else answers
-    fields = {
-        "answers": body.replace("\n", "\r\n"),
-        "page_sha256": kw.pop("sha", digest_of(flow, stage)),
-    }
-    return web.post(f"{address}gate-{stage}.html", fields, token=False, **kw)
+def ready(web: Browser, flow: ManyFlow) -> str:
+    """The address of the gate, which is prepared and waits for its rating."""
+    return address_of(web, "gate")
 
 
 def raw_get(server, cookie: str, path: str) -> tuple[int, dict[str, str], bytes]:
@@ -137,9 +110,9 @@ def test_the_served_page_is_the_file_with_a_policy_of_hashes(tmp_path):
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        status, heads, body = raw_get(server, web.cookie, f"{address}gate-blind.html")
+        status, heads, body = raw_get(server, web.cookie, f"{address}gate.html")
         other = web.get("/study")
-    on_disk = (flow.dir / "gate-blind.html").read_bytes()
+    on_disk = (flow.dir / "gate.html").read_bytes()
     served = review_pages.with_editor_links(
         on_disk.decode("utf-8"), flow.root.resolve()
     )
@@ -165,31 +138,39 @@ def test_the_served_page_is_the_file_with_a_policy_of_hashes(tmp_path):
 
 
 def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path):
-    """The page of the blind stage posts its form: one job takes the answers in, makes one
-    commit with the files of the stage and the message of the commit button, and pushes it to
-    the upstream. The result page has one highlighted block, the next action of the study.
+    """The page of the gate posts its form: one job takes the answers in, makes one commit
+    with the files of the gate and the message of the commit button, and pushes it to the
+    upstream. The result says that the gate is complete and what the draw held, and its one
+    highlighted control leads back to the page Study, which has gone on to the report.
     """
     flow, bare = sealed(tmp_path)
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        answers = flow.export("blind")
-        sent = submit(web, flow, address, "blind", answers)
+        answers = flow.export()
+        sent = submit(web, flow, address, answers)
         job = wait_job(web, sent)
         page = web.get(f"/jobs/{job.id}").body
     assert job.kind == "review-submit" and job.exit_class == "ok", job.summary
-    made = commits_since(flow)
-    # the seal commit is the first; the submission added exactly one commit
-    assert [m for m, _ in made] == ["gate(core.calc): seal", "gate(core.calc): rating"]
-    files = sorted(Path(f.split("\t")[1]).name for f in made[1][1])
-    assert files == ["gate-blind.html", "rating-blind.toml"]
+    ((message, changed),) = commits_since(
+        flow
+    )  # the submission made exactly one commit
+    assert message == "gate(core.calc): rating"
+    files = sorted(Path(f.split("\t")[1]).name for f in changed)
+    assert files == [
+        "BRIEF.md", "draw.toml", "gate.html", "gate.toml", "planted.toml",
+        "proposals.toml", "propose.log", "rating.toml", "seal.toml", "verdicts.toml",
+    ]  # fmt: skip
     head = git(flow.root, "rev-parse", "HEAD")
     assert git(bare, "rev-parse", "main") == head  # pushed
     # the one highlighted control leads back to the page Study, which has the press of the
-    # part Gate; the job page offers no step of it and no press
+    # next part; the job page offers no step of it and no press
     assert filled(page) == ["/study"] and 'class="lead' not in page, text(page)[:600]
-    assert "The study now: Next: Gate." in text(page)
-    assert "builds the page" not in text(page) and "/study/part" not in page
+    said = text(page)
+    assert "The gate is complete." in said and "The study now: Next: Report." in said
+    assert "none of the 2 proposals was planted" in said
+    assert "Gate" not in said.split("The study now:")[1].split(".")[0]
+    assert "/study/part" not in page
 
 
 def test_line_ends_of_a_textarea_are_taken_as_the_file_that_babregen_wrote(tmp_path):
@@ -199,11 +180,11 @@ def test_line_ends_of_a_textarea_are_taken_as_the_file_that_babregen_wrote(tmp_p
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        answers = flow.export("blind")
-        sent = submit(web, flow, address, "blind", answers)
+        answers = flow.export()
+        sent = submit(web, flow, address, answers)
         assert wait_job(web, sent).exit_class == "ok"
-    assert b"\r" not in (flow.dir / "rating-blind.toml").read_bytes()
-    assert (flow.dir / "rating-blind.toml").read_bytes() == answers.read_bytes()
+    assert b"\r" not in (flow.dir / "rating.toml").read_bytes()
+    assert (flow.dir / "rating.toml").read_bytes() == answers.read_bytes()
 
 
 @pytest.mark.parametrize("how", ["upload", "form"])
@@ -214,13 +195,13 @@ def test_the_upload_and_the_submission_write_the_rating_that_was_given(tmp_path,
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        answers = flow.export("blind")
+        answers = flow.export()
         if how == "upload":
             assert wait_job(web, give(web, address, answers)).exit_class == "ok"
         else:
-            sent = submit(web, flow, address, "blind", answers)
+            sent = submit(web, flow, address, answers)
             assert wait_job(web, sent).exit_class == "ok"
-    assert (flow.dir / "rating-blind.toml").read_bytes() == answers.read_bytes()
+    assert (flow.dir / "rating.toml").read_bytes() == answers.read_bytes()
 
 
 # --- d: what refuses a submission, without a change -------------------------------------------
@@ -229,7 +210,7 @@ def test_the_upload_and_the_submission_write_the_rating_that_was_given(tmp_path,
 def state_of(flow: ManyFlow) -> tuple[str, bool]:
     return (
         git(flow.root, "rev-parse", "HEAD"),
-        (flow.dir / "rating-blind.toml").exists(),
+        (flow.dir / "rating.toml").exists(),
     )
 
 
@@ -246,10 +227,10 @@ def test_a_submission_that_is_not_the_page_or_not_the_interface_changes_nothing(
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        answers = flow.export("blind")
+        answers = flow.export()
         before, jobs = state_of(flow), len(server.app.store.all())
         kw: dict = {}
-        sha = digest_of(flow, "blind")
+        sha = digest_of(flow)
         if case == "wrong hash":
             sha = "0" * 64
         elif case == "no session":
@@ -260,7 +241,7 @@ def test_a_submission_that_is_not_the_page_or_not_the_interface_changes_nothing(
             kw["origin"] = False
         else:
             kw["headers"] = {"Sec-Fetch-Site": "cross-site"}
-        reply = submit(web, flow, address, "blind", answers, sha=sha, **kw)
+        reply = submit(web, flow, address, answers, sha=sha, **kw)
         after, jobs_after = state_of(flow), len(server.app.store.all())
     assert reply.status == (409 if case == "wrong hash" else 403), reply.body[:300]
     if case == "wrong hash":
@@ -274,28 +255,28 @@ def test_the_other_forms_still_need_their_token(tmp_path):
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        reply = web.post(f"{address}page", {}, token=False)
+        reply = web.post(f"{address}commit", {}, token=False)
     assert reply.status == 403
 
 
-def test_a_page_that_is_not_the_open_stage_takes_no_answers(tmp_path):
-    """A planted file of a later stage is neither served nor taken answers for."""
+def test_a_page_of_another_kind_takes_no_answers(tmp_path):
+    """A planted file with the name of a page of a coding is neither served nor taken
+    answers for, and a wrong page hash takes nothing in."""
     flow, _ = sealed(tmp_path)
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        (flow.dir / "gate-second.html").write_text("<html>planted</html>")
-        answers = flow.export("blind")
-        got = web.get(f"{address}gate-second.html")
-        sent = submit(web, flow, address, "blind", answers, sha="1" * 64)
+        (flow.dir / "coding-own.html").write_text("<html>planted</html>")
+        got = web.get(f"{address}coding-own.html")
+        sent = submit(web, flow, address, flow.export(), sha="1" * 64)
         late = web.post(
-            f"{address}gate-second.html",
+            f"{address}coding-own.html",
             {"answers": "x", "page_sha256": "0" * 64},
             token=False,
         )
     assert got.status in (404, 409) and "planted" not in got.body
     assert sent.status == 409 and late.status in (404, 409)
-    assert not (flow.dir / "rating-blind.toml").exists()
+    assert not (flow.dir / "rating.toml").exists()
 
 
 # --- e: answers that babregen refuses ---------------------------------------------------------
@@ -310,18 +291,18 @@ def test_answers_that_babregen_refuses_commit_nothing_and_lead_back_to_the_page(
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        answers = flow.export("blind").read_text(encoding="utf-8")
+        answers = flow.export().read_text(encoding="utf-8")
         broken = re.sub(r'reason = "[^"]*"', 'reason = ""', answers, count=1)
         assert broken != answers
-        job = wait_job(web, submit(web, flow, address, "blind", broken))
+        job = wait_job(web, submit(web, flow, address, broken))
         page = web.get(f"/jobs/{job.id}").body
     assert job.kind == "review-submit" and job.exit_class == "result", job.summary
-    assert [m for m, _ in commits_since(flow)] == ["gate(core.calc): seal"]
-    assert not (flow.dir / "rating-blind.toml").exists()
+    assert commits_since(flow) == []
+    assert not (flow.dir / "rating.toml").exists()
     assert "reason" in text(page) and "nothing was committed" in text(page)
     one_lead(page)
     assert page.count('class="go"') == 1
-    assert f'class="go" href="{address}gate-blind.html"' in page
+    assert f'class="go" href="{address}gate.html"' in page
 
 
 # --- f, g: the push ---------------------------------------------------------------------------
@@ -338,7 +319,7 @@ def test_a_push_that_fails_keeps_the_commit_and_offers_to_push_again(tmp_path):
         address = ready(web, flow)
         hook.write_text("#!/bin/sh\necho 'REMOTE SAYS NO' >&2\nexit 1\n")
         hook.chmod(0o755)
-        job = wait_job(web, submit(web, flow, address, "blind", flow.export("blind")))
+        job = wait_job(web, submit(web, flow, address, flow.export()))
         page = web.get(f"/jobs/{job.id}").body
         made = [m for m, _ in commits_since(flow)]
         hook.unlink()
@@ -346,7 +327,7 @@ def test_a_push_that_fails_keeps_the_commit_and_offers_to_push_again(tmp_path):
         action = re.search(r'action="(/push/[^"]+)"', page).group(1)
         again = wait_job(web, web.post(action, {"head": head}))
     assert job.exit_class == "failed" and "REMOTE SAYS NO" in text(page)
-    assert made == ["gate(core.calc): seal", "gate(core.calc): rating"]
+    assert made == ["gate(core.calc): rating"]
     one_lead(page)
     assert ">Push again</button>" in page and page.count('action="/push/') == 1
     assert 'class="go"' not in page
@@ -365,14 +346,14 @@ def test_without_an_upstream_the_commit_is_made_and_the_study_goes_on_without_a_
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        job = wait_job(web, submit(web, flow, address, "blind", flow.export("blind")))
+        job = wait_job(web, submit(web, flow, address, flow.export()))
         page = web.get(f"/jobs/{job.id}").body
         study = web.get("/study").body
     assert job.exit_class == "ok", job.summary
     assert [m for m, _ in commits_since(flow)][-1] == "gate(core.calc): rating"
     assert git(bare, "branch", "--list") == ""  # nothing was pushed
     assert filled(page) == ["/study"] and len(filled(study)) == 1, filled(page)
-    assert 'class="lead' not in page and "The study now: Next: Gate." in text(page)
+    assert 'class="lead' not in page and "The study now: Next: Report." in text(page)
     assert "Next: publish the branch" not in page
     assert "goes on when the commit is on the remote" not in text(page)
     assert "is the next action" not in text(page)
@@ -398,41 +379,41 @@ def filled(page: str) -> list[str]:
 
 # --- h: what the route serves -----------------------------------------------------------------
 
-MARKERS = ("FIRSTMARK", "SECONDMARK")
+MARKERS = ("HONESTMARK", "PLANTEDMARK", "REASONMARK")
 
 
 @pytest.mark.parametrize(
     "tail",
     [
-        "sealed/key.toml",
-        "sealed/shown.toml",
-        "sealed/propose-first.log",
+        "sealed/draw.toml",
+        "sealed/planted.toml",
+        "sealed/propose.log",
         "proposals/run.toml",
-        "gate-blind.html/../sealed/key.toml",
-        "..%2fsealed%2fkey.toml",
-        "%2e%2e/sealed/key.toml",
-        "%2e%2e%2fsealed%2fkey.toml",
-        "gate-blind.html%2f..%2fsealed%2fkey.toml",
-        "gate-blind.html%00.toml",
-        "gate-blind.htm",
-        "gate-blind.html.bak",
-        "gate-fourth.html",
+        "gate.html/../sealed/draw.toml",
+        "..%2fsealed%2fdraw.toml",
+        "%2e%2e/sealed/draw.toml",
+        "%2e%2e%2fsealed%2fdraw.toml",
+        "gate.html%2f..%2fsealed%2fdraw.toml",
+        "gate.html%00.toml",
+        "gate.htm",
+        "gate.html.bak",
+        "gate-blind.html",
         "coding-own.html",
         "seal.toml",
-        "rating-blind.toml",
+        "rating.toml",
         "gate.toml",
-        "BRIEF-first.md",
+        "BRIEF.md",
         "%2fetc%2fpasswd",
         "/etc/passwd",
         "..",
         "../..",
     ],
 )
-def test_the_route_serves_no_other_file_than_the_page_of_the_open_stage(tmp_path, tail):
+def test_the_route_serves_no_other_file_than_the_page_of_the_gate(tmp_path, tail):
     """Nothing below sealed/ or proposals/ and no other name is served, also with encoded
-    path tricks, absolute paths and a page of another stage, by GET and by POST."""
+    path tricks, absolute paths and the page name of an earlier version, by GET and by POST.
+    """
     flow, _ = sealed(tmp_path)
-    (flow.dir / "sealed" / "propose-first.log").write_text("FIRSTMARK\n")
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
@@ -445,21 +426,20 @@ def test_the_route_serves_no_other_file_than_the_page_of_the_open_stage(tmp_path
         assert not any(m in reply.body for m in MARKERS)
 
 
-def test_a_page_of_a_stage_that_is_not_open_is_not_served(tmp_path):
-    """After the blind rating is taken in, the blind page is not served any more, and the
-    second page does not exist before it is built."""
+def test_after_the_submission_the_page_is_not_served_and_takes_no_answers(tmp_path):
+    """The page is served until its answers are taken in. After the one submission it is
+    not served any more, and a second submission is refused."""
     flow, _ = sealed(tmp_path)
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        assert web.get(f"{address}gate-blind.html").status == 200
-        assert web.get(f"{address}gate-second.html").status == 404
-        assert web.get(f"{address}gate-third.html").status == 404
-        sent = submit(web, flow, address, "blind", flow.export("blind"))
-        assert wait_job(web, sent).exit_class == "ok"
-        after = web.get(f"{address}gate-blind.html")
-        later = web.get(f"{address}gate-second.html")
-    assert after.status in (404, 409) and later.status == 404
+        assert web.get(f"{address}gate.html").status == 200
+        answers = flow.export()
+        assert wait_job(web, submit(web, flow, address, answers)).exit_class == "ok"
+        after = web.get(f"{address}gate.html")
+        again = submit(web, flow, address, answers)
+    assert after.status == 404 and again.status == 404
+    assert len(commits_since(flow)) == 1
 
 
 # --- i: the sentence before the page ----------------------------------------------------------
@@ -474,19 +454,20 @@ def test_the_page_that_leads_to_the_review_page_says_what_the_submission_does(tm
         web = login(server)
         address = ready(web, flow)
         page = web.get(address).body
-        job = web.get(f"/jobs/{flow.page_job.id}")
+        study = web.get("/study").body
     sentence = (
-        "Submitting the answers on that page takes them in, commits rating-blind.toml "
-        "and gate-blind.html on main and pushes to origin/main."
+        "Submitting the answers on that page takes them in, commits rating.toml, "
+        "verdicts.toml, seal.toml, gate.html, gate.toml, BRIEF.md, and 4 files below "
+        "sealed/ on main and pushes to origin/main."
     )
     assert sentence in text(page), text(page)[:1500]
     assert page.count('class="go"') == 1
-    assert f'class="go" href="{address}gate-blind.html" target="_blank"' in page
+    assert f'class="go" href="{address}gate.html" target="_blank"' in page
     assert "Without the interface: download and take in a file" in page
     assert "<details>" in page and "Take the answers in" in page.split("<details>")[1]
-    # the result of the build leads to the page with the same sentence
-    assert sentence in text(job.body)
-    assert job.body.count('class="go"') == 1
+    # the page Study leads to the page with the same sentence
+    assert sentence in text(study)
+    assert f'class="go" href="{address}gate.html" target="_blank"' in study
 
 
 def test_without_an_upstream_the_sentence_says_that_publishing_is_an_option(
@@ -498,22 +479,7 @@ def test_without_an_upstream_the_sentence_says_that_publishing_is_an_option(
         address = ready(web, flow)
         page = web.get(address).body
     said = text(page)
-    assert "commits rating-blind.toml and gate-blind.html on main." in said
+    assert "BRIEF.md, and 4 files below sealed/ on main." in said
     assert "no upstream" in said and "offers to publish the branch" in said
     assert "an option that nothing waits for" in said
     assert "pushes to" not in said
-
-
-def test_the_rating_button_of_a_stage_is_one_press_that_builds_the_page(tmp_path):
-    """Before the page is built the directory offers the one control "Rate the survivors"."""
-    flow, _ = sealed(tmp_path)
-    with running(flow.root) as server:
-        web = login(server)
-        address = address_of(web, "gate")
-        assert wait_job(web, press(web, address, "commit")).exit_class == "ok"
-        assert wait_job(web, press(web, address, "push")).exit_class == "ok"
-        page = web.get(address).body
-    assert ">Rate the survivors (stage 1)</button>" in page
-    assert f'action="{address}page"' in page and 'class="go"' not in page
-    assert "Build the blind page" not in page
-    assert "gate-blind.html" not in page.split("<details>")[0]

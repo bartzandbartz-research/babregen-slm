@@ -287,7 +287,7 @@ def test_a_wrong_form_token_says_to_go_back_not_to_reload(client):
     assert "back" in text.lower(), text
 
 
-SUBMIT = "/review/gate-0123456789/gate-blind.html"
+SUBMIT = "/review/gate-0123456789/gate.html"
 FORM = {"answers": "x", "page_sha256": "0" * 64}
 
 

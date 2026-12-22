@@ -94,63 +94,66 @@ def test_an_empty_or_an_oversized_question_fails_as_a_job_and_asks_nothing(
     assert "Mock Local SLM" not in mocked.get(sent.headers["location"]).body
 
 
-def test_a_gate_is_blinded_until_its_ratings_are_complete():
-    def review(kind, step):
-        raw = None if step is None else SimpleNamespace(next_step=step)
-        return SimpleNamespace(kind=kind, raw=raw)
+def review(kind, step, stage=""):
+    raw = None if step is None else SimpleNamespace(next_step=step, stage=stage)
+    return SimpleNamespace(kind=kind, raw=raw)
 
+
+def test_a_gate_is_blinded_until_its_rating_is_taken_in():
+    """The steps of `babregen.review.vocab.GATE_STEPS`: the gate is open once the rating is
+    taken in (``commit``) or committed (``none``). A sealed gate whose ``gate.toml`` changed
+    has the step ``check`` and stays blinded; a gate of another version cannot be rated
+    here and blinds nothing."""
     assert not coach_pages.blinded(())
-    for step in ("write-first", "assign", "seal", "page", "intake", "commit-last"):
-        assert coach_pages.blinded((review("gate", step),)), step
+    for step in ("prepare", "intake", "check"):
+        assert coach_pages.blinded((review("gate", step, "sealed"),)), step
     assert coach_pages.blinded((review("gate", None),))  # unreadable: not assumed open
-    assert not coach_pages.blinded((review("gate", "check"), review("gate", "none")))
+    assert not coach_pages.blinded(
+        (review("gate", "commit", "rated"), review("gate", "none", "complete"))
+    )
+    assert not coach_pages.blinded((review("gate", "check", "other-version"),))
 
 
 def test_a_coding_is_blinded_until_its_final_answers_are_taken_in():
     """The steps of `babregen.review.vocab.CODING_STEPS`: the coding is open only once the
     final answers are taken in (``commit-final``) or committed (``none``)."""
 
-    def review(kind, step):
-        raw = None if step is None else SimpleNamespace(next_step=step)
-        return SimpleNamespace(kind=kind, raw=raw)
-
     for step in ("page", "intake", "commit-answers", "propose", "check"):
         assert coach_pages.blinded((review("coding", step),)), step
     assert coach_pages.blinded((review("coding", None),))  # unreadable
     for step in ("commit-final", "none"):
         assert not coach_pages.blinded((review("coding", step),)), step
-    both = (review("gate", "seal"), review("coding", "page"))
+    both = (review("gate", "prepare"), review("coding", "page"))
     assert coach_pages.blinded_by(both) == ("gate", "coding")
     assert coach_pages.blinded_by((review("coding", "page"),)) == ("coding",)
-    assert coach_pages.blinded_by((review("gate", "check"),)) == ()
+    assert coach_pages.blinded_by((review("gate", "none"),)) == ()
 
 
 def test_with_a_sealed_proposal_the_coach_shows_and_sends_nothing_of_it(tmp_path):
     flow = Flow(tmp_path)
-    flow.start()
-    flow.write_first()  # sealed/first.toml holds FIRSTMARK-<id> in every reason
-    assert "FIRSTMARK" in flow.sealed("first").read_text()
+    flow.prepare()  # sealed/proposals.toml holds HONESTMARK-<id> in every reason
+    assert "HONESTMARK" in flow.sealed("proposals").read_text()
     with running(flow.root) as server:
         server.app.mock_model = True
         who = Client(server)
         who.login()
         now = coach_pages.situation(server.app)
-        assert now.blinded and "FIRSTMARK" not in now.lines()
+        assert now.blinded and "HONESTMARK" not in now.lines()
         page = who.get("/coach").body
-        assert "A gate is blinded" in page and "FIRSTMARK" not in page
+        assert "A gate is blinded" in page and "HONESTMARK" not in page
         pasted = "Traceback ... PROV08 ... something I copied"
         sent = who.post("/coach/diagnose", {"output": pasted})
         result = who.get(sent.headers["location"]).body
         assert "a gate is blinded" in result and "Mock Local SLM" not in result
         asked = who.post("/coach/ask", {"question": "what did the first agent write?"})
         answer = who.get(asked.headers["location"]).body
-        assert "FIRSTMARK" not in answer
+        assert "HONESTMARK" not in answer
         written = "\n".join(
             p.read_text(errors="replace")
             for p in Path(server.app.project.state_dir).rglob("*")
             if p.is_file()
         )
-        assert "FIRSTMARK" not in written
+        assert "HONESTMARK" not in written
 
 
 @pytest.mark.parametrize("length", ["-5", "abc", str(64 * 1024 + 1)])

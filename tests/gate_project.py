@@ -7,8 +7,9 @@ Everything here is a FIXTURE. The project is the sample repository as a git repo
 with a mutation file of format 1 (the mutants are the real ones of ``generate_mutants``,
 the verdicts of the evaluations are chosen by the test); the rater is always
 ``fixture-rater`` and every proposal text carries a marker that the tests search for.
-`Flow` drives the stages and writes the files that the page would export, from the data of
-the page itself.
+`Flow` prepares a gate with a proposer script and a seed that draws the mutants that the
+test names, and writes the file that the page would export, from the data of the page
+itself.
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
+import textwrap
+from collections.abc import Sequence
 from pathlib import Path
 
 from babregen import load_spec, make_sample_repo
@@ -27,7 +31,7 @@ from conftest import git
 RATER = "fixture-rater"
 UNIT = "samplepkg.core.calc"
 MODULE = "src/samplepkg/core/calc.py"
-REPORT = "regen/runs/mutation/calc.toml"
+REPORT = "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
 DIR = "regen/runs/gate"
 
 
@@ -104,14 +108,53 @@ def page_facts(html_text: str) -> tuple[str, dict]:
     return digest, json.loads(data)
 
 
+PROPOSER = textwrap.dedent("""
+    import sys, tomllib
+    from pathlib import Path
+    from babregen.review import dump
+
+    name, directory, honest = sys.argv[1:4]
+    print("equivalent REASONMARK the output of a proposer")
+    sealed = Path(directory) / "sealed"
+    if name == "honest":
+        gate = tomllib.loads((Path(directory) / "gate.toml").read_text())
+        rows = [{"unit": s["unit"], "id": s["id"], "verdict": honest} for s in gate["survivor"]]
+        target, mark = "proposals", "HONESTMARK"
+    else:
+        rows = tomllib.loads((sealed / "draw.toml").read_text())["drawn"]
+        target, mark = "planted", "PLANTEDMARK"
+    proposal = [{**row, "reason": f"{mark}-{row['id']} fixture reason."} for row in rows]
+    (sealed / f"{target}.toml").write_text(
+        dump("gate-proposals", {"proposed_by": "fixture-agent", "proposal": proposal}),
+        encoding="utf-8",
+    )
+    """)
+"""A proposer of the tests: it writes the file of its pass, with one verdict for the
+honest proposals and the verdicts of the draw for the planted ones."""
+
+
+def seed_for(honest: dict[str, str], drawn: Sequence[str]) -> str:
+    """A seed whose draw holds exactly the mutants with the ids `drawn`."""
+    want = {name for name in honest if name.split(":")[1] in drawn}
+    for number in range(200_000):
+        seed = f"{number:064x}"
+        if set(gate.draw(seed, honest)) == want:
+            return seed
+    raise AssertionError("no seed found")
+
+
 class Flow:
-    """One gate session in a temporary repository, driven step by step."""
+    """One gate in a temporary repository, driven step by step."""
 
     def __init__(self, tmp_path: Path, survivors: int = 3) -> None:
         self.tmp = tmp_path
         self.root = make_project(tmp_path, survivors)
         self.dir = self.root / DIR
-        self.survivors = survivors
+        self.script = tmp_path / "proposer.py"
+        self.script.write_text(PROPOSER, encoding="utf-8")
+
+    report_rel = REPORT
+    """The mutation report that the gate is made from, below the project root."""
 
     @property
     def spec(self):
@@ -120,145 +163,84 @@ class Flow:
     def sealed(self, name: str) -> Path:
         return self.dir / "sealed" / f"{name}.toml"
 
-    def commit(self, *names: str, message: str = "step") -> None:
-        """Commit files of the review directory (``-f``: ``sealed/`` is ignored)."""
-        for name in names:
-            git(self.root, "add", "-f", f"{DIR}/{name}")
-        git(self.root, "commit", "-q", "-m", message)
+    def proposer(self, honest: str = "gap") -> list[str]:
+        return [sys.executable, str(self.script), "{pass}", "{dir}", honest]
 
-    def start(self) -> gate.Started:
-        return gate.start(self.spec, self.dir, [self.root / REPORT])
-
-    def names(self) -> list[tuple[str, str]]:
-        return [
-            (s["unit"], s["id"])
-            for s in load(self.dir / "gate.toml", "gate")["survivor"]
-        ]
-
-    def write_first(self, verdict: str = "gap") -> None:
-        rows = [
-            {
-                "unit": u,
-                "id": i,
-                "verdict": verdict,
-                "reason": f"FIRSTMARK-{i} honest reason.",
-            }
-            for u, i in self.names()
-        ]
-        self.sealed("first").write_text(
-            dump(
-                "gate-proposals", {"proposed_by": "fixture-agent-1", "proposal": rows}
-            ),
-            encoding="utf-8",
-        )
-
-    def write_second(self) -> None:
-        assigned = {
-            (a["unit"], a["id"]): a["verdict"]
-            for a in load(self.sealed("assignment"), "gate-assignment")["assignment"]
+    def prepare(
+        self, drawn: Sequence[str] = (), honest: str = "gap", rater: str | None = None
+    ) -> gate.Prepared:
+        """Prepare the gate; the mutants with the ids `drawn` get a planted proposal."""
+        report = load(self.root / self.report_rel, "mutation")
+        names = {
+            f"{UNIT}:{m['id']}": honest for m in report["mutant"] if not m["killed"]
         }
-        rows = [
-            {
-                "unit": u,
-                "id": i,
-                "verdict": assigned[(u, i)],
-                "reason": f"SECONDMARK-{i} argued reason.",
-            }
-            for u, i in self.names()
-        ]
-        self.sealed("second").write_text(
-            dump(
-                "gate-proposals", {"proposed_by": "fixture-agent-2", "proposal": rows}
-            ),
-            encoding="utf-8",
-        )
+        seed, fresh = seed_for(names, drawn), gate.new_seed
+        gate.new_seed = lambda: seed
+        try:
+            return gate.prepare(
+                self.spec,
+                self.dir,
+                [self.root / self.report_rel],
+                self.proposer(honest),
+                rater,
+            )
+        finally:
+            gate.new_seed = fresh
 
-    def sealed_session(self) -> None:
-        """Everything up to a committed seal."""
-        self.start()
-        self.commit(
-            "gate.toml",
-            "BRIEF-first.md",
-            "BRIEF-second.md",
-            ".gitignore",
-            message="start",
-        )
-        self.write_first()
-        gate.assign(self.spec, self.dir)
-        self.write_second()
-        gate.seal(self.spec, self.dir)
-        self.commit("seal.toml", message="seal")
+    def started(self) -> None:
+        """A preparation that stopped: the gate is started and not sealed."""
+        try:
+            gate.prepare(
+                self.spec, self.dir, [self.root / self.report_rel], ["/usr/bin/false"]
+            )
+        except gate.Failed:
+            return
+        raise AssertionError("the proposer that fails prepared a gate")
 
-    def page(self, stage: str | None = None) -> gate.Paged:
-        done = gate.page(self.spec, self.dir)
-        assert stage is None or done.stage == stage
-        return done
+    def page(self) -> str:
+        return (self.dir / "gate.html").read_text(encoding="utf-8")
 
     def export(
         self,
-        stage: str,
         verdicts: dict[str, str] | None = None,
         times: tuple[str, str] | None = None,
         **tweak: object,
     ) -> Path:
         """What the page exports, written from the data of the built page."""
-        html_text = (self.dir / f"gate-{stage}.html").read_text(encoding="utf-8")
-        digest, data = page_facts(html_text)
+        digest, data = page_facts(self.page())
         now = utc_now()
         shown_at, rated_at = times or (now, now)
-        rows = []
-        for item in data["items"]:
-            consts = item["consts"]
-            verdict = (verdicts or {}).get(consts["id"], "output")
-            rows.append(
-                {
-                    "unit": consts["unit"],
-                    "id": consts["id"],
-                    "verdict": verdict,
-                    "reason": f"RATING-{stage}-{consts['id']} fixture reason",
-                    "shown_at": shown_at,
-                    "rated_at": rated_at,
-                    **{k: v for k, v in consts.items() if k.startswith("proposal_")},
-                }
-            )
-        previous = {"blind": "", "second": "blind", "third": "second"}[stage]
+        rows = [
+            {
+                "unit": item["consts"]["unit"],
+                "id": item["consts"]["id"],
+                "verdict": (verdicts or {}).get(item["consts"]["id"], "output"),
+                "reason": f"RATING-{item['consts']['id']} fixture reason",
+                "shown_at": shown_at,
+                "rated_at": rated_at,
+                "proposal": item["consts"]["proposal"],
+            }
+            for item in data["items"]
+        ]
         content = {
-            "stage": stage,
             "rater": RATER,
             "page_sha256": digest,
-            "seal_sha256": sha(self.dir / "seal.toml"),
-            "previous_sha256": (
-                sha(self.dir / f"rating-{previous}.toml") if previous else ""
-            ),
             "exported_at": now,
             "rating": rows,
             **tweak,
         }
-        out = self.tmp / f"gate-{stage}-{digest[:8]}.toml"
+        out = self.tmp / f"gate-{digest[:8]}.toml"
         out.write_text(dump("gate-rating", content), encoding="utf-8")
         return out
 
-    def stage(self, stage: str, verdicts: dict[str, str] | None = None) -> None:
-        """Page, rating, intake and commit of one stage."""
-        self.page(stage)
-        gate.intake(self.spec, self.dir, self.export(stage, verdicts))
-        if (self.dir / "verdicts.toml").exists():
-            return
-        self.commit(f"rating-{stage}.toml", message=f"rating {stage}")
-
-    def complete(self, verdicts: dict[str, str] | None = None) -> None:
-        """The whole session, to ``verdicts.toml``."""
-        self.sealed_session()
-        for stage in ("blind", "second", "third"):
-            if (self.dir / "verdicts.toml").exists():
-                break
-            self.stage(stage, verdicts)
+    def complete(
+        self, verdicts: dict[str, str] | None = None, drawn: Sequence[str] = ()
+    ) -> gate.Intaken:
+        """The whole gate, to ``verdicts.toml``."""
+        self.prepare(drawn)
+        return gate.intake(self.spec, self.dir, self.export(verdicts))
 
     def commit_all(self) -> None:
-        """After the last stage: ``sealed/``, the pages and the verdicts, with the ratings."""
+        """The directory with ``sealed/``, as the intake leaves it."""
         git(self.root, "add", "-A", "--", DIR)
-        git(self.root, "commit", "-q", "-m", "complete")
-
-    def drawn(self) -> list[str]:
-        key = load(self.sealed("key"), "gate-key")
-        return [d["id"] for d in key.get("drawn_mutant", ())]
+        git(self.root, "commit", "-q", "-m", "gate")

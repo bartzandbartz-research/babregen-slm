@@ -14,7 +14,7 @@ import pytest
 from babregen import load_spec, run_checks, studyfacts, studyplan
 from babregen.review import _engine, coding, gate, vocab
 from conftest import GOOD_CALC, UNIT_FILE, edit, git
-from gate_project import REPORT, UNIT, Flow, write_report
+from gate_project import DIR, REPORT, UNIT, Flow, write_report
 from ui_client import Client, running
 from ui_longhelp import (
     MODULE,
@@ -88,17 +88,14 @@ def test_an_undeclared_dependent_is_a_gap_that_blocks_with_its_reason(repo):
 
 
 def test_a_mutation_report_that_is_found_is_shown_with_its_survivors(tmp_path):
-    flow = Flow(tmp_path)
-    write_report(
-        flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-    )
+    flow = Flow(tmp_path)  # with a report in which 3 mutants survive
     row = rows(flow.spec)[UNIT]
     assert (
         cells(row)["mutation"].text.endswith(" of 4")
         and cells(row)["mutation"].kind == "result"
     )
-    assert "start the gate for the 3 survivors of core.calc" in row.next
-    assert row.go == ("gate-start",)
+    assert "prepare the gate for the 3 survivors of core.calc" in row.next
+    assert row.go == ("gate-prepare",)
     write_report(
         flow.root, 0, "regen/runs/mutate/2026-01-02-core.calc-abcdef123456.toml"
     )
@@ -106,82 +103,59 @@ def test_a_mutation_report_that_is_found_is_shown_with_its_survivors(tmp_path):
 
 
 def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_path):
+    """From the stopped preparation to the committed rating: the stage, the words of the
+    next step and the reason are those of `babregen.review.gate.status`. The preparation
+    and the commit are to do, the rating waits for the person, and no fact says whether a
+    mutant was drawn."""
     flow = Flow(tmp_path)
-    write_report(
-        flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-    )
-    flow.start()
     spec = flow.spec
-    (review,) = status.review_dirs(spec)
-    truth = gate.status(spec, spec.root / review.path)
-    assert (review.kind, review.stage) == ("gate", "started") == ("gate", truth.stage)
-    assert (
-        review.next == status.GATE_NEXT["write-first"]
-        and review.blocked == truth.blocked
-    )
-    assert review.blocked == "The first agent has not written its proposal yet."
-    assert review.facts == (
-        "3 survivors",
-    )  # the number of drawn mutants waits for stage two
-    row = rows(spec, reviews=(review,))[UNIT]
-    assert cells(row)["gate"].text == "started"
-    assert row.next == f"gate: {review.next}" and row.blocked == review.blocked
-    assert (row.review, row.label) == (review.id, "to do")
+    seen = []
+
+    def look(stage, step, label):
+        (review,) = status.review_dirs(spec)
+        truth = gate.status(spec, spec.root / review.path)
+        assert (review.kind, review.stage) == ("gate", stage) == ("gate", truth.stage)
+        assert review.next == status.GATE_NEXT[step]
+        assert review.blocked == (truth.blocked or "")
+        assert review.facts == ("3 survivors",)
+        row = rows(spec, reviews=(review,))[UNIT]
+        assert cells(row)["gate"].text == stage
+        if step != "none":
+            assert row.next == f"gate: {review.next}" and row.blocked == review.blocked
+            assert (row.review, row.label) == (review.id, review.label)
+        if review.blocked:
+            assert review.label == label
+        seen.append(step)
+
+    flow.started()
+    look("started", "prepare", "to do")
+    flow.prepare(("M002",))
+    look("sealed", "intake", "")
+    (flow.dir / "gate.html").rename(flow.dir / "kept.html")
+    look("sealed", "prepare", "to do")  # the page is written again by a new press
+    (flow.dir / "kept.html").rename(flow.dir / "gate.html")
+    gate.intake(spec, flow.dir, flow.export())
+    look("rated", "commit", "to do")
+    flow.commit_all()
+    look("complete", "none", "")
+    assert set(seen) == set(vocab.GATE_STEPS) - {"check"}
 
 
-def test_the_steps_that_the_preparation_takes_are_to_do_and_a_refusal_is_blocked(
-    tmp_path,
-):
+def test_the_setup_page_says_to_do_for_a_gate_that_is_not_sealed(tmp_path):
     flow = Flow(tmp_path)
-    write_report(
-        flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-    )
-    flow.start()
-    labels = {}
-
-    def look():
-        (review,) = status.review_dirs(flow.spec)
-        assert rows(flow.spec, reviews=(review,))[UNIT].label == review.label
-        labels[review.raw.next_step] = review.label
-
-    look()
-    flow.write_first()
-    look()
-    gate.assign(flow.spec, flow.dir)
-    look()
-    flow.write_second()
-    look()
-    gate.seal(flow.spec, flow.dir)
-    look()
-    # the preparation takes these steps, and the commit that the reason asks for is the next
-    # step itself: all of them are to do, not blocked, and none waits for somebody
-    assert set(labels) == {*status.PREPARE_STEPS, "commit-seal"}
-    assert set(labels.values()) == {"to do"}
+    flow.started()
     studyplan.write_ui(flow.root, studyplan.UiConfig())
     with running(flow.root) as srv:
         browser = Client(srv)
         browser.login()
         page = browser.get("/").body
-    assert "to do: " in page and "blocked: " not in page
+    assert "next: gate: prepare the gate" in page and "blocked: " not in page
     assert "This step is taken on the page of the gate." in page
-
-
-def test_the_text_of_the_setup_page_is_the_text_of_the_status(tmp_path):
-    flow = Flow(tmp_path)
-    flow.start()
-    flow.write_first()
-    spec = flow.spec
-    (review,) = status.review_dirs(spec)
-    assert review.stage == "first-written" and review.blocked == ""
-    assert review.next == status.GATE_NEXT["assign"]
-    for sealed in (flow.dir / "sealed").iterdir():
-        sealed.unlink()
-    assert status.review_dirs(spec)[0].stage == "started"
 
 
 def test_a_gate_of_another_version_says_why(tmp_path):
     flow = Flow(tmp_path)
-    flow.start()
+    flow.started()
     gate_toml = flow.dir / "gate.toml"
     gate_toml.write_text(
         gate_toml.read_text().replace(
@@ -196,11 +170,19 @@ def test_a_gate_of_another_version_says_why(tmp_path):
 
 
 def test_a_review_directory_that_cannot_be_read_is_shown_not_hidden(tmp_path):
+    """A manifest of the wrong shape, one that is no TOML, and a gate directory that an
+    earlier babregen wrote: each is a row with the reason, and none stops the page."""
     flow = Flow(tmp_path)
-    flow.start()
-    (flow.dir / "gate.toml").write_text("format = 1\nsurprise = 1\n")
+    flow.started()
+    kept = (flow.dir / "gate.toml").read_text()
+    for text in ("format = 1\nsurprise = 1\n", "this is [not toml\n"):
+        (flow.dir / "gate.toml").write_text(text)
+        (review,) = status.review_dirs(flow.spec)
+        assert review.stage == "unreadable" and review.blocked
+    (flow.dir / "gate.toml").write_text(kept)
+    (flow.dir / "rating-blind.toml").write_text("format = 1\n")
     (review,) = status.review_dirs(flow.spec)
-    assert review.stage == "unreadable" and review.blocked
+    assert review.stage == "unreadable" and _engine.OLD_GATE in review.blocked
 
 
 def test_the_words_cover_every_step_of_the_status_vocabularies():
@@ -214,7 +196,7 @@ def test_the_words_cover_every_step_of_the_status_vocabularies():
 
 def test_nothing_below_sealed_or_proposals_is_entered(tmp_path):
     flow = Flow(tmp_path)
-    flow.start()
+    flow.started()
     for banned in ("sealed", "proposals"):
         trap = flow.dir / banned / "deep"
         trap.mkdir(parents=True, exist_ok=True)
@@ -250,25 +232,21 @@ def test_the_setup_page_shows_the_table_the_reasons_and_the_review_directories(
 ):
     flow = Flow(tmp_path)
     studyplan.write_ui(flow.root, studyplan.UiConfig())
-    write_report(
-        flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-    )
-    flow.start()
+    flow.started()
     with running(flow.root) as srv:
         browser = Client(srv)
         browser.login()
         page = browser.get("/").body
     for column in status.COLUMNS:
         assert f"<th>{column}</th>" in page
-    assert "next: gate: the first proposal is missing: prepare the gate" in page
-    assert "to do: The first agent has not written its proposal yet." in page
-    assert "blocked: The first agent" not in page and "operator" not in page
+    assert "next: gate: prepare the gate" in page
+    assert "blocked: " not in page and "operator" not in page
     # the unit row itself links to the page of its gate, not only the table of directories
     assert re.search(
         r'gate <a [^>]*href="/review/gate-[0-9a-f]{10}/"[^>]*>open the gate</a>',
         page,
     )
-    assert "<h2>Review directories</h2>" in page and "regen/runs/gate" in page
+    assert "<h2>Review directories</h2>" in page and DIR in page
     assert "3 survivors" in page and "sealed" not in page.replace("sealed/", "")
     assert re.search(r'href="/review/gate-[0-9a-f]{10}/' r'" target="_blank"', page)
     assert REPORT and git
@@ -529,8 +507,7 @@ def test_the_setup_page_has_one_stem_and_one_reader_for_toml():
 
 def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
     """A row that names a next step holds a step page, the page of its review directory or a
-    file for the editor; a step of a gate before its seal leads to the page of its gate, which
-    says that the page Study prepares it."""
+    file for the editor; a gate leads to its page at every step."""
 
     def way(row):
         assert row.next and (row.go or row.review or row.where[0]), row.next
@@ -542,11 +519,8 @@ def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
     with monkeypatch.context() as patched:
         patched.setattr(status, "check_unit", lambda spec, unit: {}["inputs"])
         assert way(rows(spec)[UNIT]).go == ("check",)
-    write_report(
-        flow.root, 3, "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-    )
-    assert way(rows(spec)[UNIT]).go == ("gate-start",)
-    flow.start()
+    assert way(rows(spec)[UNIT]).go == ("gate-prepare",)
+    flow.started()
     seen = {}
 
     def look():
@@ -556,15 +530,11 @@ def test_every_next_step_of_a_row_has_a_way_to_take_it(tmp_path, monkeypatch):
         seen[review.raw.next_step] = row.review
 
     look()
-    flow.write_first()
+    flow.prepare()
     look()
-    gate.assign(flow.spec, flow.dir)
+    gate.intake(flow.spec, flow.dir, flow.export())
     look()
-    flow.write_second()
-    look()
-    gate.seal(flow.spec, flow.dir)
-    look()
-    assert set(seen) == {*status.PREPARE_STEPS, "commit-seal"}
+    assert set(seen) == {"prepare", "intake", "commit"}
     assert len(set(seen.values())) == 1 and all(seen.values())
     # a coding in progress is found from the row of its unit, as a gate is
     write_report(
@@ -608,7 +578,7 @@ def test_the_reports_and_the_reviews_of_a_study_are_found_and_come_last(sub):
     row = {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
     # the row shows the report of the study, in which 2 mutants survive
     assert cells(row)["mutation"].text.endswith("of 4")
-    assert "start the gate for the 2 survivors" in row.next
+    assert "prepare the gate for the 2 survivors" in row.next
 
 
 def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
@@ -625,7 +595,7 @@ def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
     row = {r.module: r for r in status.project_rows(spec, reviews, found)}[UNIT]
     # the row shows the newest report, and the stage says that the unit has three; a unit
     # is counted once, with the survivors of its newest report
-    assert "start the gate for the 1 survivors" in row.next
+    assert "prepare the gate for the 1 survivors" in row.next
     stages = {s.name: s for s in status.study_stages(found, STUDY)}
     assert stages["mutation analysis"].holds == (
         f"3 reports, 1 survivor ({UNIT} has 3 reports)"
@@ -754,15 +724,18 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
     )
     assert stages()["coding"].action == ""
     spec = load_spec(sub)
-    gate.start(
-        spec, sub / STUDY / "gate", [sub / STUDY / "mutation" / "core.calc.toml"]
-    )
+    with pytest.raises(gate.Failed):  # a preparation that stops at its proposer
+        gate.prepare(
+            spec,
+            sub / STUDY / "gate",
+            [sub / STUDY / "mutation" / "core.calc.toml"],
+            ["/usr/bin/false"],
+        )
     found = studyfacts.find_results(sub, STUDY)
     reviews = status.review_dirs(spec, found)
     opened = stages(reviews=reviews)["gate"]
     assert opened.action == "open the gate" and opened.href.startswith("/review/gate-")
-    assert opened.holds == f"started, next: {status.GATE_NEXT['write-first']}"
-    assert "prepare the gate" in opened.holds and "operator" not in opened.holds
+    assert opened.holds == "started, next: prepare the gate"
     run_toml(sub / STUDY / "core.calc-seed3-try1", protocol="why-add", accepted=False)
     # a run that came after the reproduction: the reproduction is open again and next
     late = stages(reviews=reviews)

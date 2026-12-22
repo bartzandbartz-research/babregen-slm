@@ -21,7 +21,6 @@ __all__ = [
     "CHANGE",
     "CODING",
     "GATE",
-    "GATE_STEPS",
     "KINDS",
     "PARTS",
     "PREPARE",
@@ -131,8 +130,7 @@ class Part:
             from the step with this index on, the press reads "Continue".
         goes_on (tuple[tuple[tuple[str, ...], str], ...]): What a press does once the part
             has begun, for the keys that it applies to: a key is the step that is open, or
-            for the part Run the state ``aborted``. The text has the fields of `sentence`
-            and, for the part Gate, ``stage``.
+            for the part Run the state ``aborted``. The text has the fields of `sentence`.
     """
 
     name: str
@@ -295,42 +293,17 @@ PARTS = (
                         "prepare",
                         "{study}/gate",
                         "{reports}",
+                        "[--rater {rater}]",
                         "--",
                         "{proposer}",
                     ),
                 ),
             ),
-            Step("seal", "commit the seal", _commit("{message}"), "git"),
-            Step("push", "push the seal", _PUSH, "git"),
-            Step(
-                "page",
-                "build the blind page",
-                (("the server builds the blind page of the gate from the records",),),
-                "call",
-            ),
         ),
-        "prepares the gate with the proposer, commits the seal on {branch}, pushes to "
-        "{upstream} and builds the blind page. It stops where the rating is yours.",
-        goes_on=(
-            (
-                ("seal",),
-                (
-                    "commits the seal on {branch}, pushes to {upstream} and builds the page "
-                    "of {stage}. It stops where the rating is yours."
-                ),
-            ),
-            (
-                ("push",),
-                (
-                    "pushes the seal to {upstream} and builds the page of {stage}. It stops "
-                    "where the rating is yours."
-                ),
-            ),
-            (
-                ("page",),
-                "builds the page of {stage}. It stops where the rating is yours.",
-            ),
-        ),
+        "lets the proposer write a proposal for every survivor, makes the sealed draw and "
+        "the planted proposals, seals the gate and builds its page. It stops where the "
+        "rating is yours. Submitting the page takes the rating in, commits it with the "
+        "sealed files on {branch} and pushes to {upstream}.",
     ),
     Part(
         "Coding",
@@ -606,15 +579,6 @@ _STEP_OF_STATE = {
 }
 
 
-GATE_STEPS = {
-    "commit-seal": "seal",
-    "push-seal": "push",
-    "page": "page",
-    "intake": "page",
-}
-"""The step of the part Gate that each next step of a gate directory is."""
-
-
 def coding_step(stage: str, next_step: str) -> str:
     """The key of the step of the part Coding that a coding directory is in: the stage of
     `babregen.review.coding.status` and its next step.
@@ -660,8 +624,7 @@ def step_of(state: str, missing: tuple[str, ...] = ()) -> str:
 def sentence(index: int, key: str = "", **fields: object) -> str:
     """What the press of the part `index` does, as one sentence that begins with the name
     of the part. `fields` fill the counts and the names that the sentence holds: ``controls``,
-    ``units``, ``runs``, ``files``, ``branch``, ``upstream``, ``stage`` (the stage of a gate
-    that is built next), ``tests`` (the command of the test suite, for the part Prepare) and,
+    ``units``, ``runs``, ``files``, ``branch``, ``upstream``, ``tests`` (the command of the test suite, for the part Prepare) and,
     for the part Change, ``change``, ``position``, ``total``, ``seed`` and ``study``.
 
     With `key`, the step that is open or the state ``aborted``, a part that has begun says

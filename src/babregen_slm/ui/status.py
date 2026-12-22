@@ -47,7 +47,6 @@ __all__ = [
     "CODING_NEXT",
     "COLUMNS",
     "GATE_NEXT",
-    "PREPARE_STEPS",
     "STOP_CLASSES",
     "Cell",
     "ReviewDir",
@@ -64,29 +63,13 @@ COLUMNS = ("record", "check", "deletion", "mutation", "gate", "run", "coding")
 """The columns of the table of the modules, in the order of the steps."""
 
 GATE_NEXT = {
-    "write-first": "the first proposal is missing: prepare the gate",
-    "assign": "the assignment is not drawn: prepare the gate",
-    "write-second": "the second proposal is missing: prepare the gate",
-    "seal": "the seal is not made: prepare the gate",
-    "commit-seal": "commit seal.toml",
-    "push-seal": "push the commit of seal.toml",
-    "page": "build the next page",
+    "prepare": "prepare the gate",
     "intake": "rate the page and submit the answers",
-    "commit-rating": "commit the rating",
-    "commit-last": "commit the last rating, verdicts.toml and sealed/",
+    "commit": "commit the rating, verdicts.toml and sealed/",
     "check": "run gate check",
     "none": "nothing: the gate is complete",
 }
 """What each next step of a gate directory means, in plain words."""
-
-PREPARE_STEPS = ("write-first", "assign", "write-second", "seal")
-"""The next steps of a gate that the step "Prepare the gate" takes: the two proposals, the
-assignment and the seal. A step whose file exists is not repeated, so a preparation that
-stopped goes on at the step that failed."""
-
-_GIT_STEPS = ("commit-", "push-")
-"""How the next steps start that are a commit or a push by a button of the page of the
-directory: their reason names what is to do and refuses nothing."""
 
 CODING_NEXT = {
     "page": "build the next page",
@@ -188,17 +171,13 @@ class ReviewDir:
 
     @property
     def label(self) -> str:
-        """What `blocked` is: ``to do`` if the next step is the commit or the push that the
-        reason asks for, or the preparation of a gate, ``finished`` for a coding without a
-        proposal, which is complete after its first stage, else ``blocked``."""
+        """What `blocked` is: ``to do`` if the next step is the commit that the reason asks
+        for, or the preparation of a gate, ``finished`` for a coding without a proposal,
+        which is complete after its first stage, else ``blocked``."""
         step = self.raw.next_step if self.raw is not None else ""
         if self.kind == "coding" and step == "propose":
             return "finished"
-        return (
-            "to do"
-            if step.startswith(_GIT_STEPS) or step in PREPARE_STEPS
-            else "blocked"
-        )
+        return "to do" if step.startswith("commit") or step == "prepare" else "blocked"
 
 
 def study_rows(found: Results, study: str) -> list[list[str]]:
@@ -563,8 +542,6 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
             facts = []
             if s.survivors is not None:
                 facts.append(html.counted(s.survivors, "survivor"))
-            if s.drawn is not None:
-                facts.append(f"{s.drawn} drawn")
             if s.runs is not None:
                 facts.append(html.counted(s.runs, "run"))
             if s.proposals is not None:
@@ -757,9 +734,9 @@ def _row(spec: RegenSpec, module: str, found: Results, reviews: tuple[ReviewDir,
         return row(f"run the mutation analysis of {stem} again", stale_report, "mutate")
     if survivors and (not mine or other_gate):
         return row(
-            f"start the gate for the {survivors} survivors of {stem}",
+            f"prepare the gate for the {survivors} survivors of {stem}",
             other_gate,
-            "gate-start",
+            "gate-prepare",
         )
     if mine and mine[-1].stage != "complete":
         last = mine[-1]

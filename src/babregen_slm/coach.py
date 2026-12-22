@@ -106,7 +106,7 @@ class Situation:
         who (str): Who does it, in the words of the page.
         text (str): Why, and what is expected.
         command (str): The command line of the action; ``""`` if it has none.
-        blinded (bool): Whether a gate of the project is not yet rated to its end, or a
+        blinded (bool): Whether the rating of a gate of the project is not yet taken in, or a
             coding is not yet answered to its end (its final answers are not taken in).
         busy (bool): Whether a step runs, which may hold the model server.
         blinded_by (tuple[str, ...]): What is blinded, ``gate`` and ``coding``; read only
@@ -140,7 +140,7 @@ class Situation:
         if self.lead == "Stop":
             return "The records of the project do not load, so it is not known whether a gate or a coding is blinded."
         if self.blinded:
-            return f"{self.what.capitalize()} is blinded until its last rating or its final answers are taken in."
+            return f"{self.what.capitalize()} is blinded until its rating or its final answers are taken in."
         if self.busy:
             return "A step runs. The model server serves one request at a time."
         return ""
@@ -311,7 +311,7 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
     TroubleRule(
         "MACHINE_NOT_COMMITTED",
         re.compile(r"machine part is not committed|not all reproduced", re.IGNORECASE),
-        "`gate start` and `coding start` require all runs to be rescored (`babregen rescore`) and the machine archive committed first.",
+        "`gate prepare` and `coding start` require all runs to be rescored (`babregen rescore`) and the machine archive committed first.",
         "Run `babregen rescore` for every run, then `babregen check --strict`, and commit the study directory, as the page Study of the interface or the tutorial names it.",
     ),
     TroubleRule(
@@ -323,11 +323,11 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
     TroubleRule(
         "INTAKE_GLOB_OR_ORDER",
         re.compile(
-            r"unrecognized arguments|out of order|stage is taken in once|cannot find.*toml",
+            r"unrecognized arguments|out of order|is taken in once|cannot find.*toml",
             re.IGNORECASE,
         ),
-        "The answers were not taken in: the review page was submitted at a stage other than the one that waits (a stage is taken in once and in order), or, in the fallback without the interface (download and take in a file), several old `*.toml` files in `~/Downloads` matched or the file belongs to another stage.",
-        "Run `babregen gate check <gate_dir>` (or `coding check`) to confirm the current stage, then open the review page of that stage from the interface and press Submit the answers. Only in the fallback without the interface, take in the single newest downloaded `.toml` that matches the hash of the stage.",
+        "The answers were not taken in: the page of a gate was submitted a second time (a gate is taken in once), the page of a coding was submitted at a stage other than the one that waits, or, in the fallback without the interface (download and take in a file), several old `*.toml` files in `~/Downloads` matched or the file belongs to another page.",
+        "Run `babregen gate check <gate_dir>` (or `coding check`) to see how far the directory has come, then open the review page that waits from the interface and press Submit the answers. Only in the fallback without the interface, take in the single newest downloaded `.toml` that matches the hash of the page.",
     ),
     TroubleRule(
         "LMS_SERVER_DOWN",

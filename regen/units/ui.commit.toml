@@ -8,16 +8,13 @@ a fixed message that the page showed, under the git identity of that person, ver
 afterwards. A push sends the branch to its own upstream, never forced."""
 pace = "slow"
 public = [
-    "CHAINS",
-    "BranchPlan",
+    "CHAIN",
     "FirstPush",
     "COMMIT_TIMEOUT",
     "PUSH_TIMEOUT",
     "Plan",
     "PushPlan",
     "Repository",
-    "branch_block",
-    "branch_job",
     "chain_conflict",
     "commit_block",
     "commit_job",
@@ -25,7 +22,6 @@ public = [
     "git_text",
     "message_for",
     "plan_commit",
-    "plan_branch",
     "plan_files",
     "plan_first_push",
     "plan_push",
@@ -33,7 +29,6 @@ public = [
     "push_block",
     "push_job",
     "repository",
-    "run_branch",
     "run_commit",
     "run_files",
     "run_git",
@@ -169,7 +164,7 @@ committed only when nothing ignores it any more, is never listed on a page, and 
 message."""
 reason = """
 The evidence chain of a gate and of a coding is committed from the page of its directory, with the files
-that the step names, among them the removal of .gitignore and the sealed files of the last stage. What
+that the step names, among them the removal of .gitignore and the sealed files of a gate. What
 the ADR left unverified is pinned here."""
 evaluations = [
     "test_a_staged_deletion_is_committed_as_a_removal_and_verified",
@@ -212,28 +207,20 @@ ref = "tests/test_regen_eval_ui_review.py"
 kind = "test"
 note = ""
 
-[[intent]]
-id = "UICMT-7"
-scope = "plan_branch, run_branch"
-invariant = """
-Whoever cannot push to the upstream of the branch can go on from a new branch without an upstream.
-It is made at the head that the page showed, under the name that the page showed, and it tracks
-nothing. Nothing is pushed, and the branch that was current, its upstream and every commit stay as
-they are. A name that is taken is not reused. A branch without an upstream is offered no such
-branch."""
-reason = """
-The gate asks for a push of the seal only if the branch has an upstream. In a clone of somebody
-else's repository that push is refused for good, and the person would have no way on."""
-evaluations = [
-    "test_a_branch_without_an_upstream_is_made_at_the_head_and_nothing_is_pushed",
-    "test_a_new_branch_needs_the_head_and_the_name_that_the_page_showed",
-]
-decisions = ["interface-from-babregen"]
-
 [[consumers]]
 ref = "tests/test_regen_eval_ui_longsteps.py"
 kind = "test"
 note = "the message of the commit of the report"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/steps.py"
+kind = "code"
+note = "the preparation of a gate is given the name of the person of the repository"
+
+[[consumers]]
+ref = "tests/test_ui_gate_prepare.py"
+kind = "test"
+note = "the name of the person that the preparation of a gate passes on"
 
 [[intent]]
 id = "UICMT-8"

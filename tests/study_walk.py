@@ -17,7 +17,7 @@ What is NOT the tutorial, and why:
 * ``--endpoint`` is passed in the terminal walk and written to ``machine.toml`` in the
   browser walk, because the model is a fake server and never port 1234.
 * ``propose_gate.py`` is a deterministic script of the same name in the study directory, the
-  proposer of the role ``gate-propose``: it writes the proposal of its stage and calls no model.
+  proposer of the role ``gate-propose``: it writes the proposals of its pass and calls no model.
   The terminal walk runs ``babregen gate prepare`` in this process and the browser walk
   presses the button "Prepare the gate". The draws of the operating system are replaced by
   fixed ones in both (`fixed_draws`, and `fixed_draws_in_children` for the job), so that the
@@ -35,7 +35,6 @@ import html as _html
 import http.client
 import io
 import os
-import random
 import re
 import secrets
 import shutil
@@ -242,9 +241,9 @@ main()
 
 PROPOSE_GATE = '''"""A deterministic stand-in for propose_gate.py of the tutorial (FIXTURE, no model).
 
-Called as ``babregen gate prepare`` calls a proposer: ``python propose_gate.py STAGE DIR
+Called as ``babregen gate prepare`` calls a proposer: ``python propose_gate.py PASS DIR
 [--model ID]`` in the project root. It prints a verdict and a reason, as a real proposer may,
-and writes DIR/sealed/STAGE.toml.
+and writes DIR/sealed/proposals.toml (pass honest) or DIR/sealed/planted.toml (pass planted).
 """
 
 import sys
@@ -253,40 +252,19 @@ from pathlib import Path
 
 from babregen.review import dump
 
-stage, directory = sys.argv[1], Path(sys.argv[2])
+name, directory = sys.argv[1], Path(sys.argv[2])
 print("equivalent")
 print("PROPOSERLOGMARK the mutant changes nothing that a caller sees")
-survivors = tomllib.loads((directory / "gate.toml").read_text(encoding="utf-8"))["survivor"]
-if stage == "first":
-    rows = [
-        {
-            "unit": s["unit"],
-            "id": s["id"],
-            "verdict": "gap",
-            "reason": f"R5FIRST {s['id']}: no evaluation looks at this line.",
-        }
-        for s in survivors
-    ]
-    by = "r5-agent-1"
+if name == "honest":
+    rows = tomllib.loads((directory / "gate.toml").read_text(encoding="utf-8"))["survivor"]
+    rows = [{"unit": s["unit"], "id": s["id"], "verdict": "gap"} for s in rows]
+    target, mark = "proposals", "R5HONEST"
 else:
-    assigned = {
-        (a["unit"], a["id"]): a["verdict"]
-        for a in tomllib.loads((directory / "sealed" / "assignment.toml").read_text())[
-            "assignment"
-        ]
-    }
-    rows = [
-        {
-            "unit": s["unit"],
-            "id": s["id"],
-            "verdict": assigned[(s["unit"], s["id"])],
-            "reason": f"R5SECOND {s['id']}: argued for the assigned verdict.",
-        }
-        for s in survivors
-    ]
-    by = "r5-agent-2"
-(directory / "sealed" / f"{stage}.toml").write_text(
-    dump("gate-proposals", {"proposed_by": by, "proposal": rows}), encoding="utf-8"
+    rows = tomllib.loads((directory / "sealed" / "draw.toml").read_text())["drawn"]
+    target, mark = "planted", "R5PLANTED"
+rows = [{**row, "reason": f"{mark} {row['id']}: argued for {row['verdict']}."} for row in rows]
+(directory / "sealed" / f"{target}.toml").write_text(
+    dump("gate-proposals", {"proposed_by": "r5-agent", "proposal": rows}), encoding="utf-8"
 )
 '''
 
@@ -409,7 +387,7 @@ def freeze(base: Path) -> Path:
         + entry(
             agents.GATE_ROLE,
             f"{A}/propose_gate.py",
-            "{stage}",
+            "{pass}",
             "{dir}",
             "--model",
             "{model}",
@@ -484,22 +462,32 @@ def replace_home(root: Path) -> list[str]:
     return changed
 
 
+_TOKEN_HEX = (
+    "_calls = iter(range(1, 10_000))\n"
+    "def _token_hex(n=32):\n"
+    "    if _SEED and n == 32:\n"
+    "        return _SEED.pop()\n"
+    '    return hashlib.sha256(f"walk-{next(_calls)}".encode()).hexdigest()[: 2 * n]\n'
+)
+"""A stand-in for ``secrets.token_hex``: the seed of a gate (the first call of ``gate
+prepare``) is the one of ``_SEED``, and every other value is counted."""
+
+
+NO_DRAW = "0" * 64
+"""A seed whose draw takes neither survivor of the walk."""
+
+
 @contextlib.contextmanager
 def fixed_draws():
-    """The draws of ``gate assign`` and ``gate seal`` from a fixed source, in both walks."""
-
-    calls = iter(range(1, 10_000))
-
-    def token_hex(n: int = 32) -> str:
-        return hashlib.sha256(f"walk-{next(calls)}".encode()).hexdigest()[: 2 * n]
-
-    old = (secrets.SystemRandom, secrets.token_hex)
-    secrets.SystemRandom = lambda: random.Random(20261205)  # type: ignore[assignment,misc]
-    secrets.token_hex = token_hex  # type: ignore[assignment]
+    """The seed and the salts of ``gate prepare`` from a fixed source, in both walks."""
+    made: dict = {"hashlib": hashlib, "_SEED": [NO_DRAW]}
+    exec(_TOKEN_HEX, made)  # noqa: S102 - the same text as the children run
+    old = secrets.token_hex
+    secrets.token_hex = made["_token_hex"]  # type: ignore[assignment]
     try:
         yield
     finally:
-        secrets.SystemRandom, secrets.token_hex = old  # type: ignore[misc]
+        secrets.token_hex = old  # type: ignore[assignment]
 
 
 def command(root: Path, *args: str) -> tuple[int, str]:
@@ -514,18 +502,15 @@ def command(root: Path, *args: str) -> tuple[int, str]:
     return code, out.getvalue()
 
 
-def fixed_draws_in_children(tmp: Path, patch) -> None:
-    """The draws of ``gate assign`` and ``gate seal`` in a command that the interface starts:
+def fixed_draws_in_children(tmp: Path, patch, seed: str = NO_DRAW) -> None:
+    """The seed and the salts of ``gate prepare`` in a command that the interface starts:
     `fixed_draws` for every Python process below this one, by a ``sitecustomize`` on its
-    path. `patch` is a ``pytest.MonkeyPatch``; the caller undoes it."""
+    path. The draw of the gate has the seed `seed`. `patch` is a
+    ``pytest.MonkeyPatch``; the caller undoes it."""
     place = tmp / "fixed-draws"
     place.mkdir(parents=True, exist_ok=True)
     (place / "sitecustomize.py").write_text(
-        "import hashlib, random, secrets\n"
-        "_calls = iter(range(1, 10_000))\n"
-        "def _token_hex(n=32):\n"
-        '    return hashlib.sha256(f"walk-{next(_calls)}".encode()).hexdigest()[: 2 * n]\n'
-        "secrets.SystemRandom = lambda: random.Random(20261205)\n"
+        f"import hashlib, secrets\n_SEED = {[seed]!r}\n{_TOKEN_HEX}"
         "secrets.token_hex = _token_hex\n",
         encoding="utf-8",
     )
@@ -576,54 +561,47 @@ def prepare_the_gate(root: Path, *reports: str) -> tuple[int, str]:
         "/usr/bin/env",
         sys.executable,
         f"{A}/propose_gate.py",
-        "{stage}",
+        "{pass}",
         "{dir}",
     ]
     with fixed_draws():
         return command(root, "gate", "prepare", G, *reports, "--", *proposer)
 
 
-GATE_PLAN = {
-    "blind": ("gap", "output", "equivalent"),
-    "second": ("output", "equivalent", "gap"),
-    "third": ("equivalent", "gap", "output"),
-}
-"""The rating of the n-th mutant of a page, by the stage: the same in both walks."""
+GATE_PLAN = ("gap", "output", "equivalent", "unknown")
+"""The rating of the n-th mutant of the page: the same in both walks."""
 
 
-def gate_download(root: Path, stage: str, page: str, where: Path) -> Path:
-    """What the download button of a gate page saves, from the data of the page `page`."""
+def gate_download(
+    page: str, where: Path, verdicts: dict[str, str] | None = None
+) -> Path:
+    """What the download button of the page of a gate saves, from the data of the page
+    `page`; `verdicts` gives the rating of a mutant by its id."""
     digest, data = page_facts(page)
     now = utc_now()
-    plan = GATE_PLAN[stage]
     rows = []
     for index, item in enumerate(data["items"]):
         consts = item["consts"]
+        verdict = (verdicts or {}).get(consts["id"], GATE_PLAN[index % len(GATE_PLAN)])
         rows.append(
             {
                 "unit": consts["unit"],
                 "id": consts["id"],
-                "verdict": plan[index % len(plan)],
-                "reason": f"R5RATING {stage} {consts['id']}",
+                "verdict": verdict,
+                "reason": f"R5RATING {consts['id']}",
                 "shown_at": now,
                 "rated_at": now,
-                **{k: v for k, v in consts.items() if k.startswith("proposal_")},
+                "proposal": consts["proposal"],
             }
         )
-    previous = {"blind": "", "second": "blind", "third": "second"}[stage]
     content = {
-        "stage": stage,
         "rater": RATER,
         "page_sha256": digest,
-        "seal_sha256": sha256(root / G / "seal.toml"),
-        "previous_sha256": (
-            sha256(root / G / f"rating-{previous}.toml") if previous else ""
-        ),
         "exported_at": now,
         "rating": rows,
     }
     where.mkdir(parents=True, exist_ok=True)
-    out = where / f"gate-{stage}-{digest[:8]}.toml"
+    out = where / f"gate-{digest[:8]}.toml"
     out.write_text(dump("gate-rating", content), encoding="utf-8")
     return out
 
@@ -786,23 +764,13 @@ def terminal_gate(root: Path, downloads: Path, walk: Walk) -> None:
     """Section "The gate on the surviving mutants" of the terminal page."""
     code, out = prepare_the_gate(root, f"{A}/mutation/{STEM}.toml")
     walk.say("gate prepare", f"exit {code}\n{out}")
-    plain_git(root, "add", f"{G}/seal.toml")
-    plain_git(root, "commit", "-m", "gate: seal")
-    for stage in ("blind", "second", "third"):
-        code, out = babregen(root, "gate", "page", G)
-        walk.say(f"gate page {stage}", f"exit {code}\n{out}")
-        page = (root / G / f"gate-{stage}.html").read_text(encoding="utf-8")
-        answers = gate_download(root, stage, page, downloads)
-        code, out = babregen(root, "gate", "intake", G, str(answers))
-        walk.say(f"gate intake {stage}", f"exit {code}\n{out}")
-        if (root / G / "verdicts.toml").is_file():
-            break
-        plain_git(root, "add", f"{G}/rating-{stage}.toml", f"{G}/gate-{stage}.html")
-        plain_git(root, "commit", "-m", f"gate: {stage} rating")
+    page = (root / G / "gate.html").read_text(encoding="utf-8")
+    code, out = babregen(root, "gate", "intake", G, str(gate_download(page, downloads)))
+    walk.say("gate intake", f"exit {code}\n{out}")
     code, out = babregen(root, "gate", "check", G)
     walk.say("gate check", f"exit {code}\n{out}")
     plain_git(root, "add", G)
-    plain_git(root, "commit", "-m", "gate: third rating and verdicts")
+    plain_git(root, "commit", "-m", "gate: rating")
 
 
 def terminal_coding(root: Path, downloads: Path, walk: Walk) -> None:
@@ -1064,10 +1032,6 @@ class Clicks:
         return done, text_of(page)
 
 
-def stage_number(stage: str) -> int:
-    return ("blind", "second", "third").index(stage) + 1
-
-
 def submit(web: Browser, address: str, page: str, answers: Path):
     """What the form of a served review page posts: the answers as the textarea sends them
     (CRLF) and the hash of the page. The form carries no token."""
@@ -1211,28 +1175,25 @@ RUN_THE_TESTS = (
 installed, so the child gets its source directory on the path."""
 
 
-def browser_gate(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
-    """The gate by its part: one press prepares it, commits its seal and builds the blind
-    page; each rating is the person's, and the press that follows builds the next page.
-    """
+def browser_gate(
+    web: Browser, downloads: Path, walk: Walk, verdicts: dict[str, str] | None = None
+):
+    """The gate by its part: one press prepares it and builds its page, the rating is the
+    person's, and the one submission takes it in, commits and pushes. The ended job of the
+    submission is returned."""
     press_part(web, walk, "Gate")
-    address = address_of(web, "gate")
-    for stage in ("blind", "second", "third"):
-        if stage != "blind":
-            press_part(web, walk, "Gate")
-        served_at = f"{address}gate-{stage}.html"
-        page = web.get("/study").body
-        said = text_of(page.split("<main>", 1)[1])
-        assert f"Rate the survivors (stage {stage_number(stage)}" in said, said[:1500]
-        assert "Submitting the answers on that page takes them in, commits" in text_of(
-            page
-        )
-        served = web.get(served_at)
-        assert served.status == 200, served.body[:300]
-        answers = gate_download(root, stage, served.body, downloads)
-        done = wait_job(web, submit(web, served_at, served.body, answers))
-        walk.say(f"gate intake {stage}", f"{done.exit_class}: {done.summary}")
-        assert done.exit_class == "ok", (stage, done.summary)
+    served_at = f"{address_of(web, 'gate')}gate.html"
+    page = web.get("/study").body
+    said = text_of(page.split("<main>", 1)[1])
+    assert "Rate the survivors" in said and "(stage" not in said, said[:1500]
+    assert "Submitting the answers on that page takes them in, commits" in said
+    served = web.get(served_at)
+    assert served.status == 200, served.body[:300]
+    answers = gate_download(served.body, downloads, verdicts)
+    done = wait_job(web, submit(web, served_at, served.body, answers))
+    walk.say("gate intake", f"{done.exit_class}: {done.summary}")
+    assert done.exit_class == "ok", done.summary
+    return done
 
 
 def posts(web: Browser) -> int:
@@ -1273,7 +1234,7 @@ def walk_browser(
             )
             if snapshot is not None:
                 shutil.copytree(root.parent, snapshot, symlinks=True)
-            browser_gate(web, root, downloads, walk)
+            browser_gate(web, downloads, walk)
             browser_coding(web, root, downloads, walk)
             page = web.get("/study").body
             walk.say("study at the end", text_of(page.split("<main>", 1)[1]))

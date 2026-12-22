@@ -20,7 +20,7 @@ from babregen import load_spec, studyplan
 from babregen.cli import build_parser, main
 from coding_project import RUN_NAME
 from conftest import GOOD_CALC, git
-from ui_longhelp import MODULE, UNIT, context, fixture_report, run_toml, values
+from ui_longhelp import MODULE, UNIT, context, run_toml, values
 from ui_review_helpers import sub_coding
 
 from babregen_slm.ui import steps
@@ -252,7 +252,7 @@ def test_no_repetition_is_planned_for_a_seed_without_a_completed_run(sub):
         step.plan(study(sub), values(step, unit=UNIT, seed="4", again=True))
 
 
-# -- the two starts write what their commands write -----------------------------------------
+# -- the start of a coding writes what its command writes -----------------------------------------
 
 
 def _files(root) -> dict:
@@ -262,21 +262,6 @@ def _files(root) -> dict:
             path = Path(here) / name
             found[path.relative_to(root).as_posix()] = path.read_bytes()
     return found
-
-
-def test_gate_start_writes_what_the_command_writes(sub, tmp_path, monkeypatch):
-    report = f"{STUDY}/mutation/core.calc.toml"
-    fixture_report(sub, report, survivors=2)
-    git(sub, "add", "-A")
-    git(sub, "commit", "-q", "-m", "reports")
-    shutil.copytree(sub.parent, tmp_path / "copy", symlinks=True)
-    twin = tmp_path / "copy" / "demo"
-    steps.STEPS["gate-start"].run(
-        context(sub, study=STUDY), {"reports": [report]}, "run"
-    )
-    monkeypatch.chdir(twin)
-    assert main(["gate", "start", f"{STUDY}/gate", report]) == 0
-    assert _files(sub / STUDY / "gate") == _files(twin / STUDY / "gate")
 
 
 def test_coding_start_writes_what_the_command_writes(tmp_path, monkeypatch):

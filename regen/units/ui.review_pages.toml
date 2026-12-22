@@ -4,8 +4,8 @@
 summary = """
 The pages of the two human steps in the interface: the page of a gate or coding directory, which
 says who acts next and offers only the buttons of the stage; the review page itself, served
-only if it equals what the engine rebuilds; the intake of the answers from a file chooser; the
-commits of the evidence chain; the agent button of the coding with its approval; the one upload
+only if it is the page that the files give; the submission of the answers, which takes them
+in, commits and pushes, and for a gate shows the opened draw; the intake from a file chooser; the agent button of the coding with its approval; the one upload
 parser; the commands of the agents. Everything shown comes from the two status functions and
 the vocabularies, and nothing below sealed/ or proposals/ is ever shown."""
 pace = "medium"
@@ -51,21 +51,24 @@ scope = "directory_page, WHO"
 invariant = """
 The page of a gate or coding directory is built on the two status functions and the vocabularies only. It
 shows the stage, the facts that the status allows, who acts next (person, agent or git) in plain
-words, the reason of the command that refuses a step, and the buttons that the stage allows. A gate has no
-button for its two proposals, for assign or for seal: the page of a gate that is not sealed says that the page
-Study prepares it, names no brief, prompt or command line for a terminal, and has no form for the step. The page
-of the gate says that whoever drew and sealed the proposals does not rate. A directory is named by an address
-from the list, never by a path. The setup page links these pages."""
+words, the reason of the command that refuses a step, and the buttons that the stage allows. A gate is
+prepared by the step of the page Study and by no step of its own: its page has no button for the
+preparation and no agent. Before the rating is taken in the page says nothing about the draw and names
+no file below sealed/. The result of the intake names how many proposals were planted and, for each
+planted one, the mutant, the planted verdict, the honest verdict, the rating and whether the rating
+followed; it says that a followed rating stands and that the report names the mutant. A gate
+directory of an earlier babregen is shown with the sentence of babregen and offers the check only. A
+directory is named by an address from the list, never by a path. The setup page links these pages."""
 reason = """
-The step "Prepare the gate" takes the steps before the seal in one press and prints counts only, so the owner
-decided that the rater may press it. The page of the directory shows no content of sealed/ and points to the
-button instead of a block for a terminal, which a person did not find."""
+The step "Prepare the gate" takes the gate to its page in one press and prints counts only, so the
+rater may press it. The draw is the control of the gate: a page that told it before the rating would
+let the rater tell a planted proposal from an honest one."""
 evaluations = [
-    "test_the_page_of_an_unsealed_gate_points_to_the_button_of_the_page_study",
-    "test_a_gate_from_its_start_to_verdicts_toml",
+    "test_a_gate_from_its_page_to_verdicts_toml_by_a_file_that_is_taken_in",
+    "test_a_gate_directory_of_an_earlier_babregen_is_shown_as_unreadable",
     "test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path",
     "test_the_directory_pages_show_what_a_status_allows_and_nothing_more",
-    "test_a_gate_and_a_coding_are_started_from_lists_that_the_server_made",
+    "test_a_coding_is_started_from_a_list_that_the_server_made_and_a_gate_by_no_step",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -73,23 +76,25 @@ decisions = ["interface-from-babregen"]
 id = "UIREV-2"
 scope = "serve_page, page_policy"
 invariant = """
-A review page is served only if its bytes equal what the engine rebuilds for that stage, after the name of the
-person in the field of the name (the row "person", built into the page by page_work) was taken out. A file that somebody
-placed there, a page that differs by one byte, a page of a stage that is not reached, and a page of a directory
-of another version are not served. A served page is the file with one addition: a path in a code element
+A review page is served only if it is the page that the files give: the engine compares the page of a
+gate with its rebuild, and the page of a coding is compared with the rebuild after the name of the
+person in the field of the name was taken out. A file that somebody placed there, a page that differs
+by one byte, a page with another name, the page of a gate whose gate.toml changed since the seal, and
+a page of a directory of another version are not served. A served page is the file with one addition: a path in a code element
 that is a file of the project is a link that opens it in the editor, at the line that the page names after
 it, and one line under the title links the project directory. No path with a part named sealed, no path
 outside the project and no missing file is linked. From its data block on, the served page is byte for
 byte the file, so its style, its script and the hash that the answers carry are unchanged. It has a policy
 for this route alone that allows exactly its own inline style and script by their hashes, and the form of the page to post
-to the address that served it, and nothing else. Only the page of the stage that is open for answers is
-served."""
+to the address that served it, and nothing else. Only the page that is open for answers is served: the
+page of a gate from its seal to its rating, the page of a coding in the order of its stages."""
 reason = """
 The review pages and the control pages share one origin, so one injected script could forge answers and times.
-The order of the stages stays the only way to a proposal."""
+The page stays the only way to a proposal."""
 evaluations = [
-    "test_a_page_that_is_not_built_or_of_a_later_stage_is_not_reachable_by_its_address",
-    "test_a_page_that_differs_from_the_rebuild_by_one_byte_is_not_served",
+    "test_a_page_that_is_not_built_or_has_another_name_is_not_reachable_by_its_address",
+    "test_a_page_that_differs_from_the_page_of_the_files_by_one_byte_is_not_served",
+    "test_the_page_of_a_gate_is_open_from_its_seal_to_its_rating",
     "test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed",
     "test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_own_inline_code",
     "test_a_page_text_with_crlf_is_hashed_the_way_a_browser_hashes_it",
@@ -97,11 +102,11 @@ evaluations = [
     "test_a_coding_page_whose_records_changed_is_a_409_with_no_path_in_it",
     "test_a_directory_of_another_version_refuses_every_post_with_its_version_text",
     "test_the_served_page_is_the_file_with_a_policy_of_hashes",
-    "test_a_built_gate_page_carries_the_name_of_the_person_escaped",
+    "test_a_gate_page_with_the_name_of_the_person_is_served_as_the_file_is",
     "test_a_built_coding_page_carries_the_name_of_the_person_escaped",
     "test_the_page_with_a_name_is_served_and_its_submission_is_taken_in",
     "test_a_page_that_was_altered_elsewhere_is_still_refused",
-    "test_without_a_user_name_the_field_is_empty_and_everything_works",
+    "test_without_a_name_the_field_is_empty_and_everything_works",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -136,23 +141,20 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIREV-4"
-scope = "post_commit, post_push, post_branch, commit_files"
+scope = "post_commit, commit_files"
 invariant = """
-The commits of the evidence chain use the commit button with a fixed list of files and a fixed message per
-step: the seal with the files of the start, each rating with its page, the last rating with its page,
-verdicts.toml, the sealed files and the removal of .gitignore, the own answers with the manifest, the
-briefs and the first page, the final answers with the final page and the proposals. At most one file of
-an evidence chain is in a commit. Files below sealed/ are committed by their fixed names and are never
-listed. After the seal the push button, because the blind page records whether the seal is on the upstream,
-and beside it the button for a new branch without an upstream, for whoever cannot push there."""
+The commits use the commit button with a fixed list of files and a fixed message per step: the gate in
+one commit, with the rating, verdicts.toml, the seal, the page, the manifest, the brief, the sealed
+files and the removal of .gitignore; the own answers of a coding with the manifest, the briefs and
+the first page, the final answers with the final page and the proposals. The own and the final
+answers of a coding are never in one commit. Files below sealed/ are committed by their fixed names
+and are never listed. A step that is not the next one is refused."""
 reason = """
-The checks reject two files of a chain in one commit, and a sealed file must not appear on a page."""
+The check of a coding rejects its two answers in one commit, and a sealed file must not appear on a page."""
 evaluations = [
-    "test_a_gate_from_its_start_to_verdicts_toml",
+    "test_a_gate_from_its_page_to_verdicts_toml_by_a_file_that_is_taken_in",
     "test_a_coding_from_its_start_to_the_final_answers_with_an_approved_agent",
-    "test_a_commit_step_names_at_most_one_file_of_a_chain_and_never_lists_a_sealed_file",
-    "test_a_post_of_a_step_that_is_not_next_is_a_409_for_page_commit_push_and_agent_alike",
-    "test_the_stages_of_a_gate_follow_its_seal_and_the_pages_follow_them",
+    "test_a_post_of_a_step_that_is_not_next_is_a_409_for_page_commit_and_agent_alike",
     "test_a_path_outside_the_project_is_refused_before_git_is_asked",
 ]
 decisions = ["interface-from-babregen"]
@@ -215,11 +217,11 @@ id = "UIREV-7"
 scope = "the page that opens a review page, the script"
 invariant = """
 The page that opens a review page warns when the clock of the browser differs from the clock of the server by
-more than the limit of the step (2 seconds for the gate, 120 for the coding) and says why the port is fixed. The
+more than 120 seconds and says why the port is fixed. The
 scripts of the interface never read or write a stored answer of a review page, send nothing and make no
 request; every page carries one script file and no inline code."""
 reason = """
-The gate allows no difference between the clock of the browser and the commit time, and the answers live in the
+The intake compares the times of the answers with the times of this machine, and the answers live in the
 storage of the origin."""
 evaluations = [
     "test_the_page_that_opens_a_review_page_warns_about_the_clock_and_the_storage",
@@ -248,18 +250,20 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIREV-9"
-scope = "submit_page, submit_sentence, rate_label, the one action of a stage"
+scope = "submit_page, submit_sentence, rate_label, the one action of a page"
 invariant = """
 The form of a served review page posts to the address of the page. One job takes the answers in, commits
 exactly the files that the commit button of that step would commit with the same message, and pushes to the
-upstream of the branch. The page that leads to the review page says so before it is opened, with the real file
+upstream of the branch. For a gate that is the one commit of the gate: the result says that the gate is
+complete, and the study goes on with the next part. The page that leads to the review page says so before it is opened, with the real file
 names, the branch and the upstream, in the highlighted block that holds the one link to the page; without an
 upstream it says that nothing is pushed and that publishing the branch is an option. A refusal of the intake commits nothing and leads back
 to the page. A push that fails keeps the commit and offers Push again. Without an upstream no push is tried:
 the next control is the next action of the study, and the publication of the branch is an optional block
 below it. The request needs the session cookie and the own origin
-and no token, the page hash of the file, the page of the open stage and the intake as the next step. Only the
-page files of the stages are served, and nothing below sealed/ or proposals/."""
+and no token, the page hash of the file, the page that is open and the intake as the next step. Only the
+page files are served, and nothing below sealed/ or proposals/; after the submission the page of a gate
+is not served and takes no answers."""
 reason = """
 A person lost their way on the way of nineteen presses for one stage: the file went to a download folder, two
 buttons were highlighted after a commit, and the tab of the interface was replaced by the page. The owner
@@ -271,14 +275,13 @@ evaluations = [
     "test_the_upload_and_the_submission_write_the_rating_that_was_given",
     "test_a_submission_that_is_not_the_page_or_not_the_interface_changes_nothing",
     "test_the_other_forms_still_need_their_token",
-    "test_a_page_that_is_not_the_open_stage_takes_no_answers",
+    "test_a_page_of_another_kind_takes_no_answers",
     "test_answers_that_babregen_refuses_commit_nothing_and_lead_back_to_the_page",
     "test_a_push_that_fails_keeps_the_commit_and_offers_to_push_again",
     "test_without_an_upstream_the_commit_is_made_and_the_study_goes_on_without_a_push",
-    "test_the_route_serves_no_other_file_than_the_page_of_the_open_stage",
-    "test_a_page_of_a_stage_that_is_not_open_is_not_served",
+    "test_the_route_serves_no_other_file_than_the_page_of_the_gate",
+    "test_after_the_submission_the_page_is_not_served_and_takes_no_answers",
     "test_the_page_that_leads_to_the_review_page_says_what_the_submission_does",
     "test_without_an_upstream_the_sentence_says_that_publishing_is_an_option",
-    "test_the_rating_button_of_a_stage_is_one_press_that_builds_the_page",
 ]
 decisions = ["interface-from-babregen"]

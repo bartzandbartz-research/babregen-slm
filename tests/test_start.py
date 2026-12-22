@@ -100,7 +100,7 @@ def config_home(tmp_path, monkeypatch):
 
 
 def write_agent(root: Path) -> None:
-    argv = [sys.executable, "-c", "pass", "{stage}", "{dir}"]
+    argv = [sys.executable, "-c", "pass", "{pass}", "{dir}"]
     (root / "regen" / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "gate-propose"\nargv = ['
         + ", ".join(toml_string(a) for a in argv)
@@ -196,10 +196,12 @@ def test_a_missing_git_is_the_first_remedy_and_a_missing_uv_the_second(
 def test_a_babregen_that_is_too_old_is_the_third_remedy(
     git_repo, served, monkeypatch, capsys
 ):
-    monkeypatch.setitem(sys.modules, "babregen.studyfacts", None)
+    import babregen.review.vocab
+
+    monkeypatch.delattr(babregen.review.vocab, "PLANT_PROBABILITY")
     assert main(["--root", str(git_repo), "start"]) == 2
     io = capsys.readouterr()
-    assert "needs babregen >=0.31.0" in io.err and "ok uv" in io.out
+    assert "needs babregen >=1.0.0" in io.err and "ok uv" in io.out
     assert served == []
 
 
@@ -442,7 +444,7 @@ def test_the_result_of_a_freeze_that_copied_agents_says_how_to_approve_them(
 ):
     add_templates(git_repo, commit=False)
     folder = git_repo / "templates" / "study"
-    argv = [sys.executable, "-c", "pass", "{stage}", "{dir}"]
+    argv = [sys.executable, "-c", "pass", "{pass}", "{dir}"]
     (folder / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "gate-propose"\nargv = ['
         + ", ".join(toml_string(a) for a in argv)

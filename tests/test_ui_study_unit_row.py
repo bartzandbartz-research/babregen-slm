@@ -120,7 +120,7 @@ def test_a_gate_of_an_older_report_does_not_answer_for_new_survivors(sub):
     row = unit_row(sub, "", reviews=(old,))
     assert cells(row)["mutation"].text == "1 of 4"
     assert cells(row)["gate"].text == "of another report"
-    assert row.next == "start the gate for the 3 survivors of core.calc"
+    assert row.next == "prepare the gate for the 3 survivors of core.calc"
     assert "complete for 2 survivors" in row.blocked
 
 
@@ -177,8 +177,8 @@ def test_the_row_links_the_coding_of_the_study_and_not_the_practice(sub):
 
 
 def test_a_complete_gate_that_left_out_a_report_is_not_the_end_of_the_gate(sub):
-    """R3-28. The gate of the study was started for one of two reports with survivors (the
-    form of gate-start has one box for each report, none ticked). When that gate is
+    """R3-28. The gate of the study was made in a terminal for one of two reports with
+    survivors. When that gate is
     complete, the stage says "complete" and offers nothing; a second gate is refused in
     the study. The report lists the survivors of the other report as a deviation. The
     stage does not compare the survivors of the gate with those of the study."""

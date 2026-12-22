@@ -164,17 +164,17 @@ def test_a_symbolic_link_is_not_committed(clone):
 
 
 def test_two_files_of_an_evidence_chain_are_not_committed_together(clone):
-    assert commit.chain_conflict(["d/seal.toml", "d/rating-blind.toml"])
+    """The own and the final answers of a coding. A gate is one commit: its seal and its
+    rating are no chain."""
     assert commit.chain_conflict(["d/answers-own.toml", "d/answers-final.toml"])
     assert (
-        commit.chain_conflict(["d/seal.toml", "d/gate.toml", "d/BRIEF-first.md"])
-        is None
+        commit.chain_conflict(["d/seal.toml", "d/rating.toml", "d/gate.toml"]) is None
     )
-    assert commit.chain_conflict(["d/rating-blind.toml"]) is None
-    write(clone, "d/seal.toml")
-    write(clone, "d/rating-blind.toml")
+    assert commit.chain_conflict(["d/answers-own.toml"]) is None
+    write(clone, "d/answers-own.toml")
+    write(clone, "d/answers-final.toml")
     with pytest.raises(ConfigurationError, match="at most one"):
-        commit.plan_commit(clone, job("d/seal.toml", "d/rating-blind.toml"))
+        commit.plan_commit(clone, job("d/answers-own.toml", "d/answers-final.toml"))
 
 
 def hook(root: Path, name: str, body: str) -> None:
@@ -289,11 +289,9 @@ def test_the_messages_are_one_line_and_fixed(clone):
     assert commit.message_for(named) == (
         "chore(regen): set the protocol and the study directory of the interface"
     )
-    dated = job("regen/runs/gate/2026-01-01-calc/gate.toml", kind="gate-start")
-    assert commit.message_for(dated) == "gate(2026-01-01-calc): start"
-    # the gate and the coding of a study are named by the study directory
-    study = job("regen/runs/study/gate/gate.toml", kind="gate-start")
-    assert commit.message_for(study) == "gate(study): start"
+    dated = job("regen/runs/coding/2026-01-01-calc/coding.toml", kind="coding-start")
+    assert commit.message_for(dated) == "coding(2026-01-01-calc): start"
+    # the coding of a study is named by the study directory
     study = job("regen/runs/study/coding/coding.toml", kind="coding-start")
     assert commit.message_for(study) == "coding(study): start"
     again = job("regen/runs/study/rescore/a/run.toml", kind="rescore")
@@ -344,47 +342,6 @@ def test_a_branch_without_an_upstream_gets_the_reason_and_no_push(clone):
     plan = commit.plan_commit(clone, j)
     assert plan.upstream is None
     commit.run_commit(clone, j, plan.digest)
-
-
-def test_a_branch_without_an_upstream_is_made_at_the_head_and_nothing_is_pushed(clone):
-    write(clone, "regen/ui.toml")
-    git(clone, "add", ".")
-    git(clone, "commit", "-q", "-m", "a commit that the upstream lacks")
-    remote = git(clone, "ls-remote", "origin", "refs/heads/main")
-    plan = commit.plan_branch(clone)
-    assert (plan.branch, plan.upstream, plan.name) == (
-        "main",
-        "origin/main",
-        "main-unpushed",
-    )
-    done = commit.run_branch(clone, plan.head, plan.name)
-    assert "main-unpushed" in done.summary and "no upstream" in done.summary
-    assert git(clone, "symbolic-ref", "--short", "HEAD").strip() == "main-unpushed"
-    assert (
-        git(clone, "rev-parse", "HEAD") == plan.head == git(clone, "rev-parse", "main")
-    )
-    assert (
-        git(clone, "ls-remote", "origin", "refs/heads/main") == remote
-    )  # nothing sent
-    assert git(clone, "rev-parse", "--abbrev-ref", "main@{u}").strip() == "origin/main"
-    with pytest.raises(
-        ConfigurationError, match="no upstream, so no push is asked for"
-    ):
-        commit.plan_branch(clone)  # the new branch tracks nothing
-    git(clone, "switch", "-q", "main")
-    assert (
-        commit.plan_branch(clone).name == "main-unpushed-2"
-    )  # a taken name is not reused
-
-
-def test_a_new_branch_needs_the_head_and_the_name_that_the_page_showed(clone):
-    plan = commit.plan_branch(clone)
-    with pytest.raises(ConfigurationError, match="changed since the page was shown"):
-        commit.run_branch(clone, plan.head, "another-name")
-    git(clone, "commit", "-q", "--allow-empty", "-m", "two")
-    with pytest.raises(ConfigurationError, match="changed since the page was shown"):
-        commit.run_branch(clone, plan.head, plan.name)
-    assert git(clone, "symbolic-ref", "--short", "HEAD").strip() == "main"
 
 
 def test_an_upstream_that_is_ahead_refuses_the_push_and_nothing_is_forced(

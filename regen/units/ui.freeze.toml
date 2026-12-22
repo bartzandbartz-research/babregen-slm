@@ -189,7 +189,7 @@ invariant = """
 No file below a review directory is read or named: a changed file there is counted and shown as
 "a file below a review directory"."""
 reason = """
-The blind steps of a gate and a coding keep their contents and names from the page."""
+A gate and a coding keep the contents and the names of their sealed files and proposals from the page."""
 evaluations = [
     "test_a_changed_file_below_a_review_directory_is_not_named",
 ]

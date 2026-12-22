@@ -15,9 +15,8 @@ progress had no link in the row of its unit, and two next lines had their link o
 cell above. A helper that cannot reach the state a test needs raises `Precondition`.
 
 Everything here is a FIXTURE in a temporary project; the proposals and ratings are dummy
-data. The steps of a gate before its seal are what the button "Prepare the gate" of the page
-Study runs (``gate assign`` and ``gate seal`` here, through their functions); no page of the
-gate prints a command for them.
+data. A gate is prepared as the button "Prepare the gate" of the page Study does it, by
+``babregen gate prepare`` (here through its function); no page of the gate prints a command.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ from babregen.review import gate
 from conftest import UNIT_FILE, core_docs, edit, git
 from ui_client import running
 from ui_longhelp import MODULE, UNIT, finish, fixture_report, job_id, run_toml
-from ui_review_helpers import Browser, SubFlow, address_of, give, press, wait_job
+from ui_review_helpers import Browser, SubFlow, address_of
 
 from babregen_slm.ui import status, steps
 
@@ -117,21 +116,6 @@ def web(flow):
         yield who
 
 
-def start_gate(web: Browser, flow: SubFlow) -> str:
-    """The person starts the gate from a committed mutation report; the address of its page."""
-    done = wait_job(
-        web, web.post("/step/gate-start", {"reports": flow.mutation_report()})
-    )
-    need(done.exit_class == "ok", done.summary)
-    flow.dir = flow.root / done.files[0].rsplit("/", 1)[0]
-    return address_of(web, "gate")
-
-
-def take(flow: SubFlow, word: str) -> None:
-    """The step of the gate that the preparation takes, through its function."""
-    {"assign": gate.assign, "seal": gate.seal}[word](flow.spec, flow.dir)
-
-
 # -- the steps that the overview proposes for a unit
 
 
@@ -154,11 +138,11 @@ def test_a_record_with_an_error_is_sent_to_the_file_and_line_in_the_editor(flow)
     assert any(h.startswith("vscode://file/") and UNIT_FILE in h for h in links(line))
 
 
-def test_survivors_without_a_gate_are_sent_to_gate_start_by_a_link(flow, web):
+def test_survivors_without_a_gate_are_sent_to_gate_prepare_by_a_link(flow, web):
     fixture_report(flow.root, survivors=2)
     line = next_line(overview(web))
-    assert "start the gate for the 2 survivors of core.calc" in text_of(line)
-    assert f"/step/gate-start?unit={UNIT}" in links(line)
+    assert "prepare the gate for the 2 survivors of core.calc" in text_of(line)
+    assert f"/step/gate-prepare?unit={UNIT}" in links(line)
 
 
 def test_a_unit_without_survivors_is_sent_to_score_and_local_by_links(flow, web):
@@ -225,10 +209,11 @@ def test_a_coding_in_progress_is_linked_from_the_row_of_its_unit(flow, web):
 # -- the gate on the overview, step by step
 
 
-def test_the_setup_page_follows_the_gate_after_each_step_of_the_preparation(flow, web):
-    """What the interface shows changes with each step that the preparation takes, on a
-    plain reload, and every line links the page of the gate."""
-    address = start_gate(web, flow)
+def test_the_setup_page_follows_the_gate_from_its_start_to_its_commit(flow, web):
+    """What the interface shows changes with each step of the gate, on a plain reload, and
+    every line links the page of the gate."""
+    flow.started()
+    address = address_of(web, "gate")
     seen = []
 
     def look(step: str) -> None:
@@ -237,84 +222,33 @@ def test_the_setup_page_follows_the_gate_after_each_step_of_the_preparation(flow
         assert f"next: gate: {status.GATE_NEXT[step]}" in text_of(line), step
         assert address in links(line), step
 
-    look("write-first")
-    flow.write_first()
-    look("assign")
-    take(flow, "assign")
-    look("write-second")
-    flow.write_second()
-    look("seal")
-    take(flow, "seal")
-    look("commit-seal")
-    assert len(set(seen)) == 5
+    look("prepare")
+    flow.prepare()
+    look("intake")
+    gate.intake(flow.spec, flow.dir, flow.export())
+    look("commit")
+    assert len(set(seen)) == 3
 
 
-@pytest.mark.parametrize("step", status.PREPARE_STEPS)
-def test_a_row_of_an_unsealed_gate_says_to_prepare_it_and_links_its_page(
-    flow, web, step
-):
-    """In 0.3.1 the row said "waiting for the operator" and "open the gate", and not that
-    somebody has to act. It now says what is missing and that the gate is prepared, and it
-    names no terminal and no operator."""
-    address = start_gate(web, flow)
-    if step in ("assign", "write-second", "seal"):
-        flow.write_first()
-    if step in ("write-second", "seal"):
-        take(flow, "assign")
-    if step == "seal":
-        flow.write_second()
+def test_a_row_of_an_unsealed_gate_says_to_prepare_it_and_links_its_page(flow, web):
+    """The row says that the gate is prepared, and it names no terminal and no operator."""
+    flow.started()
     line = next_line(overview(web))
-    need(status.GATE_NEXT[step] in text_of(line), text_of(line))
     need("This step is taken on the page of the gate." in text_of(line), text_of(line))
-    need(address in links(line), "the row no longer links the page of the gate")
-    assert "prepare the gate" in text_of(line)
+    need(address_of(web, "gate") in links(line), "the row does not link the gate")
+    assert "next: gate: prepare the gate" in text_of(line)
     assert "terminal" not in text_of(line) and "operator" not in text_of(line)
 
 
 def test_no_page_reloads_itself_for_a_gate_that_is_not_sealed(flow, web):
-    """Nobody changes the state of the gate between two requests any more: the button of
-    the page Study takes the steps, and its job page reloads while it runs. The page of the
-    gate and the setup page stay still (the page Study: test_regen_eval_ui_study_pages).
+    """Nobody changes the state of the gate between two requests: the button of the page
+    Study prepares it, and its job page reloads while it runs. The page of the gate and the
+    setup page stay still (the page Study: test_regen_eval_ui_study_pages).
     """
-    address = start_gate(web, flow)
+    flow.started()
+    address = address_of(web, "gate")
     need('data-refresh="0"' in web.get(address).body, "the gate page reloads itself")
     need('<body data-refresh="0"' in overview(web), "the setup page reloads itself")
-
-
-def test_a_seal_that_cannot_be_pushed_does_not_end_the_gate(flow, web):
-    """A push is asked for only while the branch has an upstream. Who cannot push there is
-    offered a new branch without an upstream, and there the next step is the blind page.
-    """
-    flow.upstream()
-    address = start_gate(web, flow)
-    flow.write_first()
-    take(flow, "assign")
-    flow.write_second()
-    take(flow, "seal")
-    page = web.get(address).body
-    assert "A push is needed only if the branch has an upstream" in page
-    done = wait_job(web, press(web, address, "commit", page))
-    need(done.exit_class == "ok", done.summary)
-    page = web.get(address).body
-    assert "<h2>Next: push the commit of seal.toml" in page
-    assert "continue on a new branch without one" in page
-    assert "Continue without a push" in page and "main-unpushed" in page
-    before = git(flow.outer, "rev-parse", "HEAD")
-    done = wait_job(web, press(web, address, "branch", page))
-    assert done.exit_class == "ok", done.summary
-    assert git(flow.outer, "symbolic-ref", "--short", "HEAD").strip() == "main-unpushed"
-    assert git(flow.outer, "rev-parse", "HEAD") == before
-    assert git(flow.outer, "rev-parse", "main") == before  # the old branch is unchanged
-    assert web.get(f"/jobs/{done.id}").status == 200
-    page = web.get(address).body
-    assert "Continue without a push" not in page
-    assert "push the commit of seal.toml" not in page
-    assert "Rate the survivors (stage 1" in page
-    done = wait_job(web, press(web, address, "page", page))
-    assert done.exit_class == "ok", done.summary
-    assert "pushed = false" in (flow.dir / "gate-blind.html").read_text(
-        encoding="utf-8"
-    )
 
 
 # -- the interface against the tutorial
@@ -425,7 +359,7 @@ def test_an_archived_candidate_can_be_chosen_to_be_judged_again(flow):
     assert f'value="{archived}"' in form
 
 
-# -- one unit from the start page to a complete gate (slow: a real mutation analysis)
+# -- one unit from the start page to its gate (slow: a real mutation analysis)
 
 
 def start_long(browser: Browser, step: str, fields: dict) -> str:
@@ -445,88 +379,23 @@ def start_long(browser: Browser, step: str, fields: dict) -> str:
     return job_id(browser.post(f"/step/{step}", posted))
 
 
-def commit_from_job(browser: Browser, job: str) -> None:
-    """Press the commit button on the page of a job."""
-    page = browser.get(f"/jobs/{job}").body
-    action = re.search(r'action="(/commit/[^"]+)"', page)
-    digest = re.search(r'name="digest" value="([0-9a-f]{64})"', page)
-    assert action and digest, "the page of the job offers no commit"
-    done = finish(
-        browser, job_id(browser.post(action.group(1), {"digest": digest.group(1)}))
-    )
-    assert done.exit_class == "ok", done.summary
-
-
-def follow(line: str, start: str) -> str:
-    """The one link of a next line that starts with `start`: the person clicks it."""
-    found = [h for h in links(line) if h.startswith(start)]
-    assert len(found) == 1, (start, text_of(line))
-    return found[0]
-
-
 @pytest.mark.slow
-def test_one_unit_from_the_start_page_to_a_complete_gate(flow):
-    """Every step is found from what the interface shows: the next line of the overview, the
-    buttons of the pages. Nothing is known from outside but the dummy proposals and ratings.
-    """
-    flow.upstream()
+def test_one_unit_from_the_start_page_to_its_gate(tmp_path):
+    """Every step is found from what the interface shows: the next line of the overview
+    sends the unit to the mutation analysis and, with survivors, to the preparation of the
+    gate, which is a step of a study."""
+    flow = SubFlow(tmp_path)
     git(flow.root, "rm", "-q", "regen/ui.toml")
     git(flow.root, "commit", "-q", "-m", "no regen/ui.toml yet")
-    git(flow.root, "push", "-q")
     with site(flow.root) as web:
         # the project has no regen/ui.toml: the overview lists its modules all the same
         assert "samplepkg.core" in web.get("/").body
-        # the overview sends the unit to the mutation analysis
         line = next_line(overview(web))
-        step = follow(line, "/step/mutate")
+        (step,) = [h for h in links(line) if h.startswith("/step/mutate")]
         assert web.get(step).status == 200
         mutated = finish(web, start_long(web, "mutate", {"unit": UNIT}))
         assert mutated.exit_class in ("ok", "result"), mutated.summary
-        report = mutated.files[0]
-        commit_from_job(web, mutated.id)
-        # survivors: the overview sends the unit to gate start, whose form lists the report
         line = next_line(overview(web))
-        assert "start the gate for the" in text_of(line), text_of(line)
-        form = web.get(follow(line, "/step/gate-start")).body
-        assert f'value="{report}"' in form
-        started = wait_job(web, web.post("/step/gate-start", {"reports": report}))
-        assert started.exit_class == "ok", started.summary
-        flow.dir = flow.root / started.files[0].rsplit("/", 1)[0]
-        rel = flow.dir.relative_to(flow.root).as_posix()
-        # the overview sends the unit to the page of its gate
-        address = follow(next_line(overview(web)), "/review/gate-")
-        # the steps that the button "Prepare the gate" takes: here the test takes them
-        page = web.get(address).body
-        assert "prepare the gate" in page and "BRIEF-first.md" not in page
-        flow.write_first()
-        take(flow, "assign")
-        flow.write_second()
-        take(flow, "seal")
-        # the rater: commit and push the seal, then page, rating, intake and commit per stage
-        for action in ("commit", "push"):
-            done = wait_job(web, press(web, address, action))
-            assert done.exit_class == "ok", (action, done.summary)
-        stages = []
-        for stage in ("blind", "second", "third"):
-            page = web.get(address).body
-            if "Rate the survivors (stage" not in page:
-                break
-            stages.append(stage)
-            done = wait_job(web, press(web, address, "page", page))
-            assert done.exit_class == "ok", (stage, done.summary)
-            assert web.get(f"{address}gate-{stage}.html").status == 200
-            taken = wait_job(web, give(web, address, flow.export(stage)))
-            assert taken.exit_class == "ok", (stage, taken.summary)
-            done = wait_job(web, press(web, address, "commit"))
-            assert done.exit_class == "ok", (stage, done.summary)
-        assert len(stages) >= 2, stages
-        # complete: on the page of the gate, in its check and on the overview
-        assert "Nothing: the gate is complete." in web.get(address).body
-        checked = wait_job(web, web.post("/step/gate-check", {"dir": rel}))
-        assert checked.exit_class == "ok", checked.summary
-        assert not gate.check(flow.spec, flow.dir).problems
-        page = overview(web)
-        line = next_line(page)
-        assert "judge a candidate or regenerate core.calc" in text_of(line)
-        assert follow(line, "/step/score") and follow(line, "/step/run")
-        assert git(flow.root, "status", "--porcelain") == ""
+        assert "prepare the gate for the" in text_of(line), text_of(line)
+        (step,) = [h for h in links(line) if h.startswith("/step/gate-prepare")]
+        assert "the study directory" in web.get(step).body

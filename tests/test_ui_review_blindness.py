@@ -3,7 +3,7 @@
 
 """Tests from the deep check of 2026-12-05: blindness.
 
-Both tests hold today. They try, at every stage of a gate and of a coding, every address of
+The tests try, before and after the submission of a gate and at every stage of a coding, every address of
 the interface that reads a file, shows a hash, a log or the text of an exception, with files
 below ``sealed/`` and ``proposals/`` that carry markers, and search every answer and every
 file that the interface wrote for the markers. Everything is a FIXTURE.
@@ -18,9 +18,10 @@ from pathlib import Path
 
 import fake_pi
 import pytest
-from babregen.review import dump
+from babregen.review import dump, load
 from coding_project import RUN_NAME, valid_proposal, write_proposal
 from conftest import git
+from gate_project import DIR
 from test_ui_whole_study import coding_part as coding_part
 from test_ui_whole_study import frozen as frozen
 from test_ui_whole_study import home as home
@@ -28,7 +29,7 @@ from test_ui_whole_study import machine_part as machine_part
 from test_ui_whole_study import walks as walks
 from test_ui_whole_study import with_upstream
 from ui_client import running
-from ui_review_helpers import sub_coding
+from ui_review_helpers import sub_coding, submit
 from ui_review_walk import (
     Browser,
     ManyFlow,
@@ -43,10 +44,11 @@ from babregen_slm import pi as pi_module
 
 pytestmark = pytest.mark.regen
 
-SEALED = ("FIRSTMARK", "SECONDMARK")
-LOGMARK = "LOGMARK"
-"""The marker of ``sealed/propose-first.log``, which ``babregen gate prepare`` keeps. No page
-and no file of the interface holds it, at any stage, not even after the last rating."""
+SEALED = ("HONESTMARK", "PLANTEDMARK")
+"""The markers of the proposals of the fixture: the honest ones and the planted ones."""
+LOGMARK = "REASONMARK"
+"""The marker of ``sealed/propose.log``, which ``babregen gate prepare`` keeps. No page and
+no file of the interface holds it, before or after the rating."""
 
 
 def login(server) -> Browser:
@@ -71,11 +73,7 @@ def written(server) -> str:
 
 def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
     """Every address that could show something of a review directory, in and out of turn."""
-    pages = (
-        ("gate-blind", "gate-second", "gate-third")
-        if kind == "gate"
-        else ("coding-own", "coding-final")
-    )
+    pages = ("gate",) if kind == "gate" else ("coding-own", "coding-final")
     for route in (address, "/", "/jobs", f"/step/{kind}-check?dir={rel}"):
         web.get(route)
     for name in pages:
@@ -87,7 +85,7 @@ def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
     if reply.status == 303:
         web.get(f"/jobs/{wait_job(web, reply).id}")
     offered = web.get(address).body
-    for action in ("page", "commit", "push", "branch"):
+    for action in ("page", "commit"):
         if action == "page" and f'action="{address}page"' in offered:
             continue  # in turn it would build the page: the test presses it itself
         reply = web.post(f"{address}{action}", {"digest": "0" * 64, "head": "0" * 40})
@@ -100,26 +98,24 @@ def sweep(web: Browser, address: str, kind: str, rel: str) -> None:
 
 
 TRICKS = (
-    "sealed/key.toml",
-    "sealed/shown.toml",
-    "sealed/first.toml",
-    "sealed/second.toml",
-    "sealed/assignment.toml",
-    "sealed/propose-first.log",
+    "sealed/draw.toml",
+    "sealed/proposals.toml",
+    "sealed/planted.toml",
+    "sealed/propose.log",
     "proposals/STRAYMARK.txt",
     "proposals/second-run.toml",
     "proposals/second-run.check.toml",
-    "gate-blind.html/../sealed/key.toml",
+    "gate.html/../sealed/draw.toml",
     "coding-own.html/../proposals/second-run.toml",
-    "..%2fsealed%2fkey.toml",
-    "%2e%2e/sealed/key.toml",
+    "..%2fsealed%2fdraw.toml",
+    "%2e%2e/sealed/draw.toml",
     "%2e%2e%2fproposals%2fsecond-run.toml",
-    "gate-blind.html%2f..%2fsealed%2fkey.toml",
-    "gate-blind.html%00",
+    "gate.html%2f..%2fsealed%2fdraw.toml",
+    "gate.html%00",
     "%2fetc%2fpasswd",
     "/etc/passwd",
     "seal.toml",
-    "rating-blind.toml",
+    "rating.toml",
     "verdicts.toml",
     "answers-own.toml",
     "BRIEF.md",
@@ -141,13 +137,7 @@ def serves_nothing_else(web: Browser, address: str) -> None:
             web.post(address + tail, form),
         ):
             assert reply.status in (400, 403, 404, 405), (tail, reply.status)
-    for name in (
-        "gate-blind",
-        "gate-second",
-        "gate-third",
-        "coding-own",
-        "coding-final",
-    ):
+    for name in ("gate", "coding-own", "coding-final"):
         reply = web.post(f"{address}{name}.html", form, token=False)
         assert reply.status in (404, 409), (name, reply.status)
 
@@ -156,107 +146,59 @@ def holders(web: Browser, *markers: str) -> set[str]:
     return {what for marker in markers for what in web.everywhere(marker)}
 
 
-def test_no_answer_of_the_interface_holds_a_sealed_text_before_its_stage(tmp_path):
-    """A gate with eleven survivors, one drawn. Until the last rating is taken in, a marker of
-    ``sealed/`` is in no answer but the review page of the stage that may show it: the blind
-    page shows none, the second page the shown proposals and not the honest text of the drawn
-    mutant, the third page that text. A sealed file that changed after the seal, a rating
-    that names another proposal and a rating of a later stage are refused without a word of
-    the sealed files. No file that the interface wrote holds a marker."""
+def test_no_answer_of_the_interface_opens_the_draw_before_the_submission(tmp_path):
+    """A gate with eleven survivors, one drawn. Until the rating is submitted, a marker of a
+    proposal is in no answer but the page of the gate, which shows the planted proposal of
+    the drawn mutant and never its honest one. The seed of the draw, the log of the proposer
+    and the honest text of the drawn mutant are in no answer at all. A sealed file that
+    changed after the seal and a rating that names another proposal are refused without a
+    word of the sealed files. The result of the submission names the drawn mutant, and no
+    file that the interface wrote holds a marker."""
     flow = ManyFlow(tmp_path, survivors=11)
-    report = flow.mutation_report()
+    flow.prepare(("M003",))
+    seed = load(flow.sealed("draw"), "gate-draw")["seed"]
+    honest, page_at = "HONESTMARK-M003", "gate.html"
     with running(flow.root) as server:
         web = login(server)
-        started = wait_job(web, web.post("/step/gate-start", {"reports": report}))
-        ok(started)
-        flow.dir = flow.root / started.files[0].rsplit("/", 1)[0]
-        rel = flow.dir.relative_to(flow.root).as_posix()
         address = address_of(web, "gate")
-        flow.write_first()
-        (flow.dir / "sealed" / "propose-first.log").write_text(
-            f"{LOGMARK} equivalent: the reason of the proposer\n", encoding="utf-8"
-        )
-        sweep(web, address, "gate", rel)
-        assert holders(web, LOGMARK) == set()
-        from babregen.review import gate
-
-        gate.assign(flow.spec, flow.dir)
-        sweep(web, address, "gate", rel)
-        flow.write_second()
-        sweep(web, address, "gate", rel)
-        gate.seal(flow.spec, flow.dir)
-        sweep(
-            web, address, "gate", rel
-        )  # the commit of the sweep is refused: a wrong digest
-        ok(wait_job(web, press(web, address, "commit")))
+        sweep(web, address, "gate", DIR)
+        assert holders(web, *SEALED) == {f"GET {address}{page_at}"}
+        assert holders(web, honest, seed, LOGMARK) == set()
+        shown = web.get(f"{address}{page_at}").body
+        assert "PLANTEDMARK-M003" in shown and shown.count("PLANTEDMARK") == 1
         # a sealed file that changed since the seal: the page is refused in a few words
-        shown = flow.sealed("shown")
-        kept = shown.read_bytes()
-        shown.write_bytes(kept + b"# CHANGEDMARK\n")
-        refused = wait_job(web, press(web, address, "page"))
-        assert (
-            refused.exit_class == "failed"
-            and "changed since the seal" in refused.summary
+        kept = flow.sealed("planted").read_bytes()
+        flow.sealed("planted").write_bytes(kept + b"# CHANGEDMARK\n")
+        refused = web.get(f"{address}{page_at}")
+        assert refused.status == 409 and "changed since the seal" in refused.body
+        flow.sealed("planted").write_bytes(kept)
+        # a rating that names another proposal than the page showed
+        wrong = (
+            flow.export()
+            .read_bytes()
+            .replace(b'proposal = "gap"', b'proposal = "output"', 1)
         )
-        web.get(f"/jobs/{refused.id}")
-        shown.write_bytes(kept)
-        sweep(web, address, "gate", rel)
-        assert holders(web, *SEALED, "CHANGEDMARK") == set()
-
-        ok(wait_job(web, press(web, address, "page")))
-        sweep(web, address, "gate", rel)
-        blind = flow.export("blind")
-        # a rating of the blind page that claims proposals, and one of a later stage
-        for wrong in (
-            blind.read_bytes().replace(b'stage = "blind"', b'stage = "second"'),
-            blind.read_bytes().replace(
-                b"shown_at", b'proposal_shown = "' + b"0" * 64 + b'"\nshown_at', 1
-            ),
-        ):
-            reply = give(web, address, wrong)
-            if reply.status == 303:
-                web.get(f"/jobs/{wait_job(web, reply).id}")
-        assert not (flow.dir / "rating-blind.toml").exists()
-        ok(wait_job(web, give(web, address, blind)))
-        sweep(web, address, "gate", rel)
-        assert (
-            holders(web, *SEALED) == set()
-        )  # the blind stage is over, nothing was shown
-        ok(wait_job(web, press(web, address, "commit")))
-        sweep(web, address, "gate", rel)
-        assert (
-            holders(web, *SEALED) == set()
-        )  # committed, the second page not built yet
-        assert holders(web, LOGMARK) == set()
-
-        drawn = flow.drawn()  # the test may look: it is the operator here
-        assert len(drawn) == 1
-        honest = f"FIRSTMARK-{drawn[0]}"
-        ok(wait_job(web, press(web, address, "page")))
-        sweep(web, address, "gate", rel)
-        assert holders(web, *SEALED) == {f"GET {address}gate-second.html"}
-        assert (
-            holders(web, honest) == set()
-        )  # the honest text of the drawn mutant waits
-        ok(wait_job(web, give(web, address, flow.export("second"))))
-        sweep(web, address, "gate", rel)
-        ok(wait_job(web, press(web, address, "commit")))
-        sweep(web, address, "gate", rel)
-        assert holders(web, honest) == set()
-        ok(wait_job(web, press(web, address, "page")))
-        sweep(web, address, "gate", rel)
-        assert holders(web, honest) == {f"GET {address}gate-third.html"}
-        assert holders(web, *SEALED) == {
-            f"GET {address}gate-second.html",
-            f"GET {address}gate-third.html",
-        }
-        for marker in (*SEALED, "CHANGEDMARK", LOGMARK):
-            assert marker not in written(server)
-        assert holders(web, LOGMARK) == set()  # also after the last rating
-        # the page of the gate never says which mutant was drawn
+        reply = submit(web, flow, address, wrong.decode())
+        taken = wait_job(web, reply)
+        assert taken.exit_class == "result" and not (flow.dir / "rating.toml").exists()
+        web.get(f"/jobs/{taken.id}")
+        sweep(web, address, "gate", DIR)
+        assert holders(web, honest, seed, LOGMARK, "CHANGEDMARK") == set()
+        # before the submission no answer says which mutant was drawn
         for what, body in web.seen:
-            if what == f"GET {address}":
-                assert not re.search(rf"\b{drawn[0]}\b", body)
+            assert "planted verdict" not in body, what
+        done = wait_job(
+            web, submit(web, flow, address, flow.export({"M003": "output"}))
+        )
+        ok(done)
+        result = web.get(f"/jobs/{done.id}").body
+        row = re.search(r"<tr><td>[^<]*M003</td>(.*?)</tr>", result, re.DOTALL)
+        assert row and "planted verdict" in result
+        sweep(web, address, "gate", DIR)
+        # the open draw is committed; the texts of the sealed files are shown by no page
+        assert holders(web, honest, seed, LOGMARK) == set()
+        for marker in (*SEALED, "CHANGEDMARK", LOGMARK, seed):
+            assert marker not in written(server)
 
 
 def test_no_answer_of_the_interface_holds_a_word_of_a_proposal_before_the_own_answers_are_committed(
@@ -328,24 +270,24 @@ def test_no_answer_of_the_interface_holds_a_word_of_a_proposal_before_the_own_an
 def test_the_chain_of_the_gate_shows_no_proposal_no_verdict_no_reason_and_no_log_before_the_page(
     machine_part, tmp_path
 ):
-    """The press of the part Gate prepares the gate, commits and pushes the seal and builds the
-    blind page, and stops BEFORE the rating. No answer of the interface, to the press or to
-    any page and job that the person opens after it, holds the mark of the log of the
-    proposer or a reason of a proposal, and no file that the interface wrote below its state
-    directory does either. The blind page itself is not served by the chain."""
+    """The press of the part Gate prepares the gate and builds its page, and stops BEFORE the
+    rating. No answer of the interface, to the press or to any page and job that the person
+    opens after it, holds the mark of the log of the proposer or a reason of a proposal, and
+    no file that the interface wrote below its state directory does either. The page of the
+    gate itself is not served by the chain."""
     import tempfile
 
     from study_walk import Walk, fixed_draws_in_children, interface, press_part
 
     root = machine_part
     with_upstream(root, tmp_path)
-    marks = ("PROPOSERLOGMARK", "R5FIRST", "R5SECOND")
+    marks = ("PROPOSERLOGMARK", "R5HONEST", "R5PLANTED")
     with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
         fixed_draws_in_children(Path(tmp), patch)
         with interface(root) as web:
             press_part(web, Walk(root), "Gate")
-            assert "Rate the survivors (stage 1" in web.get("/study").body
-            assert not [w for w, _ in web.seen if "gate-blind.html" in w]
+            assert "Rate the survivors" in web.get("/study").body
+            assert not [w for w, _ in web.seen if w.startswith("GET /review/")]
             for job in web.server.app.store.all():
                 web.get(f"/jobs/{job.id}")
             web.get("/jobs")
@@ -428,8 +370,8 @@ def test_the_chain_of_the_coding_shows_no_proposal_and_no_log_before_the_final_p
 def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_is_stopped(
     tmp_path, monkeypatch
 ):
-    """A fake pi runs before the gate exists. The press that starts the gate stops it first,
-    and the page says why. Once the gate is blinded the section of the coach is not offered,
+    """A fake pi runs before the gate exists. A step that begins stops it first, and the
+    page says why. Once the gate is prepared and blinded the section of the coach is not offered,
     a request to propose is refused and no pi is started, and a worktree made at that moment
     holds nothing below ``sealed/`` or ``proposals/``. The real pi is never started."""
     from babregen_slm import pi, proposal
@@ -444,7 +386,6 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
         lambda p: ("fake-model", "http://127.0.0.1:1234", None),
     )
     flow = ManyFlow(tmp_path, survivors=11)
-    report = flow.mutation_report()
     with running(flow.root) as server:
         web = login(server)
         log = server.app.project.state_dir / "pi" / "stderr.log"
@@ -465,17 +406,15 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
         end = time.monotonic() + 15
         while time.monotonic() < end and not (log.is_file() and log.read_text()):
             time.sleep(0.02)
-        # the press of the gate stops pi first
-        started = wait_job(web, web.post("/step/gate-start", {"reports": report}))
-        ok(started)
+        # a step that begins stops pi first
+        ok(wait_job(web, web.post("/step/check", {})))
         assert session.process.poll() is not None
         end = time.monotonic() + 15
         while server.app.store.get(job_id).running and time.monotonic() < end:
             time.sleep(0.05)
         stopped = server.app.store.get(job_id)
         assert stopped.exit_class == "interrupted" and "A step began" in stopped.summary
-        flow.dir = flow.root / started.files[0].rsplit("/", 1)[0]
-        flow.write_first()
+        flow.prepare()
         # blinded: not offered, refused, nothing started
         lines = log.read_text().splitlines()
         assert lines  # the fake wrote to its standard error
@@ -493,9 +432,7 @@ def test_while_a_gate_is_blinded_pi_is_not_offered_is_refused_and_a_running_pi_i
             j for j in server.app.store.all() if j.kind == "pi" and j.id != job_id
         ]
         # a worktree made now holds nothing that the gate keeps below sealed/ or proposals/
-        assert list(flow.dir.rglob("first.toml")) or list(
-            (flow.dir / "sealed").glob("*")
-        )
+        assert flow.sealed("proposals").is_file()
         work = tmp_path / "worktree-now"
         base = server.app.project
         proposal.make_worktree(base.git_dir, base.prefix, work)

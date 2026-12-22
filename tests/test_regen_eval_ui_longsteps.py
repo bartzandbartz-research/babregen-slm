@@ -895,7 +895,7 @@ def test_every_form_says_what_its_step_does_and_where_it_writes(browser, sub):
     )
     assert "Protocol: why-add." in told["run"]
     assert f"{STUDY}/rescore" in told["rescore"]
-    assert f"{STUDY}/gate" in told["gate-start"]
+    assert f"{STUDY}/gate" in told["gate-prepare"]
     assert f"{STUDY}/coding" in told["coding-start"]
     assert "regen/runs/mutate/" in " ".join(steps.about(steps.STEPS["mutate"], bare))
     assert STUDY not in " ".join(steps.about(steps.STEPS["run"], bare))
@@ -987,7 +987,7 @@ def test_the_rescored_runs_become_a_table(sub):
     assert results.collect_rescore(sub, STUDY, f"{STUDY}/none")(2).files == ()
 
 
-def test_the_starts_of_a_study_use_its_one_gate_and_its_one_coding(sub, tmp_path):
+def test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part(sub, tmp_path):
     fixture_report(sub)  # a report outside the study
     mine = fixture_report(sub, f"{STUDY}/mutation/core.calc.toml")
     run_toml(sub / "regen" / "runs" / "2026-01-01-old")  # a rejected run outside
@@ -997,17 +997,15 @@ def test_the_starts_of_a_study_use_its_one_gate_and_its_one_coding(sub, tmp_path
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "results")
     plain, ctx = context(sub), context(sub, study=STUDY)
-    assert [v for v, _ in steps.LISTS["mutation_reports"](plain)] == [
-        "regen/runs/mutate/2026-01-01-core.calc-abcdef123456.toml"
-    ]
-    report = mine.relative_to(sub).as_posix()
-    assert [v for v, _ in steps.LISTS["mutation_reports"](ctx)] == [report]
+    assert "gate-start" not in steps.STEPS and "mutation_reports" not in steps.LISTS
+    # the gate of a study is made from the reports of the study, not from one outside
+    assert steps._study_reports(ctx) == [mine.relative_to(sub).as_posix()]
     assert len(steps.LISTS["rejected_runs"](plain)) == 4
     # a control is no run: the coding of a study lists its runs only
     assert [v for v, _ in steps.LISTS["rejected_runs"](ctx)] == [
         f"{STUDY}/core.calc-seed1-try1",
     ]
-    gate = steps.STEPS["gate-start"]
+    gate = steps.STEPS["gate-prepare"]
     assert gate.refuses(ctx, {}) == ""  # rescored and committed
     (sub / STUDY / "controls" / "calc-negative" / "run.toml").write_text("x = 1\n")
     assert "is not committed yet" in gate.refuses(ctx, {})
@@ -1016,10 +1014,6 @@ def test_the_starts_of_a_study_use_its_one_gate_and_its_one_coding(sub, tmp_path
     assert "come after its machine part" in steps.STEPS["coding-start"].refuses(ctx, {})
     assert gate.refuses(plain, {}) == ""  # no study: no order
     git(sub, "checkout", "--", ".")
-    started = gate.run(ctx, {"reports": [report]}, "run")
-    assert f"{STUDY}/gate/gate.toml" in started.files
-    with pytest.raises(ValueError, match="the study has its gate already"):
-        gate.run(ctx, {"reports": [report]}, "run")
     # the coding, in a project that holds a run which a coding can open
     from babregen import load_spec
     from coding_project import RUN_NAME

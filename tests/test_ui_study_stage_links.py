@@ -4,7 +4,7 @@
 """Tests from the deep check of 2026-12-05: the mark "here" and the links of the study table.
 
 The reader of the page "Study" is not meant to follow
-"start the gate" and "start the coding". These tests say what each link does in each
+"prepare the gate" and "start the coding". These tests say what each link does in each
 state. A test asserts what would be right; a test that FAILS is a finding.
 """
 
@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from conftest import git
 from ui_client import Client, running
-from ui_longhelp import finish, fixture_report, job_id
+from ui_longhelp import fixture_report
 from ui_study_help import (
     STUDY,
     name_the_study,
@@ -60,7 +61,7 @@ def overview(web) -> str:
     return reply.body
 
 
-# --- the link "start the gate" (known finding 1) ---------------------------------------
+# --- the link "prepare the gate" (known finding 1) ---------------------------------------
 
 
 def test_the_next_stage_after_the_commit_links_the_step_that_prepares_the_gate(sub):
@@ -78,38 +79,28 @@ def test_the_next_stage_after_the_commit_links_the_step_that_prepares_the_gate(s
     )
 
 
-def test_what_start_the_gate_does_and_what_the_page_study_says_then(sub):
-    """R3-10, recorded. The step "Start a gate" writes ``<study>/gate`` (gate.toml, two
-    briefs, .gitignore) and offers a commit button for them. The overview then does not
-    reload itself, the row of the gate links a page without a button, and the gate is
-    taken on by "prepare the gate"."""
+def test_a_gate_that_is_started_and_not_sealed_is_taken_on_by_the_same_press(sub):
+    """A preparation that stopped leaves ``<study>/gate`` without a seal. The overview then
+    does not reload itself, the row of the gate links a page without a form, and the gate
+    is taken on by "prepare the gate"."""
+    from babregen import load_spec
+    from babregen.review import gate
+
     machine_part(sub)
+    with pytest.raises(gate.Failed):
+        gate.prepare(
+            load_spec(sub),
+            sub / STUDY / "gate",
+            [sub / STUDY / "mutation" / "core.calc.toml"],
+            ["/usr/bin/false"],
+        )
     with running(sub) as server:
         web = Client(server)
         web.login()
-        form = web.get("/step/gate-start").body
-        assert f"{STUDY}/mutation/core.calc.toml" in form
-        job = job_id(
-            web.post(
-                "/step/gate-start", {"reports": f"{STUDY}/mutation/core.calc.toml"}
-            )
-        )
-        done = finish(web, job)
-        result = web.get(f"/jobs/{job}").body
+        assert web.get("/step/gate-start").status == 404
         page = overview(web)
         gate_page = web.get(study_table(page)["gate here"][1]).body
-    assert done.exit_class == "ok"
-    assert sorted(p.name for p in (sub / STUDY / "gate").iterdir()) == [
-        ".gitignore",
-        "BRIEF-first.md",
-        "BRIEF-second.md",
-        "gate.toml",
-        "sealed",
-    ]
-    assert "<h2>Commit</h2>" in result  # the start can be committed apart from the seal
-    assert study_table(page)["gate here"][0] == (
-        "started, next: the first proposal is missing: prepare the gate"
-    )
+    assert study_table(page)["gate here"][0] == "started, next: prepare the gate"
     assert 'data-refresh="0"' in page
     assert report(sub).gate == "open"
     # the page of the gate: no form, one link to a step, which only reads
@@ -118,11 +109,8 @@ def test_what_start_the_gate_does_and_what_the_page_study_says_then(sub):
 
 
 def test_the_gate_can_be_started_while_the_runs_are_made(sub):
-    """R3-11. "start the gate" is offered from the first report with a survivor on, before
-    the canary and the runs. A gate that is started there keeps the overview reloading
-    every ten seconds for the rest of the machine part (hours), because it waits for the
-    operator, and the mark "here" stays on the runs. The page no longer reloads for an
-    operator at all."""
+    """R3-11. The gate is not offered from the first report with a survivor on, before the
+    canary and the runs, and the overview does not reload for it."""
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=2)
     name_the_study(sub)
     with running(sub) as server:
@@ -234,11 +222,13 @@ def test_a_gate_outside_the_study_is_not_the_gate_of_the_study(sub):
     from babregen.review import gate
 
     machine_part(sub)
-    gate.start(
-        load_spec(sub),
-        sub / "regen" / "runs" / "gate" / "elsewhere",
-        [sub / STUDY / "mutation" / "core.calc.toml"],
-    )
+    with pytest.raises(gate.Failed):  # a preparation that stops at its proposer
+        gate.prepare(
+            load_spec(sub),
+            sub / "regen" / "runs" / "gate" / "elsewhere",
+            [sub / STUDY / "mutation" / "core.calc.toml"],
+            ["/usr/bin/false"],
+        )
     assert report(sub).gate == "not done"
     assert stages(sub, 0)["gate"].holds == "not started: 2 survivors"
 
