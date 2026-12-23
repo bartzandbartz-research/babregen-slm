@@ -565,15 +565,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             form, files = got
         found = routes.resolve(method, path)
-        if found is None:
-            self._fail(404, "There is no such page.")
-            return
         if isinstance(found, list):
             self._fail(
                 405, "This page does not take this method.", Allow=", ".join(found)
             )
             return
-        route, groups = found
+        route, groups = found if found is not None else (None, ())
         request = web.Request(
             method,
             path,
@@ -584,6 +581,12 @@ class Handler(BaseHTTPRequestHandler):
             groups,
             files,
         )
+        if route is None:
+            # a page like every other, with the name of the project, the bar and the way on
+            self._send(
+                web.problem(request, 404, "Not found", "There is no such page.")
+            )
+            return
         self._send(route.handler(request))
 
     def _submit(self) -> dict[str, list[str]] | None:

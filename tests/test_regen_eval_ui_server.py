@@ -17,6 +17,7 @@ import sys
 from urllib.parse import urlsplit
 
 import pytest
+from babregen import studyplan
 from babregen._tools import ConfigurationError
 from machine_file import write_machine
 from ui_client import Client, running
@@ -44,6 +45,20 @@ def client(live):
 def launch_address(srv) -> str:
     parts = urlsplit(srv.launch_url)
     return f"{parts.path}?{parts.query}"
+
+
+def test_an_unknown_address_keeps_the_header_and_leads_back_to_the_study(
+    client, git_repo
+):
+    """A dead link ended on a page without the name of the project and without a way to
+    the study (study of 2026-12-23)."""
+    studyplan.write_ui(git_repo, studyplan.UiConfig(study="study"))
+    reply = client.get("/update-seed1-try1/update-2.py")
+    assert reply.status == 404 and "There is no such page." in reply.body
+    assert f"babregen &middot; {git_repo.name}</strong>" in reply.body
+    for address in ("/", "/study", "/jobs"):
+        assert f'href="{address}"' in reply.body
+    assert 'back to the <a href="/study">study</a>' in reply.body
 
 
 # -- the first page after the launch file, in a browser that follows the rules

@@ -147,6 +147,21 @@ ref = "src/babregen_slm/cli.py"
 kind = "code"
 
 [[intent]]
+id = "UISRV-5"
+scope = "an address that no route knows"
+invariant = """
+An address that no route knows is answered with 404 by a page like every other page: it holds
+the name of the project and the bar, and it leads back to the page Study of a project that
+names a study."""
+reason = """
+A dead link ended on a page from which the person could not tell where to go on (study of
+2026-12-23)."""
+evaluations = [
+    "test_an_unknown_address_keeps_the_header_and_leads_back_to_the_study",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
 id = "UISRV-4"
 scope = "SUBMIT_PATH, Handler._submit"
 invariant = """
