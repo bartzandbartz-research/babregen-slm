@@ -9,7 +9,7 @@ checked, and one commit and one tag fix the state. The tutorial of babregen does
 terminal. Here the setup page offers it as presses, and nothing is written before a press.
 
 `look` reads the project, git, the model server and the templates and says what the page may
-offer: a `Freeze` with everything that the press would write (the record as babregen would
+offer, for the context length that the person chose: a `Freeze` with everything that the press would write (the record as babregen would
 write it, the plan, the files, the commit and the tag) and its `digest`, which the press
 carries back. `run` is the job of the press. Its steps are fixed and use only babregen and
 git with argument lists: copy the files, write the record with `babregen.new_decision`, write
@@ -37,8 +37,14 @@ from babregen import load_spec, new_decision, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import SpecError
 
-from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NoLoadedList
-from babregen_slm.preflight import NOT_OPENED, generator_gap, ready, setup_hash
+from babregen_slm.lmstudio import (
+    DEFAULT_CONTEXT_LENGTH,
+    LmStudioClient,
+    LmStudioError,
+    NoLoadedList,
+    load_command,
+)
+from babregen_slm.preflight import NOT_OPENED, generator_gap, setup_hash
 from babregen_slm.ui import commit
 from babregen_slm.ui.jobs import Outcome
 
@@ -202,6 +208,8 @@ class Offer:
         commit (str): For ``frozen``, that commit; for ``detached``, the head.
         model (str): The loaded model, if the server gave one.
         context (int): Its context length.
+        wanted (int): The context length that the person chose for the plan; 0 in a state
+            that comes before the model server is asked.
     """
 
     state: str
@@ -212,6 +220,7 @@ class Offer:
     commit: str = ""
     model: str = ""
     context: int = 0
+    wanted: int = 0
 
     @property
     def pending(self) -> bool:
@@ -291,9 +300,13 @@ def read_template(root: Path) -> Template:
     )  # fmt: skip
 
 
-def _fill(text: str, model: str, sha256: str) -> str:
+def _fill(text: str, model: str, sha256: str, context: int) -> str:
     """The placeholders of a template text replaced; the text is no format string."""
-    return text.replace("{model_sha256}", sha256).replace("{model}", model)
+    return (
+        text.replace("{model_sha256}", sha256)
+        .replace("{model}", model)
+        .replace("{context_length}", str(context))
+    )
 
 
 # --- git ----------------------------------------------------------------------------
@@ -405,6 +418,7 @@ def _build(
     model: str,
     sha256: str,
     hash_name: str,
+    context: int,
     branch: str,
     upstream: str | None,
 ) -> Freeze:
@@ -417,7 +431,12 @@ def _build(
         raise ConfigurationError(
             "templates/study/plan.toml has no table [plan.generator]"
         )
-    plan = replace(plan, generator=replace(made, model=model, model_sha256=sha256))
+    plan = replace(
+        plan,
+        generator=replace(
+            made, model=model, model_sha256=sha256, context_length=context
+        ),
+    )
     if gap := generator_gap(plan):
         raise ConfigurationError(f"templates/study/plan.toml: {gap}")
     for unit in dict.fromkeys([*plan.units, *(c.unit for c in plan.controls)]):
@@ -427,8 +446,8 @@ def _build(
             )
     config = studyplan.UiConfig(protocol=template.id, study=STUDY, plan=plan)
     ui_text = studyplan.dump_ui(config)
-    decision = _fill(template.decision, model, sha256)
-    assumes = tuple(_fill(a, model, sha256) for a in template.assumes)
+    decision = _fill(template.decision, model, sha256, context)
+    assumes = tuple(_fill(a, model, sha256, context) for a in template.assumes)
     record = f"regen/decisions/{template.id}.toml"
     when = _decided_on(root, record)
     written = new_decision(
@@ -468,8 +487,9 @@ def _build(
 
 
 def _model(endpoint: str, wanted: int) -> tuple[str, int, str]:
-    """The one model that the server has loaded, its context length, and why there is not
-    one (``""`` if there is)."""
+    """The one model that the server has loaded, its context length, and why the freeze
+    cannot name it (``""`` if it can): there is not one model, or it is loaded with another
+    context length than `wanted`, the one that the person chose."""
     client = LmStudioClient(endpoint, timeout=3.0)
     try:
         loaded = client.loaded_models()
@@ -490,7 +510,8 @@ def _model(endpoint: str, wanted: int) -> tuple[str, int, str]:
             0,
             (
                 f"The model server at {endpoint} has no model loaded. Load the model of the "
-                "study with the context length that the plan names."
+                f"study alone with the chosen context length: "
+                f"{load_command('<model>', wanted)}"
             ),
         )
     if len(loaded) > 1:
@@ -504,8 +525,17 @@ def _model(endpoint: str, wanted: int) -> tuple[str, int, str]:
             ),
         )
     name, length = loaded[0]
-    if wanted and (against := ready(name, wanted, endpoint, client)):
-        return name, length, " ".join(against)
+    if length != wanted:
+        return (
+            name,
+            length,
+            (
+                f"{name} is loaded with the context length {length}, and the plan of this "
+                f"page gets {wanted}. Unload it with lms unload {name} and load it again "
+                f"with {load_command(name, wanted)}. Or choose {length} in the block "
+                '"The context length" above.'
+            ),
+        )
     return name, length, ""
 
 
@@ -570,13 +600,15 @@ def start_problem(root: Path, fz: Freeze) -> str:
     return ""
 
 
-def look(root: Path, endpoint: str) -> Offer:
+def look(root: Path, endpoint: str, context: int = DEFAULT_CONTEXT_LENGTH) -> Offer:
     """What the setup page offers: reads the project, git and the model server, writes
     nothing and loads no model.
 
     Args:
         root: The project root.
         endpoint: The address of the model server (`machine.toml`, or the default).
+        context: The context length that the person chose for the plan; the proposal for
+            a new study if left out. It replaces the value of the plan template.
     """
     if not templates_present(root):
         return Offer("absent")
@@ -606,13 +638,14 @@ def look(root: Path, endpoint: str) -> Offer:
             )
         return Offer("git", repo.problem, template)
     try:
-        wanted = studyplan.load_plan(template.plan, "templates/study/plan.toml")
+        studyplan.load_plan(template.plan, "templates/study/plan.toml")
     except ConfigurationError as exc:
         return Offer("broken", str(exc), template)
-    made = wanted.generator
-    model, context, why = _model(endpoint, int(made.context_length or 0) if made else 0)
+    model, loaded, why = _model(endpoint, context)
     if why:
-        return Offer("model", why, template, model=model, context=context)
+        return Offer(
+            "model", why, template, model=model, context=loaded, wanted=context
+        )
     study_dir = f"regen/runs/{STUDY}"
     sha256 = setup_hash(root, study_dir)
     if not sha256:
@@ -621,7 +654,8 @@ def look(root: Path, endpoint: str) -> Offer:
             "The hash of the model file is not computed yet.",
             template,
             model=model,
-            context=context,
+            context=loaded,
+            wanted=context,
         )
     named = ""
     try:
@@ -637,14 +671,20 @@ def look(root: Path, endpoint: str) -> Offer:
             model,
             sha256,
             named,
+            context,
             repo.branch,
             repo.upstream,
         )
     except (ConfigurationError, SpecError, ValueError) as exc:
-        return Offer("broken", str(exc), template, model=model, context=context)
+        return Offer(
+            "broken", str(exc), template, model=model, context=loaded, wanted=context
+        )
+    found = Offer(
+        "ready", "", template, fz, model=model, context=loaded, wanted=context
+    )
     if problem := start_problem(root, fz):
-        return Offer("blocked", problem, template, fz, model=model, context=context)
-    return Offer("ready", "", template, fz, model=model, context=context)
+        return replace(found, state="blocked", why=problem)
+    return found
 
 
 # --- the steps -----------------------------------------------------------------------

@@ -147,7 +147,41 @@ title, the driver, the approver, the date, the model, the hash, the branch, the
 assumptions, the evidence, and the full text of the decision in an open section. It also
 shows the table `[plan.generator]` as it will be written, and the files of the commit. The
 model is the one model that the model server has loaded, the hash is the one of
-`model-sha256.txt`. Every other value is the value of the template.
+`model-sha256.txt`, and the context length is the chosen one (@sec-ui-context). Every
+other value is the value of the template.
+
+#### The context length {#sec-ui-context}
+
+While the freeze is still to be done and the model server was asked, the section "The
+context length" stands above the block of the freeze. It names the context length that
+the plan gets, and one sentence on what it means: the request and the reply of the model
+share it, a larger value gives a reasoning model room and costs memory and time, and a
+study at another value is not directly comparable with an older study. The proposal for a
+new study is 65536.
+
+| control | what it does |
+|:--|:--|
+| the field "Context length in tokens" with "Use this context length" | keeps the entered positive whole number |
+| "Use 32768, as studies before babregen 3.0" | keeps 32768 |
+| "Use 65536, the proposal for a new study" | shown after another value was chosen. Keeps 65536 |
+
+: The controls of the context length. {#tbl-ui-context}
+
+Accepting the shown value needs no press. A press sends `POST /freeze/context`. The value
+is kept in the file `context-length` of the state directory below the git directory, so
+it is never committed, and the press of the freeze still carries only the digest of the
+preview. A value that is no positive whole number in digits is refused with the status
+409 and changes nothing. After the freeze the section is not shown and the press is
+refused.
+
+The chosen value replaces `context_length` of the plan template and fills the placeholder
+`{context_length}` of the decision text and the assumptions. If the decision text does
+not hold the placeholder, the section says so in a note. If the one loaded model has
+another context length than the chosen one, the block of the freeze waits, names both
+values, and gives the commands that load the model again: `lms unload` with the model,
+then `lms load` with the model, `--context-length` with the chosen value, and
+`--parallel 1`. The guard before a run names the same commands when the loaded context
+length differs from the plan.
 
 The freeze is one job. Each step is babregen or git with an argument list.
 

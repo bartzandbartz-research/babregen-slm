@@ -22,7 +22,8 @@ by a press from the patches of the example (@sec-tut-change).
 - LM Studio with the model of the study. Part 1 of
   [the setup page of babregen]({{< var babregen_docs_url >}}docs/tutorials/full-workflow-setup.html)
   shows how the model is fetched, loaded, and served. Clause (6) of the protocol template
-  names the model Qwen4-35B-A3B with the context length 32768.
+  names the model Qwen4-35B-A3B. The context length of a new study is 65536, unless you
+  choose another value on the setup page (@sec-tut-context).
 
 The option `--mock-model` does not replace the model. It concerns the coach only. The
 canary and the runs ask the model server. The proposals of the gate and the coding are
@@ -31,7 +32,7 @@ written by the model.
 ## The start {#sec-tut-start}
 
 Load the model in LM Studio before the start: the model that clause (6) names, alone, with
-the context length 32768, and with the server of LM Studio running. The start does not
+the context length 65536, and with the server of LM Studio running. The start does not
 need the model. The setup page waits for it, as [Load the model](#sec-tut-model) says, so a
 model that is loaded before the start saves one reload of the page.
 
@@ -41,13 +42,13 @@ Check first what LM Studio has loaded:
 lms ps
 ```
 
-The study needs one row: the model `qwen4-35b-a3b` with `CONTEXT` 32768 and `PARALLEL` 1.
+The study needs one row: the model `qwen4-35b-a3b` with `CONTEXT` 65536 and `PARALLEL` 1.
 If the row is there, do not load the model again. A second `lms load` adds a copy with the
 identifier `qwen4-35b-a3b:2`, which takes another 36 GB of memory. If the list is empty,
 load the model and start the server:
 
 ```bash
-lms load qwen4-35b-a3b --context-length 32768 --parallel 1
+lms load qwen4-35b-a3b --context-length 65536 --parallel 1
 lms server start
 lms ps
 ```
@@ -56,6 +57,10 @@ The last command must show the row. If another model is listed, or this model wi
 context length, unload it first with `lms unload` and its identifier. The identifier
 `qwen4-35b-a3b` is the one of the tested machine. `lms ls` lists the identifiers of the
 models on your disk.
+
+The studies before babregen 3.0 ran with the context length 32768. A study that is to be
+compared with one of them loads the model with `--context-length 32768` and chooses that
+value on the setup page (@sec-tut-context).
 
 The examples are cloned into a new directory, so begin in an empty one:
 
@@ -152,12 +157,35 @@ says that the freeze below creates the branch. The press runs `git switch -c stu
 writes nothing else.
 The setup page comes back with the line "Last press: now on the branch study."
 
+### The context length {#sec-tut-context}
+
+Above the block "Next: ..." stands the section "The context length". It names the context
+length that the plan of the study gets: 65536 tokens, the proposal for a new study. The
+request and the reply of the model share the context length. A larger value gives a
+reasoning model room and costs memory and time, and a study at another value is not
+directly comparable with an older study.
+
+To accept 65536, press nothing here and go on with the freeze. To change it, enter a
+positive whole number and press "Use this context length", or press "Use 32768, as studies
+before babregen 3.0". The value is kept for this clone outside the committed files, and
+the freeze writes it into the plan, in the place of `context_length` of the plan template.
+After the freeze the section is gone: the value is the one of `[plan.generator]` in
+`regen/ui.toml`.
+
+A protocol template takes the value into the text of its record with the placeholder
+`{context_length}`. If the decision text of the template does not hold the placeholder,
+the section says so in a note. The templates of the examples name 32768 in clause (6).
+With them, choose 32768, or write the placeholder into clause (6) of
+`templates/study/protocol.toml` and commit the file before the freeze.
+
 ### Load the model {#sec-tut-model}
 
 The freeze names the model that the model server has loaded. The block waits, with the
 words "The freeze waits for the model server", until exactly one model is loaded with the
-context length of the plan template, 32768. Load the model in LM Studio and reload the
-page. Nothing is pressed here.
+chosen context length. If the model is loaded with another context length, the block
+names both values and the commands that load it again, for example `lms unload
+qwen4-35b-a3b` and `lms load qwen4-35b-a3b --context-length 65536 --parallel 1`. Load the
+model in LM Studio and reload the page, or choose the context length that is loaded.
 
 ### Hash the model file
 

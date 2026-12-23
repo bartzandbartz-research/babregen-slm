@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 from babregen_slm.corpus import Chunk, search
 from babregen_slm.lmstudio import (
+    DEFAULT_CONTEXT_LENGTH,
     EXCERPT_MARK,
     ChatReply,
     LmStudioClient,
@@ -355,7 +356,8 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
             re.IGNORECASE,
         ),
         "LM Studio's local HTTP server (`127.0.0.1:1234`) is not running or the expected model is not loaded.",
-        "Run `lms server start` and verify `lms ps` shows your model with context 32768 and parallel 1.",
+        "Run `lms server start` and verify `lms ps` shows your model with the context length "
+        f"of the plan ({DEFAULT_CONTEXT_LENGTH} for a new study) and parallel 1.",
     ),
     TroubleRule(
         "PUBLISH_COLLISION",

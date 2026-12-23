@@ -46,7 +46,7 @@ and from nowhere else:
 [plan.generator]
 model = "qwen4-35b-a3b"
 model_sha256 = "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b"
-context_length = 32768
+context_length = 65536
 template = "qwen4"
 reasoning = "off"
 temperature = 0.7
@@ -56,9 +56,16 @@ score_timeout = 120
 ```
 
 The freeze writes `model` and `model_sha256` from this machine: the model that the model
-server has loaded, and the hash that the setup page computed. The other values are those of
-the template. The first five keys are required. The interface has no page that sets a
-value of the generator.
+server has loaded, and the hash that the setup page computed. It writes `context_length`
+from the setup page: 65536 for a new study, or the positive whole number that the person
+entered in the section "The context length" before the freeze
+([the interface](interface.qmd#sec-ui-context)). The value of the template is replaced, as
+the model and the hash are. The other values are those of the template. The first five
+keys are required. The interface has no other page that sets a value of the generator.
+
+The decision text and the assumptions of `protocol.toml` take three placeholders:
+`{model}`, `{model_sha256}`, and `{context_length}`. A decision text without
+`{context_length}` keeps whatever number it names, and the setup page says so in a note.
 
 ### The other template files
 

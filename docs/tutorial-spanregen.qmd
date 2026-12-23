@@ -101,12 +101,12 @@ Look at what LM Studio has loaded:
 lms ps
 ```
 
-The study needs exactly one row: the model `qwen4-35b-a3b` with `CONTEXT` 32768 and
+The study needs exactly one row: the model `qwen4-35b-a3b` with `CONTEXT` 65536 and
 `PARALLEL` 1. If the row is there, go on with step 2. If the list is empty, load the model
 and start the server:
 
 ```bash
-lms load qwen4-35b-a3b --context-length 32768 --parallel 1
+lms load qwen4-35b-a3b --context-length 65536 --parallel 1
 lms server start
 lms ps
 ```
@@ -210,7 +210,7 @@ Check these rows:
 | project | the path of `spanregen`, "detached head" |
 | person | your name, from `git config user.name` |
 | package under study | spanregen, 4 modules |
-| model server | `qwen4-35b-a3b`, context length 32768 |
+| model server | `qwen4-35b-a3b`, context length 65536 |
 
 : The rows to check before the freeze. {#tbl-span-rows}
 
@@ -218,7 +218,14 @@ If the row "person" is empty, set your name with `git config --global user.name`
 by the name, and reload the page. If the row "model server" says that the server does not
 answer, go back to step 1 and press "Check again".
 
-Below the table stands the block "Next". Its heading names the press that it offers now.
+Below the table stands the section "The context length". It names the context length that
+the plan gets, 65536 tokens for a new study. To accept it, press nothing there. The walk
+of 2026-12-17 ran with 32768: for a study that is to be compared with it, load the model
+with `--context-length 32768` in step 1 and press "Use 32768, as studies before babregen
+3.0". [The tutorial on mathregen](tutorial.qmd#sec-tut-context) says what the value means
+and what the note on the placeholder `{context_length}` asks for.
+
+Below it stands the block "Next". Its heading names the press that it offers now.
 A line below the heading names the three steps of the freeze in their order.
 
 ### Press 1: Create the branch study {#sec-span-branch}

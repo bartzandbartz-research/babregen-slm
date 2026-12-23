@@ -12,6 +12,11 @@ it everything that it does. The presses are ``POST /freeze`` (the freeze), ``POS
 /push/<job>`` (push the branch and the tag). A request carries the digest of what the page
 showed, never a name, a path or a value: `babregen_slm.ui.freeze` builds everything from the
 project.
+
+The one value that a person enters is the context length of the plan (``POST
+/freeze/context``). It is a positive whole number, kept in the file ``context-length`` of the
+state directory, which is below the git directory and is never committed. The preview is
+built with it, so the press of the freeze still carries only the digest.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from pathlib import Path
 from babregen import studyplan
 from babregen._tools import ConfigurationError
 
+from babregen_slm.lmstudio import DEFAULT_CONTEXT_LENGTH, EARLIER_CONTEXT_LENGTH
 from babregen_slm.preflight import setup_hash
 from babregen_slm.ui import (
     agents,
@@ -35,7 +41,15 @@ from babregen_slm.ui import (
     prose,
 )
 from babregen_slm.ui.jobs import Job
-from babregen_slm.ui.web import App, Request, Response, Route, problem, start
+from babregen_slm.ui.web import (
+    App,
+    Request,
+    Response,
+    Route,
+    problem,
+    redirect,
+    start,
+)
 
 __all__ = [
     "FREEZE_TITLE",
@@ -44,6 +58,8 @@ __all__ = [
     "approval_lead",
     "approval_notice",
     "block",
+    "chosen_context",
+    "context_press",
     "hash_press",
     "last_press",
     "leads_back",
@@ -93,11 +109,43 @@ def last_press(app: App) -> str:
     return f'<p class="note" id="last-press">Last press: {html.esc(said)}.</p>'
 
 
+CONTEXT_FILE = "context-length"
+"""The file of the state directory that keeps the context length that the person chose."""
+
+CONTEXT_TITLE = "The context length"
+
+CONTEXT_MEANING = (
+    "The request and the reply of the model share the context length. A larger value "
+    "gives a reasoning model room and costs memory and time, and a study at another value "
+    "is not directly comparable with an older study."
+)
+"""The one sentence pair of the setup page on what the context length means."""
+
+
+def chosen_context(app: App) -> int:
+    """The context length of the plan of a new study: what the person entered on the setup
+    page, or `babregen_slm.lmstudio.DEFAULT_CONTEXT_LENGTH` if they entered nothing."""
+    try:
+        text = (app.project.state_dir / CONTEXT_FILE).read_text(encoding="utf-8")
+    except (OSError, ValueError):  # no file, or one that is no text
+        return DEFAULT_CONTEXT_LENGTH
+    return _whole(text) or DEFAULT_CONTEXT_LENGTH
+
+
+def _whole(text: str) -> int:
+    """`text` as a positive whole number in decimal digits, or 0 if it is none."""
+    text = text.strip()
+    if not (text.isascii() and text.isdigit()) or len(text) > 9:
+        return 0
+    return int(text)
+
+
 def offer(app: App) -> freeze.Offer:
-    """What the setup page may offer now (`babregen_slm.ui.freeze.look`)."""
+    """What the setup page may offer now (`babregen_slm.ui.freeze.look`), for the context
+    length that the person chose (`chosen_context`)."""
     machine, _ = detected.read_machine(app)
     endpoint = machine.local.endpoint or config.DEFAULT_ENDPOINT
-    return freeze.look(app.project.root, endpoint)
+    return freeze.look(app.project.root, endpoint, chosen_context(app))
 
 
 def _pre(text: str) -> str:
@@ -158,6 +206,7 @@ def _preview(fz: freeze.Freeze, root: Path) -> str:
         'written: see "The record as babregen writes it" below.</p></details>'
         "<h3>The generator in the plan</h3>"
         "<p>Model and hash are the values that the model server and the setup gave. "
+        'The context length is the one of the block "The context length" above. '
         "The other values are those of the template.</p>"
         f"{_pre(fz.generator_text)}"
         f"<details><summary>The record as babregen writes it</summary>{_pre(fz.record_text)}"
@@ -218,7 +267,64 @@ def _hash_form(request: Request, files: tuple[Path, ...]) -> str:
     )  # fmt: skip
 
 
+def _context(request: Request, found: freeze.Offer) -> str:
+    """The block that shows the context length of the plan and takes another one. It is no
+    lead: the page has one highlighted press, and accepting the value needs none."""
+    n = found.wanted
+    if not n:
+        return ""
+    if n == DEFAULT_CONTEXT_LENGTH:
+        named = "the proposal for a new study"
+    elif n == EARLIER_CONTEXT_LENGTH:
+        named = "as studies before babregen 3.0"
+    else:
+        named = "the value that you entered"
+    said = (
+        f"<p>The plan of this study gets the context length {n} tokens, {named}. "
+        f"{html.esc(CONTEXT_MEANING)} To accept {n}, go on with the freeze below. "
+        "To change it, enter a positive whole number.</p>"
+    )
+    if "{context_length}" not in (found.template.decision if found.template else ""):
+        said += (
+            '<p class="note">The decision text of templates/study/protocol.toml does not '
+            "hold the placeholder {context_length}, so the record does not take the value "
+            "from here. Check that the text below names the same context length as the "
+            "plan.</p>"
+        )
+    field = (
+        "<p><label>Context length in tokens "
+        f'<input type="text" name="context_length" inputmode="numeric" value="{n}">'
+        "</label></p>"
+    )
+    forms = str(
+        html.form("/freeze/context", request.token, field, "Use this context length")
+    )
+    for value, words in (
+        (EARLIER_CONTEXT_LENGTH, "as studies before babregen 3.0"),
+        (DEFAULT_CONTEXT_LENGTH, "the proposal for a new study"),
+    ):
+        if value != n:
+            hidden = f'<input type="hidden" name="context_length" value="{value}">'
+            forms += str(
+                html.form(
+                    "/freeze/context", request.token, hidden, f"Use {value}, {words}"
+                )
+            )
+    return (
+        f'<section id="context-length"><h2>{CONTEXT_TITLE}</h2>{said}{forms}</section>'
+    )
+
+
 def block(
+    request: Request, found: freeze.Offer, files: tuple[Path, ...]
+) -> tuple[str, bool]:
+    """The block of the setup page for the freeze with the block of the context length
+    before it (`_freeze_block`)."""
+    inner, lead = _freeze_block(request, found, files)
+    return _context(request, found) + inner, lead
+
+
+def _freeze_block(
     request: Request, found: freeze.Offer, files: tuple[Path, ...]
 ) -> tuple[str, bool]:
     """The block of the setup page for the freeze, and whether it is the lead of the page.
@@ -339,6 +445,37 @@ def press(request: Request) -> Response:
         request, "freeze", FREEZE_TITLE, {"tag": fz.template.tag, "record": fz.template.id},
         lambda: freeze.run(root, fz), True,
     )  # fmt: skip
+
+
+def context_press(request: Request) -> Response:
+    """``POST /freeze/context``: keep the context length that the person entered, for the
+    plan that the freeze writes. A value that is no positive whole number, and a press in
+    a project whose study is frozen or has no templates, are refused with 409 and change
+    nothing."""
+    app = request.app
+    if not offer(app).pending:
+        return problem(
+            request,
+            409,
+            CONTEXT_TITLE,
+            "The context length is chosen before the freeze, in a project with the "
+            "templates of a study. After the freeze it is the value of the plan in "
+            "regen/ui.toml.",
+        )
+    entered = request.one("context_length")
+    value = _whole(entered)
+    if not value:
+        return problem(
+            request,
+            409,
+            CONTEXT_TITLE,
+            f"{entered.strip()[:40]!r} is no context length. Enter a positive whole "
+            f"number of tokens in digits, such as {DEFAULT_CONTEXT_LENGTH} or "
+            f"{EARLIER_CONTEXT_LENGTH}.",
+        )
+    app.project.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (app.project.state_dir / CONTEXT_FILE).write_text(f"{value}\n", encoding="utf-8")
+    return redirect("/#context-length")
 
 
 def hash_press(
@@ -530,6 +667,7 @@ def push_press(request: Request, job: Job) -> Response:
 ROUTES: tuple[Route, ...] = (
     Route("POST", re.compile(r"/freeze"), press),
     Route("POST", re.compile(r"/freeze/branch"), branch_press),
+    Route("POST", re.compile(r"/freeze/context"), context_press),
 )
 """The routes of the presses that need no model file; `POST /freeze/hash` is in the table
 of `babregen_slm.ui.routes`, which knows the model files."""

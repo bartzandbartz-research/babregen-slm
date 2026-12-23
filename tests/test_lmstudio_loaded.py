@@ -9,10 +9,16 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
-from babregen_slm.lmstudio import LmStudioClient, LmStudioError
+from babregen_slm.lmstudio import (
+    DEFAULT_CONTEXT_LENGTH,
+    LmStudioClient,
+    LmStudioError,
+    load_command,
+)
 
 
 def serve(status: int, body: str):
@@ -75,4 +81,15 @@ def test_a_server_that_is_not_there_is_an_error_of_the_client():
 
 def test_the_mock_names_one_model_and_asks_no_server():
     client = LmStudioClient("http://127.0.0.1:9", mock=True)
-    assert client.loaded_models() == [("qwen4-35b-a3b", 32768)]
+    assert client.loaded_models() == [("qwen4-35b-a3b", DEFAULT_CONTEXT_LENGTH)]
+
+
+def test_the_pages_of_a_new_study_name_the_default_context_length():
+    """The tutorials and the page on a study name the number of the one constant."""
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    command = load_command("qwen4-35b-a3b", DEFAULT_CONTEXT_LENGTH)
+    assert command == "lms load qwen4-35b-a3b --context-length 65536 --parallel 1"
+    for name in ("tutorial.qmd", "tutorial-spanregen.qmd"):
+        assert command in (docs / name).read_text(encoding="utf-8"), name
+    study = (docs / "study.qmd").read_text(encoding="utf-8")
+    assert f"context_length = {DEFAULT_CONTEXT_LENGTH}\n" in study

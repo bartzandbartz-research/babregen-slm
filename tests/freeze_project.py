@@ -23,6 +23,7 @@ from fake_server import FakeServer
 from machine_file import write_machine
 from ui_client import Client, Reply, running
 
+from babregen_slm.lmstudio import DEFAULT_CONTEXT_LENGTH
 from babregen_slm.ui import config
 
 MODEL = "fake-model"
@@ -43,7 +44,8 @@ evidence = ["file:regen/decisions/why-add.toml"]
 cite = true
 decision = """
 (1) Freeze: the tag my-study-v1. (2) Unit: samplepkg.core.calc. (6) Generator: the
-model {model} with the file hash {model_sha256}, context length 8192, --template qwen4
+model {model} with the file hash {model_sha256}, context length {context_length},
+--template qwen4
 --reasoning off --temperature 0.7 --top-p 0.8 --top-k 20 --score-timeout 120. (8) Runs:
 seeds 1 to 3.
 """
@@ -127,7 +129,10 @@ def branch_of(root: Path) -> str:
 
 
 @contextmanager
-def browsing(root: Path, loaded: tuple[tuple[str, int], ...] = ((MODEL, 8192),)):
+def browsing(
+    root: Path,
+    loaded: tuple[tuple[str, int], ...] = ((MODEL, DEFAULT_CONTEXT_LENGTH),),
+):
     """A logged-in browser on the project, with a model server that has `loaded`."""
     with FakeServer({}, loaded=loaded) as model, running(root) as server:
         web = Client(server)

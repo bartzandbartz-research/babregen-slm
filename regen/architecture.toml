@@ -43,6 +43,7 @@ slow = "durable evaluations (pytest -m regen) and a decision record"
 # inside the OS sandbox and checks what it did, and proposal copies the project for pi, reads
 # what pi changed and applies it; both run git in the clone and nothing else, and only
 # ui.pi_pages and ui.server call them (start only looks for pi and the sandbox on PATH).
+# pi takes one number from lmstudio, the context length that a new study is proposed with.
 # otel turns the events of a run into a trace of OpenTelemetry; only cli calls it.
 # live reads the spans of a consumer (OTLP JSON Lines) as signals about intent items and asks
 # the model one closed question for each. It writes nothing: cli hands a signal to the writer
@@ -62,7 +63,7 @@ otel = ["__init__"]
 live = ["__init__", "lmstudio"]
 suggest = ["__init__", "lmstudio"]
 coach = ["corpus", "lmstudio"]
-pi = []
+pi = ["lmstudio"]
 proposal = ["pi"]
 preflight = ["lmstudio"]
 start = ["pi", "preflight", "ui"]

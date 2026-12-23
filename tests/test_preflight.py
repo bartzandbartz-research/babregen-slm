@@ -132,6 +132,9 @@ def test_the_server_is_asked_before_a_run_and_every_difference_is_named():
     assert "has other loaded, and the plan names m" in held(loaded=[("other", 4096)])
     length = held(loaded=[("m", 8192)])
     assert "context length 8192, and the plan names 4096" in length
+    command = "lms load m --context-length 4096 --parallel 1"
+    assert f"Unload it with lms unload m and load it again with {command}" in length
+    assert command in held(loaded=[])
 
 
 def test_a_server_without_a_list_of_loaded_models_is_asked_what_it_offers():

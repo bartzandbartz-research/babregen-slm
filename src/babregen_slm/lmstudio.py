@@ -25,6 +25,20 @@ without a model."""
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
+DEFAULT_CONTEXT_LENGTH = 65536
+"""The context length that a new study is proposed with, in tokens. The request and the
+reply of the model share it. The setup page shows it before the freeze, and the person
+accepts it or enters another value."""
+
+EARLIER_CONTEXT_LENGTH = 32768
+"""The context length of the studies before babregen 3.0, which the setup page offers by
+name."""
+
+
+def load_command(model: str, context_length: int) -> str:
+    """The command of LM Studio that loads `model` alone with `context_length`."""
+    return f"lms load {model} --context-length {context_length} --parallel 1"
+
 
 class NonLocalEndpointError(ValueError):
     """Raised when an endpoint is not strictly local loopback."""
@@ -148,7 +162,7 @@ class LmStudioClient:
         """Query GET /api/v0/models on localhost: the language models that are loaded,
         each with the context length it was loaded with. No prompt is sent."""
         if self.mock:
-            return [("qwen4-35b-a3b", 32768)]
+            return [("qwen4-35b-a3b", DEFAULT_CONTEXT_LENGTH)]
         conn = http.client.HTTPConnection(
             self.host, self.port, timeout=min(self.timeout, 10.0)
         )

@@ -18,7 +18,12 @@ from pathlib import Path
 
 from babregen.studyplan import StudyPlan
 
-from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NoLoadedList
+from babregen_slm.lmstudio import (
+    LmStudioClient,
+    LmStudioError,
+    NoLoadedList,
+    load_command,
+)
 
 __all__ = [
     "MINIMUM_BABREGEN",
@@ -246,6 +251,8 @@ def ready(
 
     Returns:
         tuple[str, ...]: One sentence for each difference; empty if the run may start. A
+            model that is not loaded, or loaded with another context length, is answered
+            with the command that loads it (`babregen_slm.lmstudio.load_command`). A
             server without a list of loaded models is asked which models it offers, and
             its context length cannot be compared.
     """
@@ -265,7 +272,8 @@ def ready(
         return (
             (
                 f"The model server at {endpoint} has no model loaded. Load {model} "
-                f"with the context length {context_length}."
+                f"with the context length {context_length}: "
+                f"{load_command(model, context_length)}"
             ),
         )
     if len(loaded) > 1:
@@ -288,8 +296,9 @@ def ready(
         return (
             (
                 f"{model} is loaded with the context length {length}, and the "
-                f"plan names {context_length}. Load it again with the context "
-                "length of the plan, or correct the plan."
+                f"plan names {context_length}. Unload it with lms unload {model} and "
+                f"load it again with {load_command(model, context_length)}, or "
+                "correct the plan."
             ),
         )
     return ()

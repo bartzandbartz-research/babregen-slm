@@ -62,6 +62,8 @@ from pathlib import Path
 from typing import IO, Any, Self
 from urllib.parse import unquote, urlsplit
 
+from babregen_slm.lmstudio import DEFAULT_CONTEXT_LENGTH
+
 __all__ = [
     "HELPER_PROGRAMS",
     "ISOLATION",
@@ -692,7 +694,8 @@ def prepare(
         base: ``<state directory>/pi``.
         endpoint: The address of the model server, as ``machine.toml`` names it.
         model: The model identifier of ``[plan.generator]``.
-        context_window: The context length of the plan, or ``None`` for 32768.
+        context_window: The context length of the plan, or ``None`` for
+            `babregen_slm.lmstudio.DEFAULT_CONTEXT_LENGTH`.
 
     Raises:
         Refused: If the model is no identifier that pi takes, or the endpoint is not this
@@ -722,7 +725,7 @@ def prepare(
                 "models": [
                     {
                         "id": model,
-                        "contextWindow": context_window or 32768,
+                        "contextWindow": context_window or DEFAULT_CONTEXT_LENGTH,
                         "maxTokens": 8192,
                     }
                 ],

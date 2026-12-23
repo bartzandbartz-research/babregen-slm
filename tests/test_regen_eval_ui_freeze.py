@@ -43,7 +43,8 @@ from freeze_project import (
 )
 
 from babregen_slm import lmstudio
-from babregen_slm.ui import freeze, routes
+from babregen_slm.lmstudio import DEFAULT_CONTEXT_LENGTH, EARLIER_CONTEXT_LENGTH
+from babregen_slm.ui import freeze, freeze_pages, routes
 
 pytestmark = pytest.mark.regen
 
@@ -79,7 +80,11 @@ def test_the_page_shows_the_whole_record_and_one_press_that_names_what_it_does(p
         page = web.get("/").body
     shown = text(main_of(page))
     template = PROTOCOL.split('decision = """\n', 1)[1].split('"""', 1)[0]
-    filled = text(template.replace("{model_sha256}", SHA).replace("{model}", MODEL))
+    filled = text(
+        template.replace("{model_sha256}", SHA)
+        .replace("{model}", MODEL)
+        .replace("{context_length}", str(DEFAULT_CONTEXT_LENGTH))
+    )
     assert filled in shown, "the decision text is shown in full, placeholders filled"
     for word in (
         RECORD, TAG, "A study on the sample project", "The protocol is fixed",
@@ -137,7 +142,7 @@ def test_a_missing_git_name_offers_no_press_and_the_row_says_how(project):
     [
         ((), "no model is loaded"),
         (((MODEL, 4096),), "context length"),
-        (((MODEL, 8192), ("other", 8192)), "2 models loaded"),
+        (((MODEL, 65536), ("other", 65536)), "2 models loaded"),
     ],
 )
 def test_a_model_that_is_not_the_loaded_one_waits_and_no_press_is_offered(
@@ -179,6 +184,139 @@ def test_a_hash_that_is_not_computed_comes_first_and_the_press_waits_for_it(
     assert digest in _html.unescape(after)
 
 
+# --- UIFRZ-9: the context length of the plan ---------------------------------------
+
+EARLIER = ((MODEL, EARLIER_CONTEXT_LENGTH),)
+
+
+def context_block(page: str) -> str:
+    return page.split('<section id="context-length">', 1)[1].split("</section>", 1)[0]
+
+
+def test_the_page_proposes_the_context_length_of_a_new_study_and_says_what_it_means(
+    project,
+):
+    assert DEFAULT_CONTEXT_LENGTH == 65536 and EARLIER_CONTEXT_LENGTH == 32768
+    with browsing(project) as web:
+        page = web.get("/").body
+    block = context_block(page)
+    said = text(block)
+    assert "gets the context length 65536 tokens, the proposal for a new study" in said
+    for words in (
+        "The request and the reply of the model share the context length.",
+        "gives a reasoning model room and costs memory and time",
+        "not directly comparable with an older study",
+        "To accept 65536, go on with the freeze below.",
+    ):
+        assert words in said, words
+    assert 'name="context_length" inputmode="numeric" value="65536"' in block
+    assert re.findall(r"<button[^>]*>(.*?)</button>", block) == [
+        "Use this context length",
+        "Use 32768, as studies before babregen 3.0",
+    ]
+    # the value of the template, 8192, is replaced in the plan and in the record
+    assert "context_length = 65536" in _html.unescape(page) and "8192" not in page
+    assert "placeholder" not in said
+    assert page.index('id="context-length"') < page.index('id="freeze"')
+    assert highlighted(page) == ["button Freeze the study as t"]
+
+
+def test_a_changed_context_length_reaches_the_plan_and_the_record(project):
+    with browsing(project, EARLIER) as web:
+        reply = web.post("/freeze/context", {"context_length": " 32768 "})
+        assert (reply.status, reply.headers["location"]) == (303, "/#context-length")
+        page = web.get("/").body
+        said = text(context_block(page))
+        assert "context length 32768 tokens, as studies before babregen 3.0" in said
+        assert "Use 65536, the proposal for a new study" in said
+        assert "context_length = 32768" in _html.unescape(page)
+        done = job_of(web, press(web))
+    assert "failed" not in done.split("<h1>")[1].split("</dl>")[0], text(done)[:500]
+    assert studyplan.load_ui(project).plan.generator.context_length == 32768
+    record = (project / DECISION).read_text(encoding="utf-8")
+    assert "context length 32768" in " ".join(record.split())
+    assert git(project, "status", "--porcelain", "--untracked-files=no") == ""
+
+
+def test_any_positive_whole_number_is_taken(project):
+    with browsing(project, ((MODEL, 12345),)) as web:
+        assert web.post("/freeze/context", {"context_length": "12345"}).status == 303
+        page = web.get("/").body
+    assert "12345 tokens, the value that you entered" in text(context_block(page))
+    assert "context_length = 12345" in _html.unescape(page)
+
+
+@pytest.mark.parametrize("kept", [b"\xff\xfe", b"none\n", b"0\n"])
+def test_a_kept_value_that_cannot_be_read_gives_the_proposal(project, kept):
+    with browsing(project) as web:
+        web.post("/freeze/context", {"context_length": "32768"})
+        state = web.server.app.project.state_dir
+        (state / freeze_pages.CONTEXT_FILE).write_bytes(kept)
+        page = web.get("/").body
+    assert "65536 tokens, the proposal for a new study" in text(context_block(page))
+
+
+@pytest.mark.parametrize("entered", ["many", "", "0", "-5", "1.5", "65536 tokens", "٣"])
+def test_a_value_that_is_no_positive_whole_number_is_refused_and_changes_nothing(
+    project, entered
+):
+    with browsing(project) as web:
+        before = digest_of(web.get("/").body)
+        refused = web.post("/freeze/context", {"context_length": entered})
+        after = web.get("/").body
+    assert refused.status == 409
+    assert "is no context length" in text(refused.body)
+    assert "positive whole number" in text(refused.body)
+    assert digest_of(after) == before and "65536 tokens" in text(context_block(after))
+
+
+def test_a_model_loaded_with_another_context_length_gets_the_command_that_loads_it(
+    project,
+):
+    with browsing(project, EARLIER) as web:
+        page = web.get("/").body
+    shown = text(main_of(page))
+    assert "The freeze waits for the model server" in shown
+    assert (
+        f"{MODEL} is loaded with the context length 32768, and the plan of this page "
+        f"gets 65536. Unload it with lms unload {MODEL} and load it again with "
+        f"lms load {MODEL} --context-length 65536 --parallel 1. Or choose 32768"
+    ) in shown
+    assert 'name="digest"' not in page
+    assert "Use 32768, as studies before babregen 3.0" in text(context_block(page))
+
+
+def test_without_a_model_the_page_names_the_load_command_for_the_chosen_value(project):
+    with browsing(project, ()) as web:
+        web.post("/freeze/context", {"context_length": "32768"})
+        shown = text(main_of(web.get("/").body))
+    assert "lms load <model> --context-length 32768 --parallel 1" in shown
+
+
+def test_a_template_without_the_placeholder_is_told_to_check_its_text(git_repo):
+    add_templates(git_repo, commit=False)
+    path = git_repo / "templates" / "study" / "protocol.toml"
+    path.write_text(
+        path.read_text().replace("{context_length}", "8192"), encoding="utf-8"
+    )
+    git(git_repo, "add", ".")
+    git(git_repo, "commit", "-q", "-m", "the templates of the study")
+    hash_the_model(git_repo)
+    with browsing(git_repo) as web:
+        said = text(context_block(web.get("/").body))
+    assert "does not hold the placeholder {context_length}" in said
+
+
+def test_after_the_freeze_the_context_length_is_not_changed_by_a_press(project):
+    with browsing(project) as web:
+        job_of(web, press(web))
+        page = web.get("/").body
+        refused = web.post("/freeze/context", {"context_length": "32768"})
+    assert 'id="context-length"' not in page
+    assert refused.status == 409 and "before the freeze" in text(refused.body)
+    assert studyplan.load_ui(project).plan.generator.context_length == 65536
+
+
 # --- UIFRZ-2: the press --------------------------------------------------------------
 
 
@@ -215,7 +353,7 @@ def test_the_press_freezes_in_one_commit_with_an_annotated_tag(project):
         20,
         120,
     )
-    assert made.context_length == 8192 and made.template == "qwen4"
+    assert made.context_length == DEFAULT_CONTEXT_LENGTH and made.template == "qwen4"
     for text_, target in COPIED.values():
         assert (project / target).read_text() == text_
     code, last = strict_check(project)
@@ -228,7 +366,7 @@ def test_a_press_with_another_state_than_the_preview_is_refused_and_writes_nothi
     with browsing(project) as web:
         digest = digest_of(web.get("/").body)
     before = snapshot(project)
-    with browsing(project, (("another-model", 8192),)) as other:
+    with browsing(project, (("another-model", DEFAULT_CONTEXT_LENGTH),)) as other:
         refused = press(other, digest)
         page = other.get("/").body
     assert refused.status == 409
