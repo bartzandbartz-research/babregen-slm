@@ -1244,21 +1244,50 @@ def _press_words(request: Request, st: state.StudyState, began: bool) -> str:
     return parts.sentence(st.part, key, **fields)
 
 
-def _patch_fold(app: App, st: state.StudyState) -> str:
-    """The patch of the change that the press makes next, folded; ``""`` at any other
-    step."""
-    if st.part != parts.CHANGE or st.step != "apply" or st.change is None:
-        return ""
-    rel = changes.patch_of(app.project.root, st.change.name)
+_CREATED = re.compile(r"^diff --git .+ b/(.+)\nnew file mode ", re.MULTILINE)
+"""The path of a file that a patch of git creates."""
+
+
+def _diff_html(text: str) -> str:
+    """The lines of a patch, escaped. An added and a removed line of a hunk have the class
+    ``add`` or ``del``; the header of a file, which begins with the same signs, has none.
+    """
+    hunk, out = False, []
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            hunk = False
+        elif line.startswith("@@"):
+            hunk = True
+        kind = {"+": "add", "-": "del"}.get(line[:1]) if hunk else None
+        said = html.esc(line)
+        out.append(f'<span class="{kind}">{said}</span>' if kind else said)
+    return '<pre class="log diff">' + "\n".join(out) + "</pre>"
+
+
+def _patch_cell(root: Path, name: str) -> str:
+    """What the patch of the change `name` does: the files that it changes, a file that it
+    creates and that is not there yet marked as new, and its diff, folded; ``-`` for a
+    change without a patch."""
+    rel = changes.patch_of(root, name)
+    if not rel:
+        return "-"
     try:
-        text = (app.project.root / rel).read_text(encoding="utf-8") if rel else ""
+        text = (root / rel).read_text(encoding="utf-8")
     except (OSError, ValueError):
-        text = ""
-    if not text:
-        return ""
+        return "not readable"
+    try:
+        files = changes.patch_files(root, name)
+    except ConfigurationError:
+        files = []
+    created = set(_CREATED.findall(text))
+    listed = ", ".join(
+        html.esc(f)
+        + (" (new file)" if f in created and not (root / f).is_file() else "")
+        for f in files
+    )
     return (
-        f"<details><summary>The patch {html.esc(rel)}</summary>"
-        f"<pre>{html.esc(text)}</pre></details>"
+        f"{listed or '-'}<details><summary>The diff of {html.esc(rel)}</summary>"
+        f"{_diff_html(text)}</details>"
     )
 
 
@@ -1275,19 +1304,15 @@ CHANGE_PURPOSE = (
 
 def _change_table(app: App, st: state.StudyState) -> str:
     """The purpose of the part Change and one row for each change of the plan: what its
-    patch touches, the units that the plan expects to be stale, the units that babregen
-    stale named, and the verdict of each regeneration. A cell of a change that is not made
-    yet is empty."""
+    patch changes with its diff, the units that the plan expects to be stale, the units
+    that babregen stale named, and the verdict of each regeneration. The last two cells of
+    a change that is not made yet are empty."""
     if st.part != parts.CHANGE or not st.ui.plan or not st.ui.plan.changes:
         return ""
     root, base = app.project.root, app.project.root / st.ui.study_dir / "change"
     short = lambda names: ", ".join(n.rsplit(".", 1)[-1] for n in names) or "none"
     rows = []
     for change in st.ui.plan.changes:
-        try:
-            touched = ", ".join(changes.patch_files(root, change.name))
-        except ConfigurationError:
-            touched = "-"
         found = rebuilt = ""
         named: list[str] = []
         stale = base / change.name / "stale.json"
@@ -1310,7 +1335,8 @@ def _change_table(app: App, st: state.StudyState) -> str:
                 runs.append(f"{unit} {studyfacts.verdict_of(data)}")
             rebuilt = ", ".join(runs) or ("-" if not named else "")
         rows.append(
-            f"<tr><td>{html.esc(change.name)}</td><td>{html.esc(touched)}</td>"
+            f"<tr><td>{html.esc(change.name)}</td>"
+            f"<td>{_patch_cell(root, change.name)}</td>"
             f"<td>{html.esc(short(change.stale))}</td><td>{html.esc(found)}</td>"
             f"<td>{html.esc(rebuilt)}</td></tr>"
         )
@@ -1343,7 +1369,6 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
         f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
         f"<p>{html.esc(said)}</p>"
         + _change_table(request.app, st)
-        + _patch_fold(request.app, st)
         + str(html.form("/study/part", request.token, fields, label))
         + "</div>"
     )

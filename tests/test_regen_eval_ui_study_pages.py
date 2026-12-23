@@ -568,6 +568,52 @@ def test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan(
     assert routes._change_table(app, st) == ""  # type: ignore[arg-type]
 
 
+CHANGE_PATCH = """\
+diff --git a/regen/note.md b/regen/note.md
+--- a/regen/note.md
++++ b/regen/note.md
+@@ -1 +1 @@
+-an old line
++a <b>new</b> line
+diff --git a/regen/more.md b/regen/more.md
+new file mode 100644
+--- /dev/null
++++ b/regen/more.md
+@@ -0,0 +1 @@
++more
+"""
+
+
+def test_a_row_of_a_change_holds_the_diff_of_its_patch_and_marks_a_new_file(tmp_path):
+    """The table said which files a change touches and not what it does to them (study of
+    2026-12-23)."""
+    (tmp_path / "regen").mkdir()
+    (tmp_path / "regen" / "note.md").write_text("an old line\n")
+    patches = tmp_path / "templates" / "study" / "changes"
+    patches.mkdir(parents=True)
+    (patches / "1-outside.patch").write_text(CHANGE_PATCH)
+    git(tmp_path, "init", "-q")
+    plan = SimpleNamespace(
+        changes=(studyplan.Change("1-outside", ()), studyplan.Change("2-unit", ()))
+    )
+    st = SimpleNamespace(
+        part=routes.parts.CHANGE, ui=SimpleNamespace(study_dir="study", plan=plan)
+    )
+    app = SimpleNamespace(project=SimpleNamespace(root=tmp_path))
+    shown = routes._change_table(app, st)  # type: ignore[arg-type]
+    first, second = shown.split("<tr><td>")[1:]
+    assert "regen/more.md (new file), regen/note.md<details>" in first
+    assert (
+        "<summary>The diff of templates/study/changes/1-outside.patch</summary>" in first
+    )
+    assert '<span class="del">-an old line</span>' in first
+    assert '<span class="add">+a &lt;b&gt;new&lt;/b&gt; line</span>' in first
+    assert "<b>new" not in first
+    # the header of a file begins with the same signs and is no added or removed line
+    assert '">---' not in first and '">+++' not in first
+    assert "<details>" not in second
+
+
 def bar_of(page: str) -> str:
     return text_of(page.split("<main>")[0])
 

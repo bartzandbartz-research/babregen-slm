@@ -525,10 +525,17 @@ def test_a_change_with_a_patch_is_made_by_the_press(sub):
         body = web.get("/study").body
         said = text_of(body.split('<div class="lead', 1)[1].split("</form>", 1)[0])
         assert "Next: Change" in said and rel in said
-        assert "<summary>The patch " in body and "+a change of the records" in body
+        # the diff of the patch stands in the row, and the file that it creates is new
+        assert f"<summary>The diff of {rel}</summary>" in body
+        assert '<span class="add">+a change of the records</span>' in body
+        assert "regen/note.md (new file)" in body
         press(web, body)
         jobs = [(j.kind, j.exit_class) for j in reversed(server.app.store.all())]
-        after = text_of(web.get("/study").body.split("<main>")[1])
+        later = web.get("/study").body.split("<main>")[1]
+        after = text_of(later)
+    # the diff stays after the change is made, and its file is no longer new
+    assert f"<summary>The diff of {rel}</summary>" in later
+    assert "(new file)" not in later
     assert jobs == [("change-apply", "ok"), ("change-stale", "ok"), ("commit", "ok")]
     assert (sub / "regen" / "note.md").read_text() == "a change of the records\n"
     assert git(sub, "status", "--porcelain") == ""
