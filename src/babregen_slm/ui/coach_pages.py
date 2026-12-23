@@ -44,6 +44,7 @@ from babregen_slm.ui.web import (
     Request,
     Response,
     Route,
+    is_typed,
     problem,
     redirect,
     render,
@@ -293,6 +294,10 @@ def coach_page(request: Request) -> Response:
             f'<p class="note">{html.esc(now.what.capitalize())} is blinded. Output that you '
             "paste is not passed to the model; the fixed list of known failures answers.</p>"
         )
+    # the last exchange of the panel, by the rule of the panel; this page does not reload
+    last, _ = _last(request.app, now, request.path, False)
+    if last:
+        parts.append(f"<h2>The last answer of the panel</h2>{last}")
     told = _told(now)
     if request.app.proposals is None:
         parts += told
@@ -526,8 +531,14 @@ def post_explain(request: Request) -> Response:
     )
 
 
-def _last(app: App, now: Situation) -> tuple[str, bool]:
+def _last(app: App, now: Situation, page: str, again: bool) -> tuple[str, bool]:
     """The last exchange of the panel as HTML, and whether its answer is awaited.
+
+    `page` is the path of the page that shows it, and `again` says whether that page loads
+    itself again while the answer is awaited. A page with fields does not, so the note
+    says that the answer is there after a reload. The link is the path of the page
+    without ``#coach``: a browser that already stands at that address with the same
+    fragment would scroll and load nothing.
 
     An answer is shown only while the next action of the study is the one that it was
     asked at. After that the panel says at which action it was asked and links its page:
@@ -544,11 +555,17 @@ def _last(app: App, now: Situation) -> tuple[str, bool]:
             f"{html.link(f'/jobs/{job.id}', 'The page of this answer')}.</p>"
         ), False
     if job.running:
-        waiting = (
-            '<p class="note">The coach is answering. The page loads again until the '
-            f"answer is here, or {html.link('#coach', 'load it yourself')}.</p>"
-        )
-        return waiting, True
+        if again:
+            how = (
+                "The page loads again until the answer is here, or "
+                f"{html.link(page, 'load it yourself')}."
+            )
+        else:
+            how = (
+                "This page holds fields and does not load itself again. The answer is "
+                f"shown after a reload: {html.link(page, 'load this page again')}."
+            )
+        return f'<p class="note">The coach is answering. {how}</p>', True
     result = app.store.result(job.id) or {}
     texts = {t.get("title"): t.get("text", "") for t in result.get("texts", [])}
     if "The coach" not in texts:
@@ -566,7 +583,9 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
     """The coach beside a page: what it may be asked now, and its last answer.
 
     A page that loads itself again holds no field for a question: the reload would
-    empty it. The buttons stay, and the page of the coach takes the question.
+    empty it. The buttons stay, and the page of the coach takes the question. A page with
+    fields (`is_typed`) does not load itself again for an answer; while one is awaited
+    there, the panel holds no field and says how to see the answer.
 
     Args:
         request: The request of the page.
@@ -616,13 +635,14 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
                 )
             )
         )
-    last, awaited = _last(app, now)
-    if not silent and (reloads or awaited):
+    again = reloads or not is_typed(page)  # as `render` decides it
+    last, awaited = _last(app, now, page, again)
+    if not silent and (reloads or (awaited and again)):
         parts.append(
             '<p class="note">This page loads itself again, so it holds no field for a '
             f"question. {html.link('/coach', 'Ask on the page of the coach')}.</p>"
         )
-    elif not silent:
+    elif not silent and not awaited:
         parts.append(
             str(
                 html.form(

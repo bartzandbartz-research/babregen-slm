@@ -441,6 +441,71 @@ def test_a_question_of_the_panel_does_not_hold_the_page_or_the_project(
     assert "late" in answered(mocked, "/jobs")
 
 
+def test_while_the_coach_answers_a_page_with_fields_says_how_to_see_the_answer(
+    mocked, monkeypatch
+):
+    """On the setup page the panel said "The page loads again until the answer is here"
+    and nothing loaded: a page with fields never reloads itself. "load it yourself" was
+    no link, and the answer of six seconds was seen after a reload by hand only (study of
+    2026-12-23)."""
+    import threading
+
+    go = threading.Event()
+
+    class Slow:
+        def ask(self, question, situation):
+            go.wait(10)
+            return SimpleNamespace(content="late", model="m", source="model")
+
+    monkeypatch.setattr(coach_pages, "coach_of", lambda project, mock=False: Slow())
+    mocked.post("/coach/ask", {"question": "why?", "page": "/"})
+    # the setup page holds fields: it does not reload, and the panel does not say so
+    body = mocked.get("/").body
+    panel = panel_of(body)
+    assert '<body data-refresh="0">' in body
+    assert "The coach is answering" in panel
+    assert "does not load itself again" in panel
+    assert '<a href="/">load this page again</a>' in panel
+    assert "loads again until" not in panel and "loads itself again" not in panel
+    assert "<textarea" not in panel  # a second question would be refused
+    # a page without fields reloads, says so, and its link loads the page too
+    body = mocked.get("/jobs").body
+    panel = panel_of(body)
+    assert '<body data-refresh="3">' in body
+    assert "The page loads again until the answer is here" in panel
+    assert '<a href="/jobs">load it yourself</a>' in panel
+    assert "This page loads itself again, so it holds no field" in panel
+    # no link leads to the fragment alone: a browser scrolls there and loads nothing
+    assert "#coach" not in panel
+    go.set()
+    panel = answered(mocked, "/")
+    assert "late" in panel and "<textarea" in panel
+
+
+def test_the_page_of_the_coach_shows_the_last_answer_of_the_panel(mocked, sub):
+    """Without an answer in the panel, the person followed "Ask on the page of the
+    coach" and found no answer there either (study of 2026-12-23)."""
+    from babregen import studyplan
+
+    assert "The last answer of the panel" not in mocked.get("/coach").body
+    mocked.post("/coach/explain", {"page": "/"})
+    answered(mocked, "/")
+    (job,) = [j for j in jobs_of(mocked.server) if j.kind == "coach"]
+    last = mocked.get("/coach").body.split("<h2>The last answer of the panel</h2>")[1]
+    last = last.split("<h2>")[0]
+    assert coach_pages.EXPLAIN in last and "Mock Local SLM" in last
+    assert "Answered by the model" in last and job.ended in last
+    assert f'<a href="/jobs/{job.id}">The page of this answer</a>' in last
+    # the study moves on: the rule of the panel holds on this page too
+    (sub / "regen/runs/study").mkdir(parents=True)
+    studyplan.write_ui(sub, studyplan.UiConfig(study="study"))
+    last = mocked.get("/coach").body.split("<h2>The last answer of the panel</h2>")[1]
+    last = last.split("<h2>")[0]
+    assert "asked at an earlier action of the study" in last
+    assert "Mock Local SLM" not in last
+    assert f'<a href="/jobs/{job.id}">The page of this answer</a>' in last
+
+
 @pytest.mark.parametrize(
     "page", ["//evil.example/", "http://evil.example/", "study", ""]
 )
