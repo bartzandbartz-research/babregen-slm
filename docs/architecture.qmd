@@ -44,7 +44,7 @@ The package `ui` has one module per concern.
 | `status`, `guide` | the tables of the modules and of the study, and the one next action of the page "Study" |
 | `reviews`, `review_pages` | the pages of a gate or coding directory, the review page and the intake |
 | `commit` | the commit and the push of the files that a job wrote |
-| `agents` | the commands of the coding agents and of the proposer of the gate, and their approval |
+| `agents` | the commands of the proposers of the gate and of the coding, and their approval |
 | `multipart` | the parser of the one upload, an answers file |
 | `config`, `project`, `results` | `machine.toml`, the project with its state directory, and the files of a result |
 | `coach_pages` | the page "Coach", the one module of `ui` that asks the coach |
@@ -76,10 +76,10 @@ a finished study as not started and offered to run it again. Since 0.2.0 one set
 functions states where a study stands, for the terminal and for the interface.
 
 `babregen_slm.preflight.require_babregen` runs at every start of the command line. It
-refuses a missing babregen and one whose gate is not one step, which it tells from
-`PLANT_PROBABILITY` in `babregen.review.vocab`. The check looks at what babregen has and
-not at its number. The gate of one step exists from babregen 1.0.0 on, and a newer babregen
-is accepted.
+refuses a missing babregen and one whose coding is not one step, which it tells from
+`prepare` in `babregen.review.coding`. The check looks at what babregen has and not at its
+number. The coding of one step exists from babregen 2.0.0 on, and a newer babregen is
+accepted.
 
 ## The rules of the server
 
@@ -123,7 +123,7 @@ Further rules protect the evidence:
 - A commit names only the files that the server derived from the step. The server checks
   after the hooks that the commit holds exactly these files. Nothing is amended, forced or
   rebased.
-- No response shows a file below `sealed/` or `proposals/`. The state of a gate or a
+- No response shows a file below `sealed/`. The state of a gate or a
   coding comes from the status functions of babregen, which read the files with fixed
   names and git.
 - A command of `regen/agents.toml` runs only after the person approved it in a terminal

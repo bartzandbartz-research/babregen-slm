@@ -11,9 +11,10 @@ walks a simpler project and says more about each page.
 The commands of this page are for babregen 1.0.0 and babregen-slm 1.0.0. The whole walk
 was done from an empty directory on 2026-12-17 with babregen 0.20.0, babregen-slm 0.7.1,
 and the model Qwen4-35B-A3B. Release 0.7.2 changes how the freeze shows the decision text
-and no command of the walk. babregen 0.21.0 changes the layout of the two coding pages and
-no command of the walk; the pictures of the coding pages show the layout of babregen 0.20.0. Since babregen 0.22.0 the section "Coding of the rejected runs" of the report also shows your own answer, whether you revised the category, and the seconds of both steps. Since babregen 0.28.0 the command `babregen coding report` prints your answers beside the proposals, once the final answers are taken in. The numbers and the times of this page are those of that walk. The runs of
-a model differ from day to day, so your counts of accepted and rejected runs can differ.
+and no command of the walk. Since babregen 2.0.0 the coding is one step, as the gate is:
+the walk of that day had two rounds of answers, and its pictures and times of the coding
+are those of the two rounds. The numbers and the times of this page are those of that
+walk. The runs of a model differ from day to day, so your counts of accepted and rejected runs can differ.
 
 No file is typed in an editor. Every file of the study is written by a press or copied
 from a template.
@@ -33,12 +34,11 @@ The pictures in their order:
 2. Step 5: Prepare, Calibrate, Run, and Reproduce (pictures 6 to 9).
 3. Step 5: the gate (pictures 10 to 16). These pictures were taken with an earlier
    version, and the pages of the gate differ now: @sec-span-gate describes them.
-4. Step 5: the coding with the page of the own answers and both rounds taken in
-   (pictures 17 to 20).
+4. Step 5: the coding (pictures 17 to 20). These pictures were taken with an earlier
+   version, and the coding is one page now: @sec-span-coding describes it.
 5. Step 5: the report and the page that says "Done: the study is finished" (picture 21).
 
-No picture shows a proposal of the model. The page of the final answers of the coding is
-left out for that reason.
+No picture shows a proposal of the model.
 
 ## What the project is {#sec-span-project}
 
@@ -263,10 +263,10 @@ upstream.
 
 If you want the pushes, give the clone a remote of your own before step 3.
 
-### Approve the three agent commands {#sec-span-approve}
+### Approve the two agent commands {#sec-span-approve}
 
-The freeze copied `regen/agents.toml`. It holds three commands that let the model write
-proposals: `gate-propose`, `coding-propose`, and `coding-check`. A command of a repository
+The freeze copied `regen/agents.toml`. It holds two commands that let the model write
+proposals: `gate-propose` and `coding-propose`. A command of a repository
 runs only after a person approved it, and the browser cannot approve one. The setup table
 now has the row "agents" with the state `missing`.
 
@@ -278,9 +278,9 @@ cd ~/regen-span/babregen-examples/spanregen
 ~/regen-span/tool/bin/babregen-slm start
 ```
 
-3. For each of the three commands the terminal shows the role, the program, the time
+3. For each of the two commands the terminal shows the role, the program, the time
    limit, and every argument. It asks `Approve this command for this project? [y/N]`.
-   Type `y` three times.
+   Type `y` twice.
 
 The terminal asks nothing if this machine already holds the approvals. An approval is bound
 to the path of the project, the command, its program, and the files that the command names.
@@ -387,14 +387,10 @@ the page. The job page shows counts only, and no page says whether a survivor wa
 Do not open anything below `regen/runs/study/gate/sealed/` before your answers are
 submitted.
 
-The rating is one page:
-
-1. Follow the link "Rate the survivors". The page "Gate" opens in a tab of its own, with
-   your name filled in. For each survivor it shows the source, the change, and one
-   proposal. Choose a verdict and give a reason in one line. You can change an answer
-   until you submit.
-2. After the third survivor press "Submit the answers". The one press takes the rating in
-   and commits it with the sealed files.
+Follow the link "Rate the survivors". The page "Gate" opens in a tab of its own, with your
+name filled in. For each survivor it shows the source, the change, and one proposal. Choose
+a verdict and give a reason in one line. After the third survivor press "Submit the
+answers". The one press takes the rating in and commits it with the sealed files.
 
 The result says how many of the proposals were planted and names each planted mutant with
 the planted verdict, the honest verdict, and your rating. The gate is complete.
@@ -414,28 +410,18 @@ Four runs were rejected, so the study has a coding. Each rejected run gets a cat
 says why it failed. With no rejected run the list shows "Coding: not needed" and Report is
 next.
 
-Your own answers come first, so that no proposal can shape them:
+Press "Coding". It prepares the coding with `babregen coding prepare`, as the press "Gate"
+prepared the gate: the model writes a suggestion for each rejected run, and babregen puts
+the runs of one unit that fail in the same way and have the same suggested category into
+one item, makes the draw over the items, seals the files, and builds the page. Do not open
+anything below `regen/runs/study/coding/sealed/` before your answers are submitted.
 
-1. Press "Coding". It opens the coding of the four runs and builds the page of your own
-   answers.
-2. Follow the link "Code the rejected runs (own answers)". The page begins with one
-   paragraph and a table of the runs; the categories, the rules, and the procedure open on
-   demand. For each run it shows one mark for each evaluation of each attempt, one row for
-   every evaluation that failed, and what the last repair changed. A row opens to the code
-   of the failing test. The files with line numbers are below. Answer the four questions of a run: the category, your
-   confidence, whether the gap report names the dominant cause, and a reason in one line.
-   Save each answer. After the fourth run press "Submit the answers".
-3. Press "Continue: Coding". The model writes a proposal for each run, a second request
-   checks every quotation of it. babregen checks them once more. This took 7 minutes.
-   Then the page of the final answers is built.
-4. Follow the link "Code the rejected runs (final answers)". For each run the page shows
-   your own answer and the proposal of the model side by side. Give the final category, the final
-   confidence, and a reason, and submit.
-
-The page offers five categories: missing knowledge, ambiguous knowledge, generator error,
-harness error, and byte-level pinning. On the tested day all four runs were coded as
-ambiguous knowledge, which means that the records allow two readings. The rater gave each
-of them a low confidence.
+Follow the link "Code the rejected runs". For each item the page shows its runs, how they
+failed, and one suggestion. Choose a category (`records`, `generator`, `evaluation`, or
+`unknown`), give a reason in one line, and press "Submit the answers" after the last item.
+The one press takes the answers in and commits them with the sealed files. The result names
+each planted item with its runs, the planted category, the honest category, and your
+answer.
 
 ### Report {#sec-span-report}
 
@@ -493,8 +479,8 @@ waiting between the presses:
 | Reproduce | 22 seconds |
 | Gate: preparation by the model | 3 minutes |
 | Gate: three ratings by the person | 20 minutes |
-| Coding: proposals and checks by the model | 7 minutes |
-| Coding: two rounds of answers by the person | 10 minutes |
+| Coding, then two rounds: proposals and checks by the model | 7 minutes |
+| Coding, then two rounds: answers by the person | 10 minutes |
 | Report | 1 second |
 
 : The times of the tested walk. {#tbl-span-times}

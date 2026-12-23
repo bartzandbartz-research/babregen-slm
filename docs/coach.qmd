@@ -27,8 +27,8 @@ interface says:
 
 The page "Coach" shows these lines above its forms. The situation is built by the same
 function that decides the page "Study", so the coach is told what the page says. That
-function reads the status functions of babregen, which open nothing below `sealed/` or
-`proposals/`. The coach itself opens no file.
+function reads the status functions of babregen, which open nothing below `sealed/`. The
+coach itself opens no file.
 
 The text of the person is a question or the output of a command. Of an output the model is
 given the last 2500 characters.
@@ -162,9 +162,9 @@ the log of the proposer. The coach keeps this by what it is given, not by a filt
 names or words.
 
 - The coach opens no file, and the situation is built from functions that open nothing
-  below `sealed/` or `proposals/`.
-- A gate counts as blinded until its rating is taken in. A gate whose status cannot be
-  made counts as blinded too.
+  below `sealed/`.
+- A gate or a coding counts as blinded until its answers are taken in. One whose status
+  cannot be made counts as blinded too.
 - While a gate of the project is blinded, nothing is passed to the model: no question
   and no output of a command. The fixed list of known failures answers. This holds for
   the panel of the coach, for the page of the coach, and for `babregen-slm ask` and
@@ -298,8 +298,8 @@ denies:
 - the reading of the files of the clone: its work tree, the work tree at the top of the
   repository if the project lies in a subdirectory, and the git directory with the state of
   this interface (jobs, `machine.toml`, the log of pi). The four directories of pi are
-  allowed again, and the rule that does so comes last. The sealed proposals of a gate, the
-  proposals of a coding, and results that you have not committed are in the work tree.
+  allowed again, and the rule that does so comes last. The sealed proposals of a gate and
+  of a coding, and results that you have not committed are in the work tree.
   Only the data of the files is hidden. Their names can still be looked at one by one,
   because a Node program that resolves a path looks at every directory above it.
 - every access to the directory of the approvals of agents (`~/.config/babregen`), for

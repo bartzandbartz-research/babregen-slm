@@ -220,8 +220,8 @@ has no upstream. If the branch is published, the later commits of the parts are 
 
 ### Approve the agents {#sec-tut-approve}
 
-The freeze copied `regen/agents.toml`. It holds three commands: `gate-propose` for the
-proposals of the gate, and `coding-propose` and `coding-check` for the coding. The result
+The freeze copied `regen/agents.toml`. It holds two commands: `gate-propose` for the
+proposals of the gate and `coding-propose` for the suggestions of the coding. The result
 page of the freeze names them and says:
 
 > Stop the interface with Ctrl-C and run babregen-slm start again: it asks you to approve
@@ -243,14 +243,11 @@ cd ~/regen-example/babregen-examples/mathregen
 babregen-slm start
 ```
 
-For each command the terminal shows the role, the project, the program that the first word
-resolves to, the time limit, every argument, and the files of the project that the approval
-binds by their content. Then it asks `Approve this command for this project? [y/N]`.
-
-You decide for each command. An agent command runs with your rights and your environment,
-without a sandbox. A command that you do not approve is not run. The part that needs it
-stops and says so. After the approval, the row "agents" of the setup page has the state
-`ok` with the word "approved".
+For each command the terminal shows the role, the program, the time limit, and every
+argument, and asks `Approve this command for this project? [y/N]`. You decide for each
+command: it runs with your rights and your environment, without a sandbox. A command that
+you do not approve is not run, and the part that needs it stops and says so. After the
+approval, the row "agents" of the setup page has the state `ok` with the word "approved".
 
 ## The page "Study" {#sec-tut-study}
 
@@ -359,14 +356,12 @@ names, the branch, and the upstream:
 > has no upstream, so nothing is pushed by the submission: the result offers to publish the
 > branch, as an option that nothing waits for.
 
-1. Follow the link "Rate the survivors". The interface serves the page of the gate in a
-   tab of its own.
-2. Rate each mutant on the page. It shows one proposal for each mutant and does not say
-   which proposals are planted. Nothing is preselected, and you can change an answer until
-   you submit. The browser keeps the answers, and nothing is sent to the server before.
-3. Press "Submit the answers" at the end of the page. The one press takes the rating in,
-   commits the named files, and pushes if the branch has an upstream. If babregen refuses
-   the answers, nothing is committed, and the result links back to the page.
+Follow the link "Rate the survivors". The page opens in a tab of its own. It shows one
+proposal for each mutant and does not say which proposals are planted. Nothing is
+preselected, and you can change an answer until you submit. Then press "Submit the answers"
+at the end of the page. The one press takes the rating in, commits the named files, and
+pushes if the branch has an upstream. If babregen refuses the answers, nothing is
+committed, and the result links back to the page.
 
 The result opens the draw: it names each planted mutant with the planted verdict, the
 honest verdict, and your rating. A rating that followed a planted proposal stands, and the
@@ -383,25 +378,19 @@ stop the interface with Ctrl-C and run `babregen-slm start` again (@sec-tut-appr
 The part Coding exists only if a run was rejected. If every run was accepted, Report is
 next. The list of the parts then shows "Coding: not needed".
 
-The part has two presses and two pages. Your own answers come first, so that no proposal
-can shape them.
+The part is the Gate again, for the rejected runs. The press "Coding" is one step,
+`babregen coding prepare` with the command of the role `coding-propose`. The proposer
+writes a suggestion for every rejected run: a category that says why the run failed, and a
+reason. babregen puts the runs of one unit that fail in the same way and have the same
+suggested category into one item, makes the draw over the items, seals, and builds the page
+of the coding. Do not open anything below `regen/runs/study/coding/sealed/` before your
+answers are submitted.
 
-1. Press "Coding". It starts the coding of every rejected run with `babregen coding start`
-   and builds the page of your own answers. It commits nothing and stops there.
-2. Follow the link "Code the rejected runs (own answers)", answer on the page, and press
-   "Submit the answers". The submission takes the answers in, commits them with the message
-   `coding: own answers`, and pushes if the branch has an upstream.
-3. Press "Continue: Coding". It runs the proposing agent of the role `coding-propose`, then
-   the checking agent of the role `coding-check`, then `babregen coding check`, which
-   checks every quotation. Then it builds the page of the final answers. It never starts
-   before your own answers are committed.
-4. Follow the link "Code the rejected runs (final answers)", answer, and submit. The
-   submission commits `coding: final answers` and pushes if the branch has an upstream.
-
-The output of the agents is not shown on any page before the coding is complete, because
-it can hold a proposal.
-
-You decide every answer, twice: first without the proposals, then with them.
+Follow the link "Code the rejected runs", choose a category for each item (records,
+generator, evaluation, or unknown), and press "Submit the answers". The one press takes the
+answers in, commits them with the sealed files as `coding(<units>): rating`, and pushes if
+the branch has an upstream. The result opens the draw as the gate did, by item. A run that
+the tool aborted is counted as a tool failure and is not asked.
 
 ### Report {#sec-tut-report}
 

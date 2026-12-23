@@ -65,7 +65,7 @@ value of the generator.
 The freeze copies these files of `templates/study/` if they exist: `README.md`,
 `deviations.toml`, `propose_gate.py`, and `propose_coding.py` to `regen/runs/study/`, and
 `agents.toml` to `regen/agents.toml`. The file `agents.toml` holds one command for each
-role, `gate-propose`, `coding-propose`, and `coding-check` ([reference](reference.qmd#sec-ref-agents)).
+role, `gate-propose` and `coding-propose` ([reference](reference.qmd#sec-ref-agents)).
 
 ## The interface in the environment of the project {#sec-run-install}
 
@@ -162,10 +162,8 @@ every command is approved:
 > the agents of regen/agents.toml on the terminal.
 
 Do so before the part Gate. The terminal shows each command in full and asks
-`Approve this command for this project? [y/N]`. An approval is bound to the project, the
-role, the text of the command, the program that its first word resolves to, and the content
-of the project files that the command names. If one of them changes, the command waits for
-a new approval.
+`Approve this command for this project? [y/N]`. [The reference](reference.qmd#sec-ref-agents)
+says what an approval is bound to.
 
 ## The eight parts {#sec-run-parts}
 
@@ -180,7 +178,7 @@ with, with the real numbers, the branch, and the upstream.
 | Run | every run of the plan, one after the other | when to stop and take up again |
 | Reproduce | the second scoring of every final candidate, the replacement of the home directory in the logs, `babregen check --strict`, the commit of the machine part, and its push | nothing, unless a file is in the way |
 | Gate | `babregen gate prepare` with the role `gate-propose`: the proposals, the sealed draw, the seal, and the page of the gate | every verdict, on the page of the gate |
-| Coding | `babregen coding start` and the page of your own answers. After their commit, the agents `coding-propose` and `coding-check`, `babregen coding check`, and the final page. | every answer, on the two pages |
+| Coding | `babregen coding prepare` with the role `coding-propose`: the suggestions, the items, the sealed draw, the seal, and the page of the coding | every category, on the page of the coding |
 | Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push | nothing |
 | Change | after each change that you committed: `babregen stale --order --format json`, stored as `stale.json`, one `babregen run` for every unit that it names, the commit of the folder of the change, and its push. After the last change the report again, its commit, and its push. | what each change is, and its commit |
 
@@ -328,10 +326,9 @@ another base.
 | "Push the branch and the tag" | none | the branch and the tag |
 | Prepare, Calibrate, Run | none | no |
 | Reproduce | `chore(regen): record the controls, the mutation analysis and the runs of the study`: the setup, the controls, the mutation reports, the canary, the runs, and the rescored runs | yes |
-| Gate, the press | none | no |
+| Gate and Coding, the press | none | no |
 | Gate, "Submit the answers" of its page | `gate(<units>): rating`: the rating, the verdicts, the seal, the page, the manifest, the brief, and the sealed files | yes |
-| Coding, "Submit the answers" of the first page | `coding: own answers` | yes |
-| Coding, "Submit the answers" of the final page | `coding: final answers` | yes |
+| Coding, "Submit the answers" of its page | `coding(<units>): rating`: the same files, with the categories in place of the verdicts | yes |
 | Report | `docs(study): write the report of the study`: `REPORT.md`, `REPORT.html`, and the figures | yes |
 | a change, by you in a terminal | your commit of the change | with the next push of the part Change |
 | Change, after each change | `study: change <name>, what was stale and the regenerated units`: the folder `change/<name>/` | yes |
@@ -349,16 +346,10 @@ A commit holds exactly the files that the page named. The interface never amends
 or pulls. If a push is refused, the commit is kept, the page shows the words of git. Its
 one control is "Push again".
 
-The field of the name on the page of a gate or a coding starts with the name of the row "person" of the setup page, and you can change it.
-
-A submission of the page of a gate or a coding says beforehand what it does. The block that
-links the page names the files, the branch, and the upstream, for example:
-
-> Submitting the answers on that page takes them in, commits rating.toml, verdicts.toml,
-> seal.toml, gate.html, gate.toml, BRIEF.md, and 4 files below sealed/ on study and pushes
-> to origin/study.
-
-If babregen refuses the answers, nothing is taken in and nothing is committed.
+The block that links the page of a gate or a coding says beforehand what the submission
+does: it names the files, the branch, and the upstream
+([the interface](interface.qmd#sec-ui-submit)). If babregen refuses the answers, nothing is
+taken in and nothing is committed.
 
 Everything of a study stays in the project folder. The rating pages are served by the
 interface. Their answers go to babregen by the submission. The state of the interface

@@ -28,7 +28,7 @@ the first directory upwards that holds a record, else the current directory. `--
 prints the version.
 
 Every start checks the installed babregen first. The check refuses a missing babregen
-and one whose gate is not one step, which exists from babregen 1.0.0 on.
+and one whose coding is not one step, which exists from babregen 2.0.0 on.
 
 | exit code | meaning |
 |:--|:--|
@@ -229,7 +229,7 @@ stands in for a collector. It was not opened in a trace viewer.
 
 ## The file regen/agents.toml {#sec-ref-agents}
 
-`regen/agents.toml` holds the commands that a button of the interface runs for an agent. It
+`regen/agents.toml` holds the commands of the proposers that the parts Gate and Coding run. It
 belongs to the project, it is committed, and only a person writes it. A command in a
 repository means that a cloned repository can bring a command with it, so a command runs only
 after the person approved it once in a terminal, which `babregen-slm start` asks for. The
@@ -249,31 +249,25 @@ timeout_s = 3600
 | key | meaning |
 |:--|:--|
 | `format` | `1`. |
-| `role` | one of `coding-propose`, `coding-check` and `gate-propose`. Each role is given at most once. |
+| `role` | `gate-propose` or `coding-propose`. Each role is given at most once. |
 | `argv` | the program and its arguments, a non-empty list of non-empty strings. No shell is involved. |
 | `timeout_s` | the time limit in seconds, from 1 to 86400. The process group is stopped after it. |
 
 : The keys of an entry `[[agent]]`. {#tbl-ref-agents}
 
-The words in braces that an argument may hold depend on the role.
-
-| role | runs | words that are replaced |
-|:--|:--|:--|
-| `coding-propose`, `coding-check` | the button of the page of a coding | `{brief}`, `{target}` and `{model}` |
-| `gate-propose` | the proposer of the step "Prepare the gate" | `{model}`, and `{pass}` and `{dir}` as they are |
-
-: The words of an argument by role. {#tbl-ref-agents-words}
+`gate-propose` is the proposer of the step "Prepare the gate" and `coding-propose` the one of
+the step "Prepare the coding". An argument of either may hold three words in braces: `{model}`,
+`{pass}`, and `{dir}`.
 
 `{model}` is the model of `[plan.generator]` in `regen/ui.toml`, so the file does not name the
 model. If the plan names no model, a role that holds `{model}` is not run, and the page says
-so. `{brief}` is the path of the brief and `{target}` the path of the `proposals/` directory of
-the coding. In `gate-propose`, `{pass}` and `{dir}` are not replaced by the interface. The
-step passes them to `babregen gate prepare`, which replaces them by `honest` or `planted` and by
-the gate directory, once for each call of the proposer. Any other word in braces is an error
-that names the file. The role `gate-propose` has no button on a page of a coding.
+so. `{pass}` and `{dir}` are not replaced by the interface. The step passes them to
+`babregen gate prepare` or `babregen coding prepare`, which replaces them by `honest` or
+`planted` and by the directory, once for each call of the proposer. Any other word in braces
+is an error that names the file.
 
-The step runs `babregen gate prepare DIR REPORT... -- ARGV...` with the expanded argument list
-as `ARGV`. The proposer runs without a shell, in the project root. Its output goes to
+The step runs `babregen gate prepare DIR REPORT... -- ARGV...` or
+`babregen coding prepare DIR RUN... -- ARGV...` with the expanded argument list as `ARGV`. The proposer runs without a shell, in the project root. Its output goes to
 `DIR/sealed/propose.log`, which no page of the interface shows. The time limit of the
 entry is the limit of one call, and the job is stopped after twice that time, because it
 may call the proposer twice. If the entry is missing, is not approved, or needs a model that the
