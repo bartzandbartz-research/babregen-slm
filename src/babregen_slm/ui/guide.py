@@ -944,7 +944,7 @@ def _prepare(kind: str, root: Path, ui: UiConfig, holds: str, started: bool) -> 
         "browser",
         f"{now} One press lets the proposer of regen/agents.toml write a {review.proposal} "
         f"for every {review.item}, makes the sealed draw, seals the {kind} and builds its "
-        f"page. The log shows counts only, never a {review.answer} or a reason, so you "
+        f"page. {review.asks} The log shows counts only, never a {review.answer} or a reason, so you "
         f"press it and then answer. Do not open anything below {kind}/sealed/ before your "
         "answers are submitted.",
         title,

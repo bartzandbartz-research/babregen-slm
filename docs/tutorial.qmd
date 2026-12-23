@@ -366,12 +366,13 @@ canary, the runs, the rescored runs, and the two files of the setup.
 
 ### Gate {#sec-tut-gate}
 
-If a mutant survived the mutation analysis, the study has a gate. Every surviving mutant
-gets one verdict from a person. The press "Gate" is one step: `babregen gate prepare` with
+If a mutant survived the mutation analysis, the study has a gate. A person decides the
+verdict of every surviving mutant. The press "Gate" is one step: `babregen gate prepare` with
 the command of the role `gate-propose`. The proposer writes a proposal for every survivor,
-babregen draws each survivor with probability 1 in 10, the proposer writes a planted
-proposal for each drawn one, and babregen seals the files and builds the page of the gate
-([the interface](interface.qmd#sec-ui-gate)). No page says whether a survivor was drawn, so
+babregen puts the survivors of one place with the same proposed verdict into one question
+and draws each question with probability 1 in 10, the proposer writes planted proposals for
+each drawn one, and babregen seals the files and builds the page of the gate
+([the interface](interface.qmd#sec-ui-gate)). No page says whether a question was drawn, so
 the person who rates may press the button. Do not open anything below
 `regen/runs/study/gate/sealed/` before your answers are submitted.
 
@@ -385,15 +386,17 @@ names, the branch, and the upstream:
 > branch, as an option that nothing waits for.
 
 Follow the link "Rate the survivors". The page opens in a tab of its own. It shows one
-proposal for each mutant and does not say which proposals are planted. Nothing is
-preselected, and you can change an answer until you submit. Then press "Submit the answers"
+proposed verdict for each question, with an argument for each survivor, and does not say
+which proposals are planted. Your answer holds for every survivor of the question. If you
+judge one of them differently, open the block below the reason and give it its own verdict.
+Nothing is preselected, and you can change an answer until you submit. Then press "Submit the answers"
 at the end of the page. The one press takes the rating in, commits the named files, and
 pushes if the branch has an upstream. If babregen refuses the answers, nothing is
 committed, and the result links back to the page.
 
-The result opens the draw: it names each planted mutant with the planted verdict, the
+The result opens the draw: it names each planted question with its survivors, the planted verdict, the
 honest verdict, and your rating. A rating that followed a planted proposal stands, and the
-report names the mutant. The gate is complete, and the page "Study" goes on.
+report names the survivors. The gate is complete, and the page "Study" goes on.
 
 Every file stays in the project folder. From the preparation of the gate until its rating
 is taken in, the panel of the coach says that a gate is blinded and takes no question.

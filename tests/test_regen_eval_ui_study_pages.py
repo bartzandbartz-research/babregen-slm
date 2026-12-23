@@ -454,12 +454,12 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
     [
         (
             "gate",
-            "the honest proposals the draw the planted proposals the seal",
+            "the honest proposals the questions the draw the planted proposals the seal",
             "once, for all survivors together, so this takes its time",
         ),
         (
             "coding",
-            "the honest suggestions the items the draw the planted suggestions the seal",
+            "the honest suggestions the questions the draw the planted suggestions the seal",
             "for every rejected run, so this takes its time",
         ),
     ],

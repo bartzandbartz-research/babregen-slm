@@ -22,7 +22,6 @@ from html import unescape
 
 import pytest
 from babregen import studyplan
-from babregen.review import _engine
 from conftest import GOOD_CALC, git
 from fake_server import FakeServer, fenced
 from machine_file import write_machine
@@ -38,7 +37,7 @@ from ui_longhelp import (
     values,
 )
 
-from babregen_slm.ui import config, results, steps
+from babregen_slm.ui import config, results, status, steps
 from babregen_slm.ui.project import Project
 
 pytestmark = pytest.mark.regen
@@ -1017,7 +1016,8 @@ def test_a_review_of_a_study_that_is_answered_is_not_prepared_again(
         j for j in browser.server.app.store.all() if j.kind.endswith("-prepare")
     ]
     (where / "rating.toml").rename(where / old)
-    said = {"gate": _engine.OLD_GATE, "coding": _engine.OLD_CODING}[kind]
+    said = status.REVIEWS[kind].old(where)
+    assert "written by an earlier babregen" in said
     assert step.refuses(ctx, {}) == f"{STUDY}/{kind}: {said}"
     (where / old).unlink()
     assert f"has its {kind} already" not in step.refuses(ctx, {})

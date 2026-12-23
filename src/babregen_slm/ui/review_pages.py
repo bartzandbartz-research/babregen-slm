@@ -299,6 +299,14 @@ def _upload_details(request: Request, info: status.ReviewDir) -> str:
     )
 
 
+def _asked(info: status.ReviewDir) -> str:
+    """What one answer holds for, and for a gate how many questions the page asks about
+    how many survivors."""
+    gate = info.kind == "gate" and info.facts
+    count = f"The page asks about {info.facts[0]}. " if gate else ""
+    return count + status.REVIEWS[info.kind].asks
+
+
 def _rate_section(request: Request, info: status.ReviewDir) -> str:
     """The one action of a page that a person does, as the one highlighted block of the page:
     the link to the page that the interface serves, in a tab of its own, with the sentence
@@ -312,6 +320,7 @@ def _rate_section(request: Request, info: status.ReviewDir) -> str:
     return (
         _lead(
             label,
+            f"<p>{html.esc(_asked(info))}</p>"
             f"<p>{html.esc(sentence)}</p><p>{opened}</p>"
             "<p>The page opens in a tab of its own, and this tab stays as it is.</p>"
             f'<p class="note">{html.esc(SERVED_NOTE)}</p>',
@@ -848,11 +857,11 @@ FOLLOWED = (
 """What the result of a submission says if a proposal was planted."""
 
 _RESULT_WORDS = {
-    "gate": ("rating", "a", "mutant", "proposal"),
-    "coding": ("answer", "an", "runs", "item"),
+    "gate": ("rating", "a", "survivors"),
+    "coding": ("answer", "an", "runs"),
 }
-"""For each kind: what the person gave and its article, what the report names for a followed
-plant, and what the draw counts."""
+"""For each kind: what the person gave and its article, and what the report names for a
+followed plant."""
 
 
 def _taken(
@@ -863,12 +872,12 @@ def _taken(
 ) -> Outcome:
     """The result of the intake of a gate or a coding: the counts of the answers and the
     opened draw, with one row for each planted proposal."""
-    yours, a, named, counted = _RESULT_WORDS[review.kind]
-    counts = ", ".join(f"{word} {n}" for word, n in taken.counts.items())
-    if review.kind == "coding":
-        counts = f"runs: {counts}"
+    yours, a, named = _RESULT_WORDS[review.kind]
+    counts = f"{named}: " + ", ".join(f"{w} {n}" for w, n in taken.counts.items())
+    if apart := getattr(taken, "exceptions", 0):
+        counts += f"; {html.counted(apart, 'survivor')} with a verdict of its own"
     drawn = len(taken.planted)
-    total = html.counted(taken.ratings, counted)
+    total = html.counted(taken.ratings, "question")
     given = html.counted(taken.ratings, yours)
     message = f"Taken in: {given} ({counts}). " + (
         DRAW_OPEN.format(
@@ -886,18 +895,14 @@ def _taken(
         )
         rows = [
             [
-                (
-                    f"{row['unit']} {row['id']}"
-                    if review.kind == "gate"
-                    else f"{row['item']} ({', '.join(cast('list[str]', row['runs']))})"
-                ),
+                f"{row['item']} ({', '.join(cast('list[str]', row[named]))})",
                 row["proposal"], row["honest"], row[review.answer],
                 "yes" if row["followed"] else "no",
             ]
             for row in taken.planted
         ]  # fmt: skip
         headers = [
-            "mutant" if review.kind == "gate" else "item",
+            "question",
             f"planted {review.answer}", f"honest {review.answer}", f"your {yours}",
             f"followed the planted {review.proposal}",
         ]  # fmt: skip

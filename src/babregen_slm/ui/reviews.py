@@ -70,8 +70,8 @@ def prepare_text(kind: str) -> str:
     return (
         f"The {kind} is not ready to be answered. The page Study has the button Prepare "
         f"the {kind}: it lets the proposer write a {review.proposal} for every "
-        f"{review.item}, makes the sealed draw, seals and builds the page. What is made "
-        "already is not made again. The button prints counts only, so you may press it "
+        f"{review.item}, makes the sealed draw, seals and builds the page. {review.asks} "
+        "What is made already is not made again. The button prints counts only, so you may press it "
         "and still answer."
     )
 

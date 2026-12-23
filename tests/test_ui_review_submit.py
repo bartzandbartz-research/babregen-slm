@@ -147,7 +147,7 @@ def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        answers = flow.export()
+        answers = flow.export(apart={"M004": "equivalent"})  # its item is "output"
         sent = submit(web, flow, address, answers)
         job = wait_job(web, sent)
         page = web.get(f"/jobs/{job.id}").body
@@ -168,7 +168,11 @@ def test_a_submission_takes_the_answers_in_commits_the_files_and_pushes(tmp_path
     assert filled(page) == ["/study"] and 'class="lead' not in page, text(page)[:600]
     said = text(page)
     assert "The gate is complete." in said and "The study now: Next: Report." in said
-    assert "no proposal was planted. The page showed 2 proposals, and each" in said
+    assert "no proposal was planted. The page showed 1 question, and each" in said
+    assert (
+        "Taken in: 1 rating (survivors: output 1, equivalent 1; 1 survivor with a "
+        "verdict of its own)." in said
+    )
     assert "Gate" not in said.split("The study now:")[1].split(".")[0]
     assert "/study/part" not in page
 

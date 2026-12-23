@@ -215,7 +215,7 @@ def test_the_press_seals_the_gate_and_no_page_shows_a_verdict_a_reason_or_the_lo
     assert "REASONMARK" in log and "equivalent" in log
     job = after[f"/jobs/{done.id}"]
     # the job page shows the counts that babregen printed, and the next action
-    assert "sealed: 2 survivors; log in" in job and "page: " in job
+    assert "sealed: 1 question for 2 survivors; log in" in job and "page: " in job
     # the last line of babregen names a command of the terminal, and it is left out
     assert "babregen gate intake" not in job and "next: open the page" not in job
     # the rating is the next action, and the result leads to the page of the gate

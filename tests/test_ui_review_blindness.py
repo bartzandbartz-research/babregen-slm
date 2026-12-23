@@ -126,7 +126,7 @@ def holders(web: Browser, *markers: str) -> set[str]:
 
 
 CASES = {
-    "gate": ("M003", "M003", b'proposal = "gap"', b'proposal = "output"', "output"),
+    "gate": ("I1", "M001", b'proposal = "gap"', b'proposal = "output"', "output"),
     "coding": (
         "I1",
         "a1",

@@ -1151,13 +1151,14 @@ def _changes_progress(st: state.StudyState, running: chain.Chain) -> str:
 PREPARING = {
     "gate": (
         "the honest proposals",
+        "the questions",
         "the draw",
         "the planted proposals",
         "the seal",
     ),
     "coding": (
         "the honest suggestions",
-        "the items",
+        "the questions",
         "the draw",
         "the planted suggestions",
         "the seal",
@@ -1173,8 +1174,8 @@ PREPARING_NOTE = (
 """Why the progress inside a preparation names the seal alone."""
 
 _PREPARING_WORDS = {
-    "gate": ("once, for all survivors together", "a mutant"),
-    "coding": ("for every rejected run", "an item"),
+    "gate": ("once, for all survivors together", "a question"),
+    "coding": ("for every rejected run", "a question"),
 }
 
 BUSY = '<p class="busy" role="progressbar" aria-label="the step runs"><span></span></p>'

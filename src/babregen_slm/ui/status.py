@@ -95,8 +95,9 @@ class Review:
         answers (str): What the person gives: ``rating`` or ``answers``.
         proposal (str): What the agent writes, in the word of the page of babregen.
         answer (str): What a proposal proposes: ``verdict`` or ``category``.
-        old (Callable[[Path], bool]): Whether a directory was written by an earlier babregen.
-        refusal (str): The sentence of babregen for such a directory.
+        asks (str): What one question of the page is about, one sentence.
+        old (Callable[[Path], str]): The sentence of babregen for a directory that an
+            earlier babregen wrote; ``""`` for any other.
     """
 
     kind: str
@@ -108,8 +109,8 @@ class Review:
     answers: str
     proposal: str
     answer: str
-    old: Callable[[Path], bool]
-    refusal: str
+    asks: str
+    old: Callable[[Path], str]
 
     def next(self, step: str) -> str:
         """What a next step of a directory means, in plain words."""
@@ -126,12 +127,17 @@ REVIEWS = {
     "gate": Review(
         "gate", gate, "verdicts.toml", "survivor", "Rate the survivors",
         "rate the page and submit the answers", "rating", "proposal", "verdict",
-        _engine.old_gate, _engine.OLD_GATE,
+        "Survivors of one place for which the proposer proposes the same verdict are one "
+        "question. One answer holds for all of them, and a survivor that you judge "
+        "differently gets a verdict of its own.",
+        _engine.old_gate,
     ),
     "coding": Review(
         "coding", coding, "categories.toml", "rejected run", "Code the rejected runs",
         "answer on the page and submit the answers", "answers", "suggestion", "category",
-        _engine.old_coding, _engine.OLD_CODING,
+        "Runs of one unit that fail in the same way and have the same suggested category "
+        "are one question.",
+        lambda path: _engine.OLD_CODING if _engine.old_coding(path) else "",
     ),
 }  # fmt: skip
 """The gate and the coding, by the kind of their directory."""
@@ -357,7 +363,9 @@ def study_stages(
     def reviewed(kind: str, needed: int, what: tuple[str, str], none: str) -> Stage:
         got = review.get(kind)
         if got is not None and got.stage == NOT_READ:
-            return Stage(kind, f"{NOT_READ}: {REVIEWS[kind].refusal}")
+            return Stage(
+                kind, f"{NOT_READ}: {got.blocked.removeprefix(f'{got.path}: ')}"
+            )
         if got is not None:
             done = got.stage == "complete"
             said = got.stage if done else f"{got.stage}, next: {got.next}"
@@ -599,6 +607,12 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
             count = s.survivors if kind == "gate" else s.runs
             noun = "survivor" if kind == "gate" else "run"
             facts = () if count is None else (html.counted(count, noun),)
+            sealed = spec.root / rel / "seal.toml"
+            asked = None
+            if kind == "gate" and sealed.is_file():
+                asked = (read_found(found, spec.root, sealed) or {}).get("items")
+            if facts and type(asked) is int:  # as the preparation says it
+                facts = (f"{facts[0]} in {html.counted(asked, 'question')}",)
             out.append(
                 ReviewDir(
                     kind, rel, units, s.stage, review.next(s.next_step),
@@ -614,7 +628,7 @@ def _rated(review: ReviewDir) -> int | None:
     if review.raw is not None and review.raw.survivors is not None:
         return int(review.raw.survivors)
     for fact in review.facts:
-        found = re.fullmatch(r"([0-9]+) survivors?", fact)
+        found = re.match(r"([0-9]+) survivors?\b", fact)
         if found:
             return int(found[1])
     return None

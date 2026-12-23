@@ -20,12 +20,13 @@ import re
 import sys
 import textwrap
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from babregen import load_spec, make_sample_repo
 from babregen.judge import utc_now
 from babregen.mutation import generate_mutants
-from babregen.review import _sealed, dump, gate, load
+from babregen.review import _sealed, dump, gate
 from conftest import git
 
 RATER = "fixture-rater"
@@ -40,9 +41,11 @@ def sha(path: Path) -> str:
 
 
 def mutation_report(root: Path, survivors: int = 3) -> dict:
-    """The data of a mutation file in which the last `survivors` of 4 mutants survived."""
+    """The data of a mutation file in which the last `survivors` of 4 mutants survived.
+    With 5 survivors the last mutant stands twice, as M004 and as M005."""
     source = (root / MODULE).read_text(encoding="utf-8")
     mutants = generate_mutants(source)
+    mutants += [replace(mutants[-1], id="M005")] * (survivors > len(mutants))
     rows = [
         {
             "id": m.id,
@@ -118,7 +121,12 @@ PROPOSER = textwrap.dedent("""
     sealed = Path(directory) / "sealed"
     if name == "honest":
         gate = tomllib.loads((Path(directory) / "gate.toml").read_text())
-        rows = [{"unit": s["unit"], "id": s["id"], "verdict": honest} for s in gate["survivor"]]
+        default, *own = honest.split(",")
+        verdict = dict(pair.split("=") for pair in own)
+        rows = [
+            {"unit": s["unit"], "id": s["id"], "verdict": verdict.get(s["id"], default)}
+            for s in gate["survivor"]
+        ]
         target, mark = "proposals", "HONESTMARK"
     else:
         rows = tomllib.loads((sealed / "draw.toml").read_text())["drawn"]
@@ -129,16 +137,38 @@ PROPOSER = textwrap.dedent("""
         encoding="utf-8",
     )
     """)
-"""A proposer of the tests: it writes the file of its pass, with one verdict for the
-honest proposals and the verdicts of the draw for the planted ones."""
+"""A proposer of the tests: it writes the file of its pass. Its third argument names the
+honest verdict, and after it the survivors with another one, as ``gap,M004=output``; the
+planted proposals have the verdicts of the draw."""
+
+PLACES = {"M001": "P1", "M002": "P1", "M003": "P2", "M004": "P2", "M005": "P2"}
+"""The places of the mutants of the sample module: the ``return`` of each function. With
+three survivors ``add`` holds M002, and ``_helper`` holds M003 and M004."""
 
 
-def seed_for(honest: dict[str, str], drawn: Sequence[str]) -> str:
-    """A seed whose draw holds exactly the mutants with the ids `drawn`."""
-    want = {name for name in honest if name.split(":")[1] in drawn}
+def items_of(honest: str, survivors: int = 3) -> tuple[dict[str, str], list[list[str]]]:
+    """The honest verdict of each item of a gate, and the items of one place: survivors
+    of one place with one honest verdict are one item, numbered as they come."""
+    default, *own = honest.split(",")
+    verdict = dict(pair.split("=") for pair in own)
+    found: dict[tuple[str, str], str] = {}
+    for ident in list(PLACES)[: max(4, survivors)][-survivors:]:
+        key = (PLACES[ident], verdict.get(ident, default))
+        found.setdefault(key, f"I{len(found) + 1}")
+    places = sorted({place for place, _ in found})
+    return (
+        {name: word for (_, word), name in found.items()},
+        [[n for (p, _), n in found.items() if p == place] for place in places],
+    )
+
+
+def seed_for(honest: str, drawn: Sequence[str], survivors: int = 3) -> str:
+    """A seed whose draw holds exactly the items `drawn`, for the honest verdicts as the
+    proposer takes them."""
+    verdicts, together = items_of(honest, survivors)
     for number in range(200_000):
         seed = f"{number:064x}"
-        if set(gate.draw(seed, honest)) == want:
+        if set(gate.draw(seed, verdicts, together=together)) == set(drawn):
             return seed
     raise AssertionError("no seed found")
 
@@ -148,6 +178,7 @@ class Flow:
 
     def __init__(self, tmp_path: Path, survivors: int = 3) -> None:
         self.tmp = tmp_path
+        self.survivors = survivors
         self.root = make_project(tmp_path, survivors)
         self.dir = self.root / DIR
         self.script = tmp_path / "proposer.py"
@@ -169,12 +200,9 @@ class Flow:
     def prepare(
         self, drawn: Sequence[str] = (), honest: str = "gap", rater: str | None = None
     ) -> gate.Prepared:
-        """Prepare the gate; the mutants with the ids `drawn` get a planted proposal."""
-        report = load(self.root / self.report_rel, "mutation")
-        names = {
-            f"{UNIT}:{m['id']}": honest for m in report["mutant"] if not m["killed"]
-        }
-        seed, fresh = seed_for(names, drawn), _sealed.new_seed
+        """Prepare the gate; the items `drawn` get planted proposals. With the honest
+        verdict ``gap`` for all, the items are I1 (M002) and I2 (M003 and M004)."""
+        seed, fresh = seed_for(honest, drawn, self.survivors), _sealed.new_seed
         _sealed.new_seed = lambda: seed
         try:
             return gate.prepare(
@@ -204,24 +232,34 @@ class Flow:
         self,
         verdicts: dict[str, str] | None = None,
         times: tuple[str, str] | None = None,
+        apart: dict[str, str] | None = None,
         **tweak: object,
     ) -> Path:
-        """What the page exports, written from the data of the built page."""
+        """What the page exports, written from the data of the built page: the verdict
+        of each item (``output`` if `verdicts` does not name it) and the exceptions
+        `apart`, by the id of the survivor."""
         digest, data = page_facts(self.page())
         now = utc_now()
         shown_at, rated_at = times or (now, now)
-        rows = [
-            {
-                "unit": item["consts"]["unit"],
-                "id": item["consts"]["id"],
-                "verdict": (verdicts or {}).get(item["consts"]["id"], "output"),
-                "reason": f"RATING-{item['consts']['id']} fixture reason",
-                "shown_at": shown_at,
-                "rated_at": rated_at,
-                "proposal": item["consts"]["proposal"],
-            }
-            for item in data["items"]
-        ]
+        rows = []
+        for item in data["items"]:
+            consts = item["consts"]
+            own = [
+                {"unit": consts["unit"], "id": part, "verdict": (apart or {})[part]}
+                for part in item["parts"]
+                if part in (apart or {})
+            ]
+            rows.append(
+                {
+                    "item": consts["item"],
+                    "verdict": (verdicts or {}).get(consts["item"], "output"),
+                    "reason": f"RATING-{consts['item']} fixture reason",
+                    "shown_at": shown_at,
+                    "rated_at": rated_at,
+                    "proposal": consts["proposal"],
+                    **({"except": own} if own else {}),
+                }
+            )
         content = {
             "rater": RATER,
             "page_sha256": digest,

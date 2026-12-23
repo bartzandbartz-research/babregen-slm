@@ -149,7 +149,7 @@ def test_a_finished_gate_of_an_earlier_babregen_blinds_nothing(sub, where):
             reply = who.get(route)
             assert reply.status == 200, route
             assert "is blinded" not in reply.body, route
-            said = reply.body.count(_engine.OLD_GATE)
+            said = reply.body.count(_engine.old_gate(old))
             silent = route == "/coach" or (route == "/study" and not in_study)
             assert said == (0 if silent else 1), route
         study = who.get("/study").body

@@ -209,7 +209,7 @@ def report_of(root: Path, where: Path) -> tuple[str, str]:
 def section(report: str, name: str) -> str:
     """The section or the part of the report whose title is `name`, or begins with it
     after the mark of a research question (``RQ2: Mutation analysis and gate``), with the
-    parts below it. The layout is that of babregen 0.29.0."""
+    parts below it, without its links and anchors."""
     lines = report.splitlines()
     for i, line in enumerate(lines):
         found = re.fullmatch(r"(#{2,3}) (?:RQ[0-9]: )?(.*)", line)
@@ -220,7 +220,8 @@ def section(report: str, name: str) -> str:
                 (k for k, x in enumerate(rest) if re.match(rf"#{{2,{level}}} ", x)),
                 len(rest),
             )
-            return "\n".join(rest[:end]).strip()
+            part = "\n".join(rest[:end]).strip()
+            return re.sub(r"\[([^]]*)\]\([^)]*\)|<a [^>]*></a>", r"\1", part)
     raise AssertionError(f"the report has no section {name}")
 
 
@@ -253,7 +254,7 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
         "gate-prepare: Prepare the gate: ok: the gate is sealed and its page is built"
         in jobs
     )
-    assert said["gate intake"].startswith("ok: taken in: 2 ratings, committed ")
+    assert said["gate intake"].startswith("ok: taken in: 1 rating, committed ")
     assert (
         "coding-prepare: Prepare the coding: ok: the coding is sealed and its page is built"
         in jobs
@@ -636,39 +637,38 @@ def test_no_commit_button_moves_the_base_between_two_runs(study, tmp_path):
 
 
 def drawing_seed(drawn: str, honest: dict[str, str]) -> str:
-    """A seed whose draw takes the mutant `drawn` of `honest` and no other."""
+    """A seed whose draw takes the item `drawn` of `honest` and no other."""
     for n in range(10_000):
         seed = f"{n:064x}"
         if list(gate.draw(seed, honest, vocab.PLANT_PROBABILITY)) == [drawn]:
             return seed
-    raise AssertionError("no seed draws the mutant alone")
+    raise AssertionError("no seed draws the item alone")
 
 
 def test_a_study_with_a_drawn_mutant_names_it_after_the_submission_and_in_the_report(
     machine_part, tmp_path
 ):
-    """The seed of the draw is forced so that one of the two survivors is drawn. Before the
-    submission no answer of the interface names the planted verdict or says that a mutant
+    """The seed of the draw is forced so that the one question, of two
+    survivors, is drawn. Before the submission no answer of the interface names the planted verdict or says that a mutant
     was drawn. The person follows the planted proposal: the result of the one submission
     names the mutant with its planted verdict, its honest verdict and the rating, and says
     that the rating stands and that the report names it. The study goes on through the
     coding to the report, which names the mutant."""
     root = machine_part
     survivors = [
-        f"{UNIT}:{row['id']}"
+        str(row["id"])
         for row in load(root / A / "mutation" / f"{STEM}.toml", "mutation")["mutant"]
         if not row["killed"]
     ]
-    drawn = survivors[1]
-    seed = drawing_seed(drawn, dict.fromkeys(survivors, "gap"))
-    planted = gate.draw(seed, dict.fromkeys(survivors, "gap"))[drawn]
-    mutant = drawn.rsplit(":", 1)[1]
+    seed = drawing_seed("I1", {"I1": "gap"})
+    planted = gate.draw(seed, {"I1": "gap"})["I1"]
+    mutant = survivors[1]
     downloads = tmp_path / "downloads"
     with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
         fixed_draws_in_children(Path(tmp), patch, seed)
         with interface(root) as web:
             walk = Walk(root)
-            done = browser_gate(web, downloads, walk, {mutant: planted})
+            done = browser_gate(web, downloads, walk, {"I1": planted})
             for what, body in web.seen:
                 if what != f"GET /jobs/{done.id}":
                     assert (
@@ -676,8 +676,10 @@ def test_a_study_with_a_drawn_mutant_names_it_after_the_submission_and_in_the_re
                     ), what
             result = web.get(f"/jobs/{done.id}").body
             said = text_of(result)
-            assert "1 of the 2 proposals was planted" in said, said[:2000]
-            row = re.search(rf"<tr><td>[^<]*{mutant}</td>(.*?)</tr>", result, re.DOTALL)
+            assert "1 of the 1 question was planted" in said, said[:2000]
+            row = re.search(
+                rf"<tr><td>I1 [^<]*{mutant}[^<]*</td>(.*?)</tr>", result, re.DOTALL
+            )
             assert row, said[:2000]
             assert re.findall(r"<td>([^<]*)</td>", row[1]) == [
                 planted,
@@ -686,7 +688,7 @@ def test_a_study_with_a_drawn_mutant_names_it_after_the_submission_and_in_the_re
                 "yes",
             ]
             assert "Your rating is the planted verdict for 1 of them." in said
-            assert "the report of the study names the mutant" in said
+            assert "the report of the study names the survivors" in said
             assert "The gate is complete." in said
             assert "Next: Coding" in text_of(study_lead(web.get("/study").body))
             checked = wait_job(web, web.post("/step/gate-check", {"dir": G}))

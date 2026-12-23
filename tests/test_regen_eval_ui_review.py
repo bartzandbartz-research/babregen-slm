@@ -67,7 +67,7 @@ def test_a_gate_from_its_page_to_verdicts_toml_by_a_file_that_is_taken_in(web, f
     """The way without the form of the page: the answers are a file that the person
     uploads, and the commit is a button. One commit holds the rating with the sealed files.
     """
-    address = sealed_gate(web, flow, drawn=("M002",))
+    address = sealed_gate(web, flow, drawn=("I1",))
     page = web.get(address).body
     assert "Rate the survivors" in page and "(stage" not in page
     for role in ("gate-propose", "coding-propose"):
@@ -90,7 +90,7 @@ def test_a_gate_from_its_page_to_verdicts_toml_by_a_file_that_is_taken_in(web, f
     assert "rating.toml" in " ".join(taken.files)
     assert (flow.dir / "rating.toml").read_bytes() == answers.read_bytes()
     result = web.get(f"/jobs/{taken.id}").body
-    assert "1 of the 3 proposals was planted" in result and "M002" in result
+    assert "1 of the 2 questions was planted" in result and "I1 (M002)" in result
     page = web.get(address).body
     assert "gate(core.calc): rating" in page
     committed = wait_job(web, press(web, address, "commit", page))
@@ -249,14 +249,13 @@ def test_serving_the_page_of_a_gate_asks_the_engine_and_writes_nothing(
 def test_a_gate_directory_of_an_earlier_babregen_is_shown_as_unreadable(web, flow):
     """A gate of three stages is not read: its row and its page say so in the sentence of
     babregen, and nothing is offered but the check."""
-    from babregen.review import _engine
-
     sealed_gate(web, flow)
     address = address_of(web, "gate")
     (flow.dir / "rating-blind.toml").write_text("format = 1\n", encoding="utf-8")
-    assert _engine.old_gate(flow.dir)
+    said = status.REVIEWS["gate"].old(flow.dir)
+    assert "written by an earlier babregen" in said
     for route in ("/", address):
-        assert _engine.OLD_GATE in web.get(route).body, route
+        assert said in web.get(route).body, route
     page = web.get(address).body
     assert "<h2>Next" not in page and 'action="/review/' not in page
     assert web.get(f"{address}gate.html").status == 409
@@ -985,9 +984,10 @@ def test_the_directory_pages_show_what_a_status_allows_and_nothing_more(web, flo
     """Before the rating, after it and after its commit: the page of the directory names
     no file below ``sealed/`` and no text of one, and before the rating it says nothing
     about the draw."""
-    address = sealed_gate(web, flow, drawn=("M002",))
+    address = sealed_gate(web, flow, drawn=("I1",))
     before = web.get(address).body
-    assert "3 survivors" in before
+    assert "The page asks about 3 survivors in 2 questions." in before
+    assert "a survivor that you judge differently gets a verdict of its own" in before
     assert "drawn" not in before and "planted" not in before and "M002" not in before
     wait_job(web, give(web, address, flow.export()))
     rated = web.get(address).body

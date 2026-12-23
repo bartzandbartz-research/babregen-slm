@@ -285,9 +285,10 @@ ABOUT: dict[str, str] = {
     'them with the records. The section "Deviations" compares the runs with the plan. '
     "A report that is there is replaced.",
     "gate-prepare": "Takes the gate of the study to its page in one command: the proposer of "
-    "regen/agents.toml writes a proposal for every survivor, babregen draws each survivor "
-    "with probability 1 in 10, the proposer writes a planted proposal for each drawn one, "
-    "and babregen seals the gate and builds its page. What is made already is not made "
+    "regen/agents.toml writes a proposal for every survivor, babregen forms the questions "
+    "(the survivors of one place for which the proposer proposes the same verdict), draws "
+    "each question with probability 1 in 10, the proposer writes planted proposals for each "
+    "drawn one, and babregen seals the gate and builds its page. What is made already is not made "
     "again. The command prints counts only, and the output of the proposer is kept below "
     "gate/sealed/, where nobody reads it before the answers are submitted.",
     "coding-prepare": "Takes the coding of the study to its page in one command: the "
@@ -1206,8 +1207,8 @@ def _prepare_refusal(kind: str) -> Callable[[Context, Values], str]:
                 f"The study has its {kind} already: {where} holds its rating, and a "
                 f"study has one {kind}, which is answered once."
             )
-        if c.study and review.old(c.root / where):
-            return f"{where}: {review.refusal}"
+        if c.study and (old := review.old(c.root / where)):
+            return f"{where}: {old}"
         return _after_machine_part(c, v)
 
     return refusal

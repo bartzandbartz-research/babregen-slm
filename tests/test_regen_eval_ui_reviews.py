@@ -36,7 +36,7 @@ from babregen_slm.ui import reviews, status
 pytestmark = pytest.mark.regen
 
 both = pytest.mark.parametrize("kind", ["gate", "coding"])
-DRAWN = {"gate": ("M002", "M007"), "coding": ("I1",)}
+DRAWN = {"gate": ("I1",), "coding": ("I1",)}
 CHANGED = {
     "gate": (b'verdict = "output"', b'verdict = "gap"'),
     "coding": (b'category = "records"', b'category = "unknown"'),
@@ -247,7 +247,7 @@ def test_the_result_of_a_coding_opens_the_draw_by_item(tmp_path):
         page = text(web.get(f"/jobs/{done.id}").body)
     assert done.summary.startswith("taken in: 2 answers")
     assert "Taken in: 2 answers (runs: records 4, tool failure 1)" in page, page[:900]
-    assert "1 of the 2 items was planted, written for a category" in page
+    assert "1 of the 2 questions was planted, written for a category" in page
     assert "The planted suggestions" in page and "I1 (a1, a2, a3)" in page
     assert "the report of the study names the runs" in page
 

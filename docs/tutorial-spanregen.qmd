@@ -384,22 +384,24 @@ This is the first commit after the freeze. The bar goes back to "not committed: 
 
 ### Gate {#sec-span-gate}
 
-Three mutants survived, so the study has a gate. Each survivor gets one verdict from you.
+Three mutants survived, so the study has a gate. You decide the verdict of each survivor.
 
 Press "Gate". It prepares the gate with `babregen gate prepare`: the model writes a
-proposal for each survivor, babregen draws each survivor with probability 1 in 10, the
-model writes a planted proposal for a drawn one, and babregen seals the files and builds
-the page. The job page shows counts only, and no page says whether a survivor was drawn.
+proposal for each survivor, babregen puts the survivors of one place with the same proposed
+verdict into one question and draws each question with probability 1 in 10, the model writes
+planted proposals for a drawn one, and babregen seals the files and builds the page. The job
+page shows counts only, and no page says whether a question was drawn.
 
 Do not open anything below `regen/runs/study/gate/sealed/` before your answers are
 submitted.
 
 Follow the link "Rate the survivors". The page "Gate" opens in a tab of its own, with your
-name filled in. For each survivor it shows the source, the change, and one proposal. Choose
-a verdict and give a reason in one line. After the third survivor press "Submit the
-answers". The one press takes the rating in and commits it with the sealed files.
+name filled in. For each question it shows the source, the change of each survivor, and one
+proposed verdict. Choose a verdict and give a reason in one line. A survivor that you judge
+differently gets a verdict of its own below the reason. After the last question press "Submit
+the answers". The one press takes the rating in and commits it with the sealed files.
 
-The result says how many of the proposals were planted and names each planted mutant with
+The result says how many of the questions were planted and names each planted question with
 the planted verdict, the honest verdict, and your rating. The gate is complete.
 
 The verdict has three values: `equivalent`, `gap`, and `output`. The report explains two of

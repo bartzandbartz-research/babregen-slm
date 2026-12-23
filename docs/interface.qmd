@@ -395,7 +395,7 @@ commits. @tbl-ui-reviews names what differs.
 | it is made from | the reports of the study with survivors | every rejected run of the study |
 | the role of the proposer | `gate-propose` | `coding-propose` |
 | the proposer writes | a proposal for every survivor | a suggestion for every rejected run |
-| one answer is given for | a survivor | an item: the runs of one unit that fail in the same way and have the same suggested category |
+| one answer is given for | a question: the survivors of one place with the same proposed verdict | a question: the runs of one unit that fail in the same way and have the same suggested category |
 | the page | `gate.html` | `coding.html` |
 | the link of the page | "Rate the survivors" | "Code the rejected runs" |
 | the result file | `verdicts.toml` | `categories.toml` |
@@ -406,11 +406,17 @@ commits. @tbl-ui-reviews names what differs.
 One press of the part prepares the directory. It runs, with an argument list and no shell,
 `babregen gate prepare <study>/gate <reports> --rater <person> -- <command of the role>`
 or `babregen coding prepare` with the same shape. babregen lets the proposer write its
-honest opinion, draws each survivor or item with probability 1 in 10, lets the proposer
-write a planted opinion for each drawn one, seals the files, and builds the page. What is
+honest opinion, forms the questions, draws each question with probability 1 in 10, lets the
+proposer write planted opinions for each drawn one, seals the files, and builds the page. What is
 made already is not made again, so a press after a failure goes on where the last one
 stopped. The press commits nothing. A run that the tool aborted is counted as a tool
 failure and is not asked.
+
+The page of a gate asks "n survivors in k questions". Survivors that change the same
+statement, or a statement that only it reads, are one question if the proposer proposes the
+same verdict for them. One answer holds for all of them. A survivor that you judge
+differently gets a verdict of its own in the folded block below the reason, and the result of
+the submission counts these.
 
 While the step runs, the block "Inside this step" lists what the preparation makes, always
 the same things, and says only whether the seal is made. A bar moves above the block while

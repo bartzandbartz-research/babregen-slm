@@ -124,7 +124,8 @@ def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_pat
             else (truth.blocked or "")
         )
         assert "babregen gate" not in review.blocked + (review.raw.blocked or "")
-        assert review.facts == ("3 survivors",)
+        asked = "" if stage == "started" else " in 2 questions"
+        assert review.facts == (f"3 survivors{asked}",)
         row = rows(spec, reviews=(review,))[UNIT]
         assert cells(row)["gate"].text == stage
         if step != "none":
@@ -136,7 +137,7 @@ def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_pat
 
     flow.started()
     look("started", "prepare", "to do")
-    flow.prepare(("M002",))
+    flow.prepare(("I1",))
     look("sealed", "intake", "")
     (flow.dir / "gate.html").rename(flow.dir / "kept.html")
     look("sealed", "prepare", "to do")  # the page is written again by a new press
@@ -192,7 +193,9 @@ def test_a_review_directory_that_cannot_be_read_is_shown_not_hidden(tmp_path):
     (flow.dir / "gate.toml").write_text(kept)
     (flow.dir / "rating-blind.toml").write_text("format = 1\n")
     (review,) = status.review_dirs(flow.spec)
-    assert review.stage == status.NOT_READ and _engine.OLD_GATE in review.blocked
+    assert (
+        review.stage == status.NOT_READ and _engine.old_gate(flow.dir) in review.blocked
+    )
     assert review.raw is None
 
 
@@ -212,12 +215,12 @@ def test_a_gate_of_an_earlier_babregen_is_not_the_gate_of_a_unit_or_of_a_study(s
     (review,) = status.review_dirs(spec, found)
     assert (review.stage, review.units) == (status.NOT_READ, (UNIT,))
     stage = {s.name: s for s in status.study_stages(found, STUDY, (review,))}["gate"]
-    assert stage.holds == f"not read: {_engine.OLD_GATE}" and not stage.action
+    assert stage.holds == f"not read: {_engine.old_gate(old)}" and not stage.action
     row = {r.module: r for r in status.project_rows(spec, (review,), found, STUDY)}[
         UNIT
     ]
     assert cells(row)["gate"].text == "none" and not row.review
-    assert _engine.OLD_GATE not in row.next + row.blocked
+    assert _engine.old_gate(old) not in row.next + row.blocked
 
 
 def test_survivors_get_a_gate_only_in_a_study_that_has_none(tmp_path):

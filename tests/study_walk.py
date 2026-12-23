@@ -501,26 +501,27 @@ def prepare_the_gate(root: Path, *reports: str) -> tuple[int, str]:
 
 
 GATE_PLAN = ("gap", "output", "equivalent", "unknown")
-"""The rating of the n-th mutant of the page: the same in both walks."""
+"""The answer to the n-th question of the page: the same in both walks."""
 
 
 def gate_download(
     page: str, where: Path, verdicts: dict[str, str] | None = None
 ) -> Path:
     """What the download button of the page of a gate saves, from the data of the page
-    `page`; `verdicts` gives the rating of a mutant by its id."""
+    `page`; `verdicts` gives the answer to a question by its id."""
     digest, data = page_facts(page)
     now = utc_now()
     rows = []
     for index, item in enumerate(data["items"]):
         consts = item["consts"]
-        verdict = (verdicts or {}).get(consts["id"], GATE_PLAN[index % len(GATE_PLAN)])
+        verdict = (verdicts or {}).get(
+            consts["item"], GATE_PLAN[index % len(GATE_PLAN)]
+        )
         rows.append(
             {
-                "unit": consts["unit"],
-                "id": consts["id"],
+                "item": consts["item"],
                 "verdict": verdict,
-                "reason": f"R5RATING {consts['id']}",
+                "reason": f"R5RATING {consts['item']}",
                 "shown_at": now,
                 "rated_at": now,
                 "proposal": consts["proposal"],

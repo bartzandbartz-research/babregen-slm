@@ -291,7 +291,8 @@ PARTS = (
     Part(
         "Gate",
         _prepare("gate", "{reports}"),
-        "lets the proposer write a proposal for every survivor, makes the sealed draw and "
+        "lets the proposer write a proposal for every survivor, puts the survivors of one "
+        "place with the same proposed verdict into one question, makes the sealed draw and "
         "the planted proposals, seals the gate and builds its page. It stops where the "
         "rating is yours. Submitting the page takes the rating in, commits it with the "
         "sealed files on {branch} and pushes to {upstream}.",

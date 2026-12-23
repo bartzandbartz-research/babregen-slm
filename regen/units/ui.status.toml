@@ -249,7 +249,9 @@ commit is offered only then, and the gate and the coding only after it. A unit i
 with the survivors of its newest report, and a unit with more than one report is named. A run
 directory without a record is named as no result. Only a rejected run asks for a coding.
 The stage of a gate that is not started is still the next stage after the commit of the
-machine part, and its link is the step "Prepare the gate". A complete gate that holds fewer survivors than the study says so. The gate and the coding say
+machine part, and its link is the step "Prepare the gate". A sealed gate says how many
+survivors it holds in how many questions, as the preparation prints it. A complete gate that
+holds fewer survivors than the study says so. The gate and the coding say
 "none needed" only when the facts are there: every unit of the plan has its mutation report, and
 every planned run has ended; before that they say "not known yet" and what is missing. The link of
 a coding that is not started is the step "Prepare the coding". study_gaps names what a study
