@@ -427,3 +427,30 @@ def test_the_page_of_a_finished_study_keeps_the_table_of_the_changes(sub):
     fold = body.split("<summary>The changes: what was expected", 1)[1]
     fold = fold.split("</details>")[0]
     assert "1-outside" in fold and "none (as expected)" in fold
+
+
+def test_the_details_offer_one_step_only_where_it_has_a_control_of_its_own(sub):
+    """Before the part Change the details showed the heading "Run only this step" and no
+    button under it (study of 2026-12-23): only the press of the part takes that step."""
+    from test_regen_eval_ui_changes import (
+        OUTSIDE,
+        commit_all,
+        edit,
+        reported,
+        stale_json,
+    )
+
+    def details() -> str:
+        with running(sub) as server:
+            web = Client(server)
+            web.login()
+            body = web.get("/study").body
+        return body.split("<details><summary>Details</summary>")[1]
+
+    reported(sub, OUTSIDE)
+    edit(sub)
+    assert "Run only this step" not in details()  # babregen stale has no form
+    stale_json(sub, "1-outside")
+    commit_all(sub, "study: change 1-outside")
+    # the report that is written again has its own form
+    assert 'action="/step/report"' in details().split("Run only this step")[1]

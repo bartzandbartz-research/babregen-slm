@@ -302,7 +302,8 @@ press named them.
 The closed block "Details" holds everything else.
 
 - "Run only this step" holds the step that is next with its whole text and its own button,
-  which is never highlighted. It takes one step and no part.
+  which is never highlighted. It takes one step and no part. A step that only the press of
+  its part takes has no such block: the steps of the part Change before the report.
 - "The stages of the study" is a table with the columns "stage", "the study holds", and
   "go on". One row carries the mark "here". A stage says what the files show against the
   plan, such as "2 of 7 scored". The stages of the gate and the coding say "none needed"

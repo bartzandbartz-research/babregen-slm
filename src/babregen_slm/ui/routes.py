@@ -1704,16 +1704,18 @@ def study_page(request: Request) -> Response:
         else ""
     )
     lead = lead_html(request, st)
+    # a step that only the press of its part takes, as the steps of the part Change before
+    # the report, has no control of its own and so no block
     single = (
-        ""
-        if not _kind(st)
-        else "<h2>Run only this step</h2>"
+        "<h2>Run only this step</h2>"
         + _action_html(
             action,
             _start_form(request, action, st.spec, ui),
             str(app.project.root),
             lead=False,
         )
+        if _kind(st) and (action.href or action.command)
+        else ""
     )
     body = (
         f'<p class="note">Study {html.esc(ui.study_dir)}, protocol record '

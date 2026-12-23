@@ -298,7 +298,9 @@ and the step that runs, with the same count as the sentence above it. The senten
 running part Change count changes and nothing else: "change 2 of 3: regenerating" and the unit, and
 after the last change "after the 3 changes" with what runs. The bar has one segment for each change of
 the plan and no list, and a change is finished when a later change or the report after them runs. The
-table stands from the first step of the first change on. While the gate or the coding is
+table stands from the first step of the first change on. The details of the page Study hold the block
+"Run only this step" only if the step has a control of its own: the steps of the part Change before the
+report have none, because only the press of the part takes them. While the gate or the coding is
 prepared, the block names the things that the preparation makes (the honest proposals, for a coding the
 items, the draw, the planted proposals and the seal), always the same ones, and says only whether the
 seal is made: it marks none of them as made, counts none and shows no time, because each of these would
@@ -334,6 +336,7 @@ evaluations = [
     "test_the_job_of_a_preparation_shows_no_end_and_no_duration",
     "test_a_job_of_a_change_names_the_change_and_counts_inside_it",
     "test_the_running_part_change_counts_changes_and_nothing_else",
+    "test_the_details_offer_one_step_only_where_it_has_a_control_of_its_own",
     "test_a_stop_at_an_action_of_the_person_names_the_action_as_it_is_now",
 ]
 decisions = ["study-pages-support-the-person"]
