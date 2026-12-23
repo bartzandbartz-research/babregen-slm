@@ -311,7 +311,9 @@ its patch changes, the units that the plan expects to be stale, the units that b
 the words as expected or NOT as expected, and the verdict of each rebuild. The last two cells of a change
 that is not made yet are empty. The row of a change with a patch holds the diff of the patch, folded,
 before and after the change is made: its text is escaped, and an added and a removed line are told apart
-by their class. A file that the patch creates and that is not there yet is marked as a new file. Below the block of a finished study a list says what is left to do, with a button Stop the
+by their class. A file that the patch creates and that is not there yet is marked as a new file.
+The block of a finished study holds the filled table of the changes, folded, if the plan names a change.
+Below that block a list says what is left to do, with a button Stop the
 interface. Its press answers with one sentence and then sends SIGTERM to the server itself, so the stop is
 the one of Ctrl-C. The page of that answer has no coach beside it, no link in its bar, no counter and no
 form, because nothing answers after it. It names the command lms unload with the model of the plan,
@@ -325,6 +327,7 @@ evaluations = [
     "test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan",
     "test_a_row_of_a_change_holds_the_diff_of_its_patch_and_marks_a_new_file",
     "test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface",
+    "test_the_page_of_a_finished_study_keeps_the_table_of_the_changes",
     "test_the_page_stopped_names_the_command_that_unloads_the_model_of_the_plan",
     "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
     "test_a_preparation_lists_what_it_makes_and_says_only_whether_it_is_sealed",

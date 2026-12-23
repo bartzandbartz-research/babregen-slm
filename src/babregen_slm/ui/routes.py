@@ -1050,7 +1050,7 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
     return (
         f'<div class="lead"><h2>Running: {html.esc(part.name)}</h2>'
         f"<p>Part {running.part + 1} of {len(parts.PARTS)}{html.esc(place)}.</p>"
-        f"{_change_table(request.app, st)}"
+        f"{_change_block(request.app, st, running.part)}"
         f"{shown}{last}<p>Nothing needs to be pressed: this page updates itself. "
         "<em>Stop after this step</em> lets the running step end, keeps its result, and "
         f"the same part goes on later from there.</p>{opened}"
@@ -1302,12 +1302,17 @@ CHANGE_PURPOSE = (
 """What the part Change is for, above its table."""
 
 
-def _change_table(app: App, st: state.StudyState) -> str:
-    """The purpose of the part Change and one row for each change of the plan: what its
-    patch changes with its diff, the units that the plan expects to be stale, the units
-    that babregen stale named, and the verdict of each regeneration. The last two cells of
-    a change that is not made yet are empty."""
-    if st.part != parts.CHANGE or not st.ui.plan or not st.ui.plan.changes:
+def _change_table(app: App, st: state.StudyState, part: int | None = None) -> str:
+    """One row for each change of the plan: what its patch changes with its diff, the units
+    that the plan expects to be stale, the units that babregen stale named, and the verdict
+    of each regeneration. The last two cells of a change that is not made yet are empty.
+
+    The table stands where `part`, the part of `st` if not given, is the part Change. A
+    part that runs is given: during the first step of its first change the study still
+    stands at the report.
+    """
+    shown = st.part if part is None else part
+    if shown != parts.CHANGE or not st.ui.plan or not st.ui.plan.changes:
         return ""
     root, base = app.project.root, app.project.root / st.ui.study_dir / "change"
     short = lambda names: ", ".join(n.rsplit(".", 1)[-1] for n in names) or "none"
@@ -1341,10 +1346,16 @@ def _change_table(app: App, st: state.StudyState) -> str:
             f"<td>{html.esc(rebuilt)}</td></tr>"
         )
     return (
-        f"<p>{html.esc(CHANGE_PURPOSE)}</p>"
         "<table><tr><th>change</th><th>its patch changes</th><th>expected stale</th>"
         f"<th>named stale</th><th>rebuilt</th></tr>{''.join(rows)}</table>"
     )
+
+
+def _change_block(app: App, st: state.StudyState, part: int | None = None) -> str:
+    """The purpose of the part Change above its table, `_change_table`; ``""`` without
+    one."""
+    table = _change_table(app, st, part)
+    return f"<p>{html.esc(CHANGE_PURPOSE)}</p>{table}" if table else ""
 
 
 def _press_lead(request: Request, st: state.StudyState) -> str:
@@ -1368,7 +1379,7 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     return (
         f'<div class="lead"><h2>{html.esc(title)}</h2>{note}'
         f"<p>{html.esc(said)}</p>"
-        + _change_table(request.app, st)
+        + _change_block(request.app, st)
         + str(html.form("/study/part", request.token, fields, label))
         + "</div>"
     )
@@ -1531,7 +1542,20 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
         '<div class="lead done"><h2>Done: the study is finished</h2>'
         f'<p class="note">{html.esc(guide.WHO["nobody"])}</p>'
         f"<p>The report of the study is <code>{html.esc(study)}/REPORT.md</code>"
-        f"{where}.</p>{main}<p>{way}</p><ul>{links}</ul>{quiet}</div>{closing}"
+        f"{where}.</p>{main}<p>{way}</p><ul>{links}</ul>{quiet}</div>"
+        f"{_finished_changes(request.app, st)}{closing}"
+    )
+
+
+def _finished_changes(app: App, st: state.StudyState) -> str:
+    """The filled table of the changes of a finished study, folded; ``""`` if the plan
+    names no change."""
+    table = _change_table(app, st)
+    return (
+        "<details><summary>The changes: what was expected, what babregen stale named, "
+        f"what was rebuilt</summary>{table}</details>"
+        if table
+        else ""
     )
 
 
@@ -1589,7 +1613,7 @@ def lead_html(request: Request, st: state.StudyState) -> str:
         return _press_lead(request, st)
     return (
         _ended_html(app, st)
-        + _change_table(app, st)
+        + _change_block(app, st)
         + _action_html(
             _rating_action(app, st),
             _start_form(request, st.action, st.spec, st.ui),

@@ -557,15 +557,18 @@ def test_the_part_change_says_what_it_is_for_and_lists_the_changes_of_the_plan(
     (base / "2-unit" / "calc-seed7-try1" / "run.toml").write_text(
         'unit = "pkg.other"\naccepted = true\n'
     )
-    shown = text_of(routes._change_table(app, st))  # type: ignore[arg-type]
+    shown = text_of(routes._change_block(app, st))  # type: ignore[arg-type]
     assert "does babregen name exactly the units that must be rebuilt?" in shown
     assert "change its patch changes expected stale named stale rebuilt" in shown
     assert "1-outside - none none (as expected) -" in shown
     assert "2-unit - calc other (NOT as expected) other accepted" in shown
     assert shown.rstrip().endswith("3-later - calc")
-    # no other part shows the table
+    # no other part shows the table, but a part Change that runs does while the study
+    # still stands at the report
     st.part = parts.REPORT
-    assert routes._change_table(app, st) == ""  # type: ignore[arg-type]
+    assert routes._change_block(app, st) == ""  # type: ignore[arg-type]
+    running = routes._change_block(app, st, parts.CHANGE)  # type: ignore[arg-type]
+    assert "1-outside" in running
 
 
 CHANGE_PATCH = """\

@@ -373,3 +373,30 @@ def test_the_page_stopped_names_the_command_that_unloads_the_model_of_the_plan(s
     studyplan.write_ui(sub, studyplan.UiConfig(study="study", plan=plan))
     said = routes._unload_html(app)  # type: ignore[arg-type]
     assert "<code>lms unload plan-model</code>" in said and "stays loaded" in said
+
+
+def test_the_page_of_a_finished_study_keeps_the_table_of_the_changes(sub):
+    """The page "Done" did not show what the part Change had found (study of
+    2026-12-23)."""
+    from test_regen_eval_ui_changes import (
+        OUTSIDE,
+        commit_all,
+        edit,
+        reported,
+        stale_json,
+    )
+
+    reported(sub, OUTSIDE)
+    edit(sub)
+    stale_json(sub, "1-outside")
+    commit_all(sub, "study: change 1-outside")
+    (sub / STUDY / "REPORT.md").write_text("# report\n\nwith the change\n")
+    commit_all(sub, "docs(study): write the report of the study")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+    assert "Done: the study is finished" in text_of(body)
+    fold = body.split("<summary>The changes: what was expected", 1)[1]
+    fold = fold.split("</details>")[0]
+    assert "1-outside" in fold and "none (as expected)" in fold
