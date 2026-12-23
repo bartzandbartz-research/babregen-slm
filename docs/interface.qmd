@@ -617,11 +617,16 @@ It opens no file of a study ([the coach](coach.qmd)).
 | a step runs | the buttons and no field. The model is not asked. The fixed list of known failures answers. |
 | a gate is blinded | the buttons and no field. The model is not asked until the rating is taken in. |
 | the page reloads itself | the buttons, no field, and a link to the page of the coach |
+| the coach is answering, on a page that reloads itself | the buttons, no field, a link to the page of the coach, and a note that the page loads again until the answer is here |
+| the coach is answering, on a page with fields | the buttons, no field, and a note that the answer is shown after a reload, with a link that loads the page again |
 
 : The states of the panel of the coach. {#tbl-ui-coach-panel}
 
 The link "Write down a deviation" at the foot of the panel opens the page `/coach`. That
-page shows the lines that the coach is told. The whole text that the model is given is in a
+page shows the lines that the coach is told. Below them, the section "The last answer of the
+panel" shows the last exchange of the panel: the question, the answer, the model that gave
+it, the time, and a link to the page of the answer. The rule is that of the panel: after the
+study has moved on, one line names the action at which the answer was asked. The whole text that the model is given is in a
 closed element "What the model is told". Where a proposal of pi waits, the section "Let the
 coach propose changes" comes first, before that element, and a frozen study that is not
 finished gets a notice above the files of the proposal ([the coach](coach.qmd)). The page

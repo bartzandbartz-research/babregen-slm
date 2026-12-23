@@ -214,3 +214,23 @@ In the mathregen study of 2026-12-22 the panel explained the first change while 
 after the study was finished. An explanation beside a later step reads as one of that step."""
 evaluations = ["test_an_answer_of_the_panel_is_shown_only_at_the_action_that_it_was_asked_at"]
 decisions = ["study-pages-support-the-person"]
+
+[[intent]]
+id = "COA-7"
+scope = "the panel while an answer is awaited, and the last answer on the page of the coach"
+invariant = """
+While the coach answers, the panel says only what the page does. A page that loads itself again
+says so and holds no field for a question. A page with fields does not load itself again: its
+panel says that the answer is shown after a reload, promises no reload, and holds no field. On
+both, the link of the note is the path of the page itself, without a fragment, so that a press
+loads the page. The page of the coach shows the last exchange of the panel by the rule of COA-6."""
+reason = """
+In the cmaregen study of 2026-12-23 the coach had answered after six seconds, and the panel of the
+setup page still said that the page loads again until the answer is here. The setup page holds
+fields and never reloads itself, "load it yourself" was no link, and the page of the coach showed
+no answer."""
+evaluations = [
+    "test_while_the_coach_answers_a_page_with_fields_says_how_to_see_the_answer",
+    "test_the_page_of_the_coach_shows_the_last_answer_of_the_panel",
+]
+decisions = ["coach-panel"]

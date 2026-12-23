@@ -184,8 +184,8 @@ id = "UIRTE-7"
 scope = "the coach beside every page"
 invariant = """
 Every page of the interface holds the panel of the coach after its content: the button that
-explains the next action, and a field for a question unless a step runs, a gate is blinded or
-the page loads itself again. The bar has no entry for the coach. The panel names the page it
+explains the next action, and a field for a question unless a step runs, a gate is blinded,
+the page loads itself again or an answer of the coach is awaited. The bar has no entry for the coach. The panel names the page it
 stands on, and its answer comes back to that page."""
 reason = """
 The coach was a page of its own, so a person left the step to ask about it, and a question held
