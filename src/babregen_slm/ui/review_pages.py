@@ -494,7 +494,8 @@ _DATA_BLOCK = '<script type="application/json"'
 
 def _linked_file(href: str, root: Path, directory: Path) -> Path | None:
     """The file or directory that the relative `href` of a page in `directory` names, if
-    it is below `root` and no part of it is ``sealed``; ``None`` for every other address."""
+    it is below `root` and no part of it is ``sealed``; ``None`` for every other address.
+    """
     found = urlsplit(href)
     if found.scheme or found.netloc or found.query or found.fragment:
         return None

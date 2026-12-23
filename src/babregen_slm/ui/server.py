@@ -583,9 +583,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         if route is None:
             # a page like every other, with the name of the project, the bar and the way on
-            self._send(
-                web.problem(request, 404, "Not found", "There is no such page.")
-            )
+            self._send(web.problem(request, 404, "Not found", "There is no such page."))
             return
         self._send(route.handler(request))
 

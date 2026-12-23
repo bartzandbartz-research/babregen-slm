@@ -113,6 +113,8 @@ def test_a_caller_that_says_where_the_part_is_gets_the_bar_and_the_legend_alone(
     page = progress_html(
         [Item("change a", "done")], 3, "b", what="change", bar_only=True
     )
-    assert page.startswith('<p class="progress" role="img" aria-label="1 of 3 finished">')
+    assert page.startswith(
+        '<p class="progress" role="img" aria-label="1 of 3 finished">'
+    )
     assert '<p class="legend">' in page and "<table>" not in page
     assert "<strong>" not in page and "now change" not in page

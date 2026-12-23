@@ -607,7 +607,8 @@ def test_a_row_of_a_change_holds_the_diff_of_its_patch_and_marks_a_new_file(tmp_
     first, second = shown.split("<tr><td>")[1:]
     assert "regen/more.md (new file), regen/note.md<details>" in first
     assert (
-        "<summary>The diff of templates/study/changes/1-outside.patch</summary>" in first
+        "<summary>The diff of templates/study/changes/1-outside.patch</summary>"
+        in first
     )
     assert '<span class="del">-an old line</span>' in first
     assert '<span class="add">+a &lt;b&gt;new&lt;/b&gt; line</span>' in first

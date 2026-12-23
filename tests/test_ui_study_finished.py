@@ -431,7 +431,8 @@ def test_the_page_of_a_finished_study_keeps_the_table_of_the_changes(sub):
 
 def test_the_details_offer_one_step_only_where_it_has_a_control_of_its_own(sub):
     """Before the part Change the details showed the heading "Run only this step" and no
-    button under it (study of 2026-12-23): only the press of the part takes that step."""
+    button under it (study of 2026-12-23): only the press of the part takes that step.
+    """
     from test_regen_eval_ui_changes import (
         OUTSIDE,
         commit_all,

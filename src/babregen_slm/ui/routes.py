@@ -26,7 +26,6 @@ import sys
 import threading
 import time
 import tomllib
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
