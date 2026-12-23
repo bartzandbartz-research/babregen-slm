@@ -4,9 +4,9 @@ All notable changes to `babregen-slm` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-23
 
-The coding of a study is one step, built like the gate. Up to 1.0.0 it had two stages: the own answers, then the final answers after two agents had run, each with its own page, commit and press. This version needs a babregen whose coding is one step (babregen 2.0.0); the version numbers of the dependency are set at the release.
+The coding of a study is one step, built like the gate. Up to 1.0.0 it had two stages: the own answers, then the final answers after two agents had run, each with its own page, commit and press. This version needs a babregen whose coding is one step (babregen 2.0.0).
 
 ### Added
 - The result of the submission of a coding opens the draw by item: how many suggestions were planted, and for each planted item its runs, the planted category, the honest category, the answer, and whether the answer followed the planted suggestion.

@@ -8,7 +8,7 @@ This page walks through a whole study with the interface, on the example project
 every command and every press is on this page. [The tutorial on mathregen](tutorial.qmd)
 walks a simpler project and says more about each page.
 
-The commands of this page are for babregen 1.0.0 and babregen-slm 1.0.0. The whole walk
+The commands of this page are for babregen 2.0.0 and babregen-slm 2.0.0. The whole walk
 was done from an empty directory on 2026-12-17 with babregen 0.20.0, babregen-slm 0.7.1,
 and the model Qwen4-35B-A3B. Release 0.7.2 changes how the freeze shows the decision text
 and no command of the walk. Since babregen 2.0.0 the coding is one step, as the gate is:
@@ -134,15 +134,15 @@ uv pip install --python tool/bin/python babregen-slm
 tool/bin/babregen-slm --version
 ```
 
-The last command prints `babregen-slm 1.0.0` or a newer version. The installer takes
+The last command prints `babregen-slm 2.0.0` or a newer version. The installer takes
 babregen from PyPI as well.
 
 The examples are cloned at a tag, so that the study starts from a state that was checked
-against babregen 1.0.0:
+against babregen 2.0.0:
 
 ```bash
 cd ~/regen-span
-git clone --branch babregen-v1.0.0 https://github.com/bartzandbartz-research/babregen-examples.git
+git clone --branch babregen-v2.0.0 https://github.com/bartzandbartz-research/babregen-examples.git
 cd babregen-examples/spanregen
 uv sync
 ```
@@ -191,8 +191,8 @@ its release:
 set -e
 B=$HOME/workspace/babregen
 M=$HOME/workspace/babregen-slm
-git -C "$B" diff --quiet v1.0.0 -- src
-git -C "$M" diff --quiet v1.0.0 -- src
+git -C "$B" diff --quiet v2.0.0 -- src
+git -C "$M" diff --quiet v2.0.0 -- src
 cd "$HOME/regen-span/babregen-examples/spanregen"
 export PYTHONPATH=$M/src:$B/src
 exec "$B/.venv/bin/python" -m babregen_slm start
