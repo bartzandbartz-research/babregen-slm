@@ -45,6 +45,7 @@ DRIFT = {
     ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Reproduce", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Gate", "prepare"): "test_the_steps_that_the_table_builds_run_as_it_says",
+    ("Coding", "prepare"): "test_the_steps_that_the_table_builds_run_as_it_says",
     ("Report", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
     ("Report", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Report", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
@@ -67,13 +68,9 @@ DRIFT = {
 
 CALLS = {
     ("Prepare", "model"), ("Calibrate", "candidates"), ("Reproduce", "home"),
-    ("Reproduce", "check"), ("Coding", "start"), ("Coding", "own"),
-    ("Coding", "check"), ("Coding", "final"), ("Change", "home"),
+    ("Reproduce", "check"), ("Change", "home"),
 }  # fmt: skip
 """The steps that no subprocess runs: the server does the work, and the table describes it."""
-
-AGENTS = {("Coding", "propose"), ("Coding", "review")}
-"""The steps whose command is a role of regen/agents.toml."""
 
 
 def real(argv, root) -> tuple[str, ...]:
@@ -102,7 +99,7 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
     rows = parts.table()
     expected = [(p.name, s.key) for p in parts.PARTS for s in p.steps]
     assert [(r["part"], r["step"]) for r in rows] == expected
-    assert len(rows) == len(set(expected)) == 31
+    assert len(rows) == len(set(expected)) == 26
     for row in rows:
         assert set(row) == {"part", "step", "title", "kind", "command"}
         assert row["command"].strip() and row["title"].strip(), row
@@ -115,16 +112,12 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
 
 def test_every_step_is_covered_by_the_table_or_by_a_description():
     every = {(p.name, s.key): s for p in parts.PARTS for s in p.steps}
-    assert set(DRIFT) | CALLS | AGENTS == set(every)
-    assert not (set(DRIFT) & CALLS) and not (set(DRIFT) & AGENTS)
+    assert set(DRIFT) | CALLS == set(every)
+    assert not (set(DRIFT) & CALLS)
     for key, step in every.items():
         if key in CALLS:
             assert step.kind == "call" and len(step.commands) == 1, key
             assert len(step.commands[0]) == 1 and "{" not in step.commands[0][0], key
-        elif key in AGENTS:
-            assert step.kind == "agent" and step.commands == (
-                ("{agent_command}",),
-            ), key
         else:
             assert step.kind in ("run", "git"), key
             assert step.commands[0][0] in ("babregen", "git", "uv"), key
@@ -225,8 +218,10 @@ def test_local_runs_as_the_table_says(sub, facts):
 
 
 def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch):
-    """``rescore``, ``gate prepare`` and ``report`` take their words from the table."""
+    """``rescore``, ``gate prepare``, ``coding prepare`` and ``report`` take their words
+    from the table. The Gate and the Coding are the same one step."""
     monkeypatch.setattr(steps, "_study_reports", lambda c: ["a.toml", "b.toml"])
+    monkeypatch.setattr(steps, "rejected_runs", lambda c: [("r2", ""), ("r1", "")])
     monkeypatch.setattr(
         agents, "command_of",
         lambda root, role, found: (SimpleNamespace(timeout_s=1), ["prop", "{pass}"]),
@@ -251,6 +246,17 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
         parts.step("Gate", "prepare").commands[0], study=STUDY, rater="Ada Lovelace",
         reports=["a.toml", "b.toml"], proposer=["prop", "{pass}"],
     )  # fmt: skip
+    coding = steps.STEPS["coding-prepare"].plan(ctx, {})
+    assert real(coding.argv, sub) == (
+        "babregen", "coding", "prepare", f"{STUDY}/coding", "r1", "r2",
+        "--rater", "Ada Lovelace", "--", "prop", "{pass}",
+    )  # fmt: skip
+    assert real(coding.argv, sub) == parts.fill(
+        parts.step("Coding", "prepare").commands[0], study=STUDY, rater="Ada Lovelace",
+        runs=["r1", "r2"], proposer=["prop", "{pass}"],
+    )  # fmt: skip
+    keys = {p.name: p.keys for p in parts.PARTS}
+    assert keys["Gate"] == keys["Coding"] == ["prepare"]
     report = steps.STEPS["report"].plan(ctx, {})
     assert real(report.argv, sub) == (
         "babregen", "report", STUDY, "--html", "--figures", f"{STUDY}/figures"

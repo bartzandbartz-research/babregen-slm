@@ -541,13 +541,15 @@ def test_the_machine_part_is_committed_once_after_the_check(sub):
     assert action.also == (("check the records first", "/step/check"),)
 
 
-def proposer(sub, tmp_path, monkeypatch, approved: bool = True) -> None:
-    """``regen/agents.toml`` with the proposer of the gate, approved in a terminal."""
+def proposer(
+    sub, tmp_path, monkeypatch, approved: bool = True, role: str = "gate-propose"
+) -> None:
+    """``regen/agents.toml`` with the proposer of `role`, approved in a terminal."""
     home = tmp_path / "config-home"
     home.mkdir()
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
     (sub / "regen" / "agents.toml").write_text(
-        'format = 1\n\n[[agent]]\nrole = "gate-propose"\n'
+        f'format = 1\n\n[[agent]]\nrole = "{role}"\n'
         f'argv = ["{sys.executable}", "propose.py", "{{pass}}", "{{dir}}", "--model", "{{model}}"]\n'
         "timeout_s = 60\n",
         encoding="utf-8",
@@ -599,14 +601,26 @@ def test_an_unapproved_proposer_stops_with_the_command_that_approves_it(
     assert not action.href
 
 
-def test_rejected_runs_without_a_coding_start_the_coding_of_the_runs(sub):
+def test_rejected_runs_are_prepared_for_the_coding_by_one_press_as_the_survivors_are(
+    sub, tmp_path, monkeypatch
+):
     committed(sub, second=False)
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=0)
     git(sub, "add", "-A")
     git(sub, "commit", "-q", "-m", "chore(regen): no survivor")
     action = act(sub)
-    assert action.state == "coding-start" and action.href == "/step/coding-start"
-    assert "A control is no run" in action.text
+    assert (action.state, action.lead) == ("coding-agent", "Stop")
+    assert "regen/agents.toml does not exist for the role coding-propose" in action.text
+    proposer(sub, tmp_path, monkeypatch, role="coding-propose")
+    action = act(sub)
+    assert (action.state, action.lead, action.who) == (
+        "coding-prepare",
+        "Next",
+        "browser",
+    )
+    assert (action.title, action.href) == ("prepare the coding", "/step/coding-prepare")
+    assert "a suggestion for every rejected run" in action.text
+    assert "1 rejected run of the study get a coding" in action.text
 
 
 def test_a_study_without_survivors_and_rejections_ends_with_the_report(sub):

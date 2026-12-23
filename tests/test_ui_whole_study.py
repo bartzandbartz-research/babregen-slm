@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from babregen import studyplan
+from babregen import load_spec, studyplan
 from babregen.review import gate, load, vocab
 from conftest import git_available
 from study_walk import (
@@ -74,7 +74,9 @@ from study_walk import (
     walk_terminal,
     whole_part,
 )
-from ui_review_helpers import address_of, give, press, wait_job
+from ui_review_helpers import address_of, wait_job
+
+from babregen_slm.ui import steps
 
 pytestmark = [
     pytest.mark.slow,
@@ -183,13 +185,13 @@ def jobs_since(web, asked: int) -> list[str]:
 def coding_part(walks, tmp_path, home) -> Path:
     """A copy of the study of the browser walk, which has one rejected run, set back to the
     commit before its coding: the gate is complete, so the next part is Coding. The history
-    holds no file of the coding, which the check of a coding needs ("committed once").
+    holds no file of the coding.
     """
     shutil.copytree(
         walks["browser"].root.parent, tmp_path / "work" / "outer", symlinks=True
     )
     root = tmp_path / "work" / "outer" / "demo"
-    first = plain_git(root, "log", "--format=%H", "--grep=^coding: own answers$")
+    first = plain_git(root, "log", "--format=%H", "--grep=^coding(.*): rating$")
     plain_git(root, "reset", "-q", "--hard", f"{first}~1")
     plain_git(root, "clean", "-fdq", A)  # the report that the walk wrote
     assert plain_git(root, "status", "--short") == ""
@@ -228,7 +230,7 @@ def section(report: str, name: str) -> str:
 def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     """Every part of the browser page is one press of the page Study, apart from what the
     page itself leaves to the person: the candidates of the controls, the approval of the
-    agents, the rating, the two submissions of the coding and the last listing. The walk is
+    agents, the rating, the answers of the coding and the last listing. The walk is
     `study_walk.walk_browser`."""
     said = walks["browser"].said
     jobs = said["jobs"]
@@ -252,14 +254,12 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
         in jobs
     )
     assert said["gate intake"].startswith("ok: taken in: 2 ratings, committed ")
-    for role in ("coding-propose", "coding-check"):
-        assert f"agent: Run the {role} agent: ok: the {role} agent ended" in jobs
-    for page in ("own", "final"):
-        assert f"review-page: Build a page of {C}: ok: built coding-{page}.html" in jobs
-    assert "coding-check: Check every quotation: ok: 0 problems" in jobs
-    assert said["coding intake final"].startswith("ok: taken in: final, committed ")
-    assert said["coding intake own"].startswith("ok: taken in: own, committed ")
-    assert said["coding check"] == "ok: 0 problems"
+    assert (
+        "coding-prepare: Prepare the coding: ok: the coding is sealed and its page is built"
+        in jobs
+    )
+    assert said["coding intake"].startswith("ok: taken in: 1 answer, committed ")
+    assert said["coding check"] == "ok: reached complete: 0 problems"
     assert "every stage of the study is done" in said["study at the end"]
     assert "Report: runs" not in said["study at the end"]
     assert said["check --strict"].startswith("exit 0")
@@ -269,30 +269,25 @@ def test_the_browser_path_walks_a_whole_study_to_the_committed_archive(walks):
     assert names == [
         "chore(regen): record the controls, the mutation analysis and the runs of the study",
         "gate(core.calc): rating",
-        "coding: own answers",
-        "coding: final answers",
+        "coding(core.calc): rating",
     ]
 
 
-def test_a_person_makes_at_most_ten_presses_from_the_freeze_to_the_pushed_report(
+def test_a_person_makes_ten_presses_from_the_freeze_to_the_pushed_report(
     walks,
 ):
     """Before the parts, the walk below made 41 requests that change something, for the
     controls, the runs, the reproduction, the gate and the coding alone, and each long
     step was a preview and a start. Now the parts and the one rating are the presses.
-    The report is one more press (`test_the_report_is_one_press`), and the coding is four
-    more: a study with one rejected run has two presses of the part Coding and two
-    submissions, so that no person makes more than 12 presses from the freeze to the
-    pushed report."""
+    The report is one more press (`test_the_report_is_one_press`), and the coding is two,
+    as the gate: the press of the part and the one submission."""
     said = walks["browser"].said
     before_the_coding = int(said["posts before the coding"])
     # Prepare, Calibrate, Run twice (an aborted run ends the chain), Reproduce, Gate, and
     # the one submission of the rating
     assert before_the_coding == 7, said["seen"]
-    # Coding: the press that starts it and builds the own page, the submission of the own
-    # answers, the press that runs the agents and builds the final page, the submission
-    assert int(said["posts of the coding"]) - before_the_coding == 4, said["seen"]
-    assert before_the_coding + 4 + 1 == 12  # + the report
+    assert int(said["posts of the coding"]) - before_the_coding == 2, said["seen"]
+    assert before_the_coding + 2 + 1 == 10  # + the report
 
 
 def test_an_aborted_run_is_called_aborted_on_its_result_page(walks):
@@ -317,7 +312,8 @@ def test_both_paths_leave_the_same_files(walks):
     lsof, and every hash that follows from a time (the SHA-256 of a file that holds a time
     stamp, and the hash of a review page), each replaced by its name. Not normalised: paths
     (both walks ran at one place), the endpoint (one port), the base commit (the freeze has
-    a fixed time), the draws of the gate (a fixed source in both walks)."""
+    a fixed time), the draws of the gate and of the coding (a fixed source in both walks).
+    """
     terminal, browser = walks["terminal"].files, walks["browser"].files
     assert set(terminal) - set(browser) == LOGS
     assert set(browser) - set(terminal) == set()
@@ -330,16 +326,15 @@ def test_both_paths_leave_the_same_files(walks):
 
 
 def test_both_paths_leave_the_same_history(walks):
-    """Four commits after the freeze in both. The differences, both named by the pages:
-    the messages and the logs (terminal only). The gate is one commit with the same files.
-    """
+    """Three commits after the freeze in both. The differences, both named by the pages:
+    the messages and the logs (terminal only). The gate and the coding are one commit each
+    with the same files."""
     terminal, browser = walks["terminal"].commits, walks["browser"].commits
-    assert len(terminal) == len(browser) == 4
+    assert len(terminal) == len(browser) == 3
     assert [m for m, _ in terminal] == [
         MACHINE_MESSAGE_TERMINAL,
         "gate: rating",
-        "coding: own answers",
-        "coding: final answers",
+        "coding: rating",
     ]
 
     def files(commits, index):
@@ -352,7 +347,7 @@ def test_both_paths_leave_the_same_history(walks):
     assert files(terminal, 1) == files(browser, 1)
     assert "gate/sealed/draw.toml" in files(browser, 1)
     assert files(terminal, 2) == files(browser, 2)
-    assert files(terminal, 3) == files(browser, 3)
+    assert "coding/sealed/draw.toml" in files(browser, 2)
     # at the end both hold the same tracked files below the study, apart from the logs
     listed = {
         name: set(plain_git(walks[name].root, "ls-files", A).splitlines())
@@ -457,45 +452,27 @@ def test_the_report_names_a_repeated_result_of_an_older_study(study, tmp_path):
     )
 
 
-def test_the_coding_started_by_the_link_of_the_page_study_codes_no_control(
+def test_the_coding_of_a_study_codes_its_rejected_runs_and_no_control(
     machine_part, tmp_path
 ):
-    """The form of the coding of a study listed the rejected run and the two rejected
-    controls in one list, "Rejected runs". A person who ticked what was offered coded the
-    controls, and ``babregen report`` wrote a recommendation of priority high about the
-    generator "for 2 rejected runs of an unknown unit". The form now lists the runs only,
-    and the row of the overview counts the runs only."""
+    """The study has one rejected run and two rejected controls. The row of the overview
+    counts the run only, and the command of the preparation names the run and no control:
+    a coded control would be a recommendation about the generator for a run of no unit.
+    """
     root = machine_part
     with interface(root) as web:
         row = study_table(web.get("/study").body)["coding"]
-        assert row["action"] == "start the coding"
+        assert row["action"] == "prepare the coding"
         assert row["holds"] == "not started: 1 rejected run"
-        form = web.get(str(row["href"])).body
-        offered = re.findall(r'name="runs" value="([^"]+)"', form)
-        assert offered and not [name for name in offered if "/controls/" in name]
-        assert "A control is no run" in text_of(form)
-        control = f"{A}/controls/calc-negative"
-        assert web.post("/step/coding-start", {"runs": [control]}).status == 400
-        started = wait_job(web, web.post("/step/coding-start", {"runs": offered}))
-        assert started.summary == "1 run opened"
-
-
-def test_the_report_names_a_coded_control_of_an_older_study(machine_part, tmp_path):
-    """Decision D7. A coding that holds a control, made before the form listed the runs
-    only or in a terminal, is named by the report as a deviation."""
-    root = machine_part
-    place = root / A / "coding"
-    place.mkdir()
-    (place / "answers-final.toml").write_text(
-        '[[run]]\nname = "calc-negative"\ncategory = "specification"\n'
-        'confidence = "high"\nreason = "a control"\n'
+        assert row["href"] == "/step/coding-prepare"
+    ctx = steps.Context(
+        root, load_spec(root), study=A, plan=studyplan.load_ui(root).plan
     )
-    _, report = report_of(root, tmp_path)
-    deviations = section(report, "Deviations")
-    assert (
-        "the coding holds 1 entries that are no run of the study (calc-negative)"
-        in deviations
-    )
+    argv = list(steps.STEPS["coding-prepare"].plan(ctx, {}).argv)
+    start = argv.index("prepare")
+    assert argv[start - 1 : start + 4] == [
+        "coding", "prepare", C, f"{A}/{STEM}-seed2-try1", "--rater",
+    ]  # fmt: skip
 
 
 def test_a_run_after_the_reproduction_is_refused_or_can_be_rescored(study, tmp_path):
@@ -720,7 +697,7 @@ def test_a_study_with_a_drawn_mutant_names_it_after_the_submission_and_in_the_re
             assert "Done: the study is finished" in end, end
     assert [m for m, _ in history(root)[1:3]] == [
         "gate(core.calc): rating",
-        "coding: own answers",
+        "coding(core.calc): rating",
     ]
     report = (root / A / "REPORT.md").read_text(encoding="utf-8")
     assert mutant in section(report, "Deviations") or f"{mutant}" in report
@@ -728,7 +705,7 @@ def test_a_study_with_a_drawn_mutant_names_it_after_the_submission_and_in_the_re
     assert plain_git(root, "status", "--short") == ""
 
 
-# --- the parts Gate and Report -------------------------------------------------------------------
+# --- the parts Gate, Coding and Report -------------------------------------------------------------------
 
 
 def with_upstream(root: Path, tmp_path: Path) -> Path:
@@ -740,157 +717,79 @@ def with_upstream(root: Path, tmp_path: Path) -> Path:
     return bare
 
 
-def test_the_gate_part_prepares_the_gate_and_stops_at_the_rating(
-    machine_part, tmp_path
+PART_SAYS = {
+    "gate": (
+        "Gate: lets the proposer write a proposal for every survivor",
+        "makes the sealed draw and the planted proposals",
+        "Next: rate the survivors",
+    ),
+    "coding": (
+        "Coding: lets the proposer write a suggestion for every rejected run",
+        "makes the sealed draw and the planted suggestions",
+        "Next: code the rejected runs",
+    ),
+}
+
+
+@pytest.mark.parametrize("kind", ["gate", "coding"])
+def test_a_review_part_prepares_its_directory_and_stops_at_the_answers(
+    kind, request, tmp_path
 ):
-    """One press: the gate is prepared and sealed and its page is built, in one job. The
-    chain stops BEFORE the rating, which is the person's, and commits nothing: the one
-    submission does. That nothing sealed is shown on the way is tested in
-    `test_ui_review_blindness`."""
-    root = machine_part
+    """One press: the gate or the coding is prepared and sealed and its page is built, in
+    one job. The chain stops BEFORE the answers, which are the person's, and commits
+    nothing: the one submission does, and pushes, and the next part leads. That nothing
+    sealed is shown on the way is tested in `test_ui_review_blindness`."""
+    root = request.getfixturevalue("machine_part" if kind == "gate" else "coding_part")
     bare = with_upstream(root, tmp_path)
+    where, (does, draws, then) = f"{A}/{kind}", PART_SAYS[kind]
+
+    def pushed() -> bool:
+        head = plain_git(root, "rev-parse", "HEAD")
+        there = plain_git(bare.parent, "--git-dir", str(bare), "rev-parse", "study")
+        return there == head
+
     with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
         fixed_draws_in_children(Path(tmp), patch)
         with interface(root) as web:
-            said = text_of(study_lead(web.get("/study").body))
-            assert "Gate: lets the proposer write a proposal for every survivor" in said
-            assert "makes the sealed draw and the planted proposals" in said
-            assert (
-                "commits it with the sealed files on study and pushes to origin/study"
-                in said
-            )
+            page = web.get("/study").body
+            said = text_of(study_lead(page))
+            assert lead_heading(page) == f"Next: {kind.title()}"
+            assert does in said and draws in said
+            assert "with the sealed files on study and pushes to origin/study" in said
             asked = len(web.server.app.store.all())
             walk = Walk(root)
-            press_part(web, walk, "Gate")
-            kinds = [j.kind for j in reversed(web.server.app.store.all())][asked:]
-            assert kinds == ["gate-prepare"]
+            press_part(web, walk, kind.title())
+            assert jobs_since(web, asked) == [f"{kind}-prepare"]
             page = web.get("/study").body
-            assert "Next: rate the survivors" in text_of(study_lead(page))
+            assert then in text_of(study_lead(page))
             assert "(stage" not in text_of(page)
             assert (
                 "Submitting the answers on that page takes them in, commits"
                 in text_of(page)
             )
             assert "pushes to origin/study" in text_of(page)
-            # the whole gate is committed with the rating; sealed/ is ignored until then
-            assert plain_git(root, "status", "--short") == f"?? {G}/"
-            assert (root / G / ".gitignore").read_text() == "sealed/\n"
-            head = plain_git(root, "rev-parse", "HEAD")
-            assert (
-                plain_git(bare.parent, "--git-dir", str(bare), "rev-parse", "study")
-                == head
-            )
-
-
-def test_the_coding_part_starts_the_coding_stops_at_the_own_answers_and_goes_on_after_their_commit(
-    coding_part, tmp_path
-):
-    """The study has one rejected run. The first press starts the coding and builds the page
-    of the own answers, commits nothing and stops where the answers are the person's. The
-    press is not offered, and a forced one is refused, until the submission has committed
-    and pushed the own answers. The second press runs the proposing agent, the checking agent
-    and the check, builds the page of the final answers and commits nothing; the submission of
-    that page commits and pushes."""
-    root = coding_part
-    bare = with_upstream(root, tmp_path)
-    downloads = tmp_path / "downloads"
-
-    def pushed() -> bool:
-        head = plain_git(root, "rev-parse", "HEAD")
-        return (
-            plain_git(bare.parent, "--git-dir", str(bare), "rev-parse", "study") == head
-        )
-
-    with interface(root) as web:
-        page = web.get("/study").body
-        said = text_of(study_lead(page))
-        assert lead_heading(page) == "Next: Coding"
-        assert (
-            "Coding: starts the coding of the rejected runs and builds the page of your own answers"
-            in said
-        )
-        assert (
-            "commits them on study as 'coding: own answers' or 'coding: final answers' "
-            "and pushes to origin/study." in said
-        )  # fmt: skip
-        assert '<li class="here" aria-current="step">Coding</li>' in page
-        commits = plain_git(root, "rev-list", "--count", "HEAD")
-        asked = len(web.server.app.store.all())
-        press_part(web, Walk(root), "Coding")
-        assert jobs_since(web, asked) == ["coding-start", "review-page"]
-        assert plain_git(root, "rev-list", "--count", "HEAD") == commits
-        assert plain_git(root, "status", "--short") == f"?? {C}/"
-        assert not list((root / C / "proposals").glob("*"))  # nothing is proposed yet
-        page = web.get("/study").body
-        said = text_of(study_lead(page))
-        assert "Next: code the rejected runs (own answers)" in said
-        assert "Submitting the answers on that page takes them in, commits" in text_of(
-            page
-        )
-        assert "pushes to origin/study" in text_of(page)
-        assert 'action="/study/part"' not in page
-        sent = {"part": "5", "seen": "0" * 16}
-        assert web.post("/study/part", sent).status == 409
-        address = address_of(web, "coding")
-        assert web.post(f"{address}agent", {"role": "coding-propose"}).status == 409
-        served_at = f"{address}coding-own.html"
-        served = web.get(served_at)
-        answers = coding_download(root, "own", served.body, downloads)
-        done = wait_job(web, submit(web, served_at, served.body, answers))
-        assert done.exit_class == "ok", done.summary
-        assert plain_git(root, "log", "-1", "--format=%s") == "coding: own answers"
-        assert pushed()
-        commits = plain_git(root, "rev-list", "--count", "HEAD")
-        # the second press
-        page = web.get("/study").body
-        assert lead_heading(page) == "Continue: Coding"
-        asked = len(web.server.app.store.all())
-        press_part(web, Walk(root), "Coding")
-        assert jobs_since(web, asked) == [
-            "agent",
-            "agent",
-            "coding-check",
-            "review-page",
-        ]
-        assert plain_git(root, "rev-list", "--count", "HEAD") == commits
-        page = web.get("/study").body
-        assert "Next: code the rejected runs (final answers)" in text_of(
-            study_lead(page)
-        )
-        served_at = f"{address}coding-final.html"
-        served = web.get(served_at)
-        answers = coding_download(root, "final", served.body, downloads)
-        done = wait_job(web, submit(web, served_at, served.body, answers))
-        assert done.exit_class == "ok", done.summary
-        assert plain_git(root, "log", "-1", "--format=%s") == "coding: final answers"
-        assert pushed()
-        assert plain_git(root, "status", "--short") == ""
-        page = web.get("/study").body
-        assert '<li class="done">Coding &#10003;</li>' in page
-        assert lead_heading(page) == "Next: Report"
-
-
-def test_the_coding_part_runs_no_agent_before_the_own_answers_are_committed(
-    coding_part, tmp_path
-):
-    """The own answers are taken in by the upload of the directory page, which commits
-    nothing. Until the commit of ``answers-own.toml`` the part offers no press, a forced press
-    is refused, and no agent has run: the own answer comes first by construction."""
-    root = coding_part
-    with interface(root) as web:
-        asked = len(web.server.app.store.all())  # the copy holds the jobs of the walk
-        press_part(web, Walk(root), "Coding")
-        address = address_of(web, "coding")
-        served = web.get(f"{address}coding-own.html")
-        answers = coding_download(root, "own", served.body, tmp_path / "downloads")
-        assert wait_job(web, give(web, address, answers)).exit_class == "ok"
-        page = web.get("/study").body
-        assert 'action="/study/part"' not in page
-        assert web.post("/study/part", {"part": "5", "seen": "0" * 16}).status == 409
-        assert "agent" not in jobs_since(web, asked)
-        assert not list((root / C / "proposals").glob("*"))
-        assert wait_job(web, press(web, address, "commit")).exit_class == "ok"
-        assert lead_heading(web.get("/study").body) == "Continue: Coding"
+            # the part is not pressed twice: the answers are the person's
+            assert 'action="/study/part"' not in page
+            # the whole directory is committed with the rating; sealed/ is ignored until then
+            assert plain_git(root, "status", "--short") == f"?? {where}/"
+            assert (root / where / ".gitignore").read_text() == "sealed/\n"
+            assert pushed()
+            if kind == "coding":
+                address = address_of(web, kind)
+                served = web.get(f"{address}coding.html")
+                answers = coding_download(served.body, tmp_path / "downloads")
+                done = wait_job(
+                    web, submit(web, f"{address}coding.html", served.body, answers)
+                )
+                assert done.exit_class == "ok", done.summary
+                assert (
+                    plain_git(root, "log", "-1", "--format=%s")
+                    == "coding(core.calc): rating"
+                )
+                assert pushed() and plain_git(root, "status", "--short") == ""
+                page = web.get("/study").body
+                assert '<li class="done">Coding &#10003;</li>' in page
+                assert lead_heading(page) == "Next: Report"
 
 
 def test_the_report_is_one_press_that_writes_it_with_figures_commits_it_and_pushes(
@@ -928,53 +827,45 @@ def test_the_report_is_one_press_that_writes_it_with_figures_commits_it_and_push
         assert page.count("&#10003;") == 7 or "Report &#10003;" in page
 
 
-# --- the agent button and the python of a virtual environment ----------------------------------
+# --- the proposer and the python of a virtual environment ----------------------------------------
 
 
 @pytest.mark.skipif(
     not Path(sys.executable).is_symlink() or sys.prefix == sys.base_prefix,
     reason="the tests do not run in a virtual environment whose python is a link",
 )
-def test_an_agent_command_that_starts_with_the_python_of_an_environment_runs_in_it(
-    machine_part, tmp_path
+def test_a_proposer_that_starts_with_the_python_of_an_environment_runs_in_it(
+    coding_part, tmp_path
 ):
-    """The first word of an agent command is started by the path that a terminal would
-    start it by, with its symbolic links kept. For ``.venv/bin/python script.py`` that is the
-    interpreter of the environment, which can import what the environment holds. The
+    """The first word of the command of a proposer is started by the path that a terminal
+    would start it by, with its symbolic links kept. For ``.venv/bin/python script.py`` that
+    is the interpreter of the environment, which can import what the environment holds. The
     approval stays bound to the resolved file."""
-    root = machine_part
+    root = coding_part
+    mark = tmp_path / "prefix.txt"
     script = root / A / "which_python.py"
     script.write_text(
-        "import sys\nfrom pathlib import Path\n"
+        "import runpy, sys\nfrom pathlib import Path\n"
         "Path(sys.argv[1]).write_text(sys.prefix + '\\n' + sys.base_prefix + '\\n')\n"
+        "sys.argv[1:2] = []\n"
+        f"runpy.run_path('{A}/propose_coding.py', run_name='__main__')\n"
     )
-    # a helper script of a study is committed, as at the freeze of the tutorial: a file
-    # of the study directory that is not committed keeps `coding start` from starting
-    plain_git(root, "add", f"{A}/which_python.py")
-    plain_git(root, "commit", "-q", "-m", "the helper script of the study")
-    mark = tmp_path / "prefix.txt"
     (root / "regen" / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "coding-propose"\n'
-        f'argv = ["{sys.executable}", "{A}/which_python.py", "{mark}", "{{brief}}"]\n'
+        f'argv = ["{sys.executable}", "{A}/which_python.py", "{mark}", "{{pass}}", "{{dir}}"]\n'
         "timeout_s = 60\n"
     )
+    plain_git(root, "add", "-A")
+    plain_git(root, "commit", "-q", "-m", "the helper script of the study")
     assert approve(root) == 1
-    code, out = babregen(root, "coding", "start", C, f"{A}/{STEM}-seed2-try1")
-    assert code == 0, out
     with interface(root) as web:
-        address = address_of(web, "coding")
-        assert wait_job(web, press(web, address, "page")).exit_class == "ok"
-        page = web.get(f"{address}coding-own.html").body
-        own = coding_download(root, "own", page, tmp_path / "downloads")
-        assert wait_job(web, give(web, address, own)).exit_class == "ok"
-        assert wait_job(web, press(web, address, "commit")).exit_class == "ok"
-        assert "Run the proposing agent" in web.get(address).body
-        ended = wait_job(web, web.post(f"{address}agent", {"role": "coding-propose"}))
-    assert ended.exit_class == "ok", ended.summary
+        press_part(web, Walk(root), "Coding")
+        ended = web.server.app.store.all()[0]
+    assert (ended.kind, ended.exit_class) == ("coding-prepare", "ok"), ended.summary
     prefix, base_prefix = mark.read_text().split()
     assert (
         prefix == sys.prefix
-    ), f"the button ran {prefix}, the terminal runs {sys.prefix} (base {base_prefix})"
+    ), f"the job ran {prefix}, the terminal runs {sys.prefix} (base {base_prefix})"
 
 
 def test_the_page_of_the_study_leads_through_the_machine_part(study):

@@ -11,7 +11,7 @@ blocks every step, and a deletion test that finds gaps blocks the regeneration r
 
 The state of a gate or coding directory comes from `babregen.review.gate.status` and
 `babregen.review.coding.status` and from nothing else: this module never opens a file
-below ``sealed/`` or ``proposals/`` and reads only the names that the two ``status``
+below ``sealed/`` and reads only the names that the two ``status``
 functions read. The results of ``mutate`` and ``score`` are shown as they are found; whether
 one is stale is judged by the step pages of a later stage.
 """
@@ -21,8 +21,10 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import ModuleType
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen.checks import check_unit
@@ -44,13 +46,13 @@ from babregen_slm.ui import html
 from babregen_slm.ui.project import below_project, plain, project_modules, unit_stem
 
 __all__ = [
-    "CODING_NEXT",
     "COLUMNS",
-    "GATE_NEXT",
     "NOT_READ",
     "PAGE_MISSING",
+    "REVIEWS",
     "STOP_CLASSES",
     "Cell",
+    "Review",
     "ReviewDir",
     "Stage",
     "UnitRow",
@@ -64,36 +66,75 @@ __all__ = [
 COLUMNS = ("record", "check", "deletion", "mutation", "gate", "run", "coding")
 """The columns of the table of the modules, in the order of the steps."""
 
-GATE_NEXT = {
-    "prepare": "prepare the gate",
-    "intake": "rate the page and submit the answers",
-    "commit": "commit the rating, verdicts.toml and sealed/",
-    "check": "run gate check",
-    "none": "nothing: the gate is complete",
-}
-"""What each next step of a gate directory means, in plain words."""
-
 NOT_READ = "not read"
-"""The stage of a gate directory that an earlier babregen wrote: nothing of it is read, it
-blinds nothing, and the study goes on without it."""
+"""The stage of a gate or coding directory that an earlier babregen wrote: nothing of it is
+read, it blinds nothing, and the study goes on without it."""
 
 PAGE_MISSING = (
-    "The page gate.html is missing. A press of Prepare the gate on the page Study writes "
-    "it again; the proposer does not run again."
+    "The page {kind}.html is missing. A press of Prepare the {kind} on the page Study "
+    "writes it again; the proposer does not run again."
 )
-"""What the interface says of a sealed gate without its page, in the place of the sentence
-of babregen, which names a command of the terminal."""
+"""What the interface says of a sealed gate or coding without its page, in the place of the
+sentence of babregen, which names a command of the terminal."""
 
-CODING_NEXT = {
-    "page": "build the next page",
-    "intake": "answer on the page and submit the answers",
-    "commit-answers": "commit answers-own.toml",
-    "propose": "nothing, unless an agent writes proposals: the coding is finished after the first stage",
-    "check": "run coding check",
-    "commit-final": "commit answers-final.toml",
-    "none": "nothing: the coding is complete",
-}
-"""What each next step of a coding directory means, in plain words."""
+
+@dataclass(frozen=True)
+class Review:
+    """What differs between the gate and the coding in the interface. Both are one step of
+    the same procedure, so every page and every step is written once and reads this.
+
+    Attributes:
+        kind (str): ``gate`` or ``coding``: the name of the directory in a study, of the
+            manifest, of the page and of the commands.
+        engine (ModuleType): The module of babregen with ``status``, ``page_problem``,
+            ``intake`` and ``check``.
+        result (str): The file that the intake writes beside ``rating.toml``.
+        item (str): What is reviewed, in the singular.
+        rate (str): The words of the one action of the person.
+        intake (str): What the person does at the step ``intake``, in plain words.
+        answers (str): What the person gives: ``rating`` or ``answers``.
+        proposal (str): What the agent writes, in the word of the page of babregen.
+        answer (str): What a proposal proposes: ``verdict`` or ``category``.
+        old (Callable[[Path], bool]): Whether a directory was written by an earlier babregen.
+        refusal (str): The sentence of babregen for such a directory.
+    """
+
+    kind: str
+    engine: ModuleType
+    result: str
+    item: str
+    rate: str
+    intake: str
+    answers: str
+    proposal: str
+    answer: str
+    old: Callable[[Path], bool]
+    refusal: str
+
+    def next(self, step: str) -> str:
+        """What a next step of a directory means, in plain words."""
+        return {
+            "prepare": f"prepare the {self.kind}",
+            "intake": self.intake,
+            "commit": f"commit the {self.answers}, {self.result} and sealed/",
+            "check": f"run {self.kind} check",
+            "none": f"nothing: the {self.kind} is complete",
+        }.get(step, step)
+
+
+REVIEWS = {
+    "gate": Review(
+        "gate", gate, "verdicts.toml", "survivor", "Rate the survivors",
+        "rate the page and submit the answers", "rating", "proposal", "verdict",
+        _engine.old_gate, _engine.OLD_GATE,
+    ),
+    "coding": Review(
+        "coding", coding, "categories.toml", "rejected run", "Code the rejected runs",
+        "answer on the page and submit the answers", "answers", "suggestion", "category",
+        _engine.old_coding, _engine.OLD_CODING,
+    ),
+}  # fmt: skip
+"""The gate and the coding, by the kind of their directory."""
 
 
 @dataclass(frozen=True)
@@ -125,8 +166,8 @@ class UnitRow:
             editor link; ``("", None)`` if none.
         go (tuple[str, ...]): The step pages that the next step may be started from; the
             table shows each as a link.
-        review (str): The address of the gate directory that the next step is in; ``""`` if
-            it is in none.
+        review (str): The address of the gate or coding directory that the next step is
+            in; ``""`` if it is in none.
         label (str): What the reason is: ``blocked``, ``finished`` or ``to do``.
     """
 
@@ -160,7 +201,7 @@ class ReviewDir:
         path (str): The directory below the project root.
         units (tuple[str, ...]): The units the directory is about, as its manifest names them.
         stage (str): The stage reached; ``unreadable`` if the status could not be made,
-            `NOT_READ` for a gate directory of an earlier babregen.
+            `NOT_READ` for a directory of an earlier babregen.
         next (str): The next step in plain words.
         blocked (str): Why it cannot be taken; ``""`` if nothing blocks it.
         facts (tuple[str, ...]): Counts that the pages show too.
@@ -186,12 +227,9 @@ class ReviewDir:
     @property
     def label(self) -> str:
         """What `blocked` is: ``to do`` if the next step is the commit that the reason asks
-        for, or the preparation of a gate, ``finished`` for a coding without a proposal,
-        which is complete after its first stage, else ``blocked``."""
+        for, or the preparation, else ``blocked``."""
         step = self.raw.next_step if self.raw is not None else ""
-        if self.kind == "coding" and step == "propose":
-            return "finished"
-        return "to do" if step.startswith("commit") or step == "prepare" else "blocked"
+        return "to do" if step in ("commit", "prepare") else "blocked"
 
 
 def study_rows(found: Results, study: str) -> list[list[str]]:
@@ -319,7 +357,7 @@ def study_stages(
     def reviewed(kind: str, needed: int, what: tuple[str, str], none: str) -> Stage:
         got = review.get(kind)
         if got is not None and got.stage == NOT_READ:
-            return Stage(kind, f"{NOT_READ}: {_engine.OLD_GATE}")
+            return Stage(kind, f"{NOT_READ}: {REVIEWS[kind].refusal}")
         if got is not None:
             done = got.stage == "complete"
             said = got.stage if done else f"{got.stage}, next: {got.next}"
@@ -340,9 +378,7 @@ def study_stages(
             return Stage(
                 kind, f"{holds}. It starts after the commit of the machine part"
             )
-        if kind == "gate":
-            return Stage(kind, holds, "prepare the gate", "/step/gate-prepare")
-        return Stage(kind, holds, f"start the {kind}", f"/step/{kind}-start")
+        return Stage(kind, holds, f"prepare the {kind}", f"/step/{kind}-prepare")
 
     scored = len(part["control"])
     if not scored:
@@ -538,43 +574,35 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
 
     The stage, the next step and the reason come from the two ``status`` functions of the
     review engine. A directory whose status cannot be made shows as ``unreadable`` with
-    the reason, and a gate directory of an earlier babregen as `NOT_READ` with the sentence
-    of babregen. A sealed gate without its page gets the reason `PAGE_MISSING`.
+    the reason, and a directory of an earlier babregen as `NOT_READ` with the sentence of
+    babregen. A sealed directory without its page gets the reason `PAGE_MISSING`.
     """
     found = found or find_results(spec.root)
     out = []
-    for kind, paths, status, nexts, table in (
-        ("gate", found.gates, gate.status, GATE_NEXT, "report"),
-        ("coding", found.codings, coding.status, CODING_NEXT, "run"),
+    for review, paths, table in (
+        (REVIEWS["gate"], found.gates, "report"),
+        (REVIEWS["coding"], found.codings, "run"),
     ):
+        kind = review.kind
         for rel in paths:
             units = _names_of(found, spec.root, spec.root / rel / f"{kind}.toml", table)
             try:
-                s = status(spec, spec.root / rel)
+                s = review.engine.status(spec, spec.root / rel)
             except Exception as exc:  # noqa: BLE001 - shown, not fatal
-                old = kind == "gate" and _engine.old_gate(spec.root / rel)
-                stage = NOT_READ if old else "unreadable"
+                stage = NOT_READ if review.old(spec.root / rel) else "unreadable"
                 out.append(
                     ReviewDir(kind, rel, units, stage, "", plain(exc, spec.root))
                 )
                 continue
-            if kind == "gate" and s.stage == "sealed" and s.next_step == "prepare":
-                s = replace(s, blocked=PAGE_MISSING)
-            facts = []
-            if s.survivors is not None:
-                facts.append(html.counted(s.survivors, "survivor"))
-            if s.runs is not None:
-                facts.append(html.counted(s.runs, "run"))
-            if s.proposals is not None:
-                facts.append("a proposal is present" if s.proposals else "no proposal")
-            if s.proposals_pass is not None:
-                facts.append(
-                    "the proposals pass" if s.proposals_pass else "the check fails"
-                )
+            if s.stage == "sealed" and s.next_step == "prepare":
+                s = replace(s, blocked=PAGE_MISSING.format(kind=kind))
+            count = s.survivors if kind == "gate" else s.runs
+            noun = "survivor" if kind == "gate" else "run"
+            facts = () if count is None else (html.counted(count, noun),)
             out.append(
                 ReviewDir(
-                    kind, rel, units, s.stage, nexts.get(s.next_step, s.next_step),
-                    s.blocked or "", tuple(facts), s,
+                    kind, rel, units, s.stage, review.next(s.next_step),
+                    s.blocked or "", facts, s,
                 )
             )  # fmt: skip
     return tuple(out)
@@ -744,6 +772,7 @@ def _row(
         r
         for r in reviews
         if r.kind == "coding"
+        and r.stage != NOT_READ
         and _about(r.units, spec, module)
         and "practice" not in Path(r.path).parts
     ]
@@ -800,7 +829,20 @@ def _row(
             "run",
         )
     if rejected and not coded:
-        return row("code the failure of the rejected run", "", "coding-start")
+        # a coding is made in a study, once, as a gate is
+        if not study:
+            return row(
+                'name the study directory in the form "The protocol and the study '
+                f'directory" of this page: the coding of the rejected runs of {stem} is '
+                "made in a study"
+            )
+        if not any(r.path == f"{study}/coding" for r in reviews):
+            return row(
+                f"prepare the coding of the rejected runs of {stem}",
+                "",
+                "coding-prepare",
+            )
+        return row("")
     if coded and coded[-1].stage != "complete":
         return UnitRow(
             module, rel, cells, f"coding: {coded[-1].next}", coded[-1].blocked,

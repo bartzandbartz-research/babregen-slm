@@ -12,24 +12,45 @@ from __future__ import annotations
 
 import html as _html
 import re
-import shutil
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
+import coding_project
 from babregen import make_sample_repo, studyplan
 from babregen.review import dump, gate
-from coding_project import (
-    EVAL_FILE,
-    EVAL_TEXT,
-    RUN_NAME,
-    Project,
-)
 from conftest import git, write
 from gate_project import DIR, PROPOSER, Flow, mutation_report
-from review_data import FIXTURES
 from ui_client import Client, Reply
 
 BOUNDARY = "----babregen-test-boundary"
+
+
+def sub_repo(tmp_path: Path, files: dict[str, str] | None = None) -> tuple[Path, Path]:
+    """A repository ``outer`` with the sample project in its subdirectory ``demo``, with
+    `files` and the settings of the interface, committed: the repository and the project.
+    """
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    root = make_sample_repo(outer / "demo")
+    for name, text in (files or {}).items():
+        write(root, name, text)
+    git(outer, "init", "-q", "-b", "main")
+    git(outer, "config", "user.name", "Rater")
+    git(outer, "config", "user.email", "rater@example.org")
+    studyplan.write_ui(root, studyplan.UiConfig())
+    git(outer, "add", ".")
+    git(outer, "commit", "-q", "-m", "init")
+    return outer, root
+
+
+def upstream(tmp_path: Path, outer: Path) -> Path:
+    """A bare upstream that the branch of `outer` tracks."""
+    bare = tmp_path / "upstream.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
+    git(outer, "remote", "add", "origin", str(bare))
+    git(outer, "push", "-q", "-u", "origin", "main")
+    return bare
 
 
 class SubFlow(Flow):
@@ -37,19 +58,12 @@ class SubFlow(Flow):
     mutation report that is committed when the gate is prepared. `prepare` prepares it as ``babregen gate prepare`` does,
     with the proposer of the fixture and a draw that the test names."""
 
+    kind, rel = "gate", DIR
+
     def __init__(self, tmp_path: Path, survivors: int = 3) -> None:
         self.tmp = tmp_path
-        outer = tmp_path / "outer"
-        outer.mkdir()
-        self.outer = outer
-        root = make_sample_repo(outer / "demo")
-        git(outer, "init", "-q", "-b", "main")
-        git(outer, "config", "user.name", "Rater")
-        git(outer, "config", "user.email", "rater@example.org")
-        studyplan.write_ui(root, studyplan.UiConfig())
-        git(outer, "add", ".")
-        git(outer, "commit", "-q", "-m", "init")
-        self.root = root
+        self.outer, self.root = sub_repo(tmp_path)
+        root = self.root
         self.survivors = survivors
         self.dir = root / DIR
         self.script = tmp_path / "proposer.py"
@@ -76,56 +90,33 @@ class SubFlow(Flow):
         super().started()
 
     def upstream(self) -> Path:
-        """A bare upstream that the branch tracks."""
-        bare = self.tmp / "upstream.git"
-        git(self.tmp, "init", "-q", "--bare", "-b", "main", str(bare))
-        git(self.outer, "remote", "add", "origin", str(bare))
-        git(self.outer, "push", "-q", "-u", "origin", "main")
-        return bare
+        return upstream(self.tmp, self.outer)
 
 
-def sub_coding(tmp_path: Path) -> Project:
-    """A project in the subdirectory ``demo`` of its repository with a rejected run.
+class SubCoding(coding_project.Flow):
+    """A coding in a project that lies in the subdirectory ``demo`` of its repository: the
+    runs of `coding_project`, prepared as ``babregen coding prepare`` does, with the
+    proposer of the fixture and a draw that the test names."""
 
-    The coding directory is made by the interface, so ``coding`` is set after that.
-    """
-    outer = tmp_path / "outer"
-    outer.mkdir()
-    root = make_sample_repo(outer / "demo")
-    write(root, EVAL_FILE, EVAL_TEXT)
-    git(outer, "init", "-q", "-b", "main")
-    git(outer, "config", "user.name", "Rater")
-    git(outer, "config", "user.email", "rater@example.org")
-    studyplan.write_ui(root, studyplan.UiConfig())
-    git(outer, "add", ".")
-    git(outer, "commit", "-q", "-m", "base")
-    base = git(outer, "rev-parse", "HEAD")
-    run = root / "regen" / "runs" / "study" / RUN_NAME
-    shutil.copytree(FIXTURES / RUN_NAME, run)
-    record = (run / "run.toml").read_text(encoding="utf-8")
-    old = "044b1390883b0d58c385dacd9295c4eaad594b20"
-    (run / "run.toml").write_text(record.replace(old, base), encoding="utf-8")
-    return SubProject(root, run, base)
+    kind, rel = "coding", coding_project.DIR
 
+    def __init__(
+        self, tmp_path: Path, runs: Sequence[str] = coding_project.RUNS
+    ) -> None:
+        self.tmp = tmp_path
+        files = {coding_project.EVAL_FILE: coding_project.eval_text()}
+        self.outer, self.root = sub_repo(tmp_path, files)
+        coding_project.add_runs(self.root, git(self.outer, "rev-parse", "HEAD"), runs)
+        git(self.outer, "add", ".")
+        git(self.outer, "commit", "-q", "-m", "the runs")
+        self.dir = self.root / coding_project.DIR
+        self.runs = [self.root / "regen" / "runs" / "study" / name for name in runs]
+        self.script = tmp_path / "proposer.py"
+        self.script.write_text(coding_project.PROPOSER, encoding="utf-8")
+        self.plan = tmp_path / "plan.json"
 
-class SubProject(Project):
-    """`Project` whose coding directory is the one that the interface made."""
-
-    where: Path | None = None
-
-    @property
-    def coding(self) -> Path:  # type: ignore[override]
-        assert self.where is not None, "start the coding first"
-        return self.where
-
-    def commit(self, *names: str) -> None:
-        for name in names:
-            git(
-                self.root,
-                "add",
-                f"{self.where.relative_to(self.root).as_posix()}/{name}",
-            )
-        git(self.root, "commit", "-q", "-m", "step")
+    def upstream(self) -> Path:
+        return upstream(self.tmp, self.outer)
 
 
 class Browser(Client):
@@ -185,22 +176,28 @@ def give(
     )
 
 
-def digest_of(flow: Flow) -> str:
-    """The page hash that the form of the page of the gate posts."""
+def digest_of(flow: Flow | coding_project.Flow) -> str:
+    """The page hash that the form of the page of the gate or the coding posts."""
     found = re.search(r'name="page_sha256" value="([0-9a-f]{64})"', flow.page())
     assert found is not None
     return found.group(1)
 
 
-def submit(web: Browser, flow: Flow, address: str, answers: Path | str, **kw) -> Reply:
-    """What the form of the page of a gate posts: the answers with the line ends of a
-    textarea and the page hash. The form carries no token."""
+def submit(
+    web: Browser,
+    flow: Flow | coding_project.Flow,
+    address: str,
+    answers: Path | str,
+    **kw,
+) -> Reply:
+    """What the form of the page of a gate or a coding posts: the answers with the line
+    ends of a textarea and the page hash. The form carries no token."""
     body = answers.read_text(encoding="utf-8") if isinstance(answers, Path) else answers
     fields = {
         "answers": body.replace("\n", "\r\n"),
         "page_sha256": kw.pop("sha", None) or digest_of(flow),
     }
-    return web.post(f"{address}gate.html", fields, token=False, **kw)
+    return web.post(f"{address}{flow.kind}.html", fields, token=False, **kw)
 
 
 def hidden(page: str, action: str) -> dict[str, str]:

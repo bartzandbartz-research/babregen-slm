@@ -33,12 +33,12 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (1, 0, 0)
+MINIMUM_BABREGEN = (2, 0, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
-NOT_OPENED = ("sealed", "proposals")
-"""The directories of a gate and a coding that no check of this package opens."""
+NOT_OPENED = ("sealed",)
+"""The directory of a gate and of a coding that no check of this package opens."""
 
 
 GENERATOR_MISSING = (
@@ -151,14 +151,14 @@ def _range() -> str:
 def require_babregen() -> str:
     """The version of the installed babregen, if this package supports it.
 
-    There is no upper bound. The lower bound is what this package calls: the gate of one
-    step, whose rule is ``PLANT_PROBABILITY`` in ``babregen.review.vocab``, from 1.0.0 on.
-    A babregen that has it has every older part that this package calls. The check looks
+    There is no upper bound. The lower bound is what this package calls: the coding of one
+    step, ``babregen.review.coding.prepare``, from 2.0.0 on. A babregen that has it has
+    every older part that this package calls, the gate of one step included. The check looks
     at what is there and not at the number, so that a checkout of babregen before its
     release is accepted too.
 
     Raises:
-        UnsupportedBabregen: If babregen is not installed or its gate is not one step.
+        UnsupportedBabregen: If babregen is not installed or its coding is not one step.
     """
     try:
         text = metadata.version("babregen")
@@ -172,15 +172,15 @@ def require_babregen() -> str:
             ) from exc
         text = str(getattr(babregen, "__version__", "of a source tree"))
     try:
-        import babregen.review.vocab
+        import babregen.review.coding
     except ImportError as exc:
         raise UnsupportedBabregen(
             f"babregen {text} is installed, and it has no module {exc.name}. This "
             f"package needs babregen {_range()}."
         ) from exc
-    if not hasattr(babregen.review.vocab, "PLANT_PROBABILITY"):
+    if not hasattr(babregen.review.coding, "prepare"):
         raise UnsupportedBabregen(
-            f"babregen {text} is installed, and its gate is not one step. This package "
+            f"babregen {text} is installed, and its coding is not one step. This package "
             f"needs babregen {_range()}."
         )
     return text
@@ -299,7 +299,7 @@ def scan_home_leaks(study_dir: Path, home: str | None = None) -> tuple[str, ...]
     """The files below `study_dir` that hold the path of the home directory.
 
     The scan reads and changes nothing: most files of a study are bound to a hash, and a
-    changed byte breaks the chain. Nothing below ``sealed/`` or ``proposals/`` is
+    changed byte breaks the chain. Nothing below ``sealed/`` is
     opened, a symbolic link is not followed, and a binary file is skipped.
 
     Returns:

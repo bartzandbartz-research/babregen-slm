@@ -12,11 +12,12 @@ root, the role and the text of the command including its time limit: a changed a
 or project needs a new approval. A request from the browser cannot approve anything, and no
 code of the server writes an approval except `approve`, which asks on a terminal.
 
-The role ``gate-propose`` is the proposer of the gate: the program that writes the
-proposals, which ``babregen gate prepare`` runs, once for each pass. The rater may start the
-preparation, because it prints no verdict and no reason. ``{pass}`` and ``{dir}`` of its command
-go to babregen unchanged, and babregen fills them. ``{model}`` is the model of the plan in
-``regen/ui.toml`` for every role.
+The roles ``gate-propose`` and ``coding-propose`` are the proposers of the gate and of the
+coding: the programs that write the proposals, which ``babregen gate prepare`` and ``babregen
+coding prepare`` run, once for each pass. The rater may start a preparation, because it
+prints no answer and no reason. ``{pass}`` and ``{dir}`` of a command go to babregen
+unchanged, and babregen fills them. ``{model}`` is the model of the plan in
+``regen/ui.toml``.
 """
 
 from __future__ import annotations
@@ -36,12 +37,11 @@ from pathlib import Path
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
 from babregen._tools import ConfigurationError
 from babregen.spec import toml_string
-from babregen.studyplan import load_ui
 
 __all__ = [
     "APPROVAL_WORDS",
     "APPROVE_COMMAND",
-    "CODING_ROLES",
+    "CODING_ROLE",
     "GATE_ROLE",
     "PASSED",
     "PLACEHOLDERS",
@@ -59,33 +59,28 @@ __all__ = [
     "find",
     "is_approved",
     "load_agents",
-    "plan_model",
     "program_as_found",
     "require",
     "resolve_program",
-    "start_command",
     "unapproved",
 ]
 
 FORMAT = 1
-CODING_ROLES = ("coding-propose", "coding-check")
-"""The roles that have a button on the page of a coding."""
-
 GATE_ROLE = "gate-propose"
 """The role of the proposer of a gate, which the step "Prepare the gate" runs."""
 
-ROLES = (*CODING_ROLES, GATE_ROLE)
+CODING_ROLE = "coding-propose"
+"""The role of the proposer of a coding, which the step "Prepare the coding" runs."""
+
+ROLES = (GATE_ROLE, CODING_ROLE)
 """The roles that the file may hold."""
 
-PLACEHOLDERS = {
-    "coding-propose": ("{brief}", "{target}", "{model}"),
-    "coding-check": ("{brief}", "{target}", "{model}"),
-    GATE_ROLE: ("{pass}", "{dir}", "{model}"),
-}
-"""The words of an argument that a role may hold, by role."""
+PLACEHOLDERS = ("{pass}", "{dir}", "{model}")
+"""The words of an argument that are replaced, for every role."""
 
 PASSED = ("{pass}", "{dir}")
-"""The words that the interface leaves as they are: ``babregen gate prepare`` fills them."""
+"""The words that the interface leaves as they are: ``babregen gate prepare`` and ``babregen
+coding prepare`` fill them."""
 
 APPROVE_COMMAND = "babregen-slm start"
 """The command of a terminal that asks to approve the commands of ``regen/agents.toml``."""
@@ -108,7 +103,7 @@ class Agent:
     Attributes:
         role (str): One of `ROLES`.
         argv (tuple[str, ...]): The program and its arguments; the words of
-            `PLACEHOLDERS` for the role are replaced when it runs.
+            `PLACEHOLDERS` are replaced when it runs.
         timeout_s (int): The time limit in seconds; the process group is stopped after it.
     """
 
@@ -164,7 +159,7 @@ def load_agents(root: Path) -> tuple[Agent, ...]:
         if any(a.role == role for a in found):
             raise _error(path, f"the role {role} is given twice")
         argv, seconds = entry.get("argv"), entry.get("timeout_s")
-        for reason in (_argv_refusal(role, argv), _timeout_refusal(seconds)):
+        for reason in (_argv_refusal(argv), _timeout_refusal(seconds)):
             if reason:
                 raise _error(path, reason)
         found.append(Agent(role, tuple(argv), seconds))
@@ -174,7 +169,7 @@ def load_agents(root: Path) -> tuple[Agent, ...]:
 _KEYS = ("role", "argv", "timeout_s")
 
 
-def _argv_refusal(role: str, argv: object) -> str:
+def _argv_refusal(argv: object) -> str:
     """Why `argv` is not a command line that may run, or ``""``."""
     if (
         not isinstance(argv, list)
@@ -182,12 +177,9 @@ def _argv_refusal(role: str, argv: object) -> str:
         or not all(isinstance(a, str) and a and "\0" not in a for a in argv)
     ):
         return "argv must be a non-empty list of non-empty strings"
-    allowed = PLACEHOLDERS[role]
     for word in (w for a in argv for w in _BRACES.findall(a)):
-        if word not in allowed:
-            return (
-                f"{word} is not a word that is replaced; only {', '.join(allowed)} are"
-            )
+        if word not in PLACEHOLDERS:
+            return f"{word} is not a word that is replaced; only {', '.join(PLACEHOLDERS)} are"
     return ""
 
 
@@ -219,7 +211,7 @@ def expand(agent: Agent, values: Mapping[str, str]) -> list[str]:
     """
     out = []
     for argument in agent.argv:
-        for word in PLACEHOLDERS[agent.role]:
+        for word in PLACEHOLDERS:
             if word in argument and word not in PASSED and not values.get(word[1:-1]):
                 raise ConfigurationError(
                     f"the command of {agent.role} names {word}, and there is no value for it"
@@ -240,17 +232,6 @@ def expand(agent: Agent, values: Mapping[str, str]) -> list[str]:
                 argument = argument.replace("{" + name + "}", text)
         out.append(argument)
     return out
-
-
-def plan_model(root: Path) -> str:
-    """The model of ``[plan.generator]`` in ``regen/ui.toml``; ``""`` if the file names none.
-
-    Raises:
-        ConfigurationError: If ``regen/ui.toml`` cannot be loaded.
-    """
-    made = load_ui(root).plan
-    generator = made.generator if made is not None else None
-    return generator.model if generator is not None else ""
 
 
 APPROVAL_WORDS = {
@@ -317,17 +298,6 @@ def command_of(
         ConfigurationError: See `require` and `expand`.
     """
     agent = require(root, role)
-    return agent, start_command(root, agent, values)
-
-
-def start_command(root: Path, agent: Agent, values: Mapping[str, str]) -> list[str]:
-    """The argument list of `agent`, expanded with `values`, started by the program that a
-    terminal in the project root would start.
-
-    Raises:
-        NotApproved: If the program was there at the approval and is gone now.
-        ConfigurationError: See `expand`.
-    """
     argv = expand(agent, values)
     program = program_as_found(root, agent.argv[0])
     if program is None:
@@ -336,7 +306,7 @@ def start_command(root: Path, agent: Agent, values: Mapping[str, str]) -> list[s
             "regen/agents.toml cannot be found any more. Nothing was started."
         )
     argv[0] = str(program)
-    return argv
+    return agent, argv
 
 
 # --- the approval ----------------------------------------------------------------------
@@ -395,13 +365,13 @@ def bound_files(root: Path, agent: Agent, program: Path) -> list[tuple[str, str]
 
     The program, if it lies below the project, and every literal argument that names an
     existing regular file below the project (a relative one against the project root). An
-    argument that holds a word of the role (`PLACEHOLDERS`) is filled in at run time and is
+    argument that holds a word of `PLACEHOLDERS` is filled in at run time and is
     left out.
     A script of the repository that changes after the approval therefore needs a new one.
     """
     names = [program] if _inside(root, program) else []
     for argument in agent.argv[1:]:
-        if any(word in argument for word in PLACEHOLDERS[agent.role]):
+        if any(word in argument for word in PLACEHOLDERS):
             continue
         path = Path(argument) if os.path.isabs(argument) else root / argument
         if "\0" not in argument and path.is_file() and _inside(root, path):
@@ -516,7 +486,7 @@ def _describe(root: Path, agent: Agent) -> str:
         f"working directory:  {root.resolve()}",
         f"program resolved:   {program or 'NOT FOUND: this command cannot be approved'}",
         f"time limit:         {agent.timeout_s} seconds",
-        f"arguments, in full (no shell; {', '.join(PLACEHOLDERS[agent.role])} are replaced):",
+        f"arguments, in full (no shell; {', '.join(PLACEHOLDERS)} are replaced):",
     ]
     lines += [f"  [{i}] {json.dumps(a)}" for i, a in enumerate(agent.argv)]
     if program is not None:

@@ -10,7 +10,7 @@ import pytest
 from babregen_slm import preflight
 
 
-def test_a_babregen_that_is_missing_or_whose_gate_is_not_one_step_is_refused(
+def test_a_babregen_that_is_missing_or_whose_coding_is_not_one_step_is_refused(
     monkeypatch,
 ):
     assert preflight.require_babregen()  # the babregen of this environment
@@ -19,21 +19,21 @@ def test_a_babregen_that_is_missing_or_whose_gate_is_not_one_step_is_refused(
     assert preflight.require_babregen() == "7.1.0"
     import sys
 
-    import babregen.review.vocab
+    import babregen.review.coding
 
-    # a babregen before 1.0.0 has every module, and its gate has three stages
-    monkeypatch.delattr(babregen.review.vocab, "PLANT_PROBABILITY")
-    monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.36.0")
+    # a babregen before 2.0.0 has every module, and its coding has two stages
+    monkeypatch.delattr(babregen.review.coding, "prepare")
+    monkeypatch.setattr(preflight.metadata, "version", lambda name: "1.0.1")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"0\.36\.0 .* its gate is not one step. .* needs babregen >=1\.0\.0",
+        match=r"1\.0\.1 .* its coding is not one step. .* needs babregen >=2\.0\.0",
     ):
         preflight.require_babregen()
     monkeypatch.undo()
-    monkeypatch.setitem(sys.modules, "babregen.review.vocab", None)
+    monkeypatch.setitem(sys.modules, "babregen.review.coding", None)
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.11.1")
     with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"no module .* needs babregen >=1\.0\.0"
+        preflight.UnsupportedBabregen, match=r"no module .* needs babregen >=2\.0\.0"
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -59,7 +59,7 @@ def test_the_scan_for_the_home_path_reads_only_and_opens_nothing_that_is_sealed(
     files = {
         "run-1/session.log": f"cwd {home}/x\n",
         "gate/sealed/first.toml": f"path {home}\n",
-        "coding/proposals/a.toml": f"path {home}\n",
+        "coding/sealed/proposals.toml": f"path {home}\n",
         "run-1/clean.txt": "nothing\n",
         "figures/plot.bin": b"\x00" + home.encode(),
     }

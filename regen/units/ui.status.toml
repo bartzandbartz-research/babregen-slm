@@ -5,16 +5,16 @@ summary = """
 The tables of the setup page and of the page Study: one table of the project with one row per module, the
 state of the record, the check, the deletion test, the mutation report, the gate, the run and
 the coding, what comes next and why it is blocked, and the gate and coding directories of the
-project through the two status functions of the review engine. Nothing below sealed/ or
-proposals/ is read."""
+project through the two status functions of the review engine, which are one procedure:
+`REVIEWS` holds the words and the engine of each kind. Nothing below sealed/ is read."""
 pace = "slow"
 public = [
-    "CODING_NEXT",
     "COLUMNS",
     "STOP_CLASSES",
-    "GATE_NEXT",
     "NOT_READ",
     "PAGE_MISSING",
+    "REVIEWS",
+    "Review",
     "study_gaps",
     "Cell",
     "ReviewDir",
@@ -82,7 +82,7 @@ without its page has a reason of the interface, which names the button and no co
 terminal.
 The reason is labelled by the next step: to do at the preparation of a gate and at a commit that
 the reason itself asks for, blocked at every other step. No fact of a gate says whether a mutant
-was drawn. A directory named sealed or proposals is never entered."""
+was drawn. A directory named sealed is never entered."""
 reason = """
 The setup page shows what the page of the current stage shows and nothing more; a second source
 for the reasons would drift from the commands that refuse. In 0.8.0 the owner read "blocked"
@@ -94,7 +94,7 @@ evaluations = [
     "test_a_review_directory_that_cannot_be_read_is_shown_not_hidden",
     "test_a_gate_of_an_earlier_babregen_is_not_the_gate_of_a_unit_or_of_a_study",
     "test_the_words_cover_every_step_of_the_status_vocabularies",
-    "test_nothing_below_sealed_or_proposals_is_entered",
+    "test_nothing_below_sealed_is_entered",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -251,19 +251,19 @@ directory without a record is named as no result. Only a rejected run asks for a
 The stage of a gate that is not started is still the next stage after the commit of the
 machine part, and its link is the step "Prepare the gate". A complete gate that holds fewer survivors than the study says so. The gate and the coding say
 "none needed" only when the facts are there: every unit of the plan has its mutation report, and
-every planned run has ended; before that they say "not known yet" and what is missing. A coding
-without a proposal has the label "finished", not "blocked". study_gaps names what a study
+every planned run has ended; before that they say "not known yet" and what is missing. The link of
+a coding that is not started is the step "Prepare the coding". study_gaps names what a study
 lacks that no stage can still bring (a record that cannot be read, runs without a completed
 canary, a control against its expectation, results that the plan names), and the page Study
 does not call such a study done.
 study_changes lists the files of the machine part that are new, changed or removed against
 HEAD: everything below the study directory but its gate, its coding, a practice coding, the
 figures, the report REPORT.* and a run directory without a run.toml, and without a file that
-git ignores, a symbolic link or anything below sealed/ or proposals/.
+git ignores, a symbolic link or anything below sealed/.
 reviews_wait says what the gate and the coding of a study wait for: "runs" until a run has a
 verdict and every run with a verdict has its rescored copy, then "commit" with the files of
 study_changes while one is listed, and nothing after that. The step of the interface and the
-commands gate prepare and coding start ask this one function.
+commands gate prepare and coding prepare ask this one function.
 A run record whose generator, base, final or judge is no table is listed with the files that
 cannot be read and takes no page down. For the row of a unit, a canary, a rescored copy, a
 control and a practice coding are no run of the unit; a rejected run without a coding asks for
@@ -324,3 +324,13 @@ kind = "code"
 ref = "src/babregen_slm/ui/state.py"
 kind = "code"
 note = "the stages of the study"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_reviews.py"
+kind = "test"
+note = "the result file of each kind, by REVIEWS"
+
+[[consumers]]
+ref = "tests/test_ui_review_blindness.py"
+kind = "test"
+note = "the words of each kind, by REVIEWS"

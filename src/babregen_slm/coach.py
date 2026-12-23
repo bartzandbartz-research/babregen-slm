@@ -12,7 +12,7 @@ model cannot be asked.
 
 The blinding of a gate rests on what the coach is given, not on a filter of words. A
 `Situation` is built from the status functions of babregen, which open nothing below
-``sealed/`` or ``proposals/``, and the coach opens no file. While a gate or a coding is blinded, or a
+``sealed/``, and the coach opens no file. While a gate or a coding is blinded, or a
 step runs, command output is not passed to the model: `SlmCoach.diagnose` then answers from
 the fixed list alone. `SlmCoach.ask` then searches no excerpt either.
 """
@@ -55,7 +55,7 @@ command line tool babregen.
 
 Rules:
 1. You run no command and edit no file. The checks of babregen decide, not you.
-2. You know nothing of the sealed proposals of a gate and do not guess at them.
+2. You know nothing of the sealed proposals of a gate or a coding and do not guess at them.
 3. Answer in under 180 words, concretely, and only from the study state, the known
    failures and the excerpts of the documentation that you are given. Do not invent
    options of a command.
@@ -106,8 +106,8 @@ class Situation:
         who (str): Who does it, in the words of the page.
         text (str): Why, and what is expected.
         command (str): The command line of the action; ``""`` if it has none.
-        blinded (bool): Whether the rating of a gate of the project is not yet taken in, or a
-            coding is not yet answered to its end (its final answers are not taken in).
+        blinded (bool): Whether the answers of a gate or of a coding of the project are not
+            yet taken in.
         busy (bool): Whether a step runs, which may hold the model server.
         blinded_by (tuple[str, ...]): What is blinded, ``gate`` and ``coding``; read only
             if `blinded` is set.
@@ -140,7 +140,9 @@ class Situation:
         if self.lead == "Stop":
             return "The records of the project do not load, so it is not known whether a gate or a coding is blinded."
         if self.blinded:
-            return f"{self.what.capitalize()} is blinded until its rating or its final answers are taken in."
+            return (
+                f"{self.what.capitalize()} is blinded until its answers are taken in."
+            )
         if self.busy:
             return "A step runs. The model server serves one request at a time."
         return ""
@@ -311,12 +313,12 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
     TroubleRule(
         "MACHINE_NOT_COMMITTED",
         re.compile(r"machine part is not committed|not all reproduced", re.IGNORECASE),
-        "`gate prepare` and `coding start` require all runs to be rescored (`babregen rescore`) and the machine archive committed first.",
+        "`gate prepare` and `coding prepare` require all runs to be rescored (`babregen rescore`) and the machine archive committed first.",
         "Run `babregen rescore` for every run, then `babregen check --strict`, and commit the study directory, as the page Study of the interface or the tutorial names it.",
     ),
     TroubleRule(
         "NO_REJECTED_RUNS",
-        re.compile(r"no run directory was given", re.IGNORECASE),
+        re.compile(r"give at least one run directory|was rejected", re.IGNORECASE),
         "No regeneration run was rejected (`accepted = false`), so the study has no real coding to perform.",
         "This is a valid study result (`babregen report` prints 'not done' for coding). Optionally run a practice coding in `regen/runs/study/practice/coding` on `controls/fibonacci_binet`.",
     ),
@@ -326,7 +328,7 @@ TROUBLE_KB: tuple[TroubleRule, ...] = (
             r"unrecognized arguments|out of order|is taken in once|cannot find.*toml",
             re.IGNORECASE,
         ),
-        "The answers were not taken in: the page of a gate was submitted a second time (a gate is taken in once), the page of a coding was submitted at a stage other than the one that waits, or, in the fallback without the interface (download and take in a file), several old `*.toml` files in `~/Downloads` matched or the file belongs to another page.",
+        "The answers were not taken in: the page of a gate or a coding was submitted a second time (each is taken in once), or, in the fallback without the interface (download and take in a file), several old `*.toml` files in `~/Downloads` matched or the file belongs to another page.",
         "Run `babregen gate check <gate_dir>` (or `coding check`) to see how far the directory has come, then open the review page that waits from the interface and press Submit the answers. Only in the fallback without the interface, take in the single newest downloaded `.toml` that matches the hash of the page.",
     ),
     TroubleRule(

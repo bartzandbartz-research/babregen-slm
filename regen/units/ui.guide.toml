@@ -120,19 +120,18 @@ the same action as "prepare the gate again". If the command of the role gate-pro
 because regen/agents.toml does not exist, has no entry for the role, names no model for
 {model} or holds an entry that is not approved, the action is a Stop that says which file lacks
 which role or that the entry must be approved, with the command of the terminal that approves.
-Rejected runs without a coding start the coding of the runs, and the text says that a control is
-no run."""
+Rejected runs without a coding are prepared for the coding by the same one press, with the step
+coding-prepare and the role coding-propose."""
 reason = """
 The rater may start the preparation, because babregen gate prepare prints counts and no
 verdict (the owner decided so on 2026-12-12). In the study of that day the rater did not
 find the block that told him to type a script in a terminal, and the study stood still.
-"start the coding" listed rejected controls as
-runs (findings F11 and F3)."""
+babregen 2.0.0 codes the rejected runs in one step, as it rates the survivors."""
 evaluations = [
     "test_survivors_are_prepared_by_one_press_of_a_button",
     "test_the_gate_without_its_proposer_stops_and_names_the_file_and_the_role",
     "test_an_unapproved_proposer_stops_with_the_command_that_approves_it",
-    "test_rejected_runs_without_a_coding_start_the_coding_of_the_runs",
+    "test_rejected_runs_are_prepared_for_the_coding_by_one_press_as_the_survivors_are",
 ]
 decisions = ["interface-from-babregen"]
 

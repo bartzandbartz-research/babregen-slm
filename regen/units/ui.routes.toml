@@ -231,8 +231,8 @@ model server that is down is a row with the link "Check again". A file named mmp
 listed as a model file. The page computes no hash and writes nothing, and it shows the one next
 action of the study with exactly one highlighted control, the same action as the page Study. The
 note of the field of the study directory says what the steps do without a study, as they do it:
-score, mutate, local and the start of a coding choose a dated name, and rescore, the gate and the
-report need a study."""
+score, mutate and local choose a dated name, and rescore, the gate, the coding and the report
+need a study."""
 reason = """
 The first pages told a beginner little of what the interface had detected, and the study began
 only after two pages and a settings page. The hash of a model file of many gigabytes must never
@@ -298,11 +298,11 @@ and the step that runs, with the same count as the sentence above it. The part C
 for each change and three for the report after the last one: its place names the change and counts
 inside it, as in "change 2 of 3, step 3 of 6" and "the report after the changes, step 1 of 3". Its
 bar has one item for each change of the plan and one for the report after them, not one for each
-step, and a change is finished when a later change or the report runs. While the gate is prepared, the
-block names the four things that the preparation makes, the honest proposals, the draw, the planted
-proposals and the seal, always the same four, and says only whether the seal is made: it marks none
-of them as made, counts none and shows no time, because each of these would tell whether a mutant was
-drawn. A bar without a value moves above the block, the same before and after the seal: it says that
+step, and a change is finished when a later change or the report runs. While the gate or the coding is
+prepared, the block names the things that the preparation makes (the honest proposals, for a coding the
+items, the draw, the planted proposals and the seal), always the same ones, and says only whether the
+seal is made: it marks none of them as made, counts none and shows no time, because each of these would
+tell whether anything was drawn. A bar without a value moves above the block, the same before and after the seal: it says that
 the step is alive and not how far it is. The page of the job of the preparation shows no end and no
 duration for the same reason. It says
 that nothing needs to be pressed and what Stop after this step does. In the part Change every block of the
@@ -324,8 +324,8 @@ evaluations = [
     "test_a_finished_study_says_how_to_end_and_one_button_stops_the_interface",
     "test_the_page_stopped_names_the_command_that_unloads_the_model_of_the_plan",
     "test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page",
-    "test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_it_is_sealed",
-    "test_the_job_of_the_preparation_of_a_gate_shows_no_end_and_no_duration",
+    "test_a_preparation_lists_what_it_makes_and_says_only_whether_it_is_sealed",
+    "test_the_job_of_a_preparation_shows_no_end_and_no_duration",
     "test_a_job_of_a_change_names_the_change_and_counts_inside_it",
     "test_a_stop_at_an_action_of_the_person_names_the_action_as_it_is_now",
 ]

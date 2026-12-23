@@ -43,8 +43,8 @@ def test_the_page_names_every_part_of_the_study_by_its_name():
         ("Check again", "detected.py"),
         ("Explain this failure", "coach_pages.py"),
         ("Write down a deviation", "coach_pages.py"),
-        ("Rate the survivors", "reviews.py"),
-        ("Code the rejected runs (", "reviews.py"),
+        ("Rate the survivors", "status.py"),
+        ("Code the rejected runs", "status.py"),
         ("waits for the commit of Reproduce", "web.py"),
     ],
 )

@@ -39,7 +39,6 @@ from babregen.graph import (
 )
 from babregen.measures import measures_table
 from babregen.reports import deletion_test
-from babregen.review import _engine, coding, gate
 from babregen.schema import schema_text
 from babregen.spec import (
     CONSUMER_KINDS,
@@ -64,7 +63,7 @@ from babregen.write import (
 from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.preflight import generator_gap, setup_hash_gap
 from babregen_slm.suggest import MAX_COUNT, SYSTEM_PROMPT, request_text, suggest_intent
-from babregen_slm.ui import agents, commit, html, parts, results, reviews, status
+from babregen_slm.ui import agents, commit, html, parts, results, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
@@ -190,8 +189,6 @@ class Step:
         run (Callable): ``run(context, values, phase)`` returns the `Outcome`; `phase` is
             ``run`` for a step that only reads, ``preview`` or ``write`` for a writer.
         writes (bool): Whether the step is a writer with a preview.
-        locks (bool): Whether running the step changes files, so that it waits while a long
-            job runs.
         needs_spec (bool): Whether the records must load.
         plan (Callable | None): For a long step, ``plan(context, values)`` returns the
             `Plan`; the step is previewed (the command line is shown) and then started as a
@@ -207,7 +204,6 @@ class Step:
     fields: tuple[Field, ...]
     run: Callable[[Context, Values, str], Outcome]
     writes: bool = False
-    locks: bool = False
     needs_spec: bool = True
     plan: Callable[[Context, Values], Plan] | None = None
     blockers: Callable[[Context], list[str]] | None = None
@@ -228,7 +224,6 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "examples": lambda c: _pairs(sorted(EXAMPLES)),
     "checks": lambda c: [(i, f"{i}: {text}") for i, _level, text in CHECKS],
     "candidates": lambda c: _pairs(_candidates(c)),
-    "rejected_runs": lambda c: rejected_runs(c),
     "gate_dirs": lambda c: _dirs(c, "gate"),
     "coding_dirs": lambda c: _dirs(c, "coding"),
     "bases": lambda c: _bases(c.root),
@@ -295,12 +290,18 @@ ABOUT: dict[str, str] = {
     "and babregen seals the gate and builds its page. What is made already is not made "
     "again. The command prints counts only, and the output of the proposer is kept below "
     "gate/sealed/, where nobody reads it before the answers are submitted.",
-    "coding-start": "Opens a coding for the chosen rejected runs. In a coding a person "
-    "names why each run failed, with the proposal of an agent or without one.",
+    "coding-prepare": "Takes the coding of the study to its page in one command: the "
+    "proposer of regen/agents.toml writes a suggestion for every rejected run, babregen "
+    "forms the items (the runs of one unit that fail in the same way and have the same "
+    "suggested category), draws each item with probability 1 in 10, the proposer writes "
+    "planted suggestions for each drawn one, and babregen seals the coding and builds its "
+    "page. What is made already is not made again. The command prints counts only, and "
+    "the output of the proposer is kept below coding/sealed/, where nobody reads it "
+    "before the answers are submitted.",
     "gate-check": "Verifies what the gate directory holds as far as it has come. "
     "Nothing is written.",
-    "coding-check": "Compares every quote of a proposal with its file and verifies the "
-    "pages and the answers. Nothing is written.",
+    "coding-check": "Verifies what the coding directory holds as far as it has come. "
+    "Nothing is written.",
     "unit": "Drafts the record of a module that has none yet.",
     "add-intent": "Appends one intent item to the record of a unit: a scope, an invariant, "
     "a reason and the evaluations that hold it.",
@@ -368,23 +369,18 @@ def _where(c: Context, step: str) -> list[str]:
                 "not scored again, so a rescoring that was stopped goes on where it stopped."
             )
         ]
-    if step == "gate-prepare":
+    if step in ("gate-prepare", "coding-prepare"):
+        kind = step.partition("-")[0]
+        source = (
+            f"the reports of {s}/mutation that have survivors"
+            if kind == "gate"
+            else "the rejected runs of the study"
+        )
         return [
             (
-                f"The gate goes to {s}/gate, from the reports of {s}/mutation that have "
-                "survivors. The proposer is the entry gate-propose of regen/agents.toml, "
-                "approved in a terminal. A gate that was started and has no page is taken "
-                "on where it stopped."
-            )
-        ]
-    if step == "coding-start":
-        if not s:
-            return ["The coding goes below regen/runs/coding/."]
-        return [
-            (
-                f"The coding goes to {s}/coding, and the list holds the rejected runs of "
-                "the study. A control is no run and is not coded here. A study has one "
-                "coding."
+                f"The {kind} goes to {s}/{kind}, from {source}. The proposer is the entry "
+                f"{kind}-propose of regen/agents.toml, approved in a terminal. A {kind} "
+                "that was started and has no page is taken on where it stopped."
             )
         ]
     return []
@@ -463,25 +459,13 @@ def form_html(
                 f"{hint}<br>"
             )
         elif f.kind == "pick":
-            # a study asks for every listed result: leaving one out is a deviation
-            on = " checked" if context.study and step.name == "coding-start" else ""
             boxes = (
                 "".join(
-                    f'<label><input type="checkbox" name="{name}" value="{e(v)}"{on}> {e(t)}</label> '
+                    f'<label><input type="checkbox" name="{name}" value="{e(v)}"> {e(t)}</label> '
                     for v, t in options
                 )
                 or '<span class="note">The list is empty.</span>'
             )
-            if on and options:
-                hint += (
-                    '<span class="note">Every run is chosen, as the study asks. A '
-                    "result that is left out is a deviation, which babregen report "
-                    "lists.</span>"
-                    if step.name == "coding-start"
-                    else '<span class="note">Every report is chosen, as the study '
-                    "asks. A report that is left out is a deviation, which babregen "
-                    "report lists.</span>"
-                )
             rows.append(
                 f"<fieldset><legend>{e(f.label)}</legend>{boxes}{hint}</fieldset>"
             )
@@ -1125,32 +1109,43 @@ def _study_reports(c: Context) -> list[str]:
     ]
 
 
-def _plan_gate_prepare(c: Context, v: Values) -> Plan:
-    """``gate prepare`` takes the gate of the study, ``<study>/gate``, to its page. The
-    proposer is the approved command of the role ``gate-propose`` with ``{model}`` replaced
-    and ``{pass}`` and ``{dir}`` as they are: babregen fills them. The command line is
-    fixed: no text of a person or a model reaches it but the name of the person from git,
-    which starts the field of the name on the page. Its time limit is two calls of the
-    proposer, one for each pass."""
-    reports = _study_reports(c)
-    if not reports:
-        raise ValueError(f"{c.study}/mutation holds no report with survivors")
-    made = c.generator
-    agent, proposer = agents.command_of(
-        c.root, agents.GATE_ROLE, {"model": made.model if made is not None else ""}
-    )
-    out = f"{c.study}/gate"
-    argv = _from_data(
-        c, "Gate", "prepare", study=c.study, reports=reports, proposer=proposer,
-        rater=commit.repository(c.root).person,
-    )  # fmt: skip
-    return Plan(
-        tuple(argv), out,
-        lambda: results.collect_gate_prepare(
-            out, f"/review/{status.review_id('gate', out)}/gate.html"
-        ),
-        timeout=2 * agent.timeout_s, results=False,
-    )  # fmt: skip
+def _plan_prepare(kind: str) -> Callable[[Context, Values], Plan]:
+    """The plan of ``gate prepare`` and of ``coding prepare``, which take the gate or the
+    coding of the study, ``<study>/<kind>``, to its page. The proposer is the approved
+    command of the role ``<kind>-propose`` with ``{model}`` replaced and ``{pass}`` and
+    ``{dir}`` as they are: babregen fills them. The command line is fixed: no text of a
+    person or a model reaches it but the name of the person from git, which starts the
+    field of the name on the page. Its time limit is two calls of the proposer, one for
+    each pass."""
+
+    def plan(c: Context, v: Values) -> Plan:
+        if kind == "gate":
+            sources = {"reports": _study_reports(c)}
+            if not sources["reports"]:
+                raise ValueError(f"{c.study}/mutation holds no report with survivors")
+        else:
+            sources = {"runs": sorted(rel for rel, _ in rejected_runs(c))}
+            if not sources["runs"]:
+                raise ValueError(f"no run of {c.study} was rejected")
+        made = c.generator
+        agent, proposer = agents.command_of(
+            c.root, f"{kind}-propose", {"model": made.model if made is not None else ""}
+        )
+        out = f"{c.study}/{kind}"
+        argv = _from_data(
+            c, kind.title(), "prepare", study=c.study, proposer=proposer,
+            rater=commit.repository(c.root).person, **sources,
+        )  # fmt: skip
+        return Plan(
+            tuple(argv), out,
+            lambda: results.collect_prepare(
+                kind, status.REVIEWS[kind].rate, out,
+                f"/review/{status.review_id(kind, out)}/{kind}.html",
+            ),
+            timeout=2 * agent.timeout_s, results=False,
+        )  # fmt: skip
+
+    return plan
 
 
 def _plan_report(c: Context, v: Values) -> Plan:
@@ -1166,8 +1161,8 @@ def _plan_report(c: Context, v: Values) -> Plan:
 
 
 def rejected_runs(c: Context) -> list[tuple[str, str]]:
-    """The completed runs that were rejected, for ``coding start``; in a study its runs.
-    A control is no run: the coding of a study, which babregen report reads, holds none.
+    """The completed runs of the study that were rejected, for ``coding prepare``. A
+    control is no run: the coding of a study, which babregen report reads, holds none.
     """
     return [
         (rel, f"{rel}: {data.get('unit')}")
@@ -1200,100 +1195,48 @@ def _after_machine_part(c: Context, v: Values) -> str:
     return ""
 
 
-def _gate_refusal(c: Context, v: Values) -> str:
-    """Why the gate of the study cannot be prepared: it is rated already, an earlier
-    babregen wrote its directory, or the machine part is not ended."""
-    where = f"{c.study}/gate"
-    if c.study and (c.root / where / "rating.toml").exists():
-        return (
-            f"The study has its gate already: {where} holds its rating, and a study has "
-            "one gate, which is rated once."
-        )
-    if c.study and _engine.old_gate(c.root / where):
-        return f"{where}: {_engine.OLD_GATE}"
-    return _after_machine_part(c, v)
+def _prepare_refusal(kind: str) -> Callable[[Context, Values], str]:
+    """Why the gate or the coding of the study cannot be prepared: it is answered already,
+    an earlier babregen wrote its directory, or the machine part is not ended."""
+
+    def refusal(c: Context, v: Values) -> str:
+        where, review = f"{c.study}/{kind}", status.REVIEWS[kind]
+        if c.study and (c.root / where / "rating.toml").exists():
+            return (
+                f"The study has its {kind} already: {where} holds its rating, and a "
+                f"study has one {kind}, which is answered once."
+            )
+        if c.study and review.old(c.root / where):
+            return f"{where}: {review.refusal}"
+        return _after_machine_part(c, v)
+
+    return refusal
 
 
 def _dirs(c: Context, kind: str) -> list[tuple[str, str]]:
     return [(i.path, i.path) for i in status.review_dirs(c.records) if i.kind == kind]
 
 
-def _coding_dir(c: Context) -> Path:
-    """The new directory of a coding; in a study ``<study>/coding``, which is refused if it
-    exists, because the report reads one."""
-    if c.study:
-        where = c.root / c.study / "coding"
-        if where.exists():
-            raise ValueError(
-                f"{c.study}/coding exists: the study has its coding already, and "
-                "babregen report reads this one directory"
-            )
-        return where
-    return results.free_path(c.root / "regen" / "runs" / "coding", _today(), "")
+def _review_check(kind: str) -> Callable[[Context, Values, str], Outcome]:
+    """``gate check`` and ``coding check``: what the directory holds, as far as it has come."""
 
-
-def _coding_start(c: Context, v: Values, phase: str) -> Outcome:
-    picked = list(v["runs"])
-    if not picked:
-        raise ValueError("choose at least one rejected run")
-    where = _coding_dir(c)
-    written = coding.start(c.root, where, [c.root / rel for rel in picked])
-    rel = where.relative_to(c.root).as_posix()
-    files = tuple(f for f in written if (c.root / f).is_file())
-    return Outcome(
-        "ok", f"{html.counted(len(picked), 'run')} opened",
-        message=f"The coding directory is {rel}. Build the first page from its page.",
-        files=files, next=({"text": "Open the coding", "href": f"/review/{status.review_id('coding', rel)}/"},),
-    )  # fmt: skip
-
-
-def _gate_check(c: Context, v: Values, phase: str) -> Outcome:
-    done = gate.check(c.records, c.root / str(v["dir"]))
-    tables = []
-    if done.problems:
-        tables.append(
+    def check(c: Context, v: Values, phase: str) -> Outcome:
+        done = status.REVIEWS[kind].engine.check(c.records, c.root / str(v["dir"]))
+        tables = [
             {
-                "title": "Problems",
-                "headers": ["problem"],
-                "rows": [[plain(p, c.root)] for p in done.problems],
+                "title": title,
+                "headers": [title.lower().removesuffix("s")],
+                "rows": [[plain(line, c.root)] for line in lines],
             }
+            for title, lines in (("Problems", done.problems), ("Notes", done.notes))
+            if lines
+        ]
+        summary = f"reached {done.reached}: {len(done.problems)} problems"
+        return Outcome(
+            "result" if done.problems else "ok", summary, tables=tuple(tables)
         )
-    if done.notes:
-        tables.append(
-            {
-                "title": "Notes",
-                "headers": ["note"],
-                "rows": [[plain(n, c.root)] for n in done.notes],
-            }
-        )
-    summary = f"reached {done.reached}: {len(done.problems)} problems"
-    return Outcome("result" if done.problems else "ok", summary, tables=tuple(tables))
 
-
-def _coding_refusal(c: Context, v: Values) -> str:
-    """``coding check`` waits for the commit of the own answers if a proposal is present."""
-    for info in status.review_dirs(c.records):
-        if info.kind == "coding" and info.path == v.get("dir"):
-            return reviews.check_refusal(c.root, info)
-    return ""
-
-
-def _coding_check(c: Context, v: Values, phase: str) -> Outcome:
-    notes: list[str] = []
-    found = coding.check(c.root, c.root / str(v["dir"]), None, notes=notes)
-    tables = []
-    if found:
-        rows = [[{"path": p.path, "line": p.line}, p.message] for p in found]
-        tables.append(
-            {"title": "Problems", "headers": ["file", "problem"], "rows": rows}
-        )
-    if notes:
-        tables.append(
-            {"title": "Notes", "headers": ["note"], "rows": [[n] for n in notes]}
-        )
-    return Outcome(
-        "result" if found else "ok", f"{len(found)} problems", tables=tuple(tables)
-    )
+    return check
 
 
 def _never(c: Context, v: Values, phase: str) -> Outcome:
@@ -1525,10 +1468,8 @@ STEPS: dict[str, Step] = {
         Step("deletion-test", "Deletion test", _fields(_UNIT), _deletion),
         Step("context", "Context", _fields(_UNIT, "save|Save it below regen/runs/context/|check||*"), _context),
         Step("compact", "Compaction", (), _compact),
-        Step("gate-prepare", "Prepare the gate", (), _never, plan=_plan_gate_prepare, blockers=_study_missing, refuses=_gate_refusal),
-        Step("coding-start", "Start a coding", _fields("runs|Rejected runs|pick|rejected_runs|*"), _coding_start, locks=True, refuses=_after_machine_part),
-        Step("gate-check", "Check a gate", _fields("dir|Gate directory|select|gate_dirs"), _gate_check),
-        Step("coding-check", "Check a coding", _fields("dir|Coding directory|select|coding_dirs"), _coding_check, refuses=_coding_refusal),
+        *(Step(f"{kind}-prepare", f"Prepare the {kind}", (), _never, plan=_plan_prepare(kind), blockers=_study_missing, refuses=_prepare_refusal(kind)) for kind in status.REVIEWS),
+        *(Step(f"{kind}-check", f"Check a {kind}", _fields(f"dir|{kind.title()} directory|select|{kind}_dirs"), _review_check(kind)) for kind in status.REVIEWS),
         Step("measures", "Measures", (), _measures),
         Step("why", "Nodes of a bundle", _fields(_UNIT), _why),
         Step("stale", "Stale units", (), _stale),

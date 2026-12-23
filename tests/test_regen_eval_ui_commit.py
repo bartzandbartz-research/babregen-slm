@@ -163,20 +163,6 @@ def test_a_symbolic_link_is_not_committed(clone):
         commit.plan_commit(clone, job("link.toml"))
 
 
-def test_two_files_of_an_evidence_chain_are_not_committed_together(clone):
-    """The own and the final answers of a coding. A gate is one commit: its seal and its
-    rating are no chain."""
-    assert commit.chain_conflict(["d/answers-own.toml", "d/answers-final.toml"])
-    assert (
-        commit.chain_conflict(["d/seal.toml", "d/rating.toml", "d/gate.toml"]) is None
-    )
-    assert commit.chain_conflict(["d/answers-own.toml"]) is None
-    write(clone, "d/answers-own.toml")
-    write(clone, "d/answers-final.toml")
-    with pytest.raises(ConfigurationError, match="at most one"):
-        commit.plan_commit(clone, job("d/answers-own.toml", "d/answers-final.toml"))
-
-
 def hook(root: Path, name: str, body: str) -> None:
     path = root / ".git" / "hooks" / name
     path.parent.mkdir(exist_ok=True)
@@ -289,11 +275,6 @@ def test_the_messages_are_one_line_and_fixed(clone):
     assert commit.message_for(named) == (
         "chore(regen): set the protocol and the study directory of the interface"
     )
-    dated = job("regen/runs/coding/2026-01-01-calc/coding.toml", kind="coding-start")
-    assert commit.message_for(dated) == "coding(2026-01-01-calc): start"
-    # the coding of a study is named by the study directory
-    study = job("regen/runs/study/coding/coding.toml", kind="coding-start")
-    assert commit.message_for(study) == "coding(study): start"
     again = job("regen/runs/study/rescore/a/run.toml", kind="rescore")
     assert commit.message_for(again) == (
         "chore(regen): record the rescored runs of the study"

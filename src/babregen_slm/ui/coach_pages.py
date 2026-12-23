@@ -37,7 +37,7 @@ from babregen_slm.coach import (
 )
 from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.ui import commit, config, guide, html, prose, state, status
-from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Outcome
+from babregen_slm.ui.jobs import JOB_ID, Outcome
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import (
     App,
@@ -68,37 +68,30 @@ DEFAULT_ENDPOINT = config.DEFAULT_ENDPOINT
 MAX_TEXT = 8000
 """The most characters of a question or of pasted output that a request may hold."""
 
-_OPEN_GATE = ("commit", "none")
-"""The next steps of a gate whose rating is taken in: its draw is open, and it is no longer
-blinded."""
-
-_OPEN_CODING = ("commit-final", "none")
-"""The next steps of a coding whose final answers are taken in: it is no longer blinded.
-Before that, from the first page on, a coding is blinded: its own answers are not committed
-or its final answers are not taken in, and what the coach or pi says could steer them."""
+_OPEN = ("commit", "none")
+"""The next steps of a gate or a coding whose answers are taken in: its draw is open, and it
+is no longer blinded. Before that, from its start on, it is blinded: what the coach or pi
+says could steer the answers."""
 
 
 def blinded_by(reviews: tuple[status.ReviewDir, ...]) -> tuple[str, ...]:
     """What is blinded: ``gate`` and ``coding``, in that order, each if a directory of that
-    kind is not rated or answered to its end.
+    kind is not answered to its end.
 
     A directory whose status cannot be made counts as blinded: what is not known is not
-    assumed to be open. A gate of another version of babregen, or one that an earlier
-    babregen wrote (`status.NOT_READ`), blinds nothing: this interface takes no rating
+    assumed to be open. A directory of another version of babregen, or one that an earlier
+    babregen wrote (`status.NOT_READ`), blinds nothing: this interface takes no answer
     into it.
     """
     shut = {
         review.kind
         for review in reviews
-        if review.kind in ("gate", "coding")
-        and review.stage != status.NOT_READ
+        if review.stage != status.NOT_READ
         and (
             review.raw is None
             or (
-                review.raw.next_step not in _OPEN_GATE
+                review.raw.next_step not in _OPEN
                 and review.raw.stage != "other-version"
-                if review.kind == "gate"
-                else review.raw.next_step not in _OPEN_CODING
             )
         )
     }
@@ -501,10 +494,10 @@ def _aside(request: Request, title: str, shown: str, ask) -> Response:
 
 def _failure(app: App, page: str) -> str:
     """The words of the page of a failed job: its title and how it ended. Empty if `page`
-    is no such page, or if the log of its kind is hidden."""
+    is no such page."""
     found = re.fullmatch(r"/jobs/(.+)", page)
     job = app.store.get(found[1]) if found and JOB_ID.fullmatch(found[1]) else None
-    if job is None or job.running or job.kind in HIDDEN_LOG_KINDS:
+    if job is None or job.running:
         return ""
     if job.exit_class not in ("failed", "interrupted"):
         return ""
@@ -605,7 +598,7 @@ def panel(request: Request, reloads: bool = False) -> tuple[str, bool]:
     elif now.blinded:
         silent = (
             f"{now.what.capitalize()} is blinded: the model is not asked until its "
-            "rating or its final answers are taken in. The fixed list of known failures answers."
+            "answers are taken in. The fixed list of known failures answers."
         )
     if silent:
         parts.append(f'<p class="note">{html.esc(silent)}</p>')

@@ -12,16 +12,22 @@ the page Study prepares it.
 
 from __future__ import annotations
 
+import os
 import re
+import stat
+import sys
 from pathlib import Path
 
 import pytest
+from babregen._tools import ConfigurationError
 from babregen.review import gate
+from babregen.spec import toml_string
 from conftest import git
 from gate_project import DIR
 from ui_client import running
 from ui_review_helpers import (
     Browser,
+    SubCoding,
     SubFlow,
     address_of,
     give,
@@ -29,7 +35,7 @@ from ui_review_helpers import (
     wait_job,
 )
 
-from babregen_slm.ui import agents, review_pages, reviews
+from babregen_slm.ui import agents, review_pages, reviews, status
 
 pytestmark = pytest.mark.regen
 
@@ -117,7 +123,7 @@ def test_a_page_that_is_not_built_or_has_another_name_is_not_reachable_by_its_ad
     flow.prepare()
     assert web.get(f"{address}gate.html").status == 200
     # a file that somebody placed there is not served, even if it is a page of the engine
-    for name in ("gate-blind.html", "gate-second.html", "coding-own.html"):
+    for name in ("gate-blind.html", "gate-second.html", "coding.html"):
         (flow.dir / name).write_bytes((flow.dir / "gate.html").read_bytes())
         refused = web.get(f"{address}{name}")
         assert refused.status == 404 and "page-sha256" not in refused.body, name
@@ -203,13 +209,8 @@ def test_the_page_of_a_directory_from_another_version_offers_the_check_only(
         and "enctype" not in page
     )
     assert web.get(f"{address}gate.html").status == 409
-    for action in ("page", "intake", "commit", "agent"):
-        assert web.post(f"{address}{action}", {"role": "coding-propose"}).status in (
-            400,
-            403,
-            409,
-            415,
-        )
+    for action in ("intake", "commit"):
+        assert web.post(f"{address}{action}", {}).status in (409, 415)
     assert web.get("/step/gate-check?dir=" + DIR).status == 200
 
 
@@ -511,10 +512,7 @@ def test_the_upload_over_the_socket_has_the_same_rules_as_every_post_and_a_limit
     assert give(web, address, flow.export()).status == 303
 
 
-# -- the coding, with an agent button after the own answers are committed
-
-PROPOSAL_MARK = "The records demand a TypeError for a float or a bool index."
-LOG_MARK = "AGENTLOGMARK-the-output-of-the-agent"
+# -- the proposer of the coding and its approval
 
 
 @pytest.fixture
@@ -528,9 +526,8 @@ def config_home(tmp_path, monkeypatch):
 
 @pytest.fixture
 def project(tmp_path):
-    from ui_review_helpers import sub_coding
-
-    return sub_coding(tmp_path)
+    """A project in a subdirectory of its repository with rejected runs and no coding."""
+    return SubCoding(tmp_path)
 
 
 @pytest.fixture
@@ -542,43 +539,7 @@ def cweb(project, config_home):
         yield who
 
 
-def start_coding(cweb, project):
-    from coding_project import RUN_NAME
-
-    done = wait_job(
-        cweb, cweb.post("/step/coding-start", {"runs": f"regen/runs/study/{RUN_NAME}"})
-    )
-    assert done.exit_class == "ok", done.summary
-    project.where = project.root / done.files[0].rsplit("/", 1)[0]
-    return address_of(cweb, "coding")
-
-
-def own_in_and_committed(cweb, project, tmp_path):
-    from coding_project import download, own_answers, page_hash
-
-    address = start_coding(cweb, project)
-    assert wait_job(cweb, press(cweb, address, "page")).exit_class == "ok"
-    answers = download(tmp_path, own_answers(project, page_hash(project, "own")))
-    assert wait_job(cweb, give(cweb, address, answers)).exit_class == "ok"
-    assert wait_job(cweb, press(cweb, address, "commit")).exit_class == "ok"
-    return address
-
-
-def write_agents(project, tmp_path, timeout=60, extra=""):
-    """A dummy agent that prints a marker and copies a valid proposal to the target."""
-    from babregen.review import dump
-    from babregen.spec import toml_string
-    from coding_project import RUN_NAME, valid_proposal
-
-    source = tmp_path / "proposal-source.toml"
-    source.write_text(dump("proposal", valid_proposal(project)), encoding="utf-8")
-    half = (
-        len(LOG_MARK) // 2
-    )  # the marker is built at run time: it is not in the command line
-    code = f"import shutil, sys; print({LOG_MARK[:half]!r} + {LOG_MARK[half:]!r}); shutil.copy(sys.argv[1], sys.argv[2] + '/' + sys.argv[3]); {extra}"
-    import sys as _sys
-
-    argv = [_sys.executable, "-c", code, str(source), "{target}", f"{RUN_NAME}.toml"]
+def agents_toml(project, argv, timeout=60):
     text = (
         'format = 1\n\n[[agent]]\nrole = "coding-propose"\nargv = ['
         + ", ".join(toml_string(a) for a in argv)
@@ -588,9 +549,23 @@ def write_agents(project, tmp_path, timeout=60, extra=""):
     return text
 
 
-def approve_all(project):
-    from babregen_slm.ui import agents
+def write_agents(project, timeout=60):
+    """A proposer of the coding that is a line of Python, never a model."""
+    return agents_toml(
+        project, [sys.executable, "-c", "pass", "{pass}", "{dir}"], timeout
+    )
 
+
+def runs(project) -> bool:
+    """Whether the proposer of the coding would be started: what the step asks."""
+    try:
+        agents.command_of(project.root, "coding-propose", {})
+    except agents.NotApproved:
+        return False
+    return True
+
+
+def approve_all(project):
     return agents.approve(
         project.root,
         ask=lambda question: "y",
@@ -599,182 +574,34 @@ def approve_all(project):
     )
 
 
-def test_a_coding_from_its_start_to_the_final_answers_with_an_approved_agent(
-    cweb, project, tmp_path
+def test_an_approval_holds_for_one_command_of_one_role_in_one_project(
+    project, tmp_path, config_home
 ):
-    from babregen.judge import sha256
-    from babregen.review import coding
-    from coding_project import RUN_NAME, download, final_answers, page_hash
-
-    address = start_coding(cweb, project)
-    page = cweb.get(address).body
-    assert (
-        "Code the rejected runs (own answers)" in page and "<h2>Agent</h2>" not in page
-    )
-    assert "coding.toml" not in page or "Run the check" in page
-    # before answers-own.toml is committed no agent runs: no button, and a direct POST is refused
-    refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
-    assert (
-        refused.status == 409 and "after answers-own.toml is committed" in refused.body
-    )
-    assert wait_job(cweb, press(cweb, address, "page", page)).exit_class == "ok"
-    served = cweb.get(f"{address}coding-own.html")
-    assert served.status == 200 and served.body == review_pages.with_editor_links(
-        (project.coding / "coding-own.html").read_text(encoding="utf-8"),
-        project.root.resolve(),
-    )
-    assert (
-        cweb.get(f"{address}coding-final.html").status == 404
-    )  # the second page is not reachable yet
-    own = download(tmp_path, own_answers_for(project))
-    taken = wait_job(cweb, give(cweb, address, own))
-    assert (
-        taken.exit_class == "ok"
-        and (project.coding / "answers-own.toml").read_bytes() == own.read_bytes()
-    )
-    page = cweb.get(address).body
-    assert (
-        "coding: own answers" in page and "<h2>Agent</h2>" not in page
-    )  # not committed yet
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 409
-    committed = wait_job(cweb, press(cweb, address, "commit", page))
-    assert committed.exit_class == "ok", committed.summary
-    shown = git(project.root, "show", "--name-only", "--format=%s", "HEAD").split(
-        "\n\n"
-    )
-    assert shown[0] == "coding: own answers"
-    assert sorted(Path(f).name for f in shown[1].splitlines()) == sorted(
-        [
-            "answers-own.toml",
-            "coding.toml",
-            "BRIEF.md",
-            "BRIEF-CHECK.md",
-            "coding-own.html",
-        ]
-    )
-    # now the agent may run; none is configured, then one is that is not approved
-    page = cweb.get(address).body
-    assert (
-        "<h2>Agent</h2>" in page
-        and "No command is configured for <code>coding-propose</code>" in page
-    )
-    assert "Run the proposing agent" not in page
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 400
-    write_agents(project, tmp_path)
-    page = cweb.get(address).body
-    assert "is not approved" in page and "Run the proposing agent" not in page
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 403
-    assert approve_all(project) == 1
-    page = cweb.get(address).body
-    assert "Run the proposing agent" in page and "output is not shown here" in page
-    job = wait_job(cweb, press(cweb, address, "agent", page))
-    assert (
-        job.exit_class == "ok" and job.summary == "the coding-propose agent ended"
-    ), job.summary
-    assert (project.coding / "proposals" / f"{RUN_NAME}.toml").is_file()
-    # the output of the agent is hidden: the page shows the state and the exit only
-    jobpage = cweb.get(f"/jobs/{job.id}").body
-    assert (
-        LOG_MARK not in jobpage
-        and "The output of this command is not shown here" in jobpage
-    )
-    assert cweb.server.app.store.runner.tail(job.id) == ""
-    assert LOG_MARK in cweb.server.app.store.runner.tail(
-        job.id, reveal=True
-    )  # the log exists, below .git
-    page = cweb.get(address).body
-    assert (
-        "A proposal is present: yes; they pass the check: yes" in page
-        and "Code the rejected runs (final answers)" in page
-    )
-    # the agent may run again until the final page exists
-    again = wait_job(cweb, press(cweb, address, "agent", page))
-    assert again.exit_class == "ok"
-    final_built = wait_job(cweb, press(cweb, address, "page", cweb.get(address).body))
-    assert final_built.exit_class == "ok", final_built.summary
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 409
-    assert "Run the proposing agent" not in cweb.get(address).body
-    assert cweb.get(f"{address}coding-final.html").status == 200
-    proposal = project.coding / "proposals" / f"{RUN_NAME}.toml"
-    answers = download(
-        tmp_path,
-        final_answers(
-            project,
-            page_hash(project, "final"),
-            sha256(project.coding / "answers-own.toml"),
-            sha256(proposal),
-        ),
-    )
-    assert wait_job(cweb, give(cweb, address, answers)).exit_class == "ok"
-    done = wait_job(cweb, press(cweb, address, "commit"))
-    assert done.exit_class == "ok", done.summary
-    last = git(project.root, "show", "--name-only", "--format=%s", "HEAD").split("\n\n")
-    assert (
-        last[0] == "coding: final answers"
-        and "answers-final.toml" in last[1]
-        and f"proposals/{RUN_NAME}.toml" in last[1]
-    )
-    assert (
-        git(project.root, "status", "--porcelain", "--", "regen/runs/coding") == ""
-    )  # all of it is committed
-    assert coding.check(project.root, project.coding) == []
-    # after the coding is complete the log of the agent may be shown
-    assert LOG_MARK in cweb.get(f"/jobs/{job.id}").body
-    # the proposal is in no response of the interface except the final page that holds it
-    assert [w for w in cweb.everywhere(PROPOSAL_MARK) if not w.endswith(".html")] == []
-    assert [w for w in cweb.everywhere(LOG_MARK) if w != f"GET /jobs/{job.id}"] == []
-    checked = wait_job(
-        cweb,
-        cweb.post(
-            "/step/coding-check",
-            {"dir": project.where.relative_to(project.root).as_posix()},
-        ),
-    )
-    assert checked.exit_class == "ok"
-
-
-def own_answers_for(project):
-    from coding_project import own_answers, page_hash
-
-    return own_answers(project, page_hash(project, "own"))
-
-
-def test_an_agent_command_that_is_not_approved_or_was_changed_is_refused(
-    cweb, project, tmp_path
-):
-    address = own_in_and_committed(cweb, project, tmp_path)
-    text = write_agents(project, tmp_path)
-    assert (
-        cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 403
-    )  # configured, not approved
-    approve_all(project)
-    assert "Run the proposing agent" in cweb.get(address).body
+    """A changed argument, a changed time limit, another role or another project root needs
+    a new approval; a comment in the file does not. Without the approval the command of the
+    step is refused and nothing is started."""
+    text = write_agents(project)
+    assert not runs(project)  # configured, not approved
+    assert approve_all(project) == 1 and runs(project)
+    path = agents.agents_path(project.root)
+    path.write_text(text + "# a comment\n")
+    assert runs(project)
     for old, new in (
         ("timeout_s = 60", "timeout_s = 61"),
-        ("coding-propose", "coding-check"),
+        ('"pass"', '"import os"'),
+        ("coding-propose", "gate-propose"),
     ):
-        (project.root / "regen" / "agents.toml").write_text(
-            text.replace(old, new), encoding="utf-8"
-        )
-        page = cweb.get(address).body
-        assert (
-            "Run the proposing agent" not in page
-            and "Run the checking agent" not in page
-        )
-        reply = cweb.post(f"{address}agent", {"role": "coding-propose"})
-        assert (
-            reply.status in (400, 403)
-            and cweb.server.app.store.runner.running() is None
-        )
-    # the argument is part of the approval
-    (project.root / "regen" / "agents.toml").write_text(
-        text.replace("copy", "move"), encoding="utf-8"
-    )
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 403
-    (project.root / "regen" / "agents.toml").write_text(
-        text, encoding="utf-8"
-    )  # the approved text again
-    assert "Run the proposing agent" in cweb.get(address).body
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        (agent,) = agents.load_agents(project.root)
+        assert not agents.is_approved(project.root, agent), new
+    with pytest.raises(ConfigurationError, match="has no entry for the role"):
+        agents.command_of(project.root, "coding-propose", {})
+    path.write_text(text, encoding="utf-8")  # the approved text again
+    assert runs(project)
+    moved = tmp_path / "moved"
+    project.outer.rename(moved)
+    root = moved / project.root.name
+    assert not agents.is_approved(root, agents.find(root, "coding-propose"))
 
 
 def test_an_approval_is_bound_to_the_project_and_the_browser_cannot_give_one(
@@ -782,10 +609,7 @@ def test_an_approval_is_bound_to_the_project_and_the_browser_cannot_give_one(
 ):
     import shutil
 
-    from babregen_slm.ui import agents
-
-    own_in_and_committed(cweb, project, tmp_path)
-    write_agents(project, tmp_path)
+    write_agents(project)
     (agent,) = agents.load_agents(project.root)
     assert not agents.is_approved(project.root, agent)
     for route in (
@@ -813,17 +637,13 @@ def test_an_approval_is_bound_to_the_project_and_the_browser_cannot_give_one(
     assert (
         path.stat().st_mode & 0o777 == 0o600 and path.parent.stat().st_mode & 0o077 == 0
     )
-    assert "proposal-source" not in path.read_text() and agent.role in path.read_text()
+    assert sys.executable not in path.read_text() and agent.role in path.read_text()
 
 
 def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_its_place(
     project, tmp_path, config_home, monkeypatch
 ):
-    from babregen._tools import ConfigurationError
-
-    from babregen_slm.ui import agents
-
-    write_agents(project, tmp_path)
+    write_agents(project)
     with pytest.raises(ConfigurationError, match="needs a terminal"):
         agents.approve(
             project.root,
@@ -853,7 +673,7 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
         and "working directory:" in text
         and str(project.root.resolve()) in text
     )
-    assert '"{target}"' in text and "not approved" in text and len(asked) == 1
+    assert '"{dir}"' in text and "not approved" in text and len(asked) == 1
     assert not (
         config_home / "babregen" / "ui-approvals.toml"
     ).exists()  # declined: nothing recorded
@@ -877,7 +697,7 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
         ("format = 2\n", "format must be 1"),
         (
             'format = 1\n[[agent]]\nrole = "gate-first"\nargv = ["x"]\ntimeout_s = 5\n',
-            "role must be one of coding-propose, coding-check, gate-propose",
+            "role must be one of gate-propose, coding-propose",
         ),
         (
             'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{pass}", "{dir}", "{model}"]\ntimeout_s = 5\n',
@@ -888,55 +708,59 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
             "{brief} is not a word that is replaced; only {pass}, {dir}, {model} are",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{model}", "{brief}", "{target}"]\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x", "{pass}", "{dir}", "{model}"]\ntimeout_s = 5\n',
             None,
+        ),
+        (
+            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\ntimeout_s = 5\n',
+            "role must be one of",
         ),
         (
             'format = 1\n[[agent]]\nrole = "other"\nargv = ["x"]\ntimeout_s = 5\n',
             "role must be one of",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = []\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = []\ntimeout_s = 5\n',
             "non-empty list",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", 1]\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x", 1]\ntimeout_s = 5\n',
             "non-empty list",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", ""]\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x", ""]\ntimeout_s = 5\n',
             "non-empty list",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{dir}"]\ntimeout_s = 5\n',
-            "{dir} is not a word that is replaced; only {brief}, {target}, {model} are",
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x", "{target}"]\ntimeout_s = 5\n',
+            "{target} is not a word that is replaced; only {pass}, {dir}, {model} are",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x", "{brief"]\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x", "{brief"]\ntimeout_s = 5\n',
             None,
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\ntimeout_s = 0\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x"]\ntimeout_s = 0\n',
             "timeout_s must be",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\ntimeout_s = 99999\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x"]\ntimeout_s = 99999\n',
             "timeout_s must be",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\ntimeout_s = true\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x"]\ntimeout_s = true\n',
             "timeout_s must be",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x"]\n',
             "timeout_s must be",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\ntimeout_s = 5\nshell = true\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x"]\ntimeout_s = 5\nshell = true\n',
             "unknown key 'shell'",
         ),
         (
-            'format = 1\n[[agent]]\nrole = "coding-check"\nargv = ["x"]\ntimeout_s = 5\n[[agent]]\nrole = "coding-check"\nargv = ["y"]\ntimeout_s = 5\n',
+            'format = 1\n[[agent]]\nrole = "coding-propose"\nargv = ["x"]\ntimeout_s = 5\n[[agent]]\nrole = "coding-propose"\nargv = ["y"]\ntimeout_s = 5\n',
             "given twice",
         ),
         ("format = 1\n[[agent]\n", "invalid TOML"),
@@ -945,10 +769,6 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
 def test_the_agents_file_is_loaded_strictly_and_each_role_names_only_its_words(
     tmp_path, text, message
 ):
-    from babregen._tools import ConfigurationError
-
-    from babregen_slm.ui import agents
-
     (tmp_path / "regen").mkdir()
     (tmp_path / "regen" / "agents.toml").write_text(text)
     if message is None:
@@ -968,114 +788,24 @@ def test_the_template_of_babregen_example_agents_loads_and_names_only_the_two_wo
 ):
     from babregen.cli import main
 
-    from babregen_slm.ui import agents
-
     assert main(["help", "example", "agents"]) == 0
     template = capsys.readouterr().out
     (tmp_path / "regen").mkdir()
     (tmp_path / "regen" / "agents.toml").write_text(template)
     found = agents.load_agents(tmp_path)
-    assert [a.role for a in found if a.role in agents.CODING_ROLES] == [
-        "coding-propose",
-        "coding-check",
-    ]
-    assert (
-        agents.expand(found[0], {"brief": "d/BRIEF.md", "target": "d/proposals"})[2]
-        == "Read d/BRIEF.md and write the proposals below d/proposals."
-    )
-    assert "gate-first" not in [a.role for a in found]
-
-
-def test_an_agent_that_runs_too_long_is_stopped_and_the_job_says_why(
-    cweb, project, tmp_path, config_home
-):
-    address = own_in_and_committed(cweb, project, tmp_path)
-    write_agents(project, tmp_path, timeout=1, extra="import time; time.sleep(30)")
-    approve_all(project)
-    job = wait_job(cweb, press(cweb, address, "agent"))
-    assert (
-        job.exit_class == "failed"
-        and job.summary == "stopped after 1 seconds: the time limit"
-    )
-    assert LOG_MARK not in cweb.get(f"/jobs/{job.id}").body
-
-
-def test_the_checking_agent_has_a_button_only_once_a_proposal_exists_and_the_gate_role_never(
-    cweb, project, tmp_path
-):
-    address = own_in_and_committed(cweb, project, tmp_path)
-    assert cweb.post(f"{address}agent", {"role": "coding-check"}).status in (400, 409)
-    for role in ("gate-first", "gate-propose", "", "coding-propose; rm", "../x"):
-        assert cweb.post(f"{address}agent", {"role": role}).status == 400
-    assert "Run the checking agent" not in cweb.get(address).body
-
-
-def test_a_coding_of_another_version_offers_the_check_only_and_no_agent(
-    cweb, project, tmp_path, monkeypatch
-):
-    from babregen.review import _engine
-
-    address = own_in_and_committed(cweb, project, tmp_path)
-    write_agents(project, tmp_path)
-    approve_all(project)
-    monkeypatch.setattr(_engine, "__version__", "9.9.9")
-    page = cweb.get(address).body
-    assert "Only the check is offered here" in page and "use babregen" in page
-    assert (
-        "<h2>Agent</h2>" not in page
-        and "Run the proposing agent" not in page
-        and "<form" not in page.split("</nav>")[1].split("</main>")[0]
-    )
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 409
-    assert cweb.get(f"{address}coding-own.html").status == 409
-
-
-def test_nothing_of_a_proposal_is_shown_before_the_final_stage(
-    cweb, project, tmp_path, config_home
-):
-    from coding_project import write_proposal
-
-    address = own_in_and_committed(cweb, project, tmp_path)
-    write_proposal(project)  # a proposal that somebody put there
-    for route in (
-        address,
-        "/",
-        "/jobs",
-        "/step/coding-check?dir=" + project.where.relative_to(project.root).as_posix(),
-    ):
-        assert PROPOSAL_MARK not in cweb.get(route).body
-    done = wait_job(
-        cweb,
-        cweb.post(
-            "/step/coding-check",
-            {"dir": project.where.relative_to(project.root).as_posix()},
-        ),
-    )
-    assert done.exit_class == "ok"
-    assert PROPOSAL_MARK not in cweb.get(f"/jobs/{done.id}").body
-    page = cweb.get(address).body
-    assert (
-        "A proposal is present: yes; they pass the check: yes" in page
-        and PROPOSAL_MARK not in page
-    )
-    assert (
-        cweb.get(f"{address}coding-final.html").status == 404
-    )  # the page is built from the page command only
+    assert tuple(a.role for a in found) == agents.ROLES
+    for agent in found:
+        assert agents.expand(agent, {})[2:] == ["{pass}", "{dir}"]
 
 
 # -- the forms that start a gate and a coding, the addresses, the clocks and the script
 
 
-def test_a_coding_is_started_from_a_list_that_the_server_made_and_a_gate_by_no_step(
-    web,
-):
-    assert web.get("/step/gate-start").status == 404
-    assert web.post("/step/gate-start", {"reports": "x.toml"}).status == 404
-    assert (
-        web.get("/step/coding-start").status == 200
-        and "<button" in web.get("/step/coding-start").body
-    )
-    assert web.post("/step/coding-start", {"runs": "../../x"}).status == 400
+def test_a_review_directory_is_made_by_its_preparation_and_by_no_other_step(web):
+    for kind in ("gate", "coding"):
+        assert web.get(f"/step/{kind}-start").status == 404
+        assert web.post(f"/step/{kind}-start", {"runs": "x"}).status == 404
+        assert web.get(f"/step/{kind}-prepare").status in (200, 409)
 
 
 def test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path(
@@ -1092,9 +822,9 @@ def test_the_directory_is_named_by_its_address_from_the_list_and_never_by_a_path
         "/review/gate-" + "g" * 10 + "/",
     ):
         assert web.get(bad).status == 404, bad
-    for action in ("page", "intake", "commit", "agent"):
+    for action in ("intake", "commit"):
         assert web.post(f"/review/gate-0000000000/{action}", {}).status in (404, 415)
-    for gone in ("push", "branch"):
+    for gone in ("push", "branch", "page", "agent"):
         assert web.post(f"{address}{gone}", {"head": "0" * 40}).status == 404
     assert web.get(address).status == 200
 
@@ -1122,10 +852,9 @@ def test_the_page_that_opens_a_review_page_warns_about_the_clock_and_the_storage
     )
 
 
-def test_the_clock_limit_of_a_coding_is_120_seconds(cweb, project, tmp_path):
-    address = start_coding(cweb, project)
-    wait_job(cweb, press(cweb, address, "page"))
-    assert 'data-limit="120"' in cweb.get(address).body
+def test_the_clock_limit_of_a_coding_is_120_seconds(cweb, project):
+    project.prepare()
+    assert 'data-limit="120"' in cweb.get(address_of(cweb, "coding")).body
 
 
 def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page(
@@ -1168,7 +897,7 @@ def test_no_script_of_the_interface_reads_or_writes_the_storage_of_a_review_page
         "/",
         "/jobs",
         address,
-        "/step/coding-start",
+        "/step/coding-prepare",
         "/step/check",
     ):
         body = web.get(route).body
@@ -1237,135 +966,75 @@ def test_the_directory_pages_show_what_a_status_allows_and_nothing_more(web, flo
     )
 
 
-def test_an_agent_that_fails_leaves_only_its_exit_code_and_no_word_of_its_output(
-    cweb, project, tmp_path, config_home
-):
-    address = own_in_and_committed(cweb, project, tmp_path)
-    write_agents(
-        project,
-        tmp_path,
-        extra="print('SECOND-' + 'WORD', file=sys.stderr); sys.exit(3)",
-    )
-    approve_all(project)
-    job = wait_job(cweb, press(cweb, address, "agent"))
-    assert job.exit_class == "failed" and job.summary == "exit code 3"
-    for route in (f"/jobs/{job.id}", "/jobs", address, "/"):
-        body = cweb.get(route).body
-        assert LOG_MARK not in body and "SECOND-WORD" not in body
-    record = (
-        cweb.server.app.project.state_dir / "jobs" / job.id / "job.toml"
-    ).read_text()
-    assert LOG_MARK not in record and "SECOND-WORD" not in record
-
-
 # -- the approval binds the program that runs and the project files that the command names
 
 
-def agents_toml(project, argv, timeout=60):
-    from babregen.spec import toml_string
-
-    text = (
-        'format = 1\n\n[[agent]]\nrole = "coding-propose"\nargv = ['
-        + ", ".join(toml_string(a) for a in argv)
-        + f"]\ntimeout_s = {timeout}\n"
-    )
-    (project.root / "regen" / "agents.toml").write_text(text, encoding="utf-8")
-
-
 def test_a_script_of_the_repository_that_changes_after_the_approval_needs_a_new_approval(
-    cweb, project, tmp_path
+    project, config_home
 ):
-    import sys
-
-    address = own_in_and_committed(cweb, project, tmp_path)
     script = project.root / "scripts" / "agent.py"
     script.parent.mkdir()
     script.write_text("print('the approved script')\n")
-    agents_toml(project, [sys.executable, "scripts/agent.py", "{target}"])
-    assert approve_all(project) == 1
-    assert "Run the proposing agent" in cweb.get(address).body
+    agents_toml(project, [sys.executable, "scripts/agent.py", "{dir}"])
+    assert approve_all(project) == 1 and runs(project)
     script.write_text("print('a script that was changed afterwards')\n")
-    assert "Run the proposing agent" not in cweb.get(address).body
-    reply = cweb.post(f"{address}agent", {"role": "coding-propose"})
-    assert reply.status == 403 and cweb.server.app.store.runner.running() is None
-    assert not [j for j in cweb.server.app.store.all() if j.kind == "agent"]
+    assert not runs(project)
     script.write_text("print('the approved script')\n")  # the approved bytes again
-    assert "Run the proposing agent" in cweb.get(address).body
-    assert wait_job(cweb, press(cweb, address, "agent")).exit_class == "ok"
+    assert runs(project)
 
 
 def test_a_program_of_the_repository_is_bound_by_its_content_and_an_unbound_file_is_not(
-    cweb, project, tmp_path
+    project, config_home
 ):
-    import stat
-
-    address = own_in_and_committed(cweb, project, tmp_path)
     tool = project.root / "tools" / "agent.sh"
     tool.parent.mkdir()
     tool.write_text("#!/bin/sh\nexit 0\n")
     tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
     note = project.root / "notes.txt"
     note.write_text("a file that is only a literal argument\n")
-    agents_toml(project, ["tools/agent.sh", "notes.txt", "not-a-file", "{brief}"])
+    agents_toml(project, ["tools/agent.sh", "notes.txt", "not-a-file", "{dir}"])
     approve_all(project)
-    assert "Run the proposing agent" in cweb.get(address).body
+    assert runs(project)
     note.write_text(
         "changed\n"
-    )  # a literal argument that names a project file is bound too
-    assert "Run the proposing agent" not in cweb.get(address).body
+    )  # a literal argument that names a project file is bound
+    assert not runs(project)
     note.write_text("a file that is only a literal argument\n")
     tool.write_text("#!/bin/sh\nexit 1\n")  # the program of the repository changed
-    refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
-    assert refused.status == 403
+    with pytest.raises(agents.NotApproved) as refused:
+        agents.command_of(project.root, "coding-propose", {})
     # the reason names the three things an approval is bound to, the PATH among them
-    assert (
-        "a file of the project" in refused.body
-        and "the PATH of the terminal" in refused.body
-    )
+    said = str(refused.value)
+    assert "a file of the project" in said and "the PATH of the terminal" in said
     tool.write_text("#!/bin/sh\nexit 0\n")
-    done = wait_job(cweb, press(cweb, address, "agent"))
-    assert done.argv[0] == str(
-        tool.resolve()
-    )  # a path with a slash is taken against the project root
+    _, argv = agents.command_of(project.root, "coding-propose", {})
+    # a path with a slash is taken against the project root
+    assert Path(argv[0]).resolve() == tool.resolve()
 
 
 def test_a_changed_path_never_changes_the_program_that_runs(
-    cweb, project, tmp_path, monkeypatch
+    project, tmp_path, config_home, monkeypatch
 ):
-    import os
-    import stat
-
-    address = own_in_and_committed(cweb, project, tmp_path)
     good, evil = tmp_path / "bin-good", tmp_path / "bin-evil"
-    for folder, word in ((good, "good"), (evil, "evil")):
+    for folder in (good, evil):
         folder.mkdir()
         program = folder / "agentprog"
-        program.write_text(f'#!/bin/sh\necho {word} > "$1"\n')
+        program.write_text(f"#!/bin/sh\necho {folder.name}\n")
         program.chmod(program.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{good}{os.pathsep}{os.environ['PATH']}")
-    marker = tmp_path / "who-ran"
-    agents_toml(project, ["agentprog", str(marker)])
+    agents_toml(project, ["agentprog", "{dir}"])
     approve_all(project)
-    monkeypatch.setenv(
-        "PATH", f"{evil}{os.pathsep}{os.environ['PATH']}"
-    )  # another program of that name first
-    assert "Run the proposing agent" not in cweb.get(address).body
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 403
-    assert not marker.exists()
+    # another program of that name first
+    monkeypatch.setenv("PATH", f"{evil}{os.pathsep}{os.environ['PATH']}")
+    assert not runs(project)
     monkeypatch.setenv("PATH", f"{good}{os.pathsep}{os.environ['PATH']}")
-    done = wait_job(cweb, press(cweb, address, "agent"))
-    assert (
-        done.argv[0] == str((good / "agentprog").resolve())
-        and marker.read_text().strip() == "good"
-    )
+    _, argv = agents.command_of(project.root, "coding-propose", {})
+    assert Path(argv[0]).resolve() == (good / "agentprog").resolve()
 
 
 def test_a_program_that_does_not_resolve_can_be_neither_approved_nor_run(
     cweb, project, tmp_path, config_home
 ):
-    from babregen_slm.ui import agents
-
-    address = own_in_and_committed(cweb, project, tmp_path)
     agents_toml(project, ["no-such-program-anywhere", "x"])
     (agent,) = agents.load_agents(project.root)
     assert agents.resolve_program(project.root, "no-such-program-anywhere") is None
@@ -1381,9 +1050,7 @@ def test_a_program_that_does_not_resolve_can_be_neither_approved_nor_run(
         not agents.is_approved(project.root, agent)
         and not (config_home / "babregen").exists()
     )
-    assert cweb.post(f"{address}agent", {"role": "coding-propose"}).status == 403
-    from babregen._tools import ConfigurationError
-
+    assert not runs(project)
     with pytest.raises(ConfigurationError, match="does not resolve"):
         agents.approval_key(project.root, agent)
 
@@ -1391,13 +1058,9 @@ def test_a_program_that_does_not_resolve_can_be_neither_approved_nor_run(
 def test_approve_says_which_files_are_bound_and_what_the_approval_does_not_cover(
     project, tmp_path, config_home
 ):
-    import sys
-
-    from babregen_slm.ui import agents
-
     (project.root / "scripts").mkdir()
     (project.root / "scripts" / "agent.py").write_text("pass\n")
-    agents_toml(project, [sys.executable, "scripts/agent.py", "{target}"])
+    agents_toml(project, [sys.executable, "scripts/agent.py", "{dir}"])
     shown: list[str] = []
     agents.approve(
         project.root, ask=lambda q: "n", out=shown.append, is_terminal=lambda: True
@@ -1411,110 +1074,26 @@ def test_approve_says_which_files_are_bound_and_what_the_approval_does_not_cover
     assert str(Path(sys.executable).resolve()) in text
 
 
-# -- coding check does not show a proposal before the own answers are committed
-
-QUOTE_MARK = "QUOTE-MARK-a-line-that-is-not-in-any-file"
-
-
-def bad_proposal(project):
-    from coding_project import valid_proposal
-
-    data = valid_proposal(project)
-    data["group"][0]["quote"][0]["text"] = QUOTE_MARK
-    return data
-
-
-def test_the_check_of_a_coding_shows_no_proposal_before_the_own_answers_are_committed(
-    cweb, project, tmp_path
-):
-    from babregen.review import coding
-    from coding_project import download, own_answers, page_hash, write_proposal
-
-    address = start_coding(cweb, project)
-    rel = project.where.relative_to(project.root).as_posix()
-    wait_job(cweb, press(cweb, address, "page"))
-    write_proposal(
-        project, bad_proposal(project)
-    )  # somebody put a failing proposal there
-    here = {"dir": rel}
-
-    def everywhere_clean(stage):
-        for route in (
-            address,
-            "/",
-            "/jobs",
-            f"/step/coding-check?dir={rel}",
-            "/step/coding-check",
-        ):
-            assert QUOTE_MARK not in cweb.get(route).body, (stage, route)
-        refused = cweb.post("/step/coding-check", here)
-        assert (
-            refused.status == 409
-            and "commit answers-own.toml first" in refused.body
-            and QUOTE_MARK not in refused.body
-        )
-        assert cweb.get(f"/step/coding-check?dir={rel}").status == 409
-        assert not [j for j in cweb.server.app.store.all() if j.kind == "coding-check"]
-        page = cweb.get(address).body
-        assert "The check is not offered yet." in page and "Run the check" not in page
-        assert [w for w in cweb.everywhere(QUOTE_MARK) if not w.endswith(".html")] == []
-
-    everywhere_clean("own-page")
-    own = download(tmp_path, own_answers(project, page_hash(project, "own")))
-    assert (
-        wait_job(cweb, give(cweb, address, own)).exit_class == "ok"
-    )  # taken in, not committed
-    # the engine itself would quote it now: the guard of the interface is what keeps it away
-    assert any(
-        QUOTE_MARK in p.format() for p in coding.check(project.root, project.where)
-    )
-    everywhere_clean("own-taken")
-    assert wait_job(cweb, press(cweb, address, "commit")).exit_class == "ok"
-    done = wait_job(
-        cweb, cweb.post("/step/coding-check", here)
-    )  # now it runs; problems may be shown
-    assert (
-        done.exit_class == "result" and QUOTE_MARK in cweb.get(f"/jobs/{done.id}").body
-    )
-    assert "Run the check" in cweb.get(address).body
-
-
-def test_a_directory_without_a_proposal_may_be_checked_at_any_stage(cweb, project):
-    address = start_coding(cweb, project)
-    rel = project.where.relative_to(project.root).as_posix()
-    done = wait_job(cweb, cweb.post("/step/coding-check", {"dir": rel}))
-    assert done.exit_class == "ok" and "Run the check" in cweb.get(address).body
-
-
 # -- error paths: no 500, and no path of this machine in any answer
 
 
 def test_a_corrupt_approvals_file_is_a_plain_message_and_never_a_500_or_a_path(
-    cweb, project, tmp_path, config_home
+    cweb, project, config_home
 ):
-    address = own_in_and_committed(cweb, project, tmp_path)
-    write_agents(project, tmp_path)
+    write_agents(project)
     approve_all(project)
-    assert "Run the proposing agent" in cweb.get(address).body
+    assert runs(project)
     (config_home / "babregen" / "ui-approvals.toml").write_text("this is [not toml\n")
-    page = cweb.get(address)
-    assert (
-        page.status == 200 and "the file of the approvals cannot be read" in page.body
-    )
-    assert (
-        "run <code>babregen-slm start</code> again" in page.body
-        and "Run the proposing agent" not in page.body
-    )
-    refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
-    assert (
-        refused.status == 403
-        and "cannot be read" in refused.body
-        and agents.RESTART_SENTENCE in refused.body
-    )
-    for reply in (page, refused):
-        assert (
-            str(config_home) not in reply.body and "ui-approvals.toml" not in reply.body
-        )
+    with pytest.raises(agents.NotApproved) as refused:
+        agents.command_of(project.root, "coding-propose", {})
+    said = str(refused.value)
+    assert "the file of the approvals cannot be read" in said
+    assert agents.RESTART_SENTENCE in said
+    replies = [cweb.get(route) for route in ("/", "/study", "/step/coding-prepare")]
+    for reply in replies:
+        assert reply.status in (200, 409), reply.status
+    for body in (said, *(r.body for r in replies)):
+        assert str(config_home) not in body and "ui-approvals.toml" not in body
     assert cweb.server.app.store.runner.running() is None
 
 
@@ -1549,11 +1128,12 @@ def test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it(web, flow):
 def test_a_coding_page_whose_records_changed_is_a_409_with_no_path_in_it(
     cweb, project, tmp_path
 ):
-    address = start_coding(cweb, project)
-    wait_job(cweb, press(cweb, address, "page"))
-    assert cweb.get(f"{address}coding-own.html").status == 200
-    (project.run / "evaluations-1.txt").write_text("changed after the start\n")
-    reply = cweb.get(f"{address}coding-own.html")
+    project.prepare()
+    served_at = f"{address_of(cweb, 'coding')}coding.html"
+    assert cweb.get(served_at).status == 200
+    manifest = project.dir / "coding.toml"
+    manifest.write_text(manifest.read_text() + "\n")
+    reply = cweb.get(served_at)
     assert reply.status == 409 and "Not served" in reply.body
     assert not any(
         m in reply.body
@@ -1621,12 +1201,10 @@ def test_the_temporary_file_of_an_upload_is_gone_on_every_path(web, flow, monkey
     assert leftovers() == []
 
 
-def test_a_coding_intake_with_problems_shows_them_without_a_path(
-    cweb, project, tmp_path
-):
-    address = start_coding(cweb, project)
-    wait_job(cweb, press(cweb, address, "page"))
-    done = wait_job(cweb, give(cweb, address, b'format = 1\nstage = "own"\n'))
+def test_a_coding_intake_with_problems_shows_them_without_a_path(cweb, project):
+    project.prepare()
+    address = address_of(cweb, "coding")
+    done = wait_job(cweb, give(cweb, address, b"format = 1\n"))
     assert done.exit_class in ("result", "failed")
     for route in (f"/jobs/{done.id}", "/jobs"):
         body = cweb.get(route).body
@@ -1640,44 +1218,6 @@ def test_a_coding_intake_with_problems_shows_them_without_a_path(
         or done.exit_class == "failed"
     )
     assert not list((cweb.server.app.project.state_dir / "jobs").rglob("upload.toml"))
-
-
-def test_a_run_that_changed_since_the_start_stops_the_agent_and_the_page_says_why(
-    cweb, project, tmp_path
-):
-    from coding_project import write_proposal
-
-    address = own_in_and_committed(cweb, project, tmp_path)
-    write_agents(project, tmp_path)
-    approve_all(project)
-    assert "Run the proposing agent" in cweb.get(address).body
-    # a failing proposal is the agent's business: the agent may run again
-    write_proposal(project, bad_proposal(project))
-    assert "Run the proposing agent" in cweb.get(address).body
-    (project.run / "run.toml").write_text((project.run / "run.toml").read_text() + "\n")
-    page = cweb.get(address).body
-    reason = (
-        cweb.server.app.project.root
-        and next(
-            i
-            for i in __import__("babregen_slm.ui.status", fromlist=["x"]).review_dirs(
-                __import__("babregen").load_spec(project.root)
-            )
-        ).blocked
-    )
-    assert (
-        reason
-        and reason.replace("&", "&amp;") in page.replace("&#x27;", "'")
-        or reason[:40] in page
-    )
-    assert "Run the proposing agent" not in page
-    refused = cweb.post(f"{address}agent", {"role": "coding-propose"})
-    assert refused.status == 409 and reason[:40].replace(
-        "'", "&#x27;"
-    ) in refused.body.replace("&#x27;", "&#x27;")
-    assert cweb.server.app.store.runner.running() is None and not [
-        j for j in cweb.server.app.store.all() if j.kind == "agent"
-    ]
 
 
 # -- the weak spots of the review, closed
@@ -1712,10 +1252,9 @@ def test_a_page_text_with_crlf_is_hashed_the_way_a_browser_hashes_it():
 
 
 def test_the_page_of_a_gate_is_open_from_its_seal_to_its_rating(web, flow):
-    from babregen_slm.ui import status
 
     def open_now():
-        return reviews.open_page(flow.spec, status.review_dirs(flow.spec)[0])
+        return reviews.open_page(status.review_dirs(flow.spec)[0])
 
     flow.started()
     address = address_of(web, "gate")
@@ -1759,8 +1298,6 @@ def test_the_upload_does_not_ask_the_store_which_job_runs(web, flow, monkeypatch
 def test_a_path_outside_the_project_is_refused_before_git_is_asked(
     tmp_path, monkeypatch
 ):
-    from babregen._tools import ConfigurationError
-
     from babregen_slm.ui import commit
 
     def git_asked(*a, **k):
@@ -1780,67 +1317,26 @@ def test_a_directory_of_another_version_refuses_every_post_with_its_version_text
     address = sealed_gate(web, flow)
     answers = flow.export()
     monkeypatch.setattr(_engine, "__version__", "9.9.9")
-    for action in ("page", "commit", "agent"):
-        refused = web.post(
-            f"{address}{action}",
-            {"role": "coding-propose", "digest": "0" * 64, "head": "0" * 40},
-        )
-        assert refused.status == 409 and "use babregen" in refused.body, action
+    refused = web.post(f"{address}commit", {"digest": "0" * 64, "head": "0" * 40})
+    assert refused.status == 409 and "use babregen" in refused.body
     upload = give(web, address, answers)
     assert upload.status == 409 and "use babregen" in upload.body
     assert web.get(f"{address}gate.html").status == 409
     assert not [
-        j
-        for j in web.server.app.store.all()
-        if j.kind.startswith(("review", "push", "agent"))
+        j for j in web.server.app.store.all() if j.kind.startswith(("review", "push"))
     ]
 
 
-def test_a_post_of_a_step_that_is_not_next_is_a_409_for_page_commit_and_agent_alike(
-    web, flow
-):
-    """A sealed gate waits for its rating: no page is built by a press, nothing is
-    committed and no agent runs. Before the seal an upload is refused too."""
+def test_a_post_of_a_step_that_is_not_next_is_a_409(web, flow):
+    """A sealed gate waits for its rating: nothing is committed by a press. Before the seal
+    an upload is refused too."""
     flow.started()
     address = address_of(web, "gate")
-    form = {"role": "coding-propose", "digest": "0" * 64, "head": "0" * 40}
     assert give(web, address, b"format = 1\n").status == 409
     flow.prepare()
-    for action in ("page", "commit", "agent"):
-        refused = web.post(f"{address}{action}", form)
-        assert refused.status == 409, action
-        assert (
-            "The next step is not this one" in refused.body
-            or "Only a coding has agents" in refused.body
-        ), action
+    refused = web.post(f"{address}commit", {"digest": "0" * 64, "head": "0" * 40})
+    assert refused.status == 409 and "The next step is not this one" in refused.body
     assert not [j for j in web.server.app.store.all() if j.kind.startswith("review")]
-
-
-def test_the_job_that_built_a_page_opens_it_with_one_press(cweb, project):
-    """After the build of the own page the person went back to the directory, found the link
-    of the page there and opened it: three presses for one step (study of 2026-12-11).
-    """
-    address = start_coding(cweb, project)
-    built = wait_job(cweb, press(cweb, address, "page", cweb.get(address).body))
-    assert built.exit_class == "ok", built.summary
-    result = cweb.get(f"/jobs/{built.id}").body
-    # the page opens in a tab of its own: opened in the tab of the interface, it took
-    # the place of the interface, and the page has no link back (study of 2026-12-12)
-    label = "Code the rejected runs (own answers)"
-    assert (
-        f'<a href="{address}coding-own.html" target="_blank" rel="noopener">'
-        f"{label}</a>" in result
-    )
-    assert result.index(label) < result.index("Back to the directory")
-    # the way on is a block of its own with one highlighted link, not only a list entry
-    assert "<h2>Next: code the rejected runs (own answers)</h2>" in result
-    assert (
-        f'<a class="go" href="{address}coding-own.html" target="_blank" rel="noopener">'
-        in result
-    )
-    assert "The page opens in a tab of its own, and this tab stays as it is." in result
-    assert "press Submit the answers at the end of the page" in result
-    assert "Submitting the answers on that page takes them in, commits" in result
 
 
 def start_with(project, monkeypatch, *, terminal, answer="y"):
@@ -1867,9 +1363,7 @@ def start_with(project, monkeypatch, *, terminal, answer="y"):
 def test_a_person_at_a_terminal_is_asked_for_each_agent_at_the_start(
     project, tmp_path, config_home, monkeypatch
 ):
-    from babregen_slm.ui import agents
-
-    write_agents(project, tmp_path)
+    write_agents(project)
     said, asked, served = start_with(project, monkeypatch, terminal=True)
     assert "coding-propose" in said and "arguments, in full" in said
     assert asked[-1] == "Approve this command for this project? [y/N] "
@@ -1880,9 +1374,7 @@ def test_a_person_at_a_terminal_is_asked_for_each_agent_at_the_start(
 def test_without_a_terminal_nothing_is_approved_and_the_buttons_stay_disabled(
     project, tmp_path, config_home, monkeypatch
 ):
-    from babregen_slm.ui import agents
-
-    write_agents(project, tmp_path)
+    write_agents(project)
     said, asked, served = start_with(project, monkeypatch, terminal=False)
     (agent,) = agents.load_agents(project.root)
     assert not agents.is_approved(project.root, agent) and asked == []
@@ -1892,9 +1384,8 @@ def test_without_a_terminal_nothing_is_approved_and_the_buttons_stay_disabled(
 
 def test_no_flag_and_no_variable_approves(project, tmp_path, config_home, monkeypatch):
     from babregen_slm.cli import build_parser
-    from babregen_slm.ui import agents
 
-    write_agents(project, tmp_path)
+    write_agents(project)
     with pytest.raises(SystemExit):
         build_parser().parse_args(["start", "--approve"])
     for name in ("BABREGEN_SLM_APPROVE", "APPROVE", "BABREGEN_APPROVE", "CI"):

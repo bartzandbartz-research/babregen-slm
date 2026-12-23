@@ -177,16 +177,13 @@ def test_the_model_of_the_plan_fills_every_role_that_names_it(study, home):
     assert gate_argv[-1] == MODEL and "{pass}" in gate_argv and "{dir}" in gate_argv
     (study / "regen" / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "coding-propose"\n'
-        f'argv = ["{sys.executable}", "{{brief}}", "--model", "{{model}}"]\ntimeout_s = 5\n',
+        f'argv = ["{sys.executable}", "{{pass}}", "--model", "{{model}}"]\ntimeout_s = 5\n',
         encoding="utf-8",
     )
     (agent,) = agents.load_agents(study)
-    assert agents.expand(agent, {"brief": "d/BRIEF.md", "model": "m"})[1:] == [
-        "d/BRIEF.md", "--model", "m"
-    ]  # fmt: skip
-    assert agents.plan_model(study) == MODEL
+    assert agents.expand(agent, {"model": "m"})[1:] == ["{pass}", "--model", "m"]
     with pytest.raises(Exception, match=r"names \{model\}, and there is no value"):
-        agents.expand(agent, {"brief": "d/BRIEF.md"})
+        agents.expand(agent, {})
 
 
 def test_a_model_that_the_plan_does_not_name_stops_the_preparation(study, web, home):
@@ -265,12 +262,17 @@ def test_the_log_of_the_proposer_is_not_served_by_any_route(study, web, home):
             assert "REASONMARK" not in reply.body
 
 
-def test_the_collector_lists_no_file_and_reads_none_of_the_gate(study):
+@pytest.mark.parametrize("kind", ["gate", "coding"])
+def test_the_collector_lists_no_file_and_reads_none_of_the_directory(study, kind):
     from babregen_slm.ui import results
 
-    collect = results.collect_gate_prepare(GATE, "/review/gate-0000000000/gate.html")
+    page = f"/review/{kind}-0000000000/{kind}.html"
+    rate = {"gate": "Rate the survivors", "coding": "Code the rejected runs"}[kind]
+    collect = results.collect_prepare(kind, rate, f"{STUDY}/{kind}", page)
     ok, failed = collect(0), collect(1)
     assert ok.files == () and failed.files == () and not ok.tables and not ok.texts
+    assert ok.summary == f"the {kind} is sealed and its page is built"
+    assert ok.next[0]["href"] == page and ok.next[0]["text"] == rate
     assert "sealed/" in failed.message and "is not shown here" in failed.message
 
 
@@ -448,16 +450,15 @@ def test_a_program_that_vanishes_after_the_check_is_a_refusal_not_the_word_none(
     assert "gate-propose" in str(raised.value)
 
 
-@pytest.mark.parametrize("placeholder", ["{model}", "{brief}", "{target}"])
-def test_a_value_that_begins_with_a_dash_is_refused_and_named(study, placeholder):
+def test_a_value_that_begins_with_a_dash_is_refused_and_named(study):
+    placeholder = "{model}"
     (study / "regen" / "agents.toml").write_text(
         'format = 1\n\n[[agent]]\nrole = "coding-propose"\n'
         f'argv = ["{sys.executable}", "run", "{placeholder}"]\ntimeout_s = 5\n',
         encoding="utf-8",
     )
     (agent,) = agents.load_agents(study)
-    values = {"brief": "d/BRIEF.md", "target": "d/proposals", "model": "m"}
-    values[placeholder[1:-1]] = "--evil"
+    values = {"model": "--evil"}
     with pytest.raises(Exception) as raised:
         agents.expand(agent, values)
     assert '"--evil"' in str(raised.value) and placeholder in str(raised.value)

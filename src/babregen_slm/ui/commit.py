@@ -9,9 +9,8 @@ of the file hashes that the page showed. ``git --literal-pathspecs add -- PATH``
 commit --only -m MESSAGE -- PATH``: never all changes, never a forced add, never an amended
 commit, never skipped hooks; other staged changes stay staged. The commit is verified
 afterwards (one new commit, exactly the paths, the hashed content, the message, the files
-unchanged on disk), because hooks can change all of them. One commit holds at most one file
-of an evidence chain. A detached head, a merge or rebase in progress and a missing identity
-refuse. Git is never asked on a terminal, date variables are removed, commit stops after 60
+unchanged on disk), because hooks can change all of them. A detached head, a merge or
+rebase in progress and a missing identity refuse. Git is never asked on a terminal, date variables are removed, commit stops after 60
 seconds and push after 120. Push sends the branch to its own upstream, never forced, with
 every commit that the upstream lacks, which the page lists first; after a refusal nothing is
 pulled, rebased or merged. The page shows the hash of a file, never its content.
@@ -44,13 +43,11 @@ from babregen_slm.ui.project import below_project
 from babregen_slm.ui.web import Request, Response, start
 
 __all__ = [
-    "CHAIN",
     "COMMIT_TIMEOUT",
     "PUSH_TIMEOUT",
     "Plan",
     "PushPlan",
     "Repository",
-    "chain_conflict",
     "commit_block",
     "commit_job",
     "explain_refusal",
@@ -75,10 +72,6 @@ COMMIT_TIMEOUT = 60
 
 PUSH_TIMEOUT = 120
 """Seconds that ``git push`` may take."""
-
-CHAIN = ("answers-own.toml", "answers-final.toml")
-"""The evidence files of a coding of which one commit may hold only one: the check rejects
-both in one commit."""
 
 _UNSET = ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")
 _ENGLISH = {"LC_ALL": "C", "LANGUAGE": "C"}
@@ -298,28 +291,9 @@ def message_for(job: Job) -> str | None:
         "run": lambda: f"chore(regen): record the local run of {_one_line(i['unit'])}",
         "rescore": lambda: "chore(regen): record the rescored runs of the study",
         "report": lambda: "docs(study): write the report of the study",
-        "coding-start": lambda: f"coding({_where(job)}): start",
     }
     make = kinds.get(job.kind)
     return make() if make and job.files and job.exit_class in ("ok", "result") else None
-
-
-def _where(job: Job) -> str:
-    """The name of the directory that a start job made, for its commit message; for the
-    directory ``gate`` or ``coding`` of a study, the name of the study directory."""
-    if not job.files:
-        return ""
-    made = PurePosixPath(job.files[0]).parent
-    named = made.parent if made.name == job.kind.removesuffix("-start") else made
-    return _one_line(named.name)
-
-
-def chain_conflict(paths: Sequence[str]) -> str | None:
-    """The reason that two files of one evidence chain may not share a commit, or ``None``."""
-    hit = [p for p in paths if PurePosixPath(p).name in CHAIN]
-    if len(hit) > 1:
-        return f"one commit holds at most one of {', '.join(hit)}: commit them one at a time"
-    return None
 
 
 def _safe(root: Path, rel: str) -> bytes:
@@ -434,14 +408,11 @@ def plan_files(root: Path, files: Sequence[str], message: str) -> Plan:
 
     Raises:
         ConfigurationError: If there is no file, a file is not a file below the project and
-            no tracked one that was removed, two files of an evidence chain are named, the
+            no tracked one that was removed, the
             head is detached, a merge or rebase is in progress, or git has no identity.
     """
     if not files:
         raise ConfigurationError("there is nothing to commit")
-    conflict = chain_conflict(files)
-    if conflict:
-        raise ConfigurationError(conflict)
     contents: dict[str, bytes | None] = {}
     for rel in files:  # each file is read once
         if not below_project(rel):  # before any git call: the path is not git's to see

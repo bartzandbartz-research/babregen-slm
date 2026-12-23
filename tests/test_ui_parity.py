@@ -11,17 +11,11 @@ writes, and the form of a run in a study refuses what the protocol record forbid
 
 from __future__ import annotations
 
-import os
-import shutil
-from pathlib import Path
-
 import pytest
-from babregen import load_spec, studyplan
+from babregen import studyplan
 from babregen.cli import build_parser, main
-from coding_project import RUN_NAME
 from conftest import GOOD_CALC, git
 from ui_longhelp import MODULE, UNIT, context, run_toml, values
-from ui_review_helpers import sub_coding
 
 from babregen_slm.ui import steps
 
@@ -250,30 +244,6 @@ def test_no_repetition_is_planned_for_a_seed_without_a_completed_run(sub):
     step = steps.STEPS["run"]
     with pytest.raises(ValueError):
         step.plan(study(sub), values(step, unit=UNIT, seed="4", again=True))
-
-
-# -- the start of a coding writes what its command writes -----------------------------------------
-
-
-def _files(root) -> dict:
-    found = {}
-    for here, _dirs, names in os.walk(root):
-        for name in names:
-            path = Path(here) / name
-            found[path.relative_to(root).as_posix()] = path.read_bytes()
-    return found
-
-
-def test_coding_start_writes_what_the_command_writes(tmp_path, monkeypatch):
-    (tmp_path / "a").mkdir()
-    root = sub_coding(tmp_path / "a").root
-    shutil.copytree(root.parent, tmp_path / "copy", symlinks=True)
-    twin = tmp_path / "copy" / root.name
-    ctx = steps.Context(root, load_spec(root), study=STUDY)
-    steps.STEPS["coding-start"].run(ctx, {"runs": [f"{STUDY}/{RUN_NAME}"]}, "run")
-    monkeypatch.chdir(twin)
-    assert main(["coding", "start", f"{STUDY}/coding", f"{STUDY}/{RUN_NAME}"]) == 0
-    assert _files(root / STUDY / "coding") == _files(twin / STUDY / "coding")
 
 
 # -- the other result of the deletion test ---------------------------------------------------

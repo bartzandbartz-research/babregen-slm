@@ -19,7 +19,6 @@ public = [
     "RUN",
     "Part",
     "Step",
-    "coding_step",
     "fill",
     "part_of",
     "sentence",

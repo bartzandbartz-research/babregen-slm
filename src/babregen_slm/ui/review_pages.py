@@ -2,28 +2,28 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """The pages of the two human steps: the page of a gate or coding directory, the review page
-itself, the intake of the answers, the commits of the evidence chain and the agent button.
+itself, the intake of the answers and the one commit.
 
 A directory is named by its address (`babregen_slm.ui.status.ReviewDir.id`), chosen from the
 directories that the setup page lists; a request never carries a path. The page of a directory
 is built on `babregen.review.gate.status` and `babregen.review.coding.status` only (see
-`babregen_slm.ui.reviews`) and shows nothing below ``sealed/`` or ``proposals/``.
+`babregen_slm.ui.reviews`) and shows nothing below ``sealed/``. A gate and a coding are one
+step of the same procedure, and every function here serves both.
 
 A review page is served only if its bytes equal what the review engine rebuilds from the
-files, so a file that somebody placed there is not served and the final page of a coding
-cannot be reached before its stage. It is served unchanged, byte for byte, with a content security
-policy for this route alone that allows exactly its own inline style and script by their
-hashes. The answers a person gives on the page live in the storage of the browser for the
-origin of this server, which is why the port is fixed for a project; nothing of the interface
-reads or writes that storage, and no answer travels to the server by script.
+files, so a file that somebody placed there is not served. It is served unchanged, byte for
+byte, with a content security policy for this route alone that allows exactly its own inline
+style and script by their hashes. The answers a person gives on the page live in the storage
+of the browser for the origin of this server, which is why the port is fixed for a project;
+nothing of the interface reads or writes that storage, and no answer travels to the server
+by script.
 
 The form of the page posts to the address of the page itself (`submit_page`). One job takes
-the answers in, commits the files of the page with the message of the commit button, and
-pushes to the upstream of the branch. The page of the directory says so, with the real file
-names and branch, before the person opens the page, because the button of the page is the
-words of the review engine and cannot say it. The upload of a downloaded file and the commit
-button of the page of the directory stay for a page that was opened as a file, which can only
-download.
+the answers in, commits the files of the directory, and pushes to the upstream of the branch.
+The page of the directory says so, with the real file names and branch, before the person
+opens the page, because the button of the page is the words of the review engine and cannot
+say it. The upload of a downloaded file and the commit button of the page of the directory
+stay for a page that was opened as a file, which can only download.
 """
 
 from __future__ import annotations
@@ -33,56 +33,42 @@ import hashlib
 import os
 import re
 import time
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Sequence
+from dataclasses import replace
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
+from typing import cast
 from urllib.parse import quote
 
 from babregen._tools import ConfigurationError
-from babregen.review import coding, gate
-from babregen.review.page import strip_rater
+from babregen.review import gate
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui import (
-    agents,
-    commit,
-    guide,
-    html,
-    reviews,
-    state,
-    status,
-)
-from babregen_slm.ui.jobs import Busy, Job, JobStore, Outcome
+from babregen_slm.ui import commit, guide, html, reviews, state, status
+from babregen_slm.ui.jobs import Job, JobStore, Outcome
 from babregen_slm.ui.project import load, plain
 from babregen_slm.ui.web import (
     App,
     Request,
     Response,
     Route,
-    busy,
     file_states,
     problem,
-    redirect,
     render,
     start,
 )
 
 __all__ = [
     "ROUTES",
-    "AgentCall",
-    "AgentRefused",
     "commit_work",
     "page_policy",
-    "page_work",
-    "prepare_agent",
     "report_policy",
     "with_editor_links",
 ]
 
 _ID = r"((?:gate|coding)-[0-9a-f]{10})"
-_PAGE = r"(gate|coding-(?:own|final))"
+_PAGE = r"(gate|coding)"
 
 
 # --- the content security policy of a review page --------------------------------------------
@@ -193,28 +179,17 @@ def _found(request: Request) -> tuple[RegenSpec, status.ReviewDir] | Response:
     return problem(request, 404, "Not found", "There is no such review directory.")
 
 
-def _states(app: App, info: status.ReviewDir) -> tuple[dict[str, str], tuple[str, ...]]:
-    names = reviews.run_names(app.project.root, info) if info.kind == "coding" else ()
-    return file_states(app, reviews.candidate_paths(info, names)), names
+def _states(app: App, info: status.ReviewDir) -> dict[str, str]:
+    return file_states(app, reviews.candidate_paths(info))
 
 
-def _check_link(root: Path, info: status.ReviewDir) -> str:
-    """The link to the check of the directory, or the reason that it is not offered yet."""
-    reason = reviews.check_refusal(root, info)
-    if reason:
-        return f"The check is not offered yet. {html.esc(reason)}"
+def _check_link(info: status.ReviewDir) -> str:
+    """The link to the check of the directory."""
     where = f"/step/{info.kind}-check?dir={quote(info.path)}"
     return str(html.link(where, "Run the check", new_tab=True))
 
 
 # --- the page of a directory ----------------------------------------------------------------------
-
-_BUTTONS = (
-    "propose",
-    "check",
-    "page",
-    "commit-final",
-)  # next steps with an agent beside them
 
 
 def _clock() -> str:
@@ -226,8 +201,7 @@ def _clock() -> str:
 
 def _commit_section(request: Request, info: status.ReviewDir) -> str:
     root = request.app.project.root
-    states, names = _states(request.app, info)
-    got = reviews.commit_files(root, info, states, names)
+    got = reviews.commit_files(root, info, _states(request.app, info))
     if got is None or not got[0]:
         return "<p>There is nothing to commit for this step.</p>"
     try:
@@ -251,10 +225,8 @@ def _names(files: list[str]) -> str:
     return ", ".join(shown[:-1]) + ", and " + shown[-1]
 
 
-def submit_sentence(
-    app: App, info: status.ReviewDir, page: str, root: Path | None = None
-) -> str:
-    """What a submission of the page `page` does, in plain words, with the real file names,
+def submit_sentence(app: App, info: status.ReviewDir, root: Path | None = None) -> str:
+    """What a submission of the page of `info` does, in plain words, with the real file names,
     branch and upstream: the sentence that the interface says before the page is opened,
     because the button of the page says "Submit the answers" and no more.
 
@@ -262,8 +234,7 @@ def submit_sentence(
     on which branch it would be made.
     """
     root = root or app.project.root
-    states, names = _states(app, info)
-    got = reviews.submit_files(root, info, page, states, names)
+    got = reviews.submit_files(root, info, _states(app, info))
     repo = commit.repository(root)
     if got is None or not got[0] or not repo.branch:
         return ""
@@ -328,30 +299,16 @@ def _upload_details(request: Request, info: status.ReviewDir) -> str:
     )
 
 
-def _rate_section(
-    request: Request, spec: RegenSpec, info: status.ReviewDir, st: gate.ReviewStatus
-) -> str:
-    """The one action of a page that a person does, as the one highlighted block of the page.
-
-    Before the page of a coding is built it is a button that builds it and leads to it. After, it is
-    the link to the page that the interface serves, in a tab of its own, with the sentence that
-    says what a submission does. The upload of a downloaded file is below, closed.
+def _rate_section(request: Request, info: status.ReviewDir) -> str:
+    """The one action of a page that a person does, as the one highlighted block of the page:
+    the link to the page that the interface serves, in a tab of its own, with the sentence
+    that says what a submission does. The upload of a downloaded file is below, closed.
     """
-    page = reviews.open_page(spec, info)
-    if not page:
-        return '<p class="error">The stage of this directory cannot be read.</p>'
-    label = reviews.rate_label(info, page)
-    if st.next_step == "page":
-        return _lead(
-            label,
-            "<p>The button builds the page of this stage from the records, as a job, and "
-            "the result of the job leads to it.</p>"
-            + str(html.form(f"/review/{info.id}/page", request.token, "", label)),
-        )
+    label = status.REVIEWS[info.kind].rate
     opened = str(
-        html.link(f"/review/{info.id}/{page}.html", label, new_tab=True)
+        html.link(f"/review/{info.id}/{info.kind}.html", label, new_tab=True)
     ).replace("<a ", '<a class="go" ', 1)
-    sentence = submit_sentence(request.app, info, page)
+    sentence = submit_sentence(request.app, info)
     return (
         _lead(
             label,
@@ -362,84 +319,6 @@ def _rate_section(
         + _clock()
         + _upload_details(request, info)
     )
-
-
-_APPROVAL_WORDS = {
-    state: html.esc(text).replace(
-        agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
-    )
-    for state, text in agents.APPROVAL_WORDS.items()
-}
-"""`agents.APPROVAL_WORDS` as HTML, with the command of the terminal in code."""
-
-
-def _agent_form(request: Request, info: status.ReviewDir, role: str) -> str:
-    """The paragraph or the button for one role."""
-    root = request.app.project.root
-    try:
-        agent = agents.find(root, role)
-    except ConfigurationError as exc:
-        return f'<p class="error">{html.esc(plain(exc, root))}</p>'
-    if agent is None:
-        return (
-            f"<p>No command is configured for <code>{role}</code>. Write "
-            "<code>regen/agents.toml</code> (<code>babregen help example agents</code> prints a "
-            "template). "
-            + html.esc(agents.RESTART_SENTENCE).replace(
-                agents.APPROVE_COMMAND, f"<code>{agents.APPROVE_COMMAND}</code>"
-            )
-            + "</p>"
-        )
-    state = agents.approval_state(root, agent)
-    if state != "yes":
-        return f"<p>The command for <code>{role}</code> {_APPROVAL_WORDS[state]}</p>"
-    field = html.Html(f'<input type="hidden" name="role" value="{role}">')
-    label = (
-        "Run the proposing agent"
-        if role == "coding-propose"
-        else "Run the checking agent"
-    )
-    return html.form(f"/review/{info.id}/agent", request.token, field, label)
-
-
-def _agent_state(info: status.ReviewDir) -> str:
-    st = info.raw
-    if st is None or st.proposals is None:
-        return ""
-    passes = (
-        ""
-        if st.proposals_pass is None
-        else f"; they pass the check: {'yes' if st.proposals_pass else 'no'}"
-    )
-    return f"<p>A proposal is present: {'yes' if st.proposals else 'no'}{passes}.</p>"
-
-
-def _agent_section(request: Request, info: status.ReviewDir) -> str:
-    root = request.app.project.root
-    reason = reviews.agent_allowed(
-        info, (root / info.path / "coding-final.html").exists()
-    )
-    if reason:
-        return f"<p>{html.esc(reason)}</p>"
-    out = [
-        (
-            '<p class="note">The agent\'s output is not shown here, because it can hold the '
-            "proposal. This page shows the state and the exit only.</p>"
-        )
-    ]
-    running = request.app.store.current()
-    if running is not None and running.kind == "agent":
-        out.append(
-            f"<p>An agent runs: {html.link(f'/jobs/{running.id}', running.title)}</p>"
-        )
-    present = bool(info.raw and info.raw.proposals)
-    out += [
-        _agent_form(request, info, role)
-        for role in agents.CODING_ROLES
-        if role == "coding-propose" or present
-    ]
-    out.append(_agent_state(info))
-    return "".join(out)
 
 
 def _facts(root: Path, info: status.ReviewDir) -> str:
@@ -457,23 +336,14 @@ def _facts(root: Path, info: status.ReviewDir) -> str:
     return f'<dl class="facts">{rows}</dl>'
 
 
-def _rates(st: gate.ReviewStatus) -> bool:
-    """Whether the page of the directory shows the block of a review page
-    (`_rate_section`): the page is to be built and nothing blocks it, or the answers are
-    awaited."""
-    return st.next_step == "intake" or (st.next_step == "page" and not st.blocked)
-
-
 def _next_step(info: status.ReviewDir, st: gate.ReviewStatus) -> str:
     """Who acts next and what they do, and the reason that the command that refuses gives.
     The block of a review page has its own heading and says who acts, so only the reason
     stays.
     """
-    if _rates(st):
+    if st.next_step == "intake":
         return f'<p class="error">{html.esc(st.blocked)}</p>' if st.blocked else ""
-    step = reviews.WHO[info.kind].get(
-        st.next_step, reviews.Step("person", st.next_step)
-    )
+    step = reviews.who(info.kind, st.next_step)
     out = [
         (
             f"<h2>Next: {html.esc(info.next)}</h2><p><strong>{html.esc(step.who)}</strong> "
@@ -481,64 +351,40 @@ def _next_step(info: status.ReviewDir, st: gate.ReviewStatus) -> str:
         )
     ]
     if st.blocked:
-        failing = st.next_step not in (
-            *reviews.COMMIT_STEPS,
-            "prepare",
-            *(("propose",) if info.label == "finished" else ()),
-        )
+        failing = st.next_step not in ("commit", "prepare")
         out.append(
             f'<p class="{"error" if failing else ""}">{html.esc(st.blocked)}</p>'
         )
     return "".join(out)
 
 
-def _buttons(
-    request: Request, spec: RegenSpec, info: status.ReviewDir, st: gate.ReviewStatus
-) -> tuple[str, str]:
-    """The buttons that the next step allows: the one that is the next action, and the
-    others. The block of a review page (`_rate_section`) is highlighted by its own lead.
-    """
-    action, first, others = st.next_step, "", []
-    if _rates(st):
-        others.append(_rate_section(request, spec, info, st))
-    elif action in reviews.COMMIT_STEPS:
-        first = _commit_section(request, info)
-    if info.kind == "coding" and action in _BUTTONS and st.committed:
-        others.append("<h2>Agent</h2>" + _agent_section(request, info))
-    return first, "".join(others)
-
-
 def _study_press(
     request: Request, info: status.ReviewDir, st: gate.ReviewStatus
 ) -> str:
     """The highlighted control of a directory of the study that has no button of its own at
-    this step: the link to the page Study. At a step that the press of the part Coding takes
-    it says so, and the agent buttons below stay for a person who wants a single step. ``""``
-    for a directory outside the study and for a step with a control or a page of its own.
+    this step: the link to the page Study, which has the press that prepares it and says
+    what comes next. ``""`` for a directory outside the study and for a step with a control
+    or a page of its own.
     """
     now = state.of_request(request)
-    if _rates(st) or now is None or info.path != f"{now.ui.study_dir}/{info.kind}":
+    if (
+        st.next_step in ("intake", "commit")
+        or now is None
+        or info.path != f"{now.ui.study_dir}/{info.kind}"
+    ):
         return ""
-    if reviews.coding_machine_next(request.app.project.root, info):
-        text = (
-            "The press of the page Study runs the proposing agent, the checking agent and "
-            "the check, and builds the page of the final answers."
-        )
-        title, label = "let the agents write the proposals", "Continue: Coding"
-    else:
-        text = (
-            "Nothing is left to do on this page. The page Study says what comes next."
-        )
-        title, label = "back to the study", "Back to the study"
-    go = str(html.link("/study", label)).replace("<a ", '<a class="go" ', 1)
-    return _lead(title, f"<p>{html.esc(text)} {go}</p>")
+    text = "Nothing is left to do on this page. The page Study says what comes next."
+    go = str(html.link("/study", "Back to the study")).replace(
+        "<a ", '<a class="go" ', 1
+    )
+    return _lead("back to the study", f"<p>{html.esc(text)} {go}</p>")
 
 
 SEALED_NOTE = (
     "The draw and the honest proposals lie below sealed/ in this directory. Open nothing "
     "there before the answers are submitted: the submission opens the draw."
 )
-"""What the page of a gate says of its sealed draw."""
+"""What the page of a gate or a coding says of its sealed draw."""
 
 
 def directory_page(request: Request) -> Response:
@@ -546,35 +392,39 @@ def directory_page(request: Request) -> Response:
     got = _found(request)
     if isinstance(got, Response):
         return got
-    spec, info = got
+    _spec, info = got
     root, st = request.app.project.root, info.raw
     title = f"{info.kind.title()} {info.path}"
     parts = [_facts(root, info)]
-    if info.kind == "gate" and info.stage != status.NOT_READ:
+    if info.stage != status.NOT_READ:
         parts.append(f'<p class="note">{html.esc(SEALED_NOTE)}</p>')
     if st is None or st.stage == "other-version":
         why = info.blocked or "The state of this directory could not be made."
         parts.append(f'<p class="error">{html.esc(why)}</p>')
-        parts.append(
-            f"<p>Only the check is offered here. {_check_link(root, info)}</p>"
-        )
+        parts.append(f"<p>Only the check is offered here. {_check_link(info)}</p>")
         return render(request, title, "".join(parts))
-    states, names = _states(request.app, info)
-    changed = reviews.changed_text(reviews.changed_after_commit(info, states, names))
+    states = _states(request.app, info)
+    changed = reviews.changed_text(reviews.changed_after_commit(info, states))
     if changed:
         parts.append(
             f'<h2>A committed file changed</h2><p class="error">{html.esc(changed)}</p>'
-            f"<p>{_check_link(root, info)}</p>"
+            f"<p>{_check_link(info)}</p>"
         )
         return render(request, title, "".join(parts))
-    first, others = _buttons(request, spec, info, st)
-    first = first or _study_press(request, info, st)
+    # the buttons that the next step allows: the commit is the next action itself, and the
+    # block of a review page is highlighted by its own lead
+    first = (
+        _commit_section(request, info)
+        if st.next_step == "commit"
+        else _study_press(request, info, st)
+    )
+    others = _rate_section(request, info) if st.next_step == "intake" else ""
     said = _next_step(info, st)
     # the control of the next action is the one highlighted control; the others are quiet
     parts.append(
         f'<div class="lead">{said}{first}</div>' if "<button" in first else said + first
     )
-    parts += [others, f"<p>{_check_link(root, info)}</p>"]
+    parts += [others, f"<p>{_check_link(info)}</p>"]
     return render(request, title, "".join(parts))
 
 
@@ -589,10 +439,9 @@ def _verified(
 
     The name is one of the page files that the engine writes (the route allows no other). The
     page is the one that is open for answers (`reviews.open_page`): a page whose answers are
-    taken in is not served again, and the final page of a coding does not exist before the
-    own answers are taken in. The bytes are what the engine rebuilds from the files, so a
-    file that somebody placed there is not served. Every refusal says why, without a path of
-    this machine.
+    taken in is not served again. The bytes are what the engine rebuilds from the files, so
+    a file that somebody placed there is not served. Every refusal says why, without a path
+    of this machine.
     """
     got = _found(request)
     if isinstance(got, Response):
@@ -601,7 +450,7 @@ def _verified(
     name = request.groups[1]
     root = request.app.project.root
     path = root / info.path / f"{name}.html"
-    if name.partition("-")[0] != info.kind:
+    if name != info.kind:
         return problem(
             request, 404, "Not found", "This page does not belong to this directory."
         )
@@ -610,50 +459,32 @@ def _verified(
         return problem(request, 409, "Not served", why)
     if not path.is_file():
         return problem(request, 404, "Not found", "This page is not built yet.")
-    if info.kind == "gate" and info.raw.stage == "sealed" and info.raw.blocked:
+    if info.raw.stage == "sealed" and info.raw.blocked:
         return problem(request, 409, "Not served", info.raw.blocked)
-    if reviews.open_page(spec, info) != name:
+    if reviews.open_page(info) != name:
         return problem(
             request, 404, "Not found",
             "This page is not the one that is open for answers: its answers are taken in "
-            "already, or the stage before it is not taken in yet.",
+            "already.",
         )  # fmt: skip
     data = path.read_bytes()
     try:
-        if info.kind == "gate":
-            # the engine rebuilds the page in memory and compares; it writes nothing
-            intact = gate.page_problem(spec, root / info.path) is None
-        else:
-            stage = name.removeprefix("coding-")
-            built = coding.rebuild_page(spec, root / info.path, stage)
-            intact = _without_name(data) == built
+        # the engine rebuilds the page in memory and compares; it writes nothing
+        engine = status.REVIEWS[info.kind].engine
+        intact = engine.page_problem(spec, root / info.path) is None
     except (ConfigurationError, gate.Failed, OSError, ValueError, KeyError) as exc:
         return problem(request, 409, "Not served", plain(exc, root))
     if not intact:
         rel = f"{info.path}/{name}.html"
-        again = (
-            "press Prepare the gate on the page Study"
-            if info.kind == "gate"
-            else f'load the page of the directory again and press "{reviews.rate_label(info, name)}"'
-        )
         return problem(
             request, 409, "Not served",
             f"The page file {rel} is not the page that the records give; it is not "
             "served. It was changed after it was built, or a record that it is built from "
             "was. Nothing is lost with the file: your answers are kept by the browser, not "
-            f"in it. Delete it in a terminal with: rm {rel} Then {again}.",
+            f"in it. Delete it in a terminal with: rm {rel} Then press Prepare the "
+            f"{info.kind} on the page Study.",
         )  # fmt: skip
     return spec, info, name, data
-
-
-def _without_name(data: bytes) -> bytes:
-    """The page file without the name of the person that the build put into its fields, as
-    the rebuild has it. A file that is no UTF-8 text is returned as it is and equals no
-    rebuild."""
-    try:
-        return strip_rater(data.decode("utf-8")).encode("utf-8")
-    except UnicodeDecodeError:
-        return data
 
 
 _NAMED_FILE = re.compile(r"<code>([^<>]+)</code>(, lines? ([0-9]+))?")
@@ -750,7 +581,7 @@ def submit_page(request: Request) -> Response:
         try:
             back = (
                 {
-                    "text": f"Back to the page: {reviews.rate_label(info, name)}",
+                    "text": f"Back to the page: {status.REVIEWS[info.kind].rate}",
                     "href": f"/review/{info.id}/{name}.html",
                     "lead": SUBMIT_REFUSED,
                 },
@@ -792,8 +623,8 @@ def _commit_and_push(
     its commit button, made by `commit.run_plan` with the digest of the plan that was just
     made. With no upstream no push is tried: the page of the result offers to publish the branch, as
     an option.
-    A push that fails leaves the commit, and the result offers to push again. The commit of
-    a gate completes it, and the result says so.
+    A push that fails leaves the commit, and the result offers to push again. The commit
+    completes the gate or the coding, and the result says so.
     """
     root = app.project.root
     back = _back(info)
@@ -807,8 +638,7 @@ def _commit_and_push(
     now = next((i for i in status.review_dirs(spec) if i.id == info.id), None)
     if now is None:
         return stopped("taken in, not committed", "The directory cannot be read now.")
-    states, names = _states(app, now)
-    picked = reviews.commit_files(root, now, states, names)
+    picked = reviews.commit_files(root, now, _states(app, now))
     if picked is None or not picked[0]:
         return stopped(
             "taken in, not committed",
@@ -824,7 +654,7 @@ def _commit_and_push(
             f"The commit failed: {plain(exc, root)} The directory page has the commit "
             "button for what was taken in.",
         )
-    where = made.message + (" The gate is complete." if info.kind == "gate" else "")
+    where = f"{made.message} The {info.kind} is complete."
     done = replace(taken, files=made.files, next=back)
     try:
         pushing = commit.plan_push(root)
@@ -850,7 +680,7 @@ def _commit_and_push(
     )
 
 
-# --- building a page, taking answers in, committing, pushing -----------------------------------------
+# --- taking answers in, committing, pushing -------------- -----------------------------------------
 
 
 def _step_guard(
@@ -879,60 +709,6 @@ def _guarded(
     if isinstance(got, Response):
         return got
     return _step_guard(request, got[1], *steps) or got
-
-
-OPEN_AND_ANSWER = (
-    "The page opens in a tab of its own, and this tab stays as it is. Answer there, and "
-    "press Submit the answers at the end of the page."
-)
-"""What the result of a built page says above the link that opens the page."""
-
-
-def page_work(app: App, spec: RegenSpec, info: status.ReviewDir):
-    """The work of the job that builds the next page of the coding `info` from the records."""
-    root = app.project.root
-    rater = commit.repository(root).person or None
-
-    def work() -> Outcome:
-        made, problems = coding.page(root, root / info.path, rater)
-        if problems or made is None:
-            return Outcome.problems(
-                f"{len(problems)} problems", [plain(p.format(), root) for p in problems]
-            )
-        rel = made.path.resolve().relative_to(root.resolve()).as_posix()
-        name = Path(rel).stem
-        now = next((i for i in status.review_dirs(spec) if i.id == info.id), info)
-        opens = {
-            "text": reviews.rate_label(now, name),
-            "href": f"/review/{info.id}/{name}.html",
-            "lead": f"{OPEN_AND_ANSWER} {submit_sentence(app, now, name)}",
-            "new_tab": True,
-        }
-        return Outcome(
-            "ok", f"built {name}.html",
-            message=f"The page {rel} was built from the records.",
-            files=(rel,), next=(opens, *_back(info)),
-        )  # fmt: skip
-
-    return work
-
-
-def post_page(request: Request) -> Response:
-    """``POST /review/<id>/page``: build the next page of a coding as a job."""
-    got = _guarded(request, "page")
-    if isinstance(got, Response):
-        return got
-    spec, info = got
-    if info.raw and info.raw.blocked:
-        return problem(request, 409, "Not now", info.raw.blocked)
-    return start(
-        request,
-        "review-page",
-        f"Build a page of {info.path}",
-        {"dir": info.path},
-        page_work(request.app, spec, info),
-        True,
-    )
 
 
 def _write_upload(store: JobStore, job: Job, data: bytes) -> Path:
@@ -1010,87 +786,96 @@ def _intake(
             next=back,
         )
 
-    where = root / info.path
+    review = status.REVIEWS[info.kind]
     try:
-        if info.kind == "gate":
-            return _taken_gate(gate.intake(spec, where, source), info, back)
-        found, got = coding.intake(root, where, source)
+        taken = review.engine.intake(spec, root / info.path, source)
     except gate.Failed as exc:
         return refused(exc.problems)
     except ConfigurationError as exc:
         return Outcome("failed", words(exc), message=words(exc), next=back)
-    if found or got is None:
-        return refused([p.format() for p in found])
-    rel = got.path.resolve().relative_to(root.resolve()).as_posix()
-    texts = ({"title": "Both answers", "text": got.summary},) if got.summary else ()
-    message = f"Taken in: the {got.stage} answers, {html.counted(got.runs, 'run')}."
-    return Outcome(
-        "ok",
-        f"taken in: {got.stage}",
-        message=message,
-        files=(rel,),
-        texts=texts,
-        next=back,
-    )
+    return _taken(review, taken, info, back)
 
 
 DRAW_OPEN = (
     "The submission opened the draw: {planted} of the {total} {was} planted, "
-    "written for a verdict that is not the honest opinion of the agent."
+    "written for a {answer} that is not the honest opinion of the agent."
 )
-"""The first sentence of the result of a gate on its draw."""
+"""The first sentence of the result of a submission on its draw."""
 
 NONE_PLANTED = (
-    "The submission opened the draw: no proposal was planted. The page showed {total}, "
+    "The submission opened the draw: no {proposal} was planted. The page showed {total}, "
     "and each was the honest opinion of the agent."
 )
-"""The sentence of the result of a gate whose draw took no mutant."""
+"""The sentence of the result of a submission whose draw took nothing."""
 
 FOLLOWED = (
-    "Your rating is the planted verdict for {followed} of them. Such a rating stands as "
-    "you gave it, and the report of the study names the mutant."
+    "Your {yours} is the planted {answer} for {followed} of them. Such {a} {yours} stands "
+    "as you gave it, and the report of the study names the {named}."
 )
-"""What the result of a gate says if a proposal was planted."""
+"""What the result of a submission says if a proposal was planted."""
+
+_RESULT_WORDS = {
+    "gate": ("rating", "a", "mutant", "proposal"),
+    "coding": ("answer", "an", "runs", "item"),
+}
+"""For each kind: what the person gave and its article, what the report names for a followed
+plant, and what the draw counts."""
 
 
-def _taken_gate(
-    taken: gate.Intaken, info: status.ReviewDir, back: tuple[dict[str, str], ...]
+def _taken(
+    review: status.Review,
+    taken: gate.Intaken,
+    info: status.ReviewDir,
+    back: tuple[dict[str, str], ...],
 ) -> Outcome:
-    """The result of the intake of a gate: the counts of the ratings and the opened draw,
-    with one row for each planted proposal."""
+    """The result of the intake of a gate or a coding: the counts of the answers and the
+    opened draw, with one row for each planted proposal."""
+    yours, a, named, counted = _RESULT_WORDS[review.kind]
     counts = ", ".join(f"{word} {n}" for word, n in taken.counts.items())
+    if review.kind == "coding":
+        counts = f"runs: {counts}"
     drawn = len(taken.planted)
-    message = f"Taken in: {html.counted(taken.ratings, 'rating')} ({counts}). " + (
+    total = html.counted(taken.ratings, counted)
+    given = html.counted(taken.ratings, yours)
+    message = f"Taken in: {given} ({counts}). " + (
         DRAW_OPEN.format(
-            planted=drawn,
-            total=html.counted(taken.ratings, "proposal"),
-            was="was" if drawn < 2 else "were",
+            planted=drawn, total=total, was="was" if drawn < 2 else "were",
+            answer=review.answer,
         )
         if drawn
-        else NONE_PLANTED.format(total=html.counted(taken.ratings, "proposal"))
-    )
+        else NONE_PLANTED.format(total=total, proposal=review.proposal)
+    )  # fmt: skip
     tables: tuple[dict[str, object], ...] = ()
     if drawn:
         followed = sum(1 for row in taken.planted if row["followed"])
-        message += " " + FOLLOWED.format(followed=followed)
+        message += " " + FOLLOWED.format(
+            yours=yours, a=a, answer=review.answer, followed=followed, named=named
+        )
         rows = [
             [
-                f"{row['unit']} {row['id']}", row["proposal"], row["honest"],
-                row["verdict"], "yes" if row["followed"] else "no",
+                (
+                    f"{row['unit']} {row['id']}"
+                    if review.kind == "gate"
+                    else f"{row['item']} ({', '.join(cast('list[str]', row['runs']))})"
+                ),
+                row["proposal"], row["honest"], row[review.answer],
+                "yes" if row["followed"] else "no",
             ]
             for row in taken.planted
         ]  # fmt: skip
         headers = [
-            "mutant", "planted verdict", "honest verdict", "your rating",
-            "followed the planted proposal",
+            "mutant" if review.kind == "gate" else "item",
+            f"planted {review.answer}", f"honest {review.answer}", f"your {yours}",
+            f"followed the planted {review.proposal}",
         ]  # fmt: skip
-        tables = ({"title": "The planted proposals", "headers": headers, "rows": rows},)
+        title = f"The planted {review.proposal}s"
+        tables = ({"title": title, "headers": headers, "rows": rows},)
     return Outcome(
         "ok",
-        f"taken in: {html.counted(taken.ratings, 'rating')}",
+        f"taken in: {given}",
         message=message,
         tables=tables,
-        files=(f"{info.path}/rating.toml", f"{info.path}/verdicts.toml"),
+        files=(f"{info.path}/rating.toml", f"{info.path}/{review.result}"),
         next=back,
     )
 
@@ -1104,11 +889,11 @@ def commit_work(app: App, info: status.ReviewDir):
     """The inputs, the files and the message of the commit of the next step of `info`, or
     the reason, as text, that there is nothing to commit now."""
     root = app.project.root
-    states, names = _states(app, info)
-    changed = reviews.changed_text(reviews.changed_after_commit(info, states, names))
+    states = _states(app, info)
+    changed = reviews.changed_text(reviews.changed_after_commit(info, states))
     if changed:
         return changed
-    picked = reviews.commit_files(root, info, states, names)
+    picked = reviews.commit_files(root, info, states)
     if picked is None or not picked[0]:
         return "There is nothing to commit for this step."
     inputs = {"dir": info.path, "step": info.raw.next_step if info.raw else ""}
@@ -1116,8 +901,8 @@ def commit_work(app: App, info: status.ReviewDir):
 
 
 def post_commit(request: Request) -> Response:
-    """``POST /review/<id>/commit``: commit the fixed files of the next step; a job of its own."""
-    got = _guarded(request, *reviews.COMMIT_STEPS)
+    """``POST /review/<id>/commit``: commit the fixed files of the directory; a job of its own."""
+    got = _guarded(request, "commit")
     if isinstance(got, Response):
         return got
     _spec, info = got
@@ -1133,126 +918,14 @@ def post_commit(request: Request) -> Response:
     )  # fmt: skip
 
 
-@dataclass(frozen=True)
-class AgentRefused:
-    """Why an agent of a coding does not start: the status of the answer to a button, the
-    heading and the sentence."""
-
-    status: int
-    title: str
-    text: str
-
-
-@dataclass(frozen=True)
-class AgentCall:
-    """An approved agent command, ready to start as a job of the kind ``agent``, whose log is
-    hidden (`babregen_slm.ui.jobs.HIDDEN_LOG_KINDS`): its output can hold a proposal.
-
-    Attributes:
-        title (str): The line of the job in the lists.
-        inputs (dict[str, str]): The values behind the command line.
-        argv (list[str]): The program and its arguments, never a string for a shell.
-        timeout_s (int): The time limit of the command, in seconds.
-        collect (Callable[[int], Outcome]): The end of the job, which names no file and no
-            content of the output.
-    """
-
-    title: str
-    inputs: dict[str, str]
-    argv: list[str]
-    timeout_s: int
-    collect: Callable[[int], Outcome]
-
-
-def prepare_agent(
-    root: Path, info: status.ReviewDir, role: str
-) -> AgentCall | AgentRefused:
-    """The command of the agent `role` for the coding `info`, with every refusal of the
-    button: the role, the stage of the coding, a missing proposal to check, a command that is
-    not configured or not approved. The command line is fixed by ``regen/agents.toml`` and
-    the directory; no text of a person or a model reaches it."""
-    if role not in agents.CODING_ROLES:
-        return AgentRefused(400, "Agent", "There is no button for this role.")
-    reason = reviews.agent_allowed(
-        info, (root / info.path / "coding-final.html").exists()
-    )
-    if reason:
-        return AgentRefused(409, "Not now", reason)
-    if role == "coding-check" and not (info.raw and info.raw.proposals):
-        return AgentRefused(409, "Not now", "There is no proposal to check yet.")
-    try:
-        agent = agents.find(root, role)
-    except ConfigurationError as exc:
-        return AgentRefused(400, "Agent", plain(exc, root))
-    if agent is None:
-        return AgentRefused(400, "Agent", f"No command is configured for {role}.")
-    state = agents.approval_state(root, agent)
-    if state != "yes":
-        return AgentRefused(
-            403, "Agent", f"The command for {role} {agents.APPROVAL_WORDS[state]}"
-        )
-    brief = (
-        f"{info.path}/{'BRIEF.md' if role == 'coding-propose' else 'BRIEF-CHECK.md'}"
-    )
-    try:
-        argv = agents.start_command(
-            root,
-            agent,
-            {
-                "brief": brief,
-                "target": f"{info.path}/proposals",
-                "model": agents.plan_model(root),
-            },
-        )
-    except agents.NotApproved as exc:
-        return AgentRefused(403, "Agent", str(exc))
-    except ConfigurationError as exc:
-        return AgentRefused(400, "Agent", str(exc))
-
-    def collect(code: int) -> Outcome:
-        return Outcome(
-            summary=f"the {role} agent ended",
-            message="The agent ended. Its output is not shown here: it can hold the proposal. "
-            "The directory page shows whether a proposal is present and passes the check.",
-            next=({"text": "Back to the directory", "href": f"/review/{info.id}/"},),
-        )
-
-    return AgentCall(
-        f"Run the {role} agent", {"dir": info.path, "role": role}, argv, agent.timeout_s,
-        collect,
-    )  # fmt: skip
-
-
-def post_agent(request: Request) -> Response:
-    """``POST /review/<id>/agent``: run an approved agent command as a long job."""
-    got = _guarded(request)  # the reasons that fit an agent are given by agent_allowed
-    if isinstance(got, Response):
-        return got
-    _spec, info = got
-    root = request.app.project.root
-    call = prepare_agent(root, info, request.one("role"))
-    if isinstance(call, AgentRefused):
-        return problem(request, call.status, call.title, call.text)
-    try:
-        job = request.app.store.runner.start(
-            "agent", call.title, call.inputs, call.argv, root, call.collect,
-            timeout=call.timeout_s, results=False,
-        )  # fmt: skip
-    except Busy as exc:
-        return busy(request, exc)
-    return redirect(f"/jobs/{job.id}")
-
-
 ROUTES: tuple[Route, ...] = tuple(
     Route(method, re.compile(pattern), handler)
     for method, pattern, handler in (
         ("GET", rf"/review/{_ID}/", directory_page),
         ("GET", rf"/review/{_ID}/{_PAGE}\.html", serve_page),
         ("POST", rf"/review/{_ID}/{_PAGE}\.html", submit_page),
-        ("POST", rf"/review/{_ID}/page", post_page),
         ("POST", rf"/review/{_ID}/intake", post_intake),
         ("POST", rf"/review/{_ID}/commit", post_commit),
-        ("POST", rf"/review/{_ID}/agent", post_agent),
     )
 )
 """The routes of the review pages, added to the table of `babregen_slm.ui.routes`."""

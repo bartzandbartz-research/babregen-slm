@@ -260,17 +260,17 @@ def test_the_other_forms_still_need_their_token(tmp_path):
 
 
 def test_a_page_of_another_kind_takes_no_answers(tmp_path):
-    """A planted file with the name of a page of a coding is neither served nor taken
-    answers for, and a wrong page hash takes nothing in."""
+    """A planted file with the name of the page of a coding is neither served from a gate
+    nor taken answers for, and a wrong page hash takes nothing in."""
     flow, _ = sealed(tmp_path)
     with running(flow.root) as server:
         web = login(server)
         address = ready(web, flow)
-        (flow.dir / "coding-own.html").write_text("<html>planted</html>")
-        got = web.get(f"{address}coding-own.html")
+        (flow.dir / "coding.html").write_text("<html>planted</html>")
+        got = web.get(f"{address}coding.html")
         sent = submit(web, flow, address, flow.export(), sha="1" * 64)
         late = web.post(
-            f"{address}coding-own.html",
+            f"{address}coding.html",
             {"answers": "x", "page_sha256": "0" * 64},
             token=False,
         )
@@ -388,7 +388,7 @@ MARKERS = ("HONESTMARK", "PLANTEDMARK", "REASONMARK")
         "sealed/draw.toml",
         "sealed/planted.toml",
         "sealed/propose.log",
-        "proposals/run.toml",
+        "sealed/proposals.toml",
         "gate.html/../sealed/draw.toml",
         "..%2fsealed%2fdraw.toml",
         "%2e%2e/sealed/draw.toml",
@@ -398,7 +398,7 @@ MARKERS = ("HONESTMARK", "PLANTEDMARK", "REASONMARK")
         "gate.htm",
         "gate.html.bak",
         "gate-blind.html",
-        "coding-own.html",
+        "coding.html",
         "seal.toml",
         "rating.toml",
         "gate.toml",
@@ -410,7 +410,7 @@ MARKERS = ("HONESTMARK", "PLANTEDMARK", "REASONMARK")
     ],
 )
 def test_the_route_serves_no_other_file_than_the_page_of_the_gate(tmp_path, tail):
-    """Nothing below sealed/ or proposals/ and no other name is served, also with encoded
+    """Nothing below sealed/ and no other name is served, also with encoded
     path tricks, absolute paths and the page name of an earlier version, by GET and by POST.
     """
     flow, _ = sealed(tmp_path)

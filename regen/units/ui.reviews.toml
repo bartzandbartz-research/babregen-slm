@@ -3,37 +3,31 @@
 
 summary = """
 What the page of a gate or a coding directory decides, apart from how it is drawn: who acts
-at each next step, the fixed list of files and the message of each commit, whether the check
-of a coding and an agent are allowed, and which committed file changed."""
+at each next step, the fixed list of files and the message of the one commit, and which
+committed file changed. The gate and the coding are one procedure, and every function here
+takes the kind from the directory."""
 pace = "slow"
 public = [
     "CHANGED",
     "CLOCK_LIMIT",
-    "COMMIT_STEPS",
-    "PREPARE_TEXT",
     "SEALED_FILES",
-    "WHO",
     "Step",
-    "agent_allowed",
     "candidate_paths",
     "candidates",
     "changed_after_commit",
     "changed_text",
-    "check_refusal",
-    "coding_machine_next",
     "commit_files",
     "open_page",
-    "rate_label",
-    "run_names",
+    "prepare_text",
     "submit_files",
     "unit_label",
+    "who",
 ]
 depends_on = [
     "babregen_slm.ui.status",
 ]
 evaluations = [
-    "tests/test_regen_eval_ui_reviews_gate.py",
-    "tests/test_regen_eval_ui_reviews_coding.py",
+    "tests/test_regen_eval_ui_reviews.py",
 ]
 unit_tests = []
 
@@ -42,15 +36,14 @@ id = "UIREV-1"
 scope = "the gate and the coding in the browser against the terminal"
 invariant = """
 A gate and a coding that are taken in the browser leave the files and the report that the
-terminal path leaves. The gate is one commit, which holds the rating with the sealed files,
+terminal path leaves. Each is one commit, which holds the rating with the sealed files,
 named by the file names of the engine."""
 reason = """
 The browser path is a second way through the same engine, and a study may mix the two. If
 the files or the report differed, the path would decide the evidence."""
 evaluations = [
-    "test_a_gate_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
+    "test_a_review_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
     "test_the_sealed_files_of_the_commit_are_those_of_the_engine",
-    "test_a_coding_of_two_runs_in_the_browser_leaves_the_files_and_the_report_of_the_terminal",
 ]
 decisions = ["interface-from-babregen"]
 
@@ -58,71 +51,73 @@ decisions = ["interface-from-babregen"]
 id = "UIREV-2"
 scope = "changed_after_commit, commit_files: a committed file is no step"
 invariant = """
-A file of the commit lists of a directory that is committed and differs now is never offered
+A file of the commit list of a directory that is committed and differs now is never offered
 for a commit: the page shows the problem in place of the next step, and the commit is
-refused. The check of a directory whose rating or own answers were committed a second time
-does not report 0 problems."""
+refused."""
 reason = """
 A rating that was changed after its commit, when the draw is open, was offered as the next
 step "commit the rating", its button committed it, and the finished gate checked with 0
-problems. The same held for the own answers of a coding (deep check of 2026-12-05, finding F6)."""
+problems (deep check of 2026-12-05, finding F6)."""
 evaluations = [
     "test_a_rating_that_changed_after_its_commit_is_not_offered_for_commit",
-    "test_own_answers_that_changed_after_their_commit_are_not_offered_for_commit",
-    "test_rewritten_own_answers_do_not_end_in_a_coding_without_problems",
 ]
 decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIREV-3"
-scope = "candidates: the files of the start in every commit list"
+scope = "candidates: the files of the preparation in the commit list"
 invariant = """
-Every commit list of a directory names the files of its start again. If a gate was
-committed in a terminal before its rating, or the own answers of a coding were, the next
-commit takes what is not committed, with the removal of the .gitignore of the gate, and the
-directory ends with nothing untracked."""
+The commit list of a directory names the files of its preparation. If a gate or a coding
+was committed in a terminal before its answers, the submission takes what is not committed,
+with the removal of the .gitignore of the directory, and the directory ends with nothing
+untracked."""
 reason = """
-A terminal commit names fewer files than the interface does. The files of the start were in
-the first commit list only, so a mixed path ended "complete" with files untracked, and a
-clone failed its check (deep check of 2026-12-05, finding R4-2)."""
+A terminal commit names fewer files than the interface does, so a mixed path ended
+"complete" with files untracked, and a clone failed its check (deep check of 2026-12-05,
+finding R4-2)."""
 evaluations = [
-    "test_a_gate_that_was_committed_in_a_terminal_is_completed_by_the_submission",
-    "test_the_start_files_of_a_coding_are_committed_when_the_own_answers_were_committed_in_a_terminal",
+    "test_a_review_that_was_committed_in_a_terminal_is_completed_by_the_submission",
 ]
 decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UIREV-4"
-scope = "check_refusal, the step propose, the dead ends of the page"
+scope = "the dead ends of the page"
 invariant = """
-The check of a coding is offered once answers-own.toml is committed and unchanged, also for
-a coding of another version. A coding without a proposal is shown as finished after its first
-stage: no wait for an agent, no reload, no error, and not "blocked" on the setup page. A page
-file that is not the page that the records give is not served, and the refusal names the file
-and the command that removes it. The job of a commit of a directory links back to it. A gate
-that is not sealed says that the page Study prepares it."""
+A page file that is not the page that the records give is not served, and the refusal names
+the file and the button that writes it again. The job of a commit of a directory links back
+to it. A gate or a coding that is not sealed says that the page Study prepares it."""
 reason = """
-Each of these was a place where the page offered nothing that worked: the check refused with
-a reason that was not true, a coding waited for an agent for ever, a page file answered 409
-everywhere without naming the way out, and after each commit the next step was two pages
-away (deep check of 2026-12-05, findings F13 and F15 and the class 3 findings of the gate and coding pages)."""
+Each of these was a place where the page offered nothing that worked: a page file answered
+409 everywhere without naming the way out, and after each commit the next step was two pages
+away (deep check of 2026-12-05, the class 3 findings of the gate and coding pages)."""
 evaluations = [
-    "test_the_check_is_offered_once_the_final_answers_are_taken_in",
-    "test_a_coding_of_another_version_with_a_proposal_can_be_checked",
-    "test_a_coding_without_a_proposal_is_shown_as_finished_after_the_first_stage",
     "test_a_page_that_is_not_served_names_a_way_out",
     "test_the_job_of_a_review_commit_links_back_to_its_directory",
-    "test_a_gate_that_is_not_sealed_says_that_the_page_study_prepares_it",
+    "test_a_review_that_is_not_sealed_says_that_the_page_study_prepares_it",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIREV-5"
+scope = "the coding of one step"
+invariant = """
+The result of the submission of a coding opens the draw by item: the runs of each planted
+item, the planted and the honest category, the answer and whether it followed. A coding
+directory of an earlier babregen is shown as not read, with the sentence of babregen as it
+is; it has no page and takes no answer."""
+reason = """
+babregen 2.0.0 codes the rejected runs in one step, as it rates the survivors, and reads no
+coding of two stages. The interface shows the refusal of babregen and adds no way around
+it."""
+evaluations = [
+    "test_the_result_of_a_coding_opens_the_draw_by_item",
+    "test_a_coding_of_an_earlier_babregen_is_not_read",
 ]
 decisions = ["interface-from-babregen"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/review_pages.py"
-kind = "code"
-note = ""
-
-[[consumers]]
-ref = "src/babregen_slm/ui/steps.py"
 kind = "code"
 note = ""
 
@@ -143,9 +138,14 @@ note = "the commit of a gate by its button names the sealed files with SEALED_FI
 [[consumers]]
 ref = "src/babregen_slm/ui/guide.py"
 kind = "code"
-note = "the action of the study names the open page with rate_label and open_page"
+note = "the action of the study names the open page with open_page"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"
 kind = "code"
 note = "the rating that a part stops at, by open_page"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_reviews.py"
+kind = "test"
+note = ""

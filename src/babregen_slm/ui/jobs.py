@@ -36,7 +36,6 @@ from babregen.spec import SpecError, toml_string
 __all__ = [
     "CRASH_CODE",
     "EXIT_CLASSES",
-    "HIDDEN_LOG_KINDS",
     "JOB_ID",
     "PASSIVE_KINDS",
     "Busy",
@@ -64,9 +63,6 @@ crash. It is no code of a command, so a job never reads a traceback as a result.
 PASSIVE_KINDS = ("coach", "pi")
 """The kinds of job that change nothing and begin no step: a question to the coach and a turn
 of pi. Every other job tells `JobStore.on_work` that it begins."""
-
-HIDDEN_LOG_KINDS = ("agent",)
-"""The kinds of job whose log is not shown before the stage that allows it."""
 
 _FORMAT = 1
 _KEY = re.compile(r"[A-Za-z0-9_-]+")
@@ -927,22 +923,14 @@ class Runner:
         lines: int = 25,
         size: int = 8192,
         *,
-        reveal: bool = False,
         names: tuple[str, ...] = ("stderr.log", "stdout.log"),
     ) -> str:
         """The last `lines` lines, at most `size` bytes of each log, of a job: the standard
         error first (``mutate`` reports its progress there), then the standard output.
-
-        The log of a job of a kind in `HIDDEN_LOG_KINDS` (an agent that writes a proposal)
-        is empty unless `reveal` is set: its output can hold the proposal, and the caller
-        that sets `reveal` is the one place that knows the stage has passed.
         """
         directory = self.store._dir(job_id)
         text = ""
         if directory is None:
-            return text
-        known = self.store.get(job_id)
-        if known is not None and known.kind in HIDDEN_LOG_KINDS and not reveal:
             return text
         for name in names:
             try:

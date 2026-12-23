@@ -15,7 +15,7 @@ import re
 import pytest
 from conftest import git
 from ui_client import Client, running
-from ui_longhelp import fixture_report
+from ui_longhelp import context, fixture_report
 from ui_study_help import (
     STUDY,
     name_the_study,
@@ -23,10 +23,13 @@ from ui_study_help import (
     run,
     run_toml,
     stages,
+    start_coding,
     study_table,
     text_of,
     upcoming,
 )
+
+from babregen_slm.ui import steps
 
 MACHINE = "commit of the machine part"
 
@@ -130,9 +133,9 @@ def test_only_controls_are_rejected_then_nothing_writes_the_coding_of_the_study(
     sub,
 ):
     """R3-12 (known finding 4). No run was rejected; the negative control was, as it must
-    be. The stage says "none needed ... (1 rejected control can be coded for practice)"
-    and offers "start the coding". The step writes ``<study>/coding``, the one place that
-    ``babregen report`` reads as the coding of the study."""
+    be. The stage says "none needed" and offers nothing, and a forced preparation is
+    refused: ``<study>/coding`` is the one place that ``babregen report`` reads as the
+    coding of the study, and a control is no run."""
     machine_part(sub, survivors=0)
     assert upcoming(sub) == []  # the page says: every stage is done
     coding = stages(sub)["coding"]
@@ -141,12 +144,11 @@ def test_only_controls_are_rejected_then_nothing_writes_the_coding_of_the_study(
     with running(sub) as server:
         web = Client(server)
         web.login()
-        refused = web.post(
-            "/step/coding-start", {"runs": f"{STUDY}/controls/calc-negative"}
-        )
-    # a control is no run: the coding of the study does not take it
+        refused = web.post("/step/coding-prepare", {"phase": "start"})
+        assert not web.server.app.store.all()
     assert refused.status == 400, refused.status
-    assert not (sub / STUDY / "coding" / "coding.toml").exists()
+    assert f"no run of {STUDY} was rejected" in refused.body
+    assert not (sub / STUDY / "coding").exists()
 
 
 def test_after_the_practice_the_page_study_leads_into_it_as_a_stage_of_the_study(
@@ -154,10 +156,8 @@ def test_after_the_practice_the_page_study_leads_into_it_as_a_stage_of_the_study
 ):
     """R3-12, what follows: with ``<study>/coding`` on disk the stage "coding" carries the
     mark "here", and the report calls the coding of the study "open"."""
-    from babregen.review import coding as engine
-
     machine_part(sub, survivors=0)
-    engine.start(
+    start_coding(
         sub, sub / STUDY / "coding", [sub / STUDY / "controls" / "calc-negative"]
     )
     assert report(sub).coding == "open"
@@ -165,20 +165,15 @@ def test_after_the_practice_the_page_study_leads_into_it_as_a_stage_of_the_study
 
 
 def test_the_coding_of_a_study_counts_and_lists_its_rejected_runs_only(sub):
-    """R3-13. One run was rejected. The stage says "not started: 2 rejected runs or
-    controls", and the form of the step lists the control beside the run. A reader who
-    ticks what the stage counts puts a control among the coded runs of the study. The
-    terminal path names the runs only (``$A/*-try*``)."""
+    """R3-13. One run and one control were rejected. The stage counts the run, and the
+    preparation takes the run and no control, as the terminal path does (``$A/*-try*``).
+    """
     machine_part(sub, rejected_run=True, survivors=0)
     assert upcoming(sub) == ["coding"]
     assert [r["name"] for r in report(sub).runs if r["accepted"] is False] == [
         "core.calc-seed2-try1"
     ]
-    with running(sub) as server:
-        web = Client(server)
-        web.login()
-        form = web.get("/step/coding-start").body
-    listed = re.findall(r'name="runs" value="([^"]+)"', form)
+    listed = [rel for rel, _ in steps.rejected_runs(context(sub, study=STUDY))]
     assert stages(sub)["coding"].holds == "not started: 1 rejected run"
     assert listed == [f"{STUDY}/core.calc-seed2-try1"]
 

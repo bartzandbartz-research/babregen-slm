@@ -22,6 +22,7 @@ from html import unescape
 
 import pytest
 from babregen import studyplan
+from babregen.review import _engine
 from conftest import GOOD_CALC, git
 from fake_server import FakeServer, fenced
 from machine_file import write_machine
@@ -896,7 +897,7 @@ def test_every_form_says_what_its_step_does_and_where_it_writes(browser, sub):
     assert "Protocol: why-add." in told["run"]
     assert f"{STUDY}/rescore" in told["rescore"]
     assert f"{STUDY}/gate" in told["gate-prepare"]
-    assert f"{STUDY}/coding" in told["coding-start"]
+    assert f"{STUDY}/coding" in told["coding-prepare"]
     assert "regen/runs/mutate/" in " ".join(steps.about(steps.STEPS["mutate"], bare))
     assert STUDY not in " ".join(steps.about(steps.STEPS["run"], bare))
     page = browser.get("/step/mutate").body
@@ -987,35 +988,41 @@ def test_the_rescored_runs_become_a_table(sub):
     assert results.collect_rescore(sub, STUDY, f"{STUDY}/none")(2).files == ()
 
 
-def test_the_gate_of_a_study_that_is_rated_is_not_prepared_again(sub, browser):
-    """A study has one gate, rated once. With `rating.toml` in `<study>/gate` the step is
-    refused in one sentence, before a job is made: babregen would answer "sealed already",
-    and the result would name a page that is not served. A directory of an earlier
-    babregen is refused with the sentence of babregen."""
-    from babregen.review import _engine
+@pytest.mark.parametrize(
+    ("kind", "old"), [("gate", "rating-blind.toml"), ("coding", "answers-own.toml")]
+)
+def test_a_review_of_a_study_that_is_answered_is_not_prepared_again(
+    sub, browser, kind, old
+):
+    """A study has one gate and one coding, each answered once. With `rating.toml` in the
+    directory the step is refused in one sentence, before a job is made: babregen would
+    answer "sealed already", and the result would name a page that is not served. A
+    directory of an earlier babregen is refused with the sentence of babregen."""
     from ui_study_help import name_the_study
 
     name_the_study(sub)
-    where = sub / STUDY / "gate"
+    where = sub / STUDY / kind
     where.mkdir(parents=True)
     (where / "rating.toml").write_text("format = 1\n")
-    gate, ctx = steps.STEPS["gate-prepare"], context(sub, study=STUDY)
-    said = gate.refuses(ctx, {})
+    step, ctx = steps.STEPS[f"{kind}-prepare"], context(sub, study=STUDY)
+    said = step.refuses(ctx, {})
     assert said == (
-        f"The study has its gate already: {STUDY}/gate holds its rating, and a study "
-        "has one gate, which is rated once."
+        f"The study has its {kind} already: {STUDY}/{kind} holds its rating, and a study "
+        f"has one {kind}, which is answered once."
     )
     for phase in ("preview", "start"):
-        reply = browser.post("/step/gate-prepare", {"phase": phase})
+        reply = browser.post(f"/step/{kind}-prepare", {"phase": phase})
         assert reply.status == 409 and said in unescape(reply.body)
-    assert [j for j in browser.server.app.store.all() if j.kind == "gate-prepare"] == []
-    (where / "rating.toml").rename(where / "rating-blind.toml")
-    assert gate.refuses(ctx, {}) == f"{STUDY}/gate: {_engine.OLD_GATE}"
-    (where / "rating-blind.toml").unlink()
-    assert "has its gate already" not in gate.refuses(ctx, {})
-    assert (
-        gate.refuses(context(sub), {}) == ""
-    )  # no study: the step says what is missing
+    assert not [
+        j for j in browser.server.app.store.all() if j.kind.endswith("-prepare")
+    ]
+    (where / "rating.toml").rename(where / old)
+    said = {"gate": _engine.OLD_GATE, "coding": _engine.OLD_CODING}[kind]
+    assert step.refuses(ctx, {}) == f"{STUDY}/{kind}: {said}"
+    (where / old).unlink()
+    assert f"has its {kind} already" not in step.refuses(ctx, {})
+    # no study: the step says what is missing
+    assert step.refuses(context(sub), {}) == ""
 
 
 def test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part(sub, tmp_path):
@@ -1031,9 +1038,9 @@ def test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part(sub, tmp_p
     assert "gate-start" not in steps.STEPS and "mutation_reports" not in steps.LISTS
     # the gate of a study is made from the reports of the study, not from one outside
     assert steps._study_reports(ctx) == [mine.relative_to(sub).as_posix()]
-    assert len(steps.LISTS["rejected_runs"](plain)) == 4
-    # a control is no run: the coding of a study lists its runs only
-    assert [v for v, _ in steps.LISTS["rejected_runs"](ctx)] == [
+    assert "coding-start" not in steps.STEPS and "rejected_runs" not in steps.LISTS
+    # a control is no run: the coding of a study is prepared from its runs only
+    assert [v for v, _ in steps.rejected_runs(ctx)] == [
         f"{STUDY}/core.calc-seed1-try1",
     ]
     gate = steps.STEPS["gate-prepare"]
@@ -1042,26 +1049,11 @@ def test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part(sub, tmp_p
     assert "is not committed yet" in gate.refuses(ctx, {})
     git(sub, "checkout", "--", ".")
     shutil.rmtree(sub / STUDY / "rescore")
-    assert "come after its machine part" in steps.STEPS["coding-start"].refuses(ctx, {})
+    coding = steps.STEPS["coding-prepare"]
+    assert "come after its machine part" in coding.refuses(ctx, {})
     assert gate.refuses(plain, {}) == ""  # no study: no order
-    git(sub, "checkout", "--", ".")
-    # the coding, in a project that holds a run which a coding can open
-    from babregen import load_spec
-    from coding_project import RUN_NAME
-    from ui_review_helpers import sub_coding
-
-    (tmp_path / "coding").mkdir()
-    root = sub_coding(tmp_path / "coding").root
-    ctx = steps.Context(root, load_spec(root), study=STUDY)
-    coding = steps.STEPS["coding-start"]
-    opened = coding.run(ctx, {"runs": [f"{STUDY}/{RUN_NAME}"]}, "run")
-    assert f"{STUDY}/coding/coding.toml" in opened.files
-    with pytest.raises(ValueError, match="the study has its coding already"):
-        coding.run(ctx, {"runs": [f"{STUDY}/{RUN_NAME}"]}, "run")
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(shutil.which("lsof") is None, reason="lsof missing")
 def test_a_real_study_through_the_interface_is_what_the_report_reads(browser, sub):
     from babregen import load_spec
     from babregen.study import read_study
@@ -1154,15 +1146,15 @@ def test_the_report_is_a_step_with_a_fixed_command_line_and_a_commit_of_its_own(
     assert commit.message_for(job) == "docs(study): write the report of the study"
 
 
-def test_in_a_study_the_start_of_a_coding_has_every_rejected_run_chosen(sub):
+def test_the_coding_of_a_study_is_prepared_from_every_rejected_run(sub):
     """The plan asks for the coding of every rejected run, and a run that is left out is
-    a deviation, yet every box was empty and each run was ticked by hand."""
-    step = steps.STEPS["coding-start"]
+    a deviation: the preparation takes them all and has no field to choose from."""
+    step = steps.STEPS["coding-prepare"]
     run_toml(sub / STUDY / "core.calc-seed1-try1", accepted=False)
     run_toml(sub / STUDY / "core.calc-seed2-try1", accepted=False)
-    named = str(steps.form_html(step, context(sub, study=STUDY), "t", {}))
-    assert named.count('type="checkbox"') == 2 and named.count(" checked>") == 2
-    assert "Every run is chosen, as the study asks" in named
-    # outside a study the choice is the person's
-    bare = str(steps.form_html(step, context(sub), "t", {}))
-    assert " checked>" not in bare
+    run_toml(sub / STUDY / "core.calc-seed3-try1", accepted=True)
+    assert step.fields == ()
+    assert [v for v, _ in steps.rejected_runs(context(sub, study=STUDY))] == [
+        f"{STUDY}/core.calc-seed1-try1",
+        f"{STUDY}/core.calc-seed2-try1",
+    ]

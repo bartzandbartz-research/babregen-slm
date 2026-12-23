@@ -178,16 +178,15 @@ def test_the_press_of_the_gate_part_says_what_it_makes_and_what_the_submission_d
     )
 
 
-def test_the_continued_coding_says_what_the_agents_do_next():
-    said = parts.sentence(
-        parts.CODING, "propose", branch="study", upstream="origin/study"
-    )
+def test_the_press_of_the_coding_part_says_the_same_of_the_rejected_runs():
+    said = parts.sentence(parts.CODING, branch="study", upstream="origin/study")
     assert said == (
-        "Coding: lets the agents of regen/agents.toml write and check the proposals, "
-        "checks every quotation, and builds the page of the final answers. It stops "
-        "where the answers are yours."
+        "Coding: lets the proposer write a suggestion for every rejected run, forms the "
+        "items, makes the sealed draw and the planted suggestions, seals the coding and "
+        "builds its page. It stops where the answers are yours. Submitting the page "
+        "takes the answers in, commits them with the sealed files on study and pushes "
+        "to origin/study."
     )
-    assert "starts the coding" not in said
 
 
 # --- 7: the stop of the runs --------------------------------------------------------------------

@@ -15,12 +15,10 @@ import re
 
 import pytest
 from babregen.review._engine import esc
-from conftest import git
-from test_regen_eval_ui_reviews_coding import RUNS, ok, project, start_in_browser
 from test_ui_review_submit import login
 from ui_client import running
-from ui_review_helpers import digest_of, submit
-from ui_review_walk import ManyFlow, address_of, press, wait_job
+from ui_review_helpers import SubCoding, digest_of, submit
+from ui_review_walk import ManyFlow, address_of, wait_job
 
 from babregen_slm.ui import review_pages
 
@@ -43,37 +41,28 @@ def fields(page: str) -> list[str]:
     return [m.group(1) for m in FIELD.finditer(page)]
 
 
-def named(tmp_path, rater: str | None = NAME) -> ManyFlow:
-    """A gate that is prepared with the name `rater` on its page."""
-    flow = ManyFlow(tmp_path, survivors=2)
+def named(tmp_path, rater: str | None = NAME, kind: str = "gate"):
+    """A gate or a coding that is prepared with the name `rater` on its page."""
+    flow = ManyFlow(tmp_path, survivors=2) if kind == "gate" else SubCoding(tmp_path)
     flow.prepare(rater=rater)
     return flow
 
 
-def test_a_gate_page_with_the_name_of_the_person_is_served_as_the_file_is(tmp_path):
-    """The gate page that is prepared with a name has it in its field, escaped, and the page is served as the file is."""
-    flow = named(tmp_path)
+@pytest.mark.parametrize("kind", ["gate", "coding"])
+def test_a_review_page_with_the_name_of_the_person_is_served_as_the_file_is(
+    tmp_path, kind
+):
+    """The page that is prepared with a name has it in its field, escaped, and the page is
+    served as the file is."""
+    flow = named(tmp_path, kind=kind)
     with running(flow.root) as server:
         web = login(server)
-        address = address_of(web, "gate")
-        page = web.get(f"{address}gate.html").body
-    on_disk = (flow.dir / "gate.html").read_text(encoding="utf-8")
+        address = address_of(web, kind)
+        page = web.get(f"{address}{kind}.html").body
+    on_disk = (flow.dir / f"{kind}.html").read_text(encoding="utf-8")
     assert fields(on_disk) == [f' value="{esc(NAME)}"']
     assert NAME not in on_disk and esc(NAME) in on_disk
     assert page == review_pages.with_editor_links(on_disk, flow.root.resolve())
-
-
-def test_a_built_coding_page_carries_the_name_of_the_person_escaped(tmp_path):
-    """The coding page that the job builds has the name in each field of its bar, escaped."""
-    made = project(tmp_path)
-    git(made.root.parent, "config", "user.name", NAME)
-    with running(made.root) as server:
-        web = login(server)
-        address = start_in_browser(web, made, RUNS)
-        ok(wait_job(web, press(web, address, "page")))
-    on_disk = (made.where / "coding-own.html").read_text(encoding="utf-8")
-    assert fields(on_disk) and set(fields(on_disk)) == {f' value="{esc(NAME)}"'}
-    assert NAME not in on_disk
 
 
 def test_the_page_with_a_name_is_served_and_its_submission_is_taken_in(tmp_path):

@@ -188,19 +188,21 @@ note = "the workflow through the interface, step by step"
 
 [[intent]]
 id = "UISTP-6"
-scope = "mutate, score, local, rescore, gate-prepare, coding-start with a study directory"
+scope = "mutate, score, local, rescore, gate-prepare, coding-prepare with a study directory"
 invariant = """
 With a study directory in regen/ui.toml the steps write where babregen report reads: mutate to
 mutation/<unit>.toml, score to controls/<candidate>/, the canary of local to canary/, a run of
 local to <unit>-seed<seed>-try<k>/ with the first k that is free, gate-prepare to gate/ and
-coding-start to coding/. A run names its seed. rescore scores the runs of the study again and
+coding-prepare to coding/. A run names its seed. rescore scores the runs of the study again and
 keeps them below rescore/; it needs a study and runs with a verdict, and it is refused only when
 every such run has its rescored copy, so a rescoring that was stopped goes on. Nothing is
-overwritten, and an existing coding directory is refused. A candidate may also be a
+overwritten. A candidate may also be a
 Python file of controls/candidates/ of the study, tracked or not, and no symbolic link. The
-gate is made from the reports of the study that hold survivors, and no step starts a gate from a
-report that a person picks; the list of coding-start holds the rejected runs of the study: a
-control is no run. The gate and the coding wait for the commit of the machine part. A study has one gate: once gate/ holds rating.toml the preparation is refused in one sentence, and a gate directory of an earlier babregen is refused with the sentence of babregen. local passes the template and the reasoning mode of the plan."""
+gate is made from the reports of the study that hold survivors and the coding from every rejected
+run of the study, and no step starts either from a result that a person picks: a control is no
+run. The gate and the coding wait for the commit of the machine part. A study has one gate and one
+coding: once the directory holds rating.toml the preparation is refused in one sentence, and a
+directory of an earlier babregen is refused with the sentence of babregen. local passes the template and the reasoning mode of the plan."""
 reason = """
 Without this a study could not be made in the browser: local ran with the default template
 whatever the protocol fixed, and the results lay where the report does not read. The places are
@@ -212,14 +214,14 @@ evaluations = [
     "test_rescore_needs_a_study_and_never_overwrites",
     "test_the_rescored_runs_become_a_table",
     "test_the_gate_and_the_coding_of_a_study_wait_for_its_machine_part",
-    "test_the_gate_of_a_study_that_is_rated_is_not_prepared_again",
+    "test_a_review_of_a_study_that_is_answered_is_not_prepared_again",
     "test_a_real_study_through_the_interface_is_what_the_report_reads",
 ]
 decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UISTP-8"
-scope = "mutate, score, local, gate-prepare, coding-start in a study: the guards"
+scope = "mutate, score, local, gate-prepare, coding-prepare in a study: the guards"
 invariant = """
 A step of a study is taken once: a second mutation report of a unit, a second scoring of a
 control and a canary after a completed one are refused with the name of the result that exists
@@ -319,15 +321,14 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UISTP-11"
-scope = "the start of a gate or a coding in a study"
+scope = "the preparation of a gate or a coding in a study"
 invariant = """
-In a project with a study, the form that starts a gate or a coding has every listed report or
-run chosen, and says that a result that is left out is a deviation. Outside a study no box is
-chosen."""
+The preparation of a gate takes every report of the study with survivors, and the preparation
+of a coding every rejected run of the study. The step has no field to choose from."""
 reason = """
-The plan asks for every rejected run and every report with survivors, yet each box was empty and
-was ticked by hand (study of 2026-12-11)."""
-evaluations = ["test_in_a_study_the_start_of_a_coding_has_every_rejected_run_chosen"]
+The plan asks for every rejected run and every report with survivors, and a result that is left
+out is a deviation, yet each box was empty and was ticked by hand (study of 2026-12-11)."""
+evaluations = ["test_the_coding_of_a_study_is_prepared_from_every_rejected_run"]
 decisions = ["interface-from-babregen"]
 
 [[consumers]]
@@ -366,3 +367,13 @@ note = "the context and the plan of a long step"
 ref = "tests/test_regen_eval_ui_changes.py"
 kind = "test"
 note = ""
+
+[[consumers]]
+ref = "tests/test_ui_study_stage_links.py"
+kind = "test"
+note = "the rejected runs that the coding of a study takes"
+
+[[consumers]]
+ref = "tests/test_ui_whole_study.py"
+kind = "test"
+note = "the command of the step coding-prepare"

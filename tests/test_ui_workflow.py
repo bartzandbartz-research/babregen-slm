@@ -154,12 +154,14 @@ def test_a_unit_without_survivors_is_sent_to_score_and_local_by_links(flow, web)
     assert {f"/step/score?unit={UNIT}", f"/step/run?unit={UNIT}"} <= set(links(line))
 
 
-def test_a_rejected_run_is_sent_to_coding_start_by_a_link(flow, web):
+def test_a_rejected_run_without_a_study_is_told_that_a_coding_needs_one(flow, web):
     fixture_report(flow.root, survivors=0)
     run_toml(flow.root / "regen" / "runs" / "2026-01-02-core.calc-score-c")
     line = next_line(overview(web))
-    assert "code the failure of the rejected run" in text_of(line)
-    assert f"/step/coding-start?unit={UNIT}" in links(line)
+    assert "the coding of the rejected runs of core.calc is made in a study" in text_of(
+        line
+    )
+    assert not links(line)  # the step that would refuse is not offered
 
 
 def test_a_unit_without_a_record_is_sent_to_new_unit_in_its_next_line(flow):
@@ -195,10 +197,10 @@ def test_a_coding_in_progress_is_linked_from_the_row_of_its_unit(flow, web):
     found = studyfacts.find_results(flow.root)
     review = status.ReviewDir(
         "coding", "regen/runs/coding/2026-01-03", (STEM,), "started",
-        status.CODING_NEXT["page"],
+        status.REVIEWS["coding"].next("prepare"),
     )  # fmt: skip
     row = {r.module: r for r in status.project_rows(flow.spec, (review,), found)}[UNIT]
-    need(row.next == "coding: build the next page", f"the row says: {row.next!r}")
+    need(row.next == "coding: prepare the coding", f"the row says: {row.next!r}")
     need(next_line(page), "the overview shows no next line for the unit")
     # the row as the overview renders it
     from babregen_slm.ui import routes
@@ -221,7 +223,7 @@ def test_the_setup_page_follows_the_gate_from_its_start_to_its_commit(flow, web)
     def look(step: str) -> None:
         line = next_line(overview(web))
         seen.append(text_of(line))
-        assert f"next: gate: {status.GATE_NEXT[step]}" in text_of(line), step
+        assert f"next: gate: {status.REVIEWS['gate'].next(step)}" in text_of(line), step
         assert address in links(line), step
 
     look("prepare")

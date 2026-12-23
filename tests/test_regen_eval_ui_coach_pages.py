@@ -15,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from babregen.review import vocab
 from conftest import git
 from gate_project import Flow
 from ui_client import Client, running
@@ -161,18 +162,19 @@ def test_a_finished_gate_of_an_earlier_babregen_blinds_nothing(sub, where):
         assert "below sealed/" not in page and "Run the check" in page
 
 
-def test_a_coding_is_blinded_until_its_final_answers_are_taken_in():
-    """The steps of `babregen.review.vocab.CODING_STEPS`: the coding is open only once the
-    final answers are taken in (``commit-final``) or committed (``none``)."""
-
-    for step in ("page", "intake", "commit-answers", "propose", "check"):
+def test_a_coding_is_blinded_until_its_answers_are_taken_in():
+    """The steps of `babregen.review.vocab.CODING_STEPS`, which are those of the gate: the
+    coding is open only once the answers are taken in (``commit``) or committed
+    (``none``)."""
+    assert vocab.CODING_STEPS == vocab.GATE_STEPS
+    for step in ("prepare", "intake", "check"):
         assert coach_pages.blinded((review("coding", step),)), step
     assert coach_pages.blinded((review("coding", None),))  # unreadable
-    for step in ("commit-final", "none"):
+    for step in ("commit", "none"):
         assert not coach_pages.blinded((review("coding", step),)), step
-    both = (review("gate", "prepare"), review("coding", "page"))
+    both = (review("gate", "prepare"), review("coding", "intake"))
     assert coach_pages.blinded_by(both) == ("gate", "coding")
-    assert coach_pages.blinded_by((review("coding", "page"),)) == ("coding",)
+    assert coach_pages.blinded_by((review("coding", "intake"),)) == ("coding",)
     assert coach_pages.blinded_by((review("gate", "none"),)) == ()
 
 

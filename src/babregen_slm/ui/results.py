@@ -23,9 +23,9 @@ from babregen_slm.ui.project import read_toml
 __all__ = [
     "MAX_DIFFS",
     "MAX_FILES",
-    "collect_gate_prepare",
     "collect_local",
     "collect_mutate",
+    "collect_prepare",
     "collect_rescore",
     "collect_score",
     "free_path",
@@ -53,11 +53,11 @@ def free_path(directory: Path, stem: str, suffix: str) -> Path:
 
 
 def _files_below(root: Path, directory: Path) -> list[str]:
-    """Every file below `directory`, as paths below the project; a ``sealed`` or
-    ``proposals`` directory is not entered."""
+    """Every file below `directory`, as paths below the project; a ``sealed``
+    directory is not entered."""
     found: list[str] = []
     for here, dirs, files in os.walk(directory):
-        dirs[:] = sorted(d for d in dirs if d not in ("sealed", "proposals"))
+        dirs[:] = sorted(d for d in dirs if d != "sealed")
         found += [
             (Path(here) / name).relative_to(root).as_posix() for name in sorted(files)
         ]
@@ -327,39 +327,42 @@ def collect_report(root: Path, study: str) -> Callable[[int], Outcome]:
     return collect
 
 
-def collect_gate_prepare(out: str, page: str) -> Callable[[int], Outcome]:
-    """The collector of a ``gate prepare`` job for the gate directory `out`, whose page the
-    interface serves at the address `page`.
+def collect_prepare(
+    kind: str, rate: str, out: str, page: str
+) -> Callable[[int], Outcome]:
+    """The collector of a ``gate prepare`` or ``coding prepare`` job for the directory
+    `out`, whose page the interface serves at the address `page`; `rate` is the words of
+    the action of the person.
 
     It reads nothing: the counts are in the log of the job, which babregen wrote and which
     holds counts only, and the directory below ``sealed/`` is never opened or listed. No file
     is listed for a commit button either, because the submission of the page commits the
-    gate in one commit.
+    directory in one commit.
     """
 
     def collect(code: int) -> Outcome:
         if code == 0:
             opens = {
-                "text": "Rate the survivors",
+                "text": rate,
                 "href": page,
                 "lead": "The page opens in a tab of its own, and this tab stays as it is. "
                 "Answer there, and press Submit the answers at the end of the page: the "
-                "one submission takes the rating in and commits the gate.",
+                f"one submission takes the answers in and commits the {kind}.",
                 "new_tab": True,
             }
             return Outcome(
-                summary="the gate is sealed and its page is built",
-                message=f"The gate {out} is sealed and its page is built. The log above "
-                "shows the counts and nothing else. The next action is yours: rate the "
-                "survivors on the page, in the browser. No command of a terminal is "
-                "needed.",
+                summary=f"the {kind} is sealed and its page is built",
+                message=f"The {kind} {out} is sealed and its page is built. The log above "
+                "shows the counts and nothing else. The next action is yours: "
+                f"{rate[:1].lower()}{rate[1:]} on the page, in the browser. No command of "
+                "a terminal is needed.",
                 next=(opens,),
             )
         return Outcome(
             message=f"The preparation of {out} did not end. What is made already is not "
             "made again, so a new press goes on where it stopped. The log of the "
             "proposer is kept below sealed/ in the directory and is not shown here: it "
-            "can hold a verdict and a reason.",
+            "can hold an answer and a reason.",
         )
 
     return collect

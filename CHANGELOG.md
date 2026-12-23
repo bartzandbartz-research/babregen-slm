@@ -4,6 +4,29 @@ All notable changes to `babregen-slm` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The coding of a study is one step, built like the gate. Up to 1.0.0 it had two stages: the own answers, then the final answers after two agents had run, each with its own page, commit and press. This version needs a babregen whose coding is one step (babregen 2.0.0); the version numbers of the dependency are set at the release.
+
+### Added
+- The result of the submission of a coding opens the draw by item: how many suggestions were planted, and for each planted item its runs, the planted category, the honest category, the answer, and whether the answer followed the planted suggestion.
+- A coding directory that an earlier babregen wrote has the stage "not read", with the sentence of babregen. It blinds neither the coach nor pi, the study goes on with the part Report, and "Prepare the coding" is refused for it.
+- The step "Prepare the coding" is refused once the coding of the study holds its answers, and the row of a unit offers it only while the study has no coding directory.
+
+### Changed
+- The part Coding is one press and one step, "Prepare the coding" (`coding-prepare`): `babregen coding prepare` with the role `coding-propose` writes the suggestions, forms the items, draws, seals, and builds the page. The press commits and pushes nothing. The moving bar and the block "Inside this step" of the gate serve both preparations.
+- The coding has one page, `coding.html`, with the link "Code the rejected runs". Its one submission takes the answers in, makes the one commit `coding(<units>): rating`, and pushes.
+- The command of the role `coding-propose` takes the words `{pass}` and `{dir}`, which babregen fills, and `{model}`.
+- A coding is made in a study only, from every rejected run of the study, as the gate is made from its reports.
+- The coach and pi are blinded by a coding from its preparation until its answers are taken in. Nothing below `sealed/` is opened by `diagnose` or by a page.
+- `require_babregen` checks one thing, the coding of one step (`prepare` in `babregen.review.coding`), and its message names babregen 2.0.0.
+
+### Removed
+- The role `coding-check`, the words `{brief}` and `{target}`, and the buttons "Run the proposing agent" and "Run the checking agent".
+- The routes `POST /review/<id>/page` and `POST /review/<id>/agent`, the pages `coding-own.html` and `coding-final.html`, and the commit messages `coding: own answers` and `coding: final answers`.
+- The step `coding-start` with its form, the six steps of the part Coding, and the jobs with a hidden log.
+- The names `agents.CODING_ROLES`, `agents.plan_model`, `agents.start_command`, `parts.coding_step`, `status.GATE_NEXT`, `status.CODING_NEXT`, `reviews.COMMIT_STEPS`, `reviews.PREPARE_TEXT`, `reviews.WHO`, `reviews.rate_label`, `reviews.check_refusal`, `reviews.agent_allowed`, `reviews.coding_machine_next`, `reviews.run_names`, `review_pages.AgentCall`, `review_pages.AgentRefused`, `review_pages.prepare_agent`, `review_pages.post_agent`, `review_pages.post_page`, `review_pages.page_work`, `commit.CHAIN`, `commit.chain_conflict`, `jobs.HIDDEN_LOG_KINDS`, `steps.Step.locks`, and `guide.Action.post`.
+
 ## [1.0.0] - 2026-12-22
 
 The gate of a study is one step. Up to 0.17.0 it had three stages: a blind rating, a second rating with the proposals, and a third rating for the drawn mutants, each with its own page, commit and press. This version needs a babregen whose gate is one step (babregen 1.0.0); the version numbers of the dependency are set at the release.

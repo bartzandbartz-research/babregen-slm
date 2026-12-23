@@ -180,15 +180,15 @@ def test_without_a_study_the_one_highlighted_control_names_the_study(git_repo):
     # the note of the field says what each step does without a study, as the steps do it
     note = re.sub(r"\s+", " ", page)
     assert (
-        "Empty: no study. The steps score, mutate and local and the start of a coding "
-        "then choose a dated name below regen/runs/, and rescore, the gate and the "
-        "report are not offered: they need a study. No study directory is named."
+        "Empty: no study. The steps score, mutate and local then choose a dated name "
+        "below regen/runs/, and rescore, the gate, the coding and the report are not "
+        "offered: they need a study. No study directory is named."
     ) in note
     assert "each step chooses a dated name" not in note
     context = steps.Context(git_repo, None)
-    for name in ("rescore", "gate-prepare", "report"):
+    for name in ("rescore", "gate-prepare", "coding-prepare", "report"):
         assert steps.STEPS[name].blockers(context), name
-    for name in ("score", "mutate", "coding-start"):
+    for name in ("score", "mutate"):
         assert not steps.STEPS[name].blockers, name
 
 

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 from babregen import studyfacts, studyplan
+from babregen.review.vocab import CODING_VOCABULARY
 from conftest import git
 from machine_file import write_machine
 from ui_client import Client, running
@@ -70,15 +71,11 @@ def test_a_practice_coding_and_the_report_are_no_machine_part(sub):
     ``REPORT.html``, ``figures/``). Each makes the stage "commit of the machine part" the
     next one again, with the fixed message "record the controls, the mutation analysis
     and the runs of the study"."""
-    from babregen.review import coding
-
     committed_machine_part(sub)
     assert studyfacts.study_changes(sub, STUDY) == [] and upcoming(sub) == []
-    coding.start(
-        sub,
-        sub / STUDY / "practice" / "coding",
-        [sub / STUDY / "controls" / "calc-negative"],
-    )
+    practice = sub / STUDY / "practice" / "coding"
+    practice.mkdir(parents=True)
+    (practice / "coding.toml").write_text(f'vocabulary = "{CODING_VOCABULARY}"\n')
     (sub / STUDY / "REPORT.md").write_text("# report\n")
     taken = studyfacts.study_changes(sub, STUDY)
     assert upcoming(sub) == [], f"next: {upcoming(sub)}, files: {taken}"
@@ -452,22 +449,40 @@ def test_a_chain_that_ends_while_the_lead_is_made_does_not_break_the_page():
     assert "0 of 2 finished" in page and "now step 1: run the tests" in page
 
 
-def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_it_is_sealed():
-    """The long step of the gate: the block names the four things that the preparation
-    makes, always the same four, and says whether the seal is made. It marks none of them
-    as made, counts none and shows no time: that would tell whether a mutant was drawn. A
-    bar moves above the block and has no value, before the seal and after it alike.
-    """
+@pytest.mark.parametrize(
+    ("kind", "listed", "asks"),
+    [
+        (
+            "gate",
+            "the honest proposals the draw the planted proposals the seal",
+            "once, for all survivors together, so this takes its time",
+        ),
+        (
+            "coding",
+            "the honest suggestions the items the draw the planted suggestions the seal",
+            "for every rejected run, so this takes its time",
+        ),
+    ],
+)
+def test_a_preparation_lists_what_it_makes_and_says_only_whether_it_is_sealed(
+    kind, listed, asks
+):
+    """The long step of the gate and of the coding: the block names the things that the
+    preparation makes, always the same ones, and says whether the seal is made. It marks
+    none of them as made, counts none and shows no time: that would tell whether anything
+    was drawn. A bar moves above the block and has no value, before the seal and after it
+    alike."""
     parts = routes.parts
+    index = {"gate": parts.GATE, "coding": parts.CODING}[kind]
     ongoing = SimpleNamespace(
-        part=parts.GATE, key="prepare", title="Prepare the gate", last="", ran=[]
+        part=index, key="prepare", title=f"Prepare the {kind}", last="", ran=[]
     )
     app = SimpleNamespace(store=SimpleNamespace(current=lambda: None), chain=ongoing)
     request = SimpleNamespace(app=app, token="t")
 
     def raw(reviews):
         st = SimpleNamespace(
-            count="", part=parts.GATE, reviews=reviews, change=None,
+            count="", part=index, reviews=reviews, change=None,
             ui=SimpleNamespace(study_dir="study", plan=None),
         )  # fmt: skip
         return str(routes.lead_html(request, st))  # type: ignore[arg-type]
@@ -478,20 +493,20 @@ def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_i
     def block(said):
         return said.split("Inside this step:")[1]
 
-    listed = "the honest proposals the draw the planted proposals the seal"
     start = page(())
     assert " ".join(block(start).split()).startswith(listed)
-    assert "The seal is not made yet." in start and routes.PREPARING_NOTE in start
-    begun = SimpleNamespace(kind="gate", path="study/gate", stage="started")
+    assert "The seal is not made yet." in start and asks in start
+    assert "The bar moves while the step runs and measures nothing" in start
+    begun = SimpleNamespace(kind=kind, path=f"study/{kind}", stage="started")
     assert block(page((begun,))) == block(start)
-    sealed = SimpleNamespace(kind="gate", path="study/gate", stage="sealed")
+    sealed = SimpleNamespace(kind=kind, path=f"study/{kind}", stage="sealed")
     later = block(page((sealed,)))
     assert " ".join(later.split()).startswith(listed)
     assert "The seal is made, and the page is built now." in later
     for said in (block(start), later):
         assert not re.search(r"\d|finished|now stage|skipped", said), said
     # a part of one step has no bar of steps above the block
-    assert "Running: Gate" in start and "now step" not in start
+    assert f"Running: {kind.title()}" in start and "now step" not in start
     # the bar that moves is the same before and after the seal, and it carries no value
     for shown in (raw(()), raw((begun,)), raw((sealed,))):
         assert shown.count(routes.BUSY) == 1 and shown.index(routes.BUSY) < shown.index(
@@ -501,19 +516,20 @@ def test_the_preparation_of_the_gate_lists_what_it_makes_and_says_only_whether_i
     assert not re.search(r"\d", routes.BUSY)
 
 
-def test_the_job_of_the_preparation_of_a_gate_shows_no_end_and_no_duration(sub):
-    """The preparation takes longer if a mutant was drawn, so its page says when it started
-    and not when it ended or how long it took. Every other job shows both."""
+def test_the_job_of_a_preparation_shows_no_end_and_no_duration(sub):
+    """The preparation of a gate or a coding takes longer if something was drawn, so its page
+    says when it started and not when it ended or how long it took. Every other job shows
+    both."""
     with running(sub) as server:
         web = Client(server)
         web.login()
         pages = {}
-        for kind in ("gate-prepare", "check"):
+        for kind in ("gate-prepare", "coding-prepare", "check"):
             job = server.app.store.run(kind, "A job", {}, lambda: Outcome("ok", "done"))
             pages[kind] = text_of(web.get(f"/jobs/{job.id}").body)
-    assert " started " in pages["gate-prepare"]
-    assert " ended " not in pages["gate-prepare"]
-    assert " elapsed " not in pages["gate-prepare"]
+    for kind in ("gate-prepare", "coding-prepare"):
+        assert " started " in pages[kind]
+        assert " ended " not in pages[kind] and " elapsed " not in pages[kind]
     assert " ended " in pages["check"] and " elapsed " in pages["check"]
 
 

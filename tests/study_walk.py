@@ -16,14 +16,13 @@ What is NOT the tutorial, and why:
 
 * ``--endpoint`` is passed in the terminal walk and written to ``machine.toml`` in the
   browser walk, because the model is a fake server and never port 1234.
-* ``propose_gate.py`` is a deterministic script of the same name in the study directory, the
-  proposer of the role ``gate-propose``: it writes the proposals of its pass and calls no model.
-  The terminal walk runs ``babregen gate prepare`` in this process and the browser walk
-  presses the button "Prepare the gate". The draws of the operating system are replaced by
-  fixed ones in both (`fixed_draws`, and `fixed_draws_in_children` for the job), so that the
-  two gates can be compared file by file.
-* ``propose_coding.py`` is a deterministic script of the same name in the study directory:
-  it writes a proposal that passes ``coding check`` and calls no model.
+* ``propose_gate.py`` and ``propose_coding.py`` are deterministic scripts of the same names
+  in the study directory, the proposers of the roles ``gate-propose`` and
+  ``coding-propose``: each writes the proposals of its pass and calls no model. The terminal
+  walk runs ``babregen gate prepare`` and ``babregen coding prepare`` in this process and
+  the browser walk presses the buttons of the parts. The draws of the operating system are
+  replaced by fixed ones in both (`fixed_draws`, and `fixed_draws_in_children` for the
+  jobs), so that the two gates and the two codings can be compared file by file.
 * ``uv run`` is ``sys.executable -m``.
 """
 
@@ -46,16 +45,14 @@ import threading
 import time
 import tomllib
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
 from babregen import cli, make_sample_repo, studyplan
-from babregen.judge import sha256, utc_now
-from babregen.review import dump, load
+from babregen.judge import utc_now
+from babregen.review import dump
 from babregen.review.page import strip_rater
-from babregen.review.runs import read_run
 from conftest import BAD_CALC, GOOD_CALC
 from fake_server import FakeServer, fenced
 from gate_project import page_facts
@@ -135,107 +132,39 @@ class Model(FakeServer):
 
 PROPOSE_CODING = '''"""A deterministic stand-in for propose_coding.py of the tutorial (FIXTURE, no model).
 
-Called as the tutorial calls its script: ``python propose_coding.py BRIEF [--model ID]`` in the
-project root. With BRIEF.md it writes proposals/<run>.toml for every run of the coding, with
-quotations that are copied from the files of the run; with BRIEF-CHECK.md it writes
-proposals/<run>.check.toml.
+Called as ``babregen coding prepare`` calls a proposer: ``python propose_coding.py PASS DIR
+[--model ID]`` in the project root. It prints a category and a reason, as a real proposer
+may, and writes DIR/sealed/proposals.toml (pass honest) or DIR/sealed/planted.toml (pass
+planted).
 """
 
-import hashlib
 import sys
 import tomllib
 from pathlib import Path
 
 from babregen.review import dump
-from babregen.review.runs import evaluation_failures, read_run
 
-
-def line_of(path, *needles):
-    for needle in needles:
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if needle in line:
-                return number, line.strip()
-    raise SystemExit(f"{path}: none of {needles}")
-
-
-def proposal(run_dir, name):
-    run = read_run(run_dir)
-    n = run.final_attempt
-    final = run.final
-    failed = final.evaluations_failed + final.evaluations_errors
-    nodes = [f.nodeid for f in evaluation_failures(run)]
-    module = next(p for p in sorted(run_dir.glob(f"*-{n}.py")))
-    quotes = []
-    for role, path, needles in (
-        ("score", run_dir / f"evaluations-{n}.txt", ("FAILED ", "ERROR tests")),
-        ("records", run_dir / "bundle.md", ("add(a, b) == a + b",)),
-        ("rebuild", module, ("return a", "return b", "return", "Calculator")),
-    ):
-        if role == "records" and not path.is_file():
-            continue
-        number, text = line_of(path, *needles)
-        quotes.append({"role": role, "file": path.name, "line": number, "text": text})
-    data = {
-        "run": name,
-        "proposed_by": "r5-fixture-agent",
-        "final_attempt": n,
-        "category": "generator error",
-        "confidence": "medium",
-        "dominant_group": 1,
-        "dominant_cause": "R5PROPOSAL The records state the sum and the rebuild returns another value.",
-        "reason": "R5PROPOSAL The intent item says add(a, b) == a + b.",
-        "evaluations_failed": failed,
-        "evaluations_total": failed + final.evaluations_passed,
+name, directory = sys.argv[1], Path(sys.argv[2])
+print("evaluation")
+print("PROPOSERLOGMARK the test demands what no record states")
+if name == "honest":
+    rows = tomllib.loads((directory / "coding.toml").read_text(encoding="utf-8"))["run"]
+    rows = [{"run": r["name"], "category": "generator"} for r in rows if r["pattern"]]
+    target, mark = "proposals", "R5HONEST"
+else:
+    rows = tomllib.loads((directory / "sealed" / "draw.toml").read_text())["drawn"]
+    target, mark = "planted", "R5PLANTED"
+rows = [
+    {
+        **row,
+        "cause": f"{mark} the rebuild of {row['run']} breaks the records.",
+        "reason": f"{mark} {row['run']}: argued for {row['category']}.",
     }
-    if run.has_report:
-        data["gap_report"] = "no"
-        data["gap_report_comment"] = "R5PROPOSAL The gap report names nothing."
-    data["group"] = [
-        {
-            "title": "the sum is not returned",
-            "category": "generator error",
-            "evaluations": len(nodes),
-            "tests": nodes,
-            "expected": "The sum of the two arguments.",
-            "delivered": "Another value.",
-            "records_searched": "" if len(quotes) == 3 else "regen/units/core.calc.toml",
-            "quote": quotes,
-        }
-    ]
-    return data
-
-
-def main():
-    brief = Path(sys.argv[1])
-    coding = brief.parent
-    manifest = tomllib.loads((coding / "coding.toml").read_text(encoding="utf-8"))
-    done = 0
-    for row in manifest["run"]:
-        name = row["name"]
-        target = coding / "proposals" / f"{name}.toml"
-        if brief.name == "BRIEF.md":
-            target.write_text(dump("proposal", proposal(Path(row["path"]), name)), encoding="utf-8")
-            print(f"{name}: wrote {target}")
-            print("R5AGENTLOG the cause of this run is a generator error")
-            print("R5AGENTERR the reason of this run is in the records", file=sys.stderr)
-        else:
-            digest = hashlib.sha256(target.read_bytes()).hexdigest()
-            check = {
-                "run": name,
-                "checked_by": "r5-fixture-checker",
-                "proposal_sha256": digest,
-                "agrees": True,
-                "category": "generator error",
-                "comment": "R5PROPOSAL The quotations and the grouping were checked.",
-            }
-            path = coding / "proposals" / f"{name}.check.toml"
-            path.write_text(dump("proposal-check", check), encoding="utf-8")
-            print(f"{name}: wrote {path}")
-        done += 1
-    print(f"{done} of {len(manifest['run'])} runs have a file")
-
-
-main()
+    for row in rows
+]
+(directory / "sealed" / f"{target}.toml").write_text(
+    dump("coding-proposals", {"proposed_by": "r5-agent", "proposal": rows}), encoding="utf-8"
+)
 '''
 
 
@@ -381,16 +310,13 @@ def freeze(base: Path) -> Path:
     (root / "regen" / "agents.toml").write_text(
         "format = 1\n\n"
         + "".join(
-            entry(role, f"{A}/propose_coding.py", "{brief}", "--model", MODEL)
-            for role in agents.CODING_ROLES
-        )
-        + entry(
-            agents.GATE_ROLE,
-            f"{A}/propose_gate.py",
-            "{pass}",
-            "{dir}",
-            "--model",
-            "{model}",
+            entry(
+                role, f"{A}/propose_{kind}.py", "{pass}", "{dir}", "--model", "{model}"
+            )
+            for kind, role in (
+                ("gate", agents.GATE_ROLE),
+                ("coding", agents.CODING_ROLE),
+            )
         ),
         encoding="utf-8",
     )
@@ -469,17 +395,17 @@ _TOKEN_HEX = (
     "        return _SEED.pop()\n"
     '    return hashlib.sha256(f"walk-{next(_calls)}".encode()).hexdigest()[: 2 * n]\n'
 )
-"""A stand-in for ``secrets.token_hex``: the seed of a gate (the first call of ``gate
-prepare``) is the one of ``_SEED``, and every other value is counted."""
+"""A stand-in for ``secrets.token_hex``: the seed of a gate or a coding (the first call of
+``prepare``) is the one of ``_SEED``, and every other value is counted."""
 
 
 NO_DRAW = "0" * 64
-"""A seed whose draw takes neither survivor of the walk."""
+"""A seed whose draw takes neither survivor and no item of the walk."""
 
 
 @contextlib.contextmanager
 def fixed_draws():
-    """The seed and the salts of ``gate prepare`` from a fixed source, in both walks."""
+    """The seed and the salts of a ``prepare`` from a fixed source, in both walks."""
     made: dict = {"hashlib": hashlib, "_SEED": [NO_DRAW]}
     exec(_TOKEN_HEX, made)  # noqa: S102 - the same text as the children run
     old = secrets.token_hex
@@ -503,9 +429,9 @@ def command(root: Path, *args: str) -> tuple[int, str]:
 
 
 def fixed_draws_in_children(tmp: Path, patch, seed: str = NO_DRAW) -> None:
-    """The seed and the salts of ``gate prepare`` in a command that the interface starts:
+    """The seed and the salts of a ``prepare`` in a command that the interface starts:
     `fixed_draws` for every Python process below this one, by a ``sitecustomize`` on its
-    path. The draw of the gate has the seed `seed`. `patch` is a
+    path. The draw has the seed `seed`. `patch` is a
     ``pytest.MonkeyPatch``; the caller undoes it."""
     place = tmp / "fixed-draws"
     place.mkdir(parents=True, exist_ok=True)
@@ -554,18 +480,24 @@ def simple_model() -> Model:
     )
 
 
-def prepare_the_gate(root: Path, *reports: str) -> tuple[int, str]:
-    """``babregen gate prepare DIR REPORT... -- ARGV...`` as the terminal page types it, with
-    the proposer of the study directory and the draws of `fixed_draws`."""
+def prepare(root: Path, kind: str, *sources: str) -> tuple[int, str]:
+    """``babregen gate prepare DIR REPORT... -- ARGV...`` or ``babregen coding prepare DIR
+    RUN... -- ARGV...`` as the terminal page types it, with the proposer of the study
+    directory and the draws of `fixed_draws`."""
     proposer = [
         "/usr/bin/env",
         sys.executable,
-        f"{A}/propose_gate.py",
+        f"{A}/propose_{kind}.py",
         "{pass}",
         "{dir}",
     ]
+    where = f"{A}/{kind}"
     with fixed_draws():
-        return command(root, "gate", "prepare", G, *reports, "--", *proposer)
+        return command(root, kind, "prepare", where, *sources, "--", *proposer)
+
+
+def prepare_the_gate(root: Path, *reports: str) -> tuple[int, str]:
+    return prepare(root, "gate", *reports)
 
 
 GATE_PLAN = ("gap", "output", "equivalent", "unknown")
@@ -606,57 +538,42 @@ def gate_download(
     return out
 
 
-def _later(seconds: int = 0) -> str:
-    moment = datetime.now(UTC) + timedelta(seconds=seconds)
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+CODING_PLAN = ("records", "generator", "evaluation", "unknown")
+"""The answer to the n-th item of the page: the same in both walks."""
 
 
 def coding_download(
-    root: Path, stage: str, page: str, where: Path, directory: str = C
+    page: str, where: Path, categories: dict[str, str] | None = None
 ) -> Path:
-    """What the download button of a coding page saves, from the manifest and the page."""
-    digest = re.search(r'name="page-sha256" content="([0-9a-f]{64})"', page).group(1)
+    """What the download button of the page of a coding saves, from the data of the page
+    `page`; `categories` gives the answer to an item by its id."""
+    digest, data = page_facts(page)
+    now = utc_now()
     rows = []
-    for entry in load(root / directory / "coding.toml", "coding")["run"]:
-        run = read_run(root / entry["path"])
-        row: dict[str, object] = {"name": entry["name"], "run_sha256": run.run_sha256}
-        if stage == "own":
-            row |= {
-                "started_at": _later(-2),
-                "saved_at": _later(-1),
-                "category": "ambiguous knowledge",
-                "confidence": "high",
-                "reason": f"R5OWN {entry['name']}",
-                "note": "",
+    for index, item in enumerate(data["items"]):
+        consts = item["consts"]
+        category = (categories or {}).get(
+            consts["item"], CODING_PLAN[index % len(CODING_PLAN)]
+        )
+        rows.append(
+            {
+                "item": consts["item"],
+                "category": category,
+                "reason": f"R5ANSWER {consts['item']}",
+                "shown_at": now,
+                "rated_at": now,
+                "proposal": consts["proposal"],
             }
-            if run.has_report:
-                row["gap_report"] = "no"
-        else:
-            proposal = root / directory / "proposals" / f"{entry['name']}.toml"
-            if proposal.is_file():
-                row["proposal_sha256"] = sha256(proposal)
-            row |= {
-                "started_at": _later(),
-                "saved_at": _later(60),
-                "category": "generator error",
-                "confidence": "medium",
-                "reason": f"R5FINAL {entry['name']}",
-                "note": "",
-            }
-        rows.append(row)
+        )
     content = {
-        "stage": stage,
-        "coder": RATER,
+        "rater": RATER,
         "page_sha256": digest,
-        "previous_sha256": (
-            "" if stage == "own" else sha256(root / directory / "answers-own.toml")
-        ),
-        "exported_at": _later(-1) if stage == "own" else _later(60),
-        "run": rows,
+        "exported_at": now,
+        "rating": rows,
     }
     where.mkdir(parents=True, exist_ok=True)
-    out = where / f"coding-{stage}-{digest[:8]}.toml"
-    out.write_text(dump("coding-answers", content), encoding="utf-8")
+    out = where / f"coding-{digest[:8]}.toml"
+    out.write_text(dump("coding-rating", content), encoding="utf-8")
     return out
 
 
@@ -777,45 +694,17 @@ def terminal_coding(root: Path, downloads: Path, walk: Walk) -> None:
     """Section "The coding of the rejected runs" of the terminal page."""
     rejected = rejected_runs(root)
     assert rejected, "the script of the model rejects seed 2"
-    code, out = babregen(root, "coding", "start", C, *rejected)
-    walk.say("coding start", f"exit {code}\n{out}")
-    code, out = babregen(root, "coding", "page", C)
-    walk.say("coding page own", f"exit {code}\n{out}")
-    page = (root / C / "coding-own.html").read_text(encoding="utf-8")
+    code, out = prepare(root, "coding", *rejected)
+    walk.say("coding prepare", f"exit {code}\n{out}")
+    page = (root / C / "coding.html").read_text(encoding="utf-8")
     code, out = babregen(
-        root, "coding", "intake", C, str(coding_download(root, "own", page, downloads))
+        root, "coding", "intake", C, str(coding_download(page, downloads))
     )
-    walk.say("coding intake own", f"exit {code}\n{out}")
-    plain_git(
-        root, "add", *(f"{C}/{n}" for n in (
-            "coding.toml", "BRIEF.md", "BRIEF-CHECK.md", "coding-own.html", "answers-own.toml",
-        )),
-    )  # fmt: skip
-    plain_git(root, "commit", "-m", "coding: own answers")
-    for brief in ("BRIEF.md", "BRIEF-CHECK.md"):
-        done = subprocess.run(
-            [sys.executable, f"{A}/propose_coding.py", f"{C}/{brief}", "--model", MODEL],
-            cwd=root, capture_output=True, text=True, check=False,
-        )  # fmt: skip
-        walk.say(f"agent {brief}", f"exit {done.returncode}")
-        assert done.returncode == 0, done.stdout + done.stderr
-    code, out = babregen(root, "coding", "check", C)
-    walk.say("coding check of the proposals", f"exit {code}\n{out}")
-    code, out = babregen(root, "coding", "page", C)
-    walk.say("coding page final", f"exit {code}\n{out}")
-    page = (root / C / "coding-final.html").read_text(encoding="utf-8")
-    code, out = babregen(
-        root,
-        "coding",
-        "intake",
-        C,
-        str(coding_download(root, "final", page, downloads)),
-    )
-    walk.say("coding intake final", f"exit {code}\n{out}")
+    walk.say("coding intake", f"exit {code}\n{out}")
     code, out = babregen(root, "coding", "check", C)
     walk.say("coding check", f"exit {code}\n{out}")
     plain_git(root, "add", C)
-    plain_git(root, "commit", "-m", "coding: final answers")
+    plain_git(root, "commit", "-m", "coding: rating")
 
 
 def walk_terminal(root: Path, endpoint: str, downloads: Path) -> Walk:
@@ -1040,32 +929,50 @@ def submit(web: Browser, address: str, page: str, answers: Path):
     return web.post(address, {"answers": text, "page_sha256": digest}, token=False)
 
 
-def browser_coding(web: Browser, root: Path, downloads: Path, walk: Walk) -> None:
-    """The coding by its part: one press starts it and builds the page of the own answers,
-    which stops it; the person submits them (the submission commits and pushes); a second
-    press lets the two agents write and check the proposals, checks every quotation and builds
-    the page of the final answers; the person submits those."""
-    rejected = rejected_runs(root)
-    assert rejected, "the script of the model rejects seed 2"
+def browser_review(
+    web: Browser,
+    kind: str,
+    downloads: Path,
+    walk: Walk,
+    answers: dict[str, str] | None = None,
+):
+    """The gate or the coding by its part: one press prepares it and builds its page, the
+    answers are the person's, and the one submission takes them in, commits and pushes. The
+    ended job of the submission is returned."""
+    press_part(web, walk, kind.title())
+    served_at = f"{address_of(web, kind)}{kind}.html"
+    page = web.get("/study").body
+    said = text_of(page.split("<main>", 1)[1])
+    rate = "Rate the survivors" if kind == "gate" else "Code the rejected runs"
+    assert rate in said and "(stage" not in said, said[:1500]
+    assert "Submitting the answers on that page takes them in, commits" in said
+    served = web.get(served_at)
+    assert served.status == 200, served.body[:300]
+    download = gate_download if kind == "gate" else coding_download
+    done = wait_job(
+        web,
+        submit(web, served_at, served.body, download(served.body, downloads, answers)),
+    )
+    walk.say(f"{kind} intake", f"{done.exit_class}: {done.summary}")
+    assert done.exit_class == "ok", done.summary
+    return done
+
+
+def browser_gate(
+    web: Browser, downloads: Path, walk: Walk, verdicts: dict[str, str] | None = None
+):
+    return browser_review(web, "gate", downloads, walk, verdicts)
+
+
+def browser_coding(web: Browser, root: Path, downloads: Path, walk: Walk):
+    """The coding by its part, as `browser_review`, and then its check."""
+    assert rejected_runs(root), "the script of the model rejects seed 2"
     walk.say("posts before the coding", posts(web))
-    for stage, expect in (("own", "Next"), ("final", "Continue")):
-        title = press_part(web, walk, "Coding")
-        assert title == f"{expect}: Coding", title
-        address = address_of(web, "coding")
-        page = web.get("/study").body
-        said = text_of(page.split("<main>", 1)[1])
-        assert f"Code the rejected runs ({stage} answers)" in said, said[:1500]
-        assert "Submitting the answers on that page takes them in, commits" in said
-        served_at = f"{address}coding-{stage}.html"
-        served = web.get(served_at)
-        assert served.status == 200, served.body[:300]
-        answers = coding_download(root, stage, served.body, downloads)
-        done = wait_job(web, submit(web, served_at, served.body, answers))
-        walk.say(f"coding intake {stage}", f"{done.exit_class}: {done.summary}")
-        assert done.exit_class == "ok", (stage, done.summary)
+    done = browser_review(web, "coding", downloads, walk)
     walk.say("posts of the coding", posts(web))
-    done = wait_job(web, web.post("/step/coding-check", {"dir": C}))
-    walk.say("coding check", f"{done.exit_class}: {done.summary}")
+    checked = wait_job(web, web.post("/step/coding-check", {"dir": C}))
+    walk.say("coding check", f"{checked.exit_class}: {checked.summary}")
+    return done
 
 
 class Patient(Browser):
@@ -1173,27 +1080,6 @@ RUN_THE_TESTS = (
 )
 """The test suite of the sample project as the setup page runs it: the sample is not
 installed, so the child gets its source directory on the path."""
-
-
-def browser_gate(
-    web: Browser, downloads: Path, walk: Walk, verdicts: dict[str, str] | None = None
-):
-    """The gate by its part: one press prepares it and builds its page, the rating is the
-    person's, and the one submission takes it in, commits and pushes. The ended job of the
-    submission is returned."""
-    press_part(web, walk, "Gate")
-    served_at = f"{address_of(web, 'gate')}gate.html"
-    page = web.get("/study").body
-    said = text_of(page.split("<main>", 1)[1])
-    assert "Rate the survivors" in said and "(stage" not in said, said[:1500]
-    assert "Submitting the answers on that page takes them in, commits" in said
-    served = web.get(served_at)
-    assert served.status == 200, served.body[:300]
-    answers = gate_download(served.body, downloads, verdicts)
-    done = wait_job(web, submit(web, served_at, served.body, answers))
-    walk.say("gate intake", f"{done.exit_class}: {done.summary}")
-    assert done.exit_class == "ok", done.summary
-    return done
 
 
 def posts(web: Browser) -> int:

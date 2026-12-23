@@ -35,7 +35,6 @@ from urllib.parse import parse_qsl, quote, urlencode
 from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.mutation import generate_mutants
-from babregen.review import coding
 from babregen.spec import SpecError, resolve_unit
 
 from babregen_slm.lmstudio import file_sha256
@@ -61,7 +60,7 @@ from babregen_slm.ui import (
     status,
     steps,
 )
-from babregen_slm.ui.jobs import HIDDEN_LOG_KINDS, JOB_ID, Busy, Job, Outcome, Runner
+from babregen_slm.ui.jobs import JOB_ID, Busy, Job, Outcome, Runner
 from babregen_slm.ui.project import below_project, load, plain
 from babregen_slm.ui.web import (
     IGNORED_NOTE,
@@ -159,11 +158,11 @@ def _study_form(request: Request, spec, ui: studyplan.UiConfig) -> html.Html:
         f'<input type="text" name="study" value="{html.esc(ui.study or DEFAULT_STUDY)}" '
         f'placeholder="{DEFAULT_STUDY}">'
         '<span class="note">A name below regen/runs/, such as study. With it the steps '
-        "score, mutate, local and rescore, the preparation of the gate and the start of "
-        "the coding write into this directory, in the places that babregen report reads. "
-        "Empty: no study. The steps score, mutate and local and the start of a coding "
-        "then choose a dated name below regen/runs/, and rescore, the gate and the "
-        f"report are not offered: they need a study. {html.esc(state)}</span></label>"
+        "score, mutate, local and rescore and the preparation of the gate and of the "
+        "coding write into this directory, in the places that babregen report reads. "
+        "Empty: no study. The steps score, mutate and local "
+        "then choose a dated name below regen/runs/, and rescore, the gate, the coding "
+        f"and the report are not offered: they need a study. {html.esc(state)}</span></label>"
     )
     return html.form("/project", request.token, fields, "Save")
 
@@ -455,11 +454,9 @@ def _long_plan(app: App, spec, ui: studyplan.UiConfig, href: str):
 
 def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
     """The form that starts the long step of `action` with one press: the command line as
-    the step plans it now, and a button that sends its digest; or the one button of an action
-    that posts (`guide.Action.post`). Empty if the action is no long step or cannot be
-    planned: the page then links the form of the step, which says why."""
-    if action.post:  # the build of a review page: one button, no plan to show
-        return str(html.form(action.post, request.token, "", action.label))
+    the step plans it now, and a button that sends its digest. Empty if the action is no
+    long step or cannot be planned: the page then links the form of the step, which says
+    why."""
     if not action.href.startswith("/step/"):
         return ""
     got = _long_plan(request.app, spec, ui, action.href)
@@ -485,7 +482,9 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
 
 # --- the parts of a study --------------------------------------------------------------
 
-LONG_STEPS = ("score", "mutate", "run", "rescore", "report", "gate-prepare")
+LONG_STEPS = (
+    "score", "mutate", "run", "rescore", "report", "gate-prepare", "coding-prepare",
+)  # fmt: skip
 """The steps of the guide that run as one long job."""
 
 MACHINE_FILE = re.compile(r"-try[0-9]+$|^canary(-r[0-9]+)?$")
@@ -523,8 +522,6 @@ def _kind(st: state.StudyState) -> str:
     if st.part == parts.CHANGE:
         return CHANGE_KINDS.get(st.step, "")
     last = parts.REPORT
-    if st.part == parts.CODING:
-        return "coding" if _coding_is_machine(st) else ""
     if st.pushing or (st.part == last and st.step == "push"):
         return "push"
     if st.part == last and st.step == "commit":
@@ -844,147 +841,6 @@ def _change_commit_step(app: App, st: state.StudyState) -> chain.Step:
     )  # fmt: skip
 
 
-def _page_step(
-    app: App, st: state.StudyState, info: status.ReviewDir, key: str
-) -> chain.Step:
-    """The build of the next page of the coding `info`, as the button of its directory page
-    does it."""
-    return _inprocess(
-        app, st, key, "review-page", f"Build a page of {info.path}",
-        {"dir": info.path}, review_pages.page_work(app, st.spec, info),
-    )  # fmt: skip
-
-
-def _coding_dir(st: state.StudyState) -> status.ReviewDir | None:
-    """The directory of the coding of the study; ``None`` if it is not started."""
-    return state.review_dir(st.reviews, st.ui.study_dir, "coding")
-
-
-def _checks_missing(root: Path, info: status.ReviewDir) -> bool:
-    """Whether a proposal of the coding has no file of the checking agent yet. It tests
-    that two files with fixed names exist and opens neither."""
-    base = root / info.path / "proposals"
-    return any(
-        (base / f"{n}.toml").is_file() and not (base / f"{n}.check.toml").is_file()
-        for n in reviews.run_names(root, info)
-    )
-
-
-def _coding_is_machine(st: state.StudyState) -> bool:
-    """Whether the next step of the coding is the machine's: the start, or what
-    `reviews.coding_machine_next` says of its directory."""
-    info = _coding_dir(st)
-    if info is None:
-        return st.action.state == "coding-start"
-    return reviews.coding_machine_next(st.spec.root, info)
-
-
-def _coding_start_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
-    """``coding start`` for every rejected run of the study, in the order of the study."""
-    step = steps.STEPS["coding-start"]
-    context = steps.Context(
-        app.project.root, st.spec, config.load_machine(app.project.state_dir),
-        st.ui.protocol, st.ui.study_dir, st.ui.plan,
-    )  # fmt: skip
-    picked = sorted(rel for rel, _ in steps.rejected_runs(context))
-    if not picked:
-        return chain.Halt("Coding stopped: no run of the study was rejected.", True)
-    values = {"runs": picked}
-    if step.refuses and (reason := step.refuses(context, values)):
-        return chain.Halt(f"Coding stopped: {reason}", True, "coding-start")
-    return _inprocess(
-        app, st, "start", "coding-start", step.title, values,
-        lambda: step.run(context, values, "run"),
-    )  # fmt: skip
-
-
-def _coding_agent_step(
-    app: App, st: state.StudyState, info: status.ReviewDir, role: str, key: str
-) -> chain.Step | chain.Halt:
-    """The agent `role` as a job of the kind ``agent``, whose log is hidden: what the agent
-    prints can hold a proposal. The command line is the one of ``regen/agents.toml``,
-    approved on the terminal, and the brief that babregen wrote."""
-    root = app.project.root
-    call = review_pages.prepare_agent(root, info, role)
-    if isinstance(call, review_pages.AgentRefused):
-        return chain.Halt(f"Coding stopped: {call.text}", True, "coding")
-
-    def run() -> Job:
-        job = app.store.runner.start(
-            "agent", call.title, {**call.inputs, **_in_chain(st, key)}, call.argv, root,
-            call.collect, timeout=call.timeout_s, results=False,
-        )  # fmt: skip
-        return _wait_for(app, job)
-
-    return chain.Step(key, call.title, run)
-
-
-def _coding_check_step(
-    app: App, st: state.StudyState, info: status.ReviewDir
-) -> chain.Step | chain.Halt:
-    """``coding check``: every quotation of every proposal against its file. The job names
-    the number of problems and nothing else, because a problem can quote a proposal."""
-    root = app.project.root
-    if reason := reviews.check_refusal(root, info):
-        return chain.Halt(f"Coding stopped: {reason}", True, "coding")
-
-    def work() -> Outcome:
-        found = coding.check(root, root / info.path, None, notes=[])
-        return Outcome(
-            "result" if found else "ok", f"{len(found)} problems",
-            message="The check names no proposal and no quotation here. "
-            + (
-                "The directory page says what it found."
-                if found
-                else "Every quotation is in its file."
-            ),
-        )  # fmt: skip
-
-    return _inprocess(
-        app, st, "check", "coding-check", "Check every quotation", {"dir": info.path}, work
-    )  # fmt: skip
-
-
-def _coding_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
-    """The next machine step of the coding, in the order of the tutorial: start, the page of
-    the own answers; then, after their commit, the proposing agent, the checking agent, the
-    check, the page of the final answers. A step that this chain ran and that left the state
-    as it was ends the chain: no agent runs twice for want of a file."""
-    info = _coding_dir(st)
-    if info is None:
-        return _coding_start_step(app, st)
-    assert info.raw is not None
-    running = app.chain  # read once: the chain thread may end at any time
-    ran, root = running.ran if running else [], app.project.root
-    step = info.raw.next_step
-
-    def again(key: str, what: str) -> chain.Halt | None:
-        if key not in ran:
-            return None
-        return chain.Halt(
-            f"Coding stopped: {what} ran and the coding is where it was. The page of the "
-            "directory says what is missing.",
-            True,
-            "coding",
-        )
-
-    if step == "propose":
-        return again("propose", "the proposing agent") or _coding_agent_step(
-            app, st, info, "coding-propose", "propose"
-        )
-    if step == "check":
-        return again("check", "the check") or _coding_check_step(app, st, info)
-    if info.raw.stage != "ready":
-        return _page_step(app, st, info, "own")
-    if _checks_missing(root, info):
-        return again("review", "the checking agent") or _coding_agent_step(
-            app, st, info, "coding-check", "review"
-        )
-    if "check" not in ran:
-        return _coding_check_step(app, st, info)
-    return _page_step(app, st, info, "final")
-
-
 def _push_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
     root = app.project.root
     try:
@@ -1023,7 +879,6 @@ def advance(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
             "change-run": _change_run_step,
             "change-home": _change_home_step,
             "change-commit": _change_commit_step,
-            "coding": _coding_step,
             "setup": _setup_step,
             "candidates": _candidates_step,
             "home": _home_step,
@@ -1262,21 +1117,34 @@ def _changes_progress(
     return progress.progress_html(items, len(planned) + 1, title, None, what="step")
 
 
-PREPARING = (
-    "the honest proposals",
-    "the draw",
-    "the planted proposals",
-    "the seal",
-)
-"""What the preparation of a gate makes, in its order."""
+PREPARING = {
+    "gate": (
+        "the honest proposals",
+        "the draw",
+        "the planted proposals",
+        "the seal",
+    ),
+    "coding": (
+        "the honest suggestions",
+        "the items",
+        "the draw",
+        "the planted suggestions",
+        "the seal",
+    ),
+}
+"""What the preparation of a gate and of a coding makes, in its order."""
 
 PREPARING_NOTE = (
-    "The proposer asks the model once, for all survivors together, so this takes its time. "
-    "Which of the four is made is not shown before the seal: that would tell whether a "
-    "mutant was drawn. The bar moves while the step runs and measures nothing, for the same "
-    "reason."
+    "The proposer asks the model {asks}, so this takes its time. Which of them is made is "
+    "not shown before the seal: that would tell whether {drawn} was drawn. The bar moves "
+    "while the step runs and measures nothing, for the same reason."
 )
-"""Why the progress inside the preparation of a gate names the seal alone."""
+"""Why the progress inside a preparation names the seal alone."""
+
+_PREPARING_WORDS = {
+    "gate": ("once, for all survivors together", "a mutant"),
+    "coding": ("for every rejected run", "an item"),
+}
 
 BUSY = '<p class="busy" role="progressbar" aria-label="the step runs"><span></span></p>'
 """A bar that moves while a step runs and has no value: it says that the step is alive and
@@ -1284,21 +1152,23 @@ not how far it is."""
 
 
 def _preparing(st: state.StudyState, running: chain.Chain) -> str:
-    """The progress inside the preparation of the gate, the one long step of its part: what
-    is made, and whether the seal is. It is told from the status of the gate directory,
-    which reads nothing below ``sealed/`` and does not say whether a mutant was drawn. A
-    bar without a value moves above it, so that the page shows that the step is alive.
+    """The progress inside the preparation of the gate or the coding, the one long step of
+    its part: what is made, and whether the seal is. It is told from the status of the
+    directory, which reads nothing below ``sealed/`` and does not say whether anything was
+    drawn. A bar without a value moves above it, so that the page shows that the step is
+    alive.
     """
-    if parts.PARTS[running.part].name != "Gate":
+    kind = parts.PARTS[running.part].name.lower()
+    if kind not in PREPARING:
         return ""
-    mine = state.review_dir(st.reviews, st.ui.study_dir, "gate")
-    sealed = mine is not None and mine.stage == "sealed"
+    mine = state.review_dir(st.reviews, st.ui.study_dir, kind)
+    asks, drawn = _PREPARING_WORDS[kind]
     made = (
         "The seal is made, and the page is built now."
-        if sealed
-        else f"The seal is not made yet. {PREPARING_NOTE}"
+        if mine is not None and mine.stage == "sealed"
+        else f"The seal is not made yet. {PREPARING_NOTE.format(asks=asks, drawn=drawn)}"
     )
-    listed = "".join(f"<li>{html.esc(name)}</li>" for name in PREPARING)
+    listed = "".join(f"<li>{html.esc(name)}</li>" for name in PREPARING[kind])
     return f"{BUSY}<p>Inside this step:</p><ol>{listed}</ol><p>{html.esc(made)}</p>"
 
 
@@ -1489,8 +1359,8 @@ def _rating_action(app: App, st: state.StudyState) -> guide.Action:
     mine = state.review_dir(st.reviews, st.ui.study_dir, kind)
     step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
     if step == "intake" and mine is not None:
-        page = reviews.open_page(st.spec, mine)
-        said = review_pages.submit_sentence(app, mine, page)
+        page = reviews.open_page(mine)
+        said = review_pages.submit_sentence(app, mine)
         if said:
             return replace(
                 st.action,
@@ -1820,7 +1690,6 @@ def _back_to_study(request: Request, job: Job) -> dict | None:
     """The link of a result page back to the study, with the action that is next now."""
     if job.kind not in (
         *STUDY_STEPS,
-        "agent",
         "check",
         "coding-check",
         "commit",
@@ -1842,6 +1711,10 @@ def _back_to_study(request: Request, job: Job) -> dict | None:
     }
 
 
+PREPARE_JOBS = ("gate-prepare", "coding-prepare")
+"""The jobs that prepare a gate or a coding. What they print and how long they take is
+shown with care: both can tell of the draw."""
+
 REVIEW_JOBS = ("review-intake", "review-commit", "review-submit")
 """The jobs of a gate or a coding after which the study may go on with another action."""
 
@@ -1851,7 +1724,7 @@ STUDY_STEPS = (
     "run",
     "rescore",
     "gate-prepare",
-    "coding-start",
+    "coding-prepare",
 )
 """The steps that write into the study directory, in the order of a study."""
 
@@ -2605,14 +2478,6 @@ def _elapsed(job: Job) -> str:
     return f"{seconds // 60} min {seconds % 60} s" if seconds >= 60 else f"{seconds} s"
 
 
-def _log_may_show(request: Request, job: Job) -> bool:
-    """Whether the log of an agent may be shown: after ``answers-final.toml`` is taken in."""
-    where = job.inputs.get("dir")
-    if not isinstance(where, str) or not below_project(where):
-        return False
-    return (request.app.project.root / where / "answers-final.toml").is_file()
-
-
 def _mutants_planned(root: Path, job: Job) -> int | None:
     """How many mutants the mutation analysis of `job` plants: the mutants of the module
     of its unit as the file is now, at most the limit of the job. ``None`` if the records,
@@ -2641,27 +2506,6 @@ def _process_section(request: Request, job: Job) -> str:
     ]
     if not (request.app.store.directory / job.id / "stdout.log").exists():
         return blocks[0]  # a job of the server itself: it kept no log of the process
-    hidden = job.kind in HIDDEN_LOG_KINDS and not _log_may_show(request, job)
-    if hidden:
-        # the output of an agent can hold its proposal: the state and the exit are all there is
-        blocks.append(
-            "<p>The output of this command is not shown here. It can hold the proposal of an "
-            "agent; it is shown after the coding is complete.</p>"
-        )
-        if job.running:
-            blocks.append(
-                html.form(f"/jobs/{job.id}/cancel", request.token, "", "Cancel")
-            )
-        elif job.exit_class != "ok":
-            logs = request.app.store.directory / job.id
-            blocks.append(
-                "<p>The command did not end well, and the reason is in its output. It is "
-                f"kept on this machine in <code>{html.esc(logs / 'stderr.log')}</code> and "
-                "<code>stdout.log</code> beside it. Whoever runs the agents may read the "
-                "two files in a terminal. Whoever codes does not read them before the "
-                "coding is complete, because they can hold a proposal.</p>"
-            )
-        return "".join(blocks)
     if job.kind == "mutate":
         done = sum(
             1
@@ -2673,8 +2517,8 @@ def _process_section(request: Request, job: Job) -> str:
             blocks.append(f"<p>{done} of {html.counted(total, 'mutant')} done.</p>")
         else:
             blocks.append(f"<p>{html.counted(done, 'mutant')} done.</p>")
-    shown = runner.tail(job.id, reveal=job.kind in HIDDEN_LOG_KINDS)
-    if job.kind == "gate-prepare":
+    shown = runner.tail(job.id)
+    if job.kind in PREPARE_JOBS:
         # babregen ends with a command of the terminal; the result says what to press
         lines = shown.splitlines(keepends=True)
         shown = "".join(x for x in lines if not x.startswith("next: "))
@@ -2778,8 +2622,8 @@ def job_page(request: Request) -> Response:
         ("state", html.badge(job.exit_class, job.exit_class)),
         ("summary", job.summary),
     ]
-    if job.kind == "gate-prepare":
-        # how long the preparation took grows with the number of drawn survivors
+    if job.kind in PREPARE_JOBS:
+        # how long the preparation took grows with the number of drawn items
         facts = [fact for fact in facts if fact[0] not in ("ended", "elapsed")]
         if job.running:
             facts.insert(3, ("ended", "still running"))
@@ -3075,10 +2919,8 @@ def post_step(request: Request) -> Response:
         return problem(request, 409, step.title, reason)
     if step.plan:
         return _long(request, step, context, values, inputs)
-    writes = (
-        (step.writes and phase == "write")
-        or step.locks
-        or bool(values.get("save") or values.get("write"))
+    writes = (step.writes and phase == "write") or bool(
+        values.get("save") or values.get("write")
     )
     work = lambda: step.run(context, values, phase)
     return start(request, step.name, step.title, inputs, work, writes)

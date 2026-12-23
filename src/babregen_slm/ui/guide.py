@@ -38,7 +38,7 @@ from babregen_slm.ui import agents, freeze, html, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import unit_stem
-from babregen_slm.ui.reviews import open_page, rate_label
+from babregen_slm.ui.reviews import open_page
 
 __all__ = [
     "FREEZE_HREF",
@@ -206,9 +206,6 @@ class Action:
         subject (str): What a stopped action is about.
         new_tab (bool): Whether the link opens in a tab of its own: the rating page, which a
             person rates while this page stays as it is.
-        post (str): The address that a button of the page posts to, with the token only, in the
-            place of the link: the build of a review page, which the page Study takes in one
-            press; ``""`` if the action has no such button.
     """
 
     state: str
@@ -222,7 +219,6 @@ class Action:
     also: tuple[tuple[str, str], ...] = ()
     subject: str = ""
     after: str = ""
-    post: str = ""
     new_tab: bool = False
 
 
@@ -921,35 +917,38 @@ def _run(
     )
 
 
-def _prepare(root: Path, ui: UiConfig, holds: str, started: bool) -> Action:
-    """The preparation of the gate: one press runs ``babregen gate prepare``, which lets the
-    proposer write the honest proposals, makes the draw and the planted proposals, seals and
-    builds the page. It prints counts only, so the rater presses it. The press is a Stop
-    that says what is missing, if the command of the role ``gate-propose`` cannot run: the
-    file, the role, the model of the plan or the approval."""
-    title = "prepare the gate again" if started else "prepare the gate"
+def _prepare(kind: str, root: Path, ui: UiConfig, holds: str, started: bool) -> Action:
+    """The preparation of the gate or the coding: one press runs ``babregen gate prepare``
+    or ``babregen coding prepare``, which lets the proposer write the honest proposals,
+    makes the draw and the planted proposals, seals and builds the page. It prints counts
+    only, so the rater presses it. The press is a Stop that says what is missing, if the
+    command of the role ``<kind>-propose`` cannot run: the file, the role, the model of the
+    plan or the approval."""
+    review = status.REVIEWS[kind]
+    title = f"prepare the {kind} again" if started else f"prepare the {kind}"
     try:
-        agents.command_of(root, agents.GATE_ROLE, {"model": _model(ui)})
+        agents.command_of(root, f"{kind}-propose", {"model": _model(ui)})
     except ConfigurationError as exc:
         # the sentence of a missing approval says how to approve: stop the interface and
         # start it again, which a second terminal would not do
-        return Action("gate-agent", title, "terminal", str(exc), lead="Stop")
+        return Action(f"{kind}-agent", title, "terminal", str(exc), lead="Stop")
     now = (
-        "The gate is started and its page is not there: what is made already is not made "
-        "again, so the press goes on where the last one stopped."
+        f"The {kind} is started and its page is not there: what is made already is not "
+        "made again, so the press goes on where the last one stopped."
         if started
-        else f"{holds.removeprefix('not started: ').capitalize()} of the study get a gate."
+        else f"{holds.removeprefix('not started: ').capitalize()} of the study get a {kind}."
     )
     return Action(
-        "gate-prepare",
+        f"{kind}-prepare",
         title,
         "browser",
-        f"{now} One press lets the proposer of regen/agents.toml write a proposal for every "
-        "survivor, makes the sealed draw, seals the gate and builds its page. The log shows "
-        "counts only, never a verdict or a reason, so you press it and then rate. Do not "
-        "open anything below gate/sealed/ before your answers are submitted.",
+        f"{now} One press lets the proposer of regen/agents.toml write a {review.proposal} "
+        f"for every {review.item}, makes the sealed draw, seals the {kind} and builds its "
+        f"page. The log shows counts only, never a {review.answer} or a reason, so you "
+        f"press it and then answer. Do not open anything below {kind}/sealed/ before your "
+        "answers are submitted.",
         title,
-        _step("gate-prepare"),
+        _step(f"{kind}-prepare"),
     )
 
 
@@ -960,49 +959,23 @@ def _review(
     study: str,
     root: Path,
     ui: UiConfig,
-    spec: RegenSpec,
 ) -> Action:
-    """The gate or the coding: its start, the rating on its page, or the page of its
-    directory."""
+    """The gate or the coding: its preparation, the answers on its page, or the page of
+    its directory."""
     mine = next((r for r in reviews if r.path == f"{study}/{kind}"), None)
     step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
-    if kind == "gate" and (mine is None or step == "prepare"):
-        return _prepare(root, ui, stage.holds, mine is not None)
-    if mine is None:
-        return Action(
-            "coding-start",
-            "start the coding of the rejected runs",
-            "browser",
-            f"{stage.holds.removeprefix('not started: ').capitalize()} of the study "
-            "get a coding: you say for each why it was rejected, before you see what "
-            "an agent proposes. A control is no run and is not coded here.",
-            "start the coding",
-            _step("coding-start"),
-        )
-    st = mine.raw
-    page = open_page(spec, mine) if st is not None else ""
-    if (
-        st is not None
-        and page
-        and st.next_step in ("page", "intake")
-        and not st.blocked
-    ):
-        label = rate_label(mine, page)
-        building = st.next_step == "page"
+    if mine is None or step == "prepare":
+        return _prepare(kind, root, ui, stage.holds, mine is not None)
+    if open_page(mine):
+        label = status.REVIEWS[kind].rate
         return Action(
             kind,
             label[:1].lower() + label[1:],
             "browser",
-            (
-                "The button builds the page from the records, and the result leads to it. "
-                if building
-                else "The page is built and waits for the answers. "
-            )
-            + "The directory page says, before the page is opened, what submitting the "
-            "answers does.",
+            "The page is built and waits for the answers. The directory page says, "
+            "before the page is opened, what submitting the answers does.",
             label,
             f"/review/{mine.id}/",
-            post=f"/review/{mine.id}/page" if building else "",
         )
     return Action(
         kind,
@@ -1215,4 +1188,4 @@ def next_action(
             "/study/commit",
             also=(("check the records first", _step("check")),),
         )
-    return _review(upcoming.name, upcoming, reviews, study, root, ui, spec)
+    return _review(upcoming.name, upcoming, reviews, study, root, ui)

@@ -256,10 +256,9 @@ def _diagnose(args: argparse.Namespace) -> int:
     project, pages = _project(args)
     if args.file and args.file != "-":
         path = Path(args.file)
-        if {"sealed", "proposals"} & set(path.resolve().parts):
+        if "sealed" in path.resolve().parts:
             raise ConfigurationError(
-                f"{args.file} lies below sealed/ or proposals/, which no command of "
-                "this package opens"
+                f"{args.file} lies below sealed/, which no command of this package opens"
             )
         with path.open("rb") as handle:
             handle.seek(max(0, path.stat().st_size - MAX_OUTPUT_FILE))

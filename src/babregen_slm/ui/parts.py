@@ -29,7 +29,6 @@ __all__ = [
     "RUN",
     "Part",
     "Step",
-    "coding_step",
     "fill",
     "part_of",
     "sentence",
@@ -38,11 +37,10 @@ __all__ = [
     "table",
 ]
 
-KINDS = ("run", "git", "agent", "call")
+KINDS = ("run", "git", "call")
 """How a step runs: ``run`` is a subprocess that the server starts (babregen, or the test
-suite), ``git`` is git that the server runs, ``agent`` is the command of a role of
-``regen/agents.toml``, and ``call`` is no subprocess: the server does the work in its own
-process, and the words of the step are a plain description."""
+suite), ``git`` is git that the server runs, and ``call`` is no subprocess: the server does
+the work in its own process, and the words of the step are a plain description."""
 
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 """A named place in the words of a command: ``{study}``, ``{unit}``."""
@@ -114,7 +112,17 @@ _LOCAL = (
     "babregen", "run", "{unit}", "{generator}", "--protocol", "{protocol}",
     "--endpoint", "{endpoint}", "[--attempts {attempts}]", "[--seed {seed}]",
 )  # fmt: skip
-_AGENT = (("{agent_command}",),)
+
+
+def _prepare(kind: str, sources: str) -> tuple[Step, ...]:
+    """The one step of the part Gate and of the part Coding: ``babregen <kind> prepare``
+    for the directory of the study, from `sources` (the mutation reports, or the rejected
+    runs) and with the proposer after ``--``."""
+    words = (
+        "babregen", kind, "prepare", f"{{study}}/{kind}", sources, "[--rater {rater}]",
+        "--", "{proposer}",
+    )  # fmt: skip
+    return (Step("prepare", f"prepare the {kind}", (words,)),)
 
 
 @dataclass(frozen=True)
@@ -282,24 +290,7 @@ PARTS = (
     ),
     Part(
         "Gate",
-        (
-            Step(
-                "prepare",
-                "prepare the gate",
-                (
-                    (
-                        "babregen",
-                        "gate",
-                        "prepare",
-                        "{study}/gate",
-                        "{reports}",
-                        "[--rater {rater}]",
-                        "--",
-                        "{proposer}",
-                    ),
-                ),
-            ),
-        ),
+        _prepare("gate", "{reports}"),
         "lets the proposer write a proposal for every survivor, makes the sealed draw and "
         "the planted proposals, seals the gate and builds its page. It stops where the "
         "rating is yours. Submitting the page takes the rating in, commits it with the "
@@ -307,74 +298,12 @@ PARTS = (
     ),
     Part(
         "Coding",
-        (
-            Step(
-                "start",
-                "start the coding",
-                (
-                    (
-                        "the server starts the coding of the rejected runs, as babregen coding start does",
-                    ),
-                ),
-                "call",
-            ),
-            Step(
-                "own",
-                "build the page of your own answers",
-                (("the server builds the page of your own answers from the records",),),
-                "call",
-            ),
-            Step(
-                "propose",
-                "let the proposing agent write the proposals",
-                _AGENT,
-                "agent",
-            ),
-            Step("review", "let the checking agent review them", _AGENT, "agent"),
-            Step(
-                "check",
-                "check every quotation",
-                (
-                    (
-                        "the server compares every quotation with its file, as babregen coding check does",
-                    ),
-                ),
-                "call",
-            ),
-            Step(
-                "final",
-                "build the page of the final answers",
-                (
-                    (
-                        "the server builds the page of the final answers from the records",
-                    ),
-                ),
-                "call",
-            ),
-        ),
-        "starts the coding of the rejected runs and builds the page of your own answers, "
-        "where the press stops: the answers are yours, and no proposal exists yet. Once "
-        "they are committed, a new press lets the agents of regen/agents.toml write and "
-        "check the proposals, checks every quotation and builds the page of the final "
-        "answers. Submitting a page takes its answers in, commits them on {branch} as "
-        "'coding: own answers' or 'coding: final answers' and pushes to {upstream}.",
-        goes_on=(
-            (
-                ("own",),
-                (
-                    "builds the page of your own answers, where the press stops: the answers "
-                    "are yours, and no proposal exists yet."
-                ),
-            ),
-            (
-                ("propose", "review", "check", "final"),
-                (
-                    "lets the agents of regen/agents.toml write and check the proposals, "
-                    "checks every quotation, and builds the page of the final answers. It "
-                    "stops where the answers are yours."
-                ),
-            ),
-        ),
+        _prepare("coding", "{runs}"),
+        "lets the proposer write a suggestion for every rejected run, forms the items, "
+        "makes the sealed draw and the planted suggestions, seals the coding and builds "
+        "its page. It stops where the answers are yours. Submitting the page takes the "
+        "answers in, commits them with the sealed files on {branch} and pushes to "
+        "{upstream}.",
     ),
     Part(
         "Report",
@@ -573,23 +502,10 @@ _STEP_OF_STATE = {
     "home": "home",
     "commit": "commit",
     "gate-prepare": "prepare",
-    "coding-start": "start",
+    "coding-prepare": "prepare",
     "done": "report",
     "gaps": "report",
 }
-
-
-def coding_step(stage: str, next_step: str) -> str:
-    """The key of the step of the part Coding that a coding directory is in: the stage of
-    `babregen.review.coding.status` and its next step.
-
-    Until the own answers are committed the directory is in the step ``own``; after that
-    the proposals decide: ``propose`` while none is written, ``check`` while they do not
-    pass, and ``final`` from the page of the final answers on.
-    """
-    if stage in ("started", "own-page", "own-taken"):
-        return "own"
-    return {"propose": "propose", "check": "check"}.get(next_step, "final")
 
 
 def part_of(state: str, stage: str, pushing: bool = False) -> int:

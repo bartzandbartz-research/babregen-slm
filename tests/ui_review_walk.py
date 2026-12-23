@@ -17,7 +17,6 @@ import re
 from pathlib import Path
 
 from babregen.cli import main as cli_main
-from babregen.review import dump
 from conftest import git
 from gate_project import mutation_report
 from ui_review_helpers import Browser, SubFlow, address_of, give, press, wait_job
@@ -90,63 +89,11 @@ def tree(root: Path, rel: str) -> dict[str, str]:
     return {line.split("\t", 1)[1]: line.split()[2] for line in listed}
 
 
-def export_coding(directory: Path, stage: str, out: Path, **tweak: object) -> Path:
-    """What a coding page downloads, written from the data of the built page: dummy answers
-    of ``fixture-rater`` for every run of the page."""
-    from babregen.judge import sha256
-    from coding_project import later
-    from gate_project import page_facts
-    from review_data import T0, T1, T3
-
-    digest, data = page_facts(
-        (directory / f"coding-{stage}.html").read_text(encoding="utf-8")
-    )
-    rows = []
-    for item in data["items"]:
-        consts = item["consts"]
-        row = {"name": consts["name"], "run_sha256": consts["run_sha256"]}
-        if stage == "own":
-            row |= {
-                "started_at": T0,
-                "saved_at": T1,
-                "category": "ambiguous knowledge",
-                "confidence": "high",
-                "gap_report": "",
-                "reason": "fixture reason",
-                "note": "",
-            }
-        else:
-            row |= {
-                "proposal_sha256": consts["proposal_sha256"],
-                "started_at": later(),
-                "saved_at": later(60),
-                "category": "generator error",
-                "confidence": "medium",
-                "reason": "fixture change",
-                "note": "",
-            }
-        rows.append(row)
-    content = {
-        "stage": stage,
-        "coder": "fixture-rater",
-        "page_sha256": digest,
-        "previous_sha256": (
-            "" if stage == "own" else sha256(directory / "answers-own.toml")
-        ),
-        "exported_at": T3 if stage == "own" else later(60),
-        "run": rows,
-        **tweak,
-    }
-    out.write_text(dump("coding-answers", content), encoding="utf-8")
-    return out
-
-
 __all__ = [
     "Browser",
     "ManyFlow",
     "address_of",
     "cli",
-    "export_coding",
     "give",
     "log",
     "many_report",

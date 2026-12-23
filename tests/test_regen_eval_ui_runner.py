@@ -772,27 +772,6 @@ def test_a_job_with_a_time_limit_is_stopped_after_it_and_fails_with_that_reason(
     assert gone(job.pid) and store.runner.running() is None
 
 
-def test_the_log_of_a_job_of_a_hidden_kind_is_empty_unless_the_caller_reveals_it(
-    store, tmp_path
-):
-    secret = "THE-PROPOSAL-IN-THE-LOG"
-    job = store.runner.start(
-        "agent", "agent", {"dir": "x"}, program("import sys; print('THE-PROPOSAL-' + 'IN-THE-LOG'); sys.exit(2)"),
-        tmp_path, lambda c: Outcome(),
-    )  # fmt: skip
-    done = wait(store, job)
-    assert (
-        done.summary == "exit code 2" and secret not in done.summary
-    )  # no word of the output in the record
-    assert secret not in (store.directory / job.id / "job.toml").read_text()
-    assert store.runner.tail(job.id) == "" and store.runner.tail(job.id, 5, 99999) == ""
-    assert secret in store.runner.tail(job.id, reveal=True)
-    plain = start(store, tmp_path, "import sys; print('plain-output'); sys.exit(2)")
-    assert (
-        "plain-output" in wait(store, plain).summary
-    )  # other kinds keep the last line
-
-
 def test_a_start_after_the_stop_of_the_server_is_refused(store, tmp_path):
     """The chain is a daemon thread that may call `start` after `stop` returned; what it
     started would be an orphan that writes into the study."""

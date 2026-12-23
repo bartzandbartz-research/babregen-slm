@@ -9,7 +9,6 @@ under the project lock; a job without an end is interrupted when the store is op
 pace = "slow"
 public = [
     "EXIT_CLASSES",
-    "HIDDEN_LOG_KINDS",
     "JOB_ID",
     "PASSIVE_KINDS",
     "Busy",
@@ -115,7 +114,6 @@ evaluations = [
     "test_a_job_that_cannot_be_recorded_after_it_started_is_stopped",
     "test_a_cancelled_job_keeps_the_files_it_had_written_so_far",
     "test_a_job_with_a_time_limit_is_stopped_after_it_and_fails_with_that_reason",
-    "test_the_log_of_a_job_of_a_hidden_kind_is_empty_unless_the_caller_reveals_it",
 ]
 decisions = ["interface-from-babregen"]
 

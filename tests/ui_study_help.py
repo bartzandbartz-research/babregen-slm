@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 from babregen import load_spec, studyfacts, studyplan
+from babregen.review import coding
 from babregen.study import Study, read_study
 from ui_longhelp import run_toml as _run_toml
 
@@ -52,6 +53,15 @@ def run(sub: Path, name: str, seed: int = 1, **top) -> Path:
         **({"protocol": "regeneration", "generator": {"seed": seed}} | top),
     )
     return where
+
+
+def start_coding(sub: Path, where: Path, runs: list[Path]) -> None:
+    """A coding whose preparation stopped at its proposer: started and not sealed."""
+    try:
+        coding.prepare(load_spec(sub), where, runs, ["/usr/bin/false"])
+    except coding.Failed:
+        return
+    raise AssertionError("a proposer that fails prepared a coding")
 
 
 def name_the_study(sub: Path) -> None:

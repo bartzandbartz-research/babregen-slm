@@ -1,291 +1,222 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""A project for the tests of ``babregen coding``: a git repository with a rejected run.
+"""A project and a driver for the tests of ``babregen coding``.
 
-Everything here is a FIXTURE. The run is a copy of ``tests/fixtures/review/
-fibonacci-score-binet`` whose base commit is a real commit of the temporary repository,
-so that quotes of ``tests/`` and ``src/`` files can be read at that commit. The rater is
-always ``fixture-rater``; the proposals are written by the tests.
+Everything here is a FIXTURE. The runs are copies of ``tests/fixtures/review/
+fibonacci-score-binet`` whose base commit is a real commit of the temporary repository:
+``a1`` to ``a3`` fail the same five evaluations, ``b1`` fails four of them, and ``t1`` was
+aborted. The rater is always ``fixture-rater``, and every text of the proposer carries a
+marker that the tests search for. `Flow` prepares a coding with a proposer script and a
+seed that draws the items that the test names, and writes the file that the page would
+export, from the data of the page itself.
 """
 
 from __future__ import annotations
 
-import re
+import json
 import shutil
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+import sys
+import textwrap
+from collections.abc import Sequence
 from pathlib import Path
 
-from babregen import make_sample_repo
-from babregen.judge import sha256
-from babregen.review import coding, dump
-from babregen.review.runs import evaluation_failures, read_run
+from babregen import load_spec, make_sample_repo
+from babregen.judge import utc_now
+from babregen.review import _sealed, coding, dump
 from conftest import git, write
-from review_data import FIXTURES, T0, T1, T3
+from gate_project import page_facts
+from review_data import FIXTURES
 
-RUN_NAME = "fibonacci-score-binet"
+RATER = "fixture-rater"
+DIR = "regen/runs/study/coding"
+SAME = ("a1", "a2", "a3")
+RUNS = (*SAME, "b1", "t1")
 EVAL_FILE = "tests/test_regen_eval_fibonacci.py"
-EVAL_TEXT = "".join(f"# line {n}\n" for n in range(1, 21)) + (
-    "def test_a_large_value_is_an_exact_int():\n"
-    "    assert fibonacci(100) == 354224848179261915075\n"
+_OLD_BASE = "044b1390883b0d58c385dacd9295c4eaad594b20"
+_DROPPED = (
+    "FAILED tests/test_regen_eval_fibonacci.py::test_a_bool_index_raises_type_error\n"
 )
 
+PROPOSER = textwrap.dedent("""
+    import json, sys, tomllib
+    from pathlib import Path
+    from babregen.review import dump
 
-@dataclass
-class Project:
-    """A project root, the copied run directory and the commit the run names as base."""
-
-    root: Path
-    run: Path
-    base: str
-
-    @property
-    def coding(self) -> Path:
-        return self.root / "regen" / "runs" / "study" / "coding"
-
-    def commit(self, *names: str) -> None:
-        """Commit files of the review directory, one commit for all of them."""
-        for name in names:
-            git(self.root, "add", f"regen/runs/study/coding/{name}")
-        git(self.root, "commit", "-q", "-m", "step")
-
-    def lines(self, name: str) -> list[str]:
-        return (self.run / name).read_text(encoding="utf-8").splitlines()
-
-    def line_of(self, name: str, needle: str) -> int:
-        """The number of the first line of a run file that contains `needle`."""
-        for number, line in enumerate(self.lines(name), 1):
-            if needle in line:
-                return number
-        raise AssertionError(f"{needle!r} not in {name}")
-
-    def copy_run(self, name: str) -> Path:
-        """A second copy of the run under another name."""
-        target = self.run.parent / name
-        shutil.copytree(self.run, target)
-        return target
+    name, directory, plan = sys.argv[1:4]
+    plan = json.loads(Path(plan).read_text())
+    print("evaluation REASONMARK the output of a proposer")
+    if name in plan["fail"]:
+        sys.exit(1)
+    sealed = Path(directory) / "sealed"
+    if name == "honest":
+        runs = tomllib.loads((Path(directory) / "coding.toml").read_text())["run"]
+        rows = [
+            {"run": r["name"], "category": plan["honest"].get(r["name"], "generator")}
+            for r in runs if r["pattern"] and r["name"] not in plan["omit"]
+        ]
+        target, mark = "proposals", "HONESTMARK"
+    else:
+        rows = tomllib.loads((sealed / "draw.toml").read_text())["drawn"]
+        target, mark = "planted", "PLANTEDMARK"
+    proposal = [
+        {**row, "cause": f"{mark}-cause-{row['run']}.", "reason": f"{mark}-reason.",
+         **plan["place"].get(row["run"], {})}
+        for row in rows
+    ]
+    (sealed / f"{target}.toml").write_text(
+        dump("coding-proposals", {"proposed_by": "fixture-agent", "proposal": proposal}),
+        encoding="utf-8",
+    )
+    """)
+"""A proposer of the tests. Its plan says the honest category of a run (default
+``generator``), the runs that it omits, the place that it names and the passes that fail."""
 
 
-def make_project(tmp_path: Path) -> Project:
-    """A committed repository with the evaluation file and a run that names its commit."""
+def eval_text() -> str:
+    """The evaluation file that the runs failed, from the bundle of the fixture."""
+    bundle = (FIXTURES / "fibonacci-score-binet" / "bundle.md").read_text("utf-8")
+    return bundle.split("```python\n")[2].split("```")[0]
+
+
+def make_project(tmp_path: Path, runs: Sequence[str] = RUNS) -> Path:
+    """A committed repository with the evaluation file and the run directories."""
     root = make_sample_repo(tmp_path / "proj")
-    write(root, EVAL_FILE, EVAL_TEXT)
+    write(root, EVAL_FILE, eval_text())
     git(root, "init", "-q")
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "base")
-    base = git(root, "rev-parse", "HEAD")
-    run = root / "regen" / "runs" / "study" / RUN_NAME
-    shutil.copytree(FIXTURES / RUN_NAME, run)
-    record = (run / "run.toml").read_text(encoding="utf-8")
-    old = "044b1390883b0d58c385dacd9295c4eaad594b20"
-    (run / "run.toml").write_text(record.replace(old, base), encoding="utf-8")
-    return Project(root, run, base)
+    add_runs(root, git(root, "rev-parse", "HEAD"), runs)
+    return root
 
 
-def valid_proposal(project: Project) -> dict:
-    """A proposal that passes `check` for the fixture run (all quotes are real lines)."""
-    run = read_run(project.run)
-    nodes = [f.nodeid for f in evaluation_failures(run)]
-    assert len(nodes) == 5
-    score = "evaluations-1.txt"
-    return {
-        "run": RUN_NAME,
-        "proposed_by": "fixture-agent",
-        "final_attempt": 1,
-        "category": "generator error",
-        "confidence": "medium",
-        "dominant_group": 2,
-        "dominant_cause": "The records demand a TypeError for a float or a bool index.",
-        "reason": "The records say it in a decision, and the rebuild does not do it.",
-        "evaluations_failed": 5,
-        "evaluations_total": 10,
-        "group": [
+def add_runs(root: Path, base: str, runs: Sequence[str] = RUNS) -> None:
+    """The run directories below ``regen/runs/study``, with `base` as their base commit:
+    a name with ``t`` is aborted, one with ``b`` fails one evaluation less."""
+    for name in runs:
+        run = root / "regen" / "runs" / "study" / name
+        shutil.copytree(FIXTURES / "fibonacci-score-binet", run)
+        record = (run / "run.toml").read_text(encoding="utf-8").replace(_OLD_BASE, base)
+        if name.startswith("t"):
+            record = record.replace(
+                'status = "completed"\naccepted = false',
+                'status = "aborted"\nabort_class = "timeout"\nabort_reason = "no reply"',
+            )
+        (run / "run.toml").write_text(record, encoding="utf-8")
+        if name.startswith("b"):
+            text = (run / "evaluations-1.txt").read_text(encoding="utf-8")
+            head, _, tail = text.partition(_DROPPED)
+            (run / "evaluations-1.txt").write_text(
+                head + tail.split("\n", 1)[1], encoding="utf-8"
+            )
+
+
+def seed_for(honest: dict[str, str], drawn: Sequence[str]) -> str:
+    """A seed whose draw holds exactly the items `drawn`."""
+    for number in range(200_000):
+        seed = f"{number:064x}"
+        if set(coding.draw(seed, honest)) == set(drawn):
+            return seed
+    raise AssertionError("no seed found")
+
+
+class Flow:
+    """One coding in a temporary repository, driven step by step."""
+
+    def __init__(self, tmp_path: Path, runs: Sequence[str] = RUNS) -> None:
+        self.tmp = tmp_path
+        self.root = make_project(tmp_path, runs)
+        self.dir = self.root / DIR
+        self.runs = [self.root / "regen" / "runs" / "study" / name for name in runs]
+        self.script = tmp_path / "proposer.py"
+        self.script.write_text(PROPOSER, encoding="utf-8")
+        self.plan = tmp_path / "plan.json"
+
+    @property
+    def spec(self):
+        return load_spec(self.root)
+
+    def sealed(self, name: str) -> Path:
+        return self.dir / "sealed" / f"{name}.toml"
+
+    def proposer(self, **plan: object) -> list[str]:
+        full = {"honest": {}, "omit": [], "place": {}, "fail": [], **plan}
+        self.plan.write_text(json.dumps(full), encoding="utf-8")
+        return [sys.executable, str(self.script), "{pass}", "{dir}", str(self.plan)]
+
+    def prepare(
+        self, drawn: Sequence[str] = (), rater: str | None = None, **plan: object
+    ) -> coding.Prepared:
+        """Prepare the coding; the items `drawn` get planted suggestions. The seed is
+        searched over the items ``I1`` to ``I4`` with the honest category of the plan.
+        """
+        honest = {f"I{n}": "generator" for n in range(1, 5)}
+        honest.update(plan.pop("items", {}))  # type: ignore[arg-type]
+        seed, fresh = seed_for(honest, drawn), _sealed.new_seed
+        _sealed.new_seed = lambda: seed
+        try:
+            return coding.prepare(
+                self.spec, self.dir, self.runs, self.proposer(**plan), rater
+            )
+        finally:
+            _sealed.new_seed = fresh
+
+    def started(self) -> None:
+        """A preparation that stopped: the coding is started and not sealed."""
+        try:
+            coding.prepare(
+                self.spec, self.dir, self.runs, self.proposer(fail=["honest"])
+            )
+        except coding.Failed:
+            return
+        raise AssertionError("the proposer that fails prepared a coding")
+
+    def page(self) -> str:
+        return (self.dir / "coding.html").read_text(encoding="utf-8")
+
+    def export(
+        self,
+        categories: dict[str, str] | None = None,
+        times: tuple[str, str] | None = None,
+        **tweak: object,
+    ) -> Path:
+        """What the page exports, written from the data of the built page."""
+        digest, data = page_facts(self.page())
+        now = utc_now()
+        shown_at, rated_at = times or (now, now)
+        rows = [
             {
-                "title": "floats are inexact",
-                "category": "generator error",
-                "evaluations": 2,
-                "tests": nodes[:2],
-                "expected": "Exact integers for every index.",
-                "delivered": "A float result that is inexact from n = 71.",
-                "records_searched": "",
-                "quote": [
-                    {
-                        "role": "score",
-                        "file": score,
-                        "line": project.line_of(score, "py:26: assert"),
-                        "text": "tests/test_regen_eval_fibonacci.py:26: assert "
-                        "354224848179263111168 == 354224848179261915075",
-                    },
-                    {
-                        "role": "records",
-                        "file": "bundle.md",
-                        "line": project.line_of("bundle.md", "no floating-point"),
-                        "text": "- convention: arguments and results are Python ints; "
-                        "no floating-point arithmetic",
-                    },
-                    {
-                        "role": "rebuild",
-                        "file": "fibonacci-1.py",
-                        "line": project.line_of("fibonacci-1.py", "PHI = "),
-                        "text": "PHI = (1 + 5**0.5) / 2",
-                    },
-                    {
-                        "role": "evaluation",
-                        "file": EVAL_FILE,
-                        "line": 22,
-                        "text": "    assert fibonacci(100) == 354224848179261915075",
-                    },
-                ],
-            },
-            {
-                "title": "float and bool indices are not refused",
-                "category": "generator error",
-                "evaluations": 3,
-                "tests": nodes[2:],
-                "expected": "A TypeError for an index that is not an int.",
-                "delivered": "The closed formula accepts floats and bools.",
-                "records_searched": "",
-                "quote": [
-                    {
-                        "role": "records",
-                        "file": "bundle.md",
-                        "line": project.line_of("bundle.md", "refuse everything else"),
-                        "text": "refuse everything else with TypeError",
-                    },
-                    {
-                        "role": "score",
-                        "file": score,
-                        "line": project.line_of(
-                            score,
-                            "FAILED tests/test_regen_eval_fibonacci.py::test_a_bool",
-                        ),
-                        "text": "FAILED tests/test_regen_eval_fibonacci.py::"
-                        "test_a_bool_index_raises_type_error",
-                    },
-                    {
-                        "role": "rebuild",
-                        "file": "fibonacci-1.py",
-                        "line": project.line_of("fibonacci-1.py", "if n < 0"),
-                        "text": "if n < 0:",
-                    },
-                ],
-            },
-        ],
-    }
+                "item": item["consts"]["item"],
+                "category": (categories or {}).get(item["consts"]["item"], "records"),
+                "reason": f"RATING-{item['consts']['item']} fixture reason",
+                "shown_at": shown_at,
+                "rated_at": rated_at,
+                "proposal": item["consts"]["proposal"],
+            }
+            for item in data["items"]
+        ]
+        content = {
+            "rater": RATER,
+            "page_sha256": digest,
+            "exported_at": now,
+            "rating": rows,
+            **tweak,
+        }
+        out = self.tmp / f"coding-{digest[:8]}.toml"
+        out.write_text(dump("coding-rating", content), encoding="utf-8")
+        return out
 
+    def complete(
+        self,
+        categories: dict[str, str] | None = None,
+        drawn: Sequence[str] = (),
+        **plan: object,
+    ) -> coding.Intaken:
+        """The whole coding, to ``categories.toml``."""
+        self.prepare(drawn, **plan)
+        return coding.intake(self.spec, self.dir, self.export(categories))
 
-def valid_second(project: Project, proposal_sha256: str, agrees: bool = True) -> dict:
-    return {
-        "run": RUN_NAME,
-        "checked_by": "fixture-checker",
-        "proposal_sha256": proposal_sha256,
-        "agrees": agrees,
-        "category": "generator error" if agrees else "missing knowledge",
-        "comment": "Checked the quotes and the grouping.",
-    }
-
-
-def write_proposal(
-    project: Project, data: dict | None = None, name: str = RUN_NAME
-) -> Path:
-    path = project.coding / "proposals" / f"{name}.toml"
-    path.write_text(dump("proposal", data or valid_proposal(project)), encoding="utf-8")
-    return path
-
-
-def later(seconds: int = 0) -> str:
-    """A time stamp `seconds` from now: the final answers are given after the commit."""
-    moment = datetime.now(UTC) + timedelta(seconds=seconds)
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def page_hash(project: Project, stage: str) -> str:
-    """The hash of the page of a stage; the page is built first if it is not there."""
-    path = project.coding / f"coding-{stage}.html"
-    if not path.exists():
-        done, problems = coding.page(project.root, project.coding)
-        assert problems == [] and done is not None and done.stage == stage
-    text = path.read_text(encoding="utf-8")
-    return re.search(r'name="page-sha256" content="([0-9a-f]{64})"', text).group(1)
-
-
-def own_answers(project: Project, page_sha256: str, **row) -> dict:
-    """The own answers of the fixture run; ``row`` overrides keys of the run table."""
-    table = {
-        "name": RUN_NAME,
-        "run_sha256": read_run(project.run).run_sha256,
-        "started_at": T0,
-        "saved_at": T1,
-        "category": "ambiguous knowledge",
-        "confidence": "high",
-        "gap_report": "",
-        "reason": "fixture reason",
-        "note": "",
-    }
-    table.update(row)
-    return {
-        "stage": "own",
-        "coder": "fixture-rater",
-        "page_sha256": page_sha256,
-        "previous_sha256": "",
-        "exported_at": T3,
-        "run": [table],
-    }
-
-
-def final_answers(
-    project: Project, page_sha256: str, previous: str, proposal: str, **row
-) -> dict:
-    """The final answers of the fixture run, given 60 seconds after the commit."""
-    table = {
-        "name": RUN_NAME,
-        "run_sha256": read_run(project.run).run_sha256,
-        "proposal_sha256": proposal,
-        "started_at": later(),
-        "saved_at": later(60),
-        "category": "generator error",
-        "confidence": "medium",
-        "reason": "fixture change",
-        "note": "",
-    }
-    table.update(row)
-    return {
-        "stage": "final",
-        "coder": "fixture-rater",
-        "page_sha256": page_sha256,
-        "previous_sha256": previous,
-        "exported_at": later(60),
-        "run": [table],
-    }
-
-
-def download(tmp_path: Path, data: dict) -> Path:
-    """Write what a page would download."""
-    path = tmp_path / f"coding-{data['stage']}-download.toml"
-    path.write_text(dump("coding-answers", data), encoding="utf-8")
-    return path
-
-
-def take_in_own(project: Project, tmp_path: Path, **row) -> Path:
-    """The first page, the own answers, the intake and the commit."""
-    data = own_answers(project, page_hash(project, "own"), **row)
-    problems, taken = coding.intake(
-        project.root, project.coding, download(tmp_path, data)
-    )
-    assert problems == [] and taken is not None
-    project.commit("answers-own.toml")
-    return taken.path
-
-
-def take_in_final(project: Project, tmp_path: Path, proposal: Path, **row):
-    """The second page, the final answers and the intake (not committed)."""
-    own = project.coding / "answers-own.toml"
-    data = final_answers(
-        project,
-        page_hash(project, "final"),
-        sha256(own),
-        sha256(proposal),
-        **row,
-    )
-    return coding.intake(project.root, project.coding, download(tmp_path, data))
+    def commit_all(self) -> None:
+        """The directory with ``sealed/``, as the intake leaves it."""
+        git(self.root, "add", "-A", "--", DIR)
+        git(self.root, "commit", "-q", "-m", "coding")

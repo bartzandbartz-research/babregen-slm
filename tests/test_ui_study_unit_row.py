@@ -23,6 +23,7 @@ from ui_study_help import (
     run,
     run_toml,
     stages,
+    start_coding,
     text_of,
     unit_row,
 )
@@ -154,8 +155,6 @@ def test_the_row_links_the_coding_of_the_study_and_not_the_practice(sub):
     """R3-19, second half. With a coding of the study and a practice coding below
     ``<study>/practice/coding`` (the place that the tutorial gives it), the row of the unit
     takes the last coding directory in the order of the paths, which is the practice."""
-    from babregen.review import coding
-
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=0)
     base = {"commit": git(sub, "rev-parse", "HEAD")}
     run(
@@ -166,8 +165,8 @@ def test_the_row_links_the_coding_of_the_study_and_not_the_practice(sub):
         sub / STUDY / "controls" / "calc-negative",
         started="2026-01-01T10:00:00Z", base=base,
     )  # fmt: skip
-    coding.start(sub, sub / STUDY / "coding", [sub / STUDY / "core.calc-seed1-try1"])
-    coding.start(
+    start_coding(sub, sub / STUDY / "coding", [sub / STUDY / "core.calc-seed1-try1"])
+    start_coding(
         sub,
         sub / STUDY / "practice" / "coding",
         [sub / STUDY / "controls" / "calc-negative"],

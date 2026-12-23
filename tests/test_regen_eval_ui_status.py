@@ -12,7 +12,7 @@ import shutil
 
 import pytest
 from babregen import load_spec, run_checks, studyfacts, studyplan
-from babregen.review import _engine, coding, gate, vocab
+from babregen.review import _engine, gate, vocab
 from conftest import GOOD_CALC, UNIT_FILE, edit, git
 from gate_project import DIR, REPORT, UNIT, Flow, write_report
 from ui_client import Client, running
@@ -115,11 +115,13 @@ def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_pat
         (review,) = status.review_dirs(spec)
         truth = gate.status(spec, spec.root / review.path)
         assert (review.kind, review.stage) == ("gate", stage) == ("gate", truth.stage)
-        assert review.next == status.GATE_NEXT[step]
+        assert review.next == status.REVIEWS["gate"].next(step)
         missing = (stage, step) == ("sealed", "prepare")
         # a missing page: the interface names its button, not the command of babregen
         assert review.blocked == (
-            status.PAGE_MISSING if missing else (truth.blocked or "")
+            status.PAGE_MISSING.format(kind="gate")
+            if missing
+            else (truth.blocked or "")
         )
         assert "babregen gate" not in review.blocked + (review.raw.blocked or "")
         assert review.facts == ("3 survivors",)
@@ -249,26 +251,37 @@ def test_survivors_get_a_gate_only_in_a_study_that_has_none(tmp_path):
 
 
 def test_the_words_cover_every_step_of_the_status_vocabularies():
-    assert set(status.GATE_NEXT) == set(vocab.GATE_STEPS)
-    assert set(status.CODING_NEXT) == set(vocab.CODING_STEPS)
-    assert all(
-        text and text[0].islower()
-        for text in (*status.GATE_NEXT.values(), *status.CODING_NEXT.values())
-    )
+    """The gate and the coding have the same steps, and each has words of its own for
+    every one of them."""
+    assert vocab.CODING_STEPS == vocab.GATE_STEPS
+    words = {
+        kind: [review.next(step) for step in vocab.GATE_STEPS]
+        for kind, review in status.REVIEWS.items()
+    }
+    assert all(text and text[0].islower() for kind in words for text in words[kind])
+    assert all(len(set(texts)) == len(texts) for texts in words.values())
+    assert "the gate" in " ".join(words["gate"])
+    assert "the coding" in " ".join(words["coding"])
+    assert "coding" not in " ".join(words["gate"])
 
 
-def test_nothing_below_sealed_or_proposals_is_entered(tmp_path):
+def test_nothing_below_sealed_is_entered(tmp_path):
     flow = Flow(tmp_path)
     flow.started()
-    for banned in ("sealed", "proposals"):
-        trap = flow.dir / banned / "deep"
-        trap.mkdir(parents=True, exist_ok=True)
-        (trap / "run.toml").write_text('unit = "calc"\n')
-        (trap / "gate.toml").write_text("format = 1\n")
+    trap = flow.dir / "sealed" / "deep"
+    trap.mkdir(parents=True, exist_ok=True)
+    for name, text in (
+        ("run", 'unit = "calc"'),
+        ("gate", "format = 1"),
+        ("coding", ""),
+    ):
+        (trap / f"{name}.toml").write_text(f"{text}\n")
     found = studyfacts.find_results(flow.root)
-    assert found.runs == [] and found.gates == [
-        flow.dir.relative_to(flow.root).as_posix()
-    ]
+    assert (
+        found.runs == []
+        and found.codings == []
+        and found.gates == [flow.dir.relative_to(flow.root).as_posix()]
+    )
 
 
 def test_a_run_and_a_coding_directory_are_found_by_their_manifests(repo):
@@ -283,11 +296,16 @@ def test_a_run_and_a_coding_directory_are_found_by_their_manifests(repo):
     spec = load_spec(repo)
     assert cells(rows(spec)[UNIT])["run"] == status.Cell("rejected", "result")
     assert studyfacts.find_results(repo).codings == ["regen/runs/coding/d"]
-    (review,) = status.review_dirs(
-        spec
-    )  # a coding.toml that fails its format shows as unreadable
+    # a coding.toml of an earlier babregen is not read, in the words of babregen
+    (review,) = status.review_dirs(spec)
+    assert (review.kind, review.stage) == ("coding", status.NOT_READ)
+    assert review.blocked.endswith(f": {_engine.OLD_CODING}") and review.raw is None
+    # one of this babregen that fails its format shows as unreadable
+    (repo / "regen" / "runs" / "coding" / "d" / "coding.toml").write_text(
+        f'vocabulary = "{vocab.CODING_VOCABULARY}"\n'
+    )
+    (review,) = status.review_dirs(spec)
     assert (review.kind, review.stage) == ("coding", "unreadable")
-    assert coding and _engine
 
 
 def test_the_setup_page_shows_the_table_the_reasons_and_the_review_directories(
@@ -534,7 +552,9 @@ def test_a_review_manifest_of_the_wrong_shape_is_shown_unreadable_not_fatal(
     (gate_dir / "gate.toml").write_text("format = 1\nreport = 5\n")
     coding_dir = sub / "regen/runs/coding/odd"
     coding_dir.mkdir(parents=True)
-    (coding_dir / "coding.toml").write_text("run = 'x'\n")
+    (coding_dir / "coding.toml").write_text(
+        f"vocabulary = '{vocab.CODING_VOCABULARY}'\nrun = 'x'\n"
+    )
     reply = browser.get("/")
     assert reply.status == 200
     assert reply.body.count(">unreadable<") == reply.body.count(">not read<") == 1
@@ -715,7 +735,7 @@ def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     )
     assert "This step has no button" not in committed
     assert 'href="/study/commit"' not in committed
-    assert 'href="/step/coding-start"' not in committed  # no run was rejected
+    assert 'href="/step/coding-prepare"' not in committed  # no run was rejected
     for address in ("score", "mutate", "run", "rescore"):
         # the runs of this study are rescored: its machine part is closed
         assert f'href="/step/{address}"' not in page
@@ -814,8 +834,9 @@ def test_the_stages_of_a_study_name_what_is_next(sub):
     asked = stages(reviews=reviews)["coding"]
     assert (asked.holds, asked.action) == (
         "not started: 1 rejected run",
-        "start the coding",
+        "prepare the coding",
     )
+    assert asked.href == "/step/coding-prepare"
     assert upcoming(reviews=reviews) == ["gate"]
 
 
@@ -919,7 +940,7 @@ def test_the_changes_of_a_study_are_its_machine_part(sub):
         "gate/gate.toml",
         "gate/sealed/first.toml",
         "coding/coding.toml",
-        "coding/proposals/a.toml",
+        "coding/sealed/proposals.toml",
         "ignored.log",
     ):
         touch(rel)

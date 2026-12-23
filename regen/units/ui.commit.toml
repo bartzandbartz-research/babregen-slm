@@ -8,14 +8,12 @@ a fixed message that the page showed, under the git identity of that person, ver
 afterwards. A push sends the branch to its own upstream, never forced."""
 pace = "slow"
 public = [
-    "CHAIN",
     "FirstPush",
     "COMMIT_TIMEOUT",
     "PUSH_TIMEOUT",
     "Plan",
     "PushPlan",
     "Repository",
-    "chain_conflict",
     "commit_block",
     "commit_job",
     "explain_refusal",
@@ -100,17 +98,14 @@ decisions = ["interface-from-babregen"]
 
 [[intent]]
 id = "UICMT-3"
-scope = "plan_commit, chain_conflict, message_for"
+scope = "plan_commit, message_for"
 invariant = """
-A commit refuses a detached head, a merge or rebase in progress and a missing identity, and two
-files of one evidence chain. The message is one line and fixed by the kind of the job; a job of
-another kind has no commit."""
+A commit refuses a detached head, a merge or rebase in progress and a missing identity. The
+message is one line and fixed by the kind of the job; a job of another kind has no commit."""
 reason = """
-The checks reject two files of an evidence chain in one commit, and a message that a form could
-fill freely would be a way to write into the history."""
+A message that a form could fill freely would be a way to write into the history."""
 evaluations = [
     "test_a_detached_head_a_merge_and_a_missing_identity_refuse",
-    "test_two_files_of_an_evidence_chain_are_not_committed_together",
     "test_a_job_of_a_kind_without_a_message_has_no_commit",
     "test_the_messages_are_one_line_and_fixed",
 ]
@@ -164,7 +159,7 @@ committed only when nothing ignores it any more, is never listed on a page, and 
 message."""
 reason = """
 The evidence chain of a gate and of a coding is committed from the page of its directory, with the files
-that the step names, among them the removal of .gitignore and the sealed files of a gate. What
+that the step names, among them the removal of .gitignore and the sealed files. What
 the ADR left unverified is pinned here."""
 evaluations = [
     "test_a_staged_deletion_is_committed_as_a_removal_and_verified",

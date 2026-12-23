@@ -16,8 +16,9 @@ would: the same plan, the same refusals, and the same question to the model serv
 above the button names every step, and the commit and the push the part ends with, before the
 press. A part ends at the first step that does not complete, at anything a single step would
 stop for, and with the press Stop after this step. It never starts a second try. No part starts
-by itself: after a part has ended, the next part waits for its own press. A rating page commits
-and pushes on Submit the answers, and says so on the button. A stopped study offers to end its
+by itself: after a part has ended, the next part waits for its own press. The parts Gate and
+Coding are the same one step, the preparation, and stop where the answers are the person's. The
+page of a gate or a coding commits and pushes on Submit the answers, and says so on the button. A stopped study offers to end its
 runs only once a block of deviations.toml names the run directory that stopped it. This replaces
 the record chain-of-runs."""
 approved_by = "bartzbeielstein"

@@ -25,6 +25,7 @@ import subprocess
 import sys
 import time
 from html import unescape
+from pathlib import Path
 
 import freeze_project as fp
 import pytest
@@ -834,10 +835,19 @@ def test_every_page_of_the_coding_has_exactly_one_highlighted_control(
     coding_part, tmp_path
 ):
     """The page Study, the directory of the coding and the pages of the jobs, at every state
-    of the part Coding: before it starts, at the own answers, at the press that goes on, at
-    the final answers, and after the last submission when the report is next. Each has one
-    filled button or link, no style attribute and no inline script."""
-    from study_walk import Walk, coding_download, interface, press_part, submit
+    of the part Coding: before it is prepared, at the answers, and after the submission
+    when the report is next. Each has one filled button or link, no style attribute and no
+    inline script."""
+    import tempfile
+
+    from study_walk import (
+        Walk,
+        coding_download,
+        fixed_draws_in_children,
+        interface,
+        press_part,
+        submit,
+    )
     from ui_review_walk import wait_job
 
     root = coding_part
@@ -848,37 +858,24 @@ def test_every_page_of_the_coding_has_exactly_one_highlighted_control(
         for route in routes_:
             seen[f"{name}: {route}"] = web.get(route).body
 
-    def jobs_of(web, name: str, asked: int) -> None:
-        for job in web.server.app.store.all()[
-            : len(web.server.app.store.all()) - asked
-        ]:
-            look(web, f"{name}, {job.kind}", f"/jobs/{job.id}?stay=1")
-
-    def answer(web, stage: str) -> None:
-        address = address_of(web, "coding")
-        served_at = f"{address}coding-{stage}.html"
-        served = web.get(served_at)
-        answers = coding_download(root, stage, served.body, tmp_path / "downloads")
-        done = wait_job(web, submit(web, served_at, served.body, answers))
-        assert done.exit_class == "ok", done.summary
-        look(web, f"submitted {stage}", f"/jobs/{done.id}?stay=1")
-
-    with interface(root) as web:
-        asked = len(web.server.app.store.all())
-        look(web, "before", "/study", "/")
-        walk = Walk(root)
-        press_part(web, walk, "Coding")
-        address = address_of(web, "coding")
-        look(web, "own answers", "/study", address)
-        jobs_of(web, "own answers", asked)
-        answer(web, "own")
-        asked = len(web.server.app.store.all())
-        look(web, "own committed", "/study", address)
-        press_part(web, walk, "Coding")
-        look(web, "final answers", "/study", address)
-        jobs_of(web, "final answers", asked)
-        answer(web, "final")
-        look(web, "done", "/study", address)
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as tmp:
+        fixed_draws_in_children(Path(tmp), patch)
+        with interface(root) as web:
+            asked = len(web.server.app.store.all())
+            look(web, "before", "/study", "/")
+            press_part(web, Walk(root), "Coding")
+            address = address_of(web, "coding")
+            look(web, "answers", "/study", address)
+            jobs = web.server.app.store.all()
+            for job in jobs[: len(jobs) - asked]:
+                look(web, f"answers, {job.kind}", f"/jobs/{job.id}?stay=1")
+            served_at = f"{address}coding.html"
+            served = web.get(served_at)
+            answers = coding_download(served.body, tmp_path / "downloads")
+            done = wait_job(web, submit(web, served_at, served.body, answers))
+            assert done.exit_class == "ok", done.summary
+            look(web, "submitted", f"/jobs/{done.id}?stay=1")
+            look(web, "done", "/study", address)
     for name, body in seen.items():
         assert highlighted(body) == 1, (name, highlighted(body))
         assert 'style="' not in body, name

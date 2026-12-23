@@ -220,9 +220,6 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
     pushing = bool(waiting) and not reviews and not reported
     part = parts.part_of(action.state, upcoming, pushing)
     step = parts.step_of(action.state, guide.missing_setup(root, study, ui.plan))
-    coded = review_dir(reviews, study, "coding")
-    if part == parts.CODING and coded is not None and coded.raw is not None:
-        step = parts.coding_step(coded.raw.stage, coded.raw.next_step)
     if pushing:
         step = "push"
     elif part == parts.REPORT and action.state == "done":
