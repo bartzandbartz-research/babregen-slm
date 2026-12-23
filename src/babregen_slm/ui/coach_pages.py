@@ -165,6 +165,8 @@ def situation_of(
         blinded=bool(shut),
         blinded_by=shut or ("gate",),
         busy=busy,
+        finished=study.finished,
+        upstream=commit.repository(root).upstream or "",
     )
 
 

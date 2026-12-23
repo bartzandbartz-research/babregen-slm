@@ -646,3 +646,31 @@ def test_while_a_step_runs_or_a_gate_is_blinded_no_excerpt_is_searched(
     asked = mocked.post("/coach/ask", {"question": "what is a gate?"})
     body = mocked.get(asked.headers["location"]).body
     assert "a gate is blinded" in body and "Excerpts of the documentation" not in body
+
+
+def test_the_coach_is_told_whether_the_study_is_finished_and_has_an_upstream(
+    sub, tmp_path
+):
+    """On the page "Done: the study is finished" the coach said that it did not know
+    whether steps remain, and that the study "commits and pushes" on a branch without an
+    upstream (study of 2026-12-23)."""
+    from test_ui_study_finished import REPORT, finished
+
+    from babregen_slm.coach import Situation
+    from babregen_slm.ui.project import Project
+
+    finished(sub)
+    told = coach_pages.situation_of(Project.open(sub), busy=False).lines()
+    assert "The study is finished: no step of it remains." in told
+    assert "The branch has no upstream: nothing is pushed." in told
+    remote = tmp_path / "remote.git"
+    git(sub, "init", "-q", "--bare", str(remote))
+    git(sub, "remote", "add", "origin", str(remote))
+    git(sub, "push", "-q", "-u", "origin", "HEAD")
+    (sub / REPORT).unlink()
+    told = coach_pages.situation_of(Project.open(sub), busy=False).lines()
+    assert "The study is not finished: steps of it remain." in told
+    assert "Upstream of the branch: origin/" in told
+    # without a study neither is said
+    plain = Situation(title="name the study directory").lines()
+    assert "finished" not in plain and "upstream" not in plain

@@ -111,6 +111,9 @@ class Situation:
         busy (bool): Whether a step runs, which may hold the model server.
         blinded_by (tuple[str, ...]): What is blinded, ``gate`` and ``coding``; read only
             if `blinded` is set.
+        finished (bool | None): Whether the study is finished; ``None`` without a study.
+        upstream (str | None): The upstream of the branch, ``""`` if the branch has none;
+            ``None`` if the coach is not told.
     """
 
     project: str = ""
@@ -124,6 +127,8 @@ class Situation:
     blinded: bool = False
     busy: bool = False
     blinded_by: tuple[str, ...] = ("gate",)
+    finished: bool | None = None
+    upstream: str | None = None
 
     @property
     def what(self) -> str:
@@ -154,6 +159,18 @@ class Situation:
             f"Study directory: {self.study or 'none'} | protocol record: {self.protocol}",
             f"{self.lead}: {self.title}",
         ]
+        if self.finished is not None:
+            out.append(
+                "The study is finished: no step of it remains."
+                if self.finished
+                else "The study is not finished: steps of it remain."
+            )
+        if self.upstream is not None:
+            out.append(
+                f"Upstream of the branch: {self.upstream}, so a commit can be pushed."
+                if self.upstream
+                else "The branch has no upstream: nothing is pushed."
+            )
         if self.who:
             out.append(f"Who acts: {self.who}")
         if self.text:
