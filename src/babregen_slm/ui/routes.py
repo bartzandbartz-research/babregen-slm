@@ -1027,14 +1027,12 @@ def _running_lead(request: Request, st: state.StudyState, running: chain.Chain) 
     that ends the chain after it. The caller read the chain once; a chain that ends meanwhile
     is no reason for an error."""
     part = parts.PARTS[running.part]
-    change = (
-        f"{st.change.position} of {st.change.total}"
-        if st.change is not None and st.change.name
-        else ""
-    )
-    place = _place(running.part, running.key, change) + (
-        f": {running.title}" if running.title else ""
-    )
+    if running.part == parts.CHANGE and (said := _change_now(st, running)):
+        place = f", {said}"
+    else:
+        place = _place(running.part, running.key) + (
+            f": {running.title}" if running.title else ""
+        )
     now = request.app.store.current()
     opened = (
         f"<p>{html.link(f'/jobs/{now.id}', 'The log of the running step')}</p>"
@@ -1063,10 +1061,11 @@ def _progress(
     request: Request, st: state.StudyState, running: chain.Chain, now: Job | None
 ) -> str:
     """The progress block of the part that runs: the runs of the plan with their verdicts
-    for the parts Run and Reproduce, the changes of the plan and the report after them for
-    the part Change, the steps of another part that has several, and nothing for a part of
-    one step.
+    for the parts Run and Reproduce, the changes of the plan for the part Change, the
+    steps of another part that has several, and nothing for a part of one step.
     """
+    if running.part == parts.CHANGE:
+        return _changes_progress(st, running)
     if st.part != running.part:
         return ""
     name = parts.PARTS[running.part].name
@@ -1075,8 +1074,6 @@ def _progress(
         part = parts.PARTS[running.part]
         if running.key not in part.keys:
             return ""
-        if running.part == parts.CHANGE:
-            return _changes_progress(st, part.keys, running.key, title)
         if len(part.keys) < 2:
             return _preparing(st, running)
         before = part.keys[: part.keys.index(running.key)]
@@ -1100,21 +1097,56 @@ def _progress(
     return progress.progress_html(items, total, title, None)
 
 
-def _changes_progress(
-    st: state.StudyState, keys: Sequence[str], key: str, title: str
-) -> str:
-    """The progress of the part Change: one item for each change of the plan and one for the
-    report after them. A change is finished when a later change or the report runs."""
+CHANGE_DOES = {
+    "apply": "applying its patch",
+    "stale": "asking babregen stale",
+    "runs": "regenerating {unit}",
+    "home": "replacing the home directory in its files",
+    "commit": "committing its folder",
+    "push": "pushing the last commit",
+    "report": "writing the report again",
+    "report-commit": "committing the report",
+    "report-push": "pushing the report",
+}
+"""What each step of the part Change does, to follow the change that it belongs to."""
+
+
+def _change_at(st: state.StudyState, running: chain.Chain) -> tuple[list[str], int]:
+    """The changes of the plan and how many of them are made, for the part Change that
+    runs. A change is made once a later change or the report after them runs."""
     planned = [c.name for c in st.ui.plan.changes] if st.ui.plan else []
-    if not planned:
-        return ""
+    keys = parts.PARTS[parts.CHANGE].keys
+    if running.key in keys[keys.index("report") :]:
+        return planned, len(planned)
+    # without a state of the changes none is stored yet: the first one is open
     name = st.change.name if st.change is not None else ""
-    if keys.index(key) >= keys.index("report"):
-        done = len(planned)
-    else:
-        done = planned.index(name) if name in planned else 0
-    items = [progress.Item(f"change {n}", "done") for n in planned[:done]]
-    return progress.progress_html(items, len(planned) + 1, title, None, what="step")
+    return planned, planned.index(name) if name in planned else 0
+
+
+def _change_now(st: state.StudyState, running: chain.Chain) -> str:
+    """What runs in the part Change, counted in changes: ``change 2 of 4: regenerating
+    pkg.unit``; ``""`` for a key that is no step of the part."""
+    planned, made = _change_at(st, running)
+    if not planned or running.key not in CHANGE_DOES:
+        return ""
+    # the title of the step that regenerates ends with the unit
+    does = CHANGE_DOES[running.key].format(unit=running.title.rsplit(" ", 1)[-1])
+    if made == len(planned):
+        return f"after the {html.counted(made, 'change')}: {does}"
+    return f"change {made + 1} of {len(planned)}: {does}"
+
+
+def _changes_progress(st: state.StudyState, running: chain.Chain) -> str:
+    """The bar of the part Change: one segment for each change of the plan. It counts what
+    the sentence of `_change_now` counts."""
+    planned, made = _change_at(st, running)
+    if not planned or running.key not in CHANGE_DOES:
+        return ""
+    items = [progress.Item(f"change {n}", "done") for n in planned[:made]]
+    now = planned[made] if made < len(planned) else ""
+    return progress.progress_html(
+        items, len(planned), now, what="change", bar_only=True
+    )
 
 
 PREPARING = {

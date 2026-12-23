@@ -254,31 +254,58 @@ def test_a_job_of_a_change_names_the_change_and_counts_inside_it(tmp_path):
         "Part 8 of 8: Change, change 2-unit (2 of 3), step 3 of 6: "
         "regenerate every unit that it names."
     )
-    # the block of the running part: the same place, and no bar over all the steps
-    ongoing = SimpleNamespace(
-        part=parts.CHANGE, key="runs", title="Change 2-unit: regenerate x", last=""
+
+
+def test_the_running_part_change_counts_changes_and_nothing_else(tmp_path):
+    """Three counts stood on the page, "change 2 of 4", "step 3 of 6" and "1 of 5
+    finished", and the bar mixed changes and rebuilds (study of 2026-12-23)."""
+    from babregen import studyplan
+
+    from babregen_slm.ui import routes
+
+    parts = routes.parts
+    plan = SimpleNamespace(
+        changes=tuple(studyplan.Change(n, ()) for n in ("1-outside", "2-unit", "3"))
     )
-    app = SimpleNamespace(store=SimpleNamespace(current=lambda: None), chain=ongoing)
+    ongoing = SimpleNamespace(
+        part=parts.CHANGE,
+        key="runs",
+        title="Change 2-unit: regenerate pkg.calc",
+        last="",
+    )
+    app = SimpleNamespace(
+        store=SimpleNamespace(current=lambda: None),
+        chain=ongoing,
+        project=SimpleNamespace(root=tmp_path),
+    )
     st = SimpleNamespace(
         part=parts.CHANGE,
         change=SimpleNamespace(name="2-unit", position=2, total=3),
-        ui=SimpleNamespace(study_dir="study", plan=None),
+        ui=SimpleNamespace(study_dir="study", plan=plan),
     )
     request = SimpleNamespace(app=app, token="t")
-    lead = text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
-    assert (
-        "Part 8 of 8, change 2 of 3, step 3 of 6: Change 2-unit: regenerate x." in lead
-    )
-    assert "finished" not in lead and "of 9" not in lead
-    # with the plan: a bar of the changes and of the report after them, not of the steps
-    app.project = SimpleNamespace(root=tmp_path)
-    st.ui.plan = plan
-    lead = text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
-    assert "1 of 4 finished" in lead and "change 1-outside" in lead
-    assert "change 2-unit" not in lead.split("Finished, the newest first")[1]
-    ongoing.key = "report"
-    lead = text_of(routes.lead_html(request, st))  # type: ignore[arg-type]
-    assert "3 of 4 finished" in lead and "of 9" not in lead
+
+    def shown() -> tuple[str, str]:
+        html = routes.lead_html(request, st)  # type: ignore[arg-type]
+        return html, text_of(html)
+
+    html, lead = shown()
+    assert "Part 8 of 8, change 2 of 3: regenerating pkg.calc." in lead
+    assert 'aria-label="1 of 3 finished"' in html
+    assert html.count('<span class="seg now"') == 2  # the running change and the legend
+    assert "step 3" not in lead and "finished change" not in lead
+    assert "Finished, the newest first" not in lead
+    # during the first step of the first change the study still stands at the report
+    ongoing.key, ongoing.title = "apply", "Make the change 1-outside from its patch"
+    st.part, st.change = parts.REPORT, None
+    html, lead = shown()
+    assert "change 1 of 3: applying its patch." in lead and "1-outside" in html
+    # after the last change every segment is filled
+    ongoing.key, ongoing.title = "report", "write the report"
+    st.part = parts.CHANGE
+    html, lead = shown()
+    assert "Part 8 of 8, after the 3 changes: writing the report again." in lead
+    assert 'aria-label="3 of 3 finished"' in html
 
 
 def test_the_report_is_linked_from_the_page_study_and_from_its_jobs(sub):

@@ -294,11 +294,11 @@ scope = "the block of a running part, the block of the part Change, the block of
 invariant = """
 While the part Run or Reproduce runs, the block of the page Study holds the progress of the runs of the
 plan from babregen_slm.ui.progress, and for another part of several steps the steps that are finished
-and the step that runs, with the same count as the sentence above it. The part Change takes six steps
-for each change and three for the report after the last one: its place names the change and counts
-inside it, as in "change 2 of 3, step 3 of 6" and "the report after the changes, step 1 of 3". Its
-bar has one item for each change of the plan and one for the report after them, not one for each
-step, and a change is finished when a later change or the report runs. While the gate or the coding is
+and the step that runs, with the same count as the sentence above it. The sentence and the bar of the
+running part Change count changes and nothing else: "change 2 of 3: regenerating" and the unit, and
+after the last change "after the 3 changes" with what runs. The bar has one segment for each change of
+the plan and no list, and a change is finished when a later change or the report after them runs. The
+table stands from the first step of the first change on. While the gate or the coding is
 prepared, the block names the things that the preparation makes (the honest proposals, for a coding the
 items, the draw, the planted proposals and the seal), always the same ones, and says only whether the
 seal is made: it marks none of them as made, counts none and shows no time, because each of these would
@@ -333,6 +333,7 @@ evaluations = [
     "test_a_preparation_lists_what_it_makes_and_says_only_whether_it_is_sealed",
     "test_the_job_of_a_preparation_shows_no_end_and_no_duration",
     "test_a_job_of_a_change_names_the_change_and_counts_inside_it",
+    "test_the_running_part_change_counts_changes_and_nothing_else",
     "test_a_stop_at_an_action_of_the_person_names_the_action_as_it_is_now",
 ]
 decisions = ["study-pages-support-the-person"]

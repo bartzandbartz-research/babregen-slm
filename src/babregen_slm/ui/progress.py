@@ -123,6 +123,7 @@ def progress_html(
     running: str = "",
     since: float | None = None,
     what: str = "run",
+    bar_only: bool = False,
 ) -> str:
     """The progress block: a sentence, the bar of segments, the legend and the finished items.
 
@@ -132,6 +133,8 @@ def progress_html(
         running: What runs now; ``""`` if nothing does.
         since: The seconds that the running item has taken so far, if known.
         what: The word for one item.
+        bar_only: Whether the block is the bar and the legend alone, for a caller whose
+            own sentence says where the part is.
 
     Returns:
         str: HTML. The newest `SHOWN` finished items are listed, the ones before them are
@@ -182,6 +185,13 @@ def progress_html(
         legend.append('<span><span class="seg now">n</span> running</span>')
     if total > done + (1 if running else 0):
         legend.append('<span><span class="seg"></span> waiting</span>')
+    bar = (
+        f'<p class="progress" role="img" aria-label="{done} of {total} finished">'
+        f'{"".join(segments)}</p>'
+        f'<p class="legend">{"".join(legend)}</p>'
+    )
+    if bar_only:
+        return bar
     rows = [
         f"<tr><td>{n}</td><td>{_named(i)}</td><td>{esc(i.said or i.result)}</td>"
         f"<td>{duration(i.seconds) if i.seconds is not None else '-'}</td></tr>"
@@ -198,9 +208,4 @@ def progress_html(
             f"<details><summary>The {len(rows) - SHOWN} finished before them</summary>"
             f"<table>{head}{''.join(rows[SHOWN:])}</table></details>"
         )
-    return (
-        f'<p>{" &middot; ".join(words)}</p>'
-        f'<p class="progress" role="img" aria-label="{done} of {total} finished">'
-        f'{"".join(segments)}</p>'
-        f'<p class="legend">{"".join(legend)}</p>{table}'
-    )
+    return f'<p>{" &middot; ".join(words)}</p>{bar}{table}'
