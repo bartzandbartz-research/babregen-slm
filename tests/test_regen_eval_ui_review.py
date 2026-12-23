@@ -80,7 +80,9 @@ def test_a_gate_from_its_page_to_verdicts_toml_by_a_file_that_is_taken_in(web, f
     served = web.get(f"{address}gate.html")
     assert served.status == 200
     assert served.body == review_pages.with_editor_links(
-        (flow.dir / "gate.html").read_text(encoding="utf-8"), flow.root.resolve()
+        (flow.dir / "gate.html").read_text(encoding="utf-8"),
+        flow.root.resolve(),
+        flow.dir.resolve(),
     )
     answers = flow.export()
     taken = wait_job(web, give(web, address, answers))
@@ -929,7 +931,7 @@ def test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed(
         "<code>../outside.py</code>, <code>no/file.py</code> and <code>a + b</code>.</p>"
         '<script type="application/json" id="d">{"f": "<code>src/calc.py</code>"}</script>'
     )
-    served = review_pages.with_editor_links(page, tmp_path)
+    served = review_pages.with_editor_links(page, tmp_path, tmp_path / "gate")
     where = f"vscode://file{tmp_path.resolve().as_posix()}/src/calc.py"
     # the file opens at its line; a file without a line opens at its start
     assert f'<a href="{where}:7">src/calc.py</a>, line 7' in served
@@ -940,6 +942,43 @@ def test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed(
     # the data block is not touched, and the project directory is offered once
     assert served.endswith(page[page.index("<script") :])
     assert served.count("Open the project directory") == 1
+
+
+def test_a_relative_link_of_a_served_review_page_opens_in_the_editor(tmp_path):
+    """The coding page links the files of a run relative to its directory, and the
+    interface serves no file there: a click gave 404 (study of 2026-12-23)."""
+    root = tmp_path / "project"
+    run = root / "study" / "update-seed1-try1"
+    run.mkdir(parents=True)
+    (run / "update-2.py").write_text("x = 1\n")
+    page_dir = root / "study" / "coding"
+    (page_dir / "sealed").mkdir(parents=True)
+    (page_dir / "sealed" / "draw.toml").write_text("")
+    (tmp_path / "outside.txt").write_text("")
+    module = "../update-seed1-try1/update-2.py"
+    kept = (
+        '<a href="sealed/draw.toml">sealed</a>',
+        '<a href="../../../outside.txt">outside</a>',
+        f'<a href="{(run / "update-2.py").as_posix()}">absolute</a>',
+        '<a href="https://example.org/x">scheme</a>',
+        '<a href="#item-1">fragment</a>',
+        '<a href="../update-seed1-try1/no.txt">missing</a>',
+    )
+    block = f'<script type="application/json" id="d"><a href="{module}">d</a></script>'
+    page = (
+        f'<h1>Coding</h1><p><a href="{module}" title="{module}">module of attempt 2</a>, '
+        f'<a href="../update-seed1-try1">the run</a>, {" ".join(kept)}</p>{block}'
+    )
+    served = review_pages.with_editor_links(page, root, page_dir)
+    base = f"vscode://file{run.resolve().as_posix()}"
+    assert (
+        f'<a title="{module}" href="{base}/update-2.py">module of attempt 2</a>'
+        in served
+    )
+    assert f'<a href="{base}">the run</a>' in served
+    for link in kept:
+        assert link in served
+    assert served.endswith(block)
 
 
 def test_the_directory_pages_show_what_a_status_allows_and_nothing_more(web, flow):

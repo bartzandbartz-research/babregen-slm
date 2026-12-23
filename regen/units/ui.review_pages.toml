@@ -77,7 +77,9 @@ file that somebody placed there, a page that differs
 by one byte, a page with another name, the page of a directory whose manifest changed since the seal, and
 a page of a directory of another version are not served. A served page is the file with one addition: a path in a code element
 that is a file of the project is a link that opens it in the editor, at the line that the page names after
-it, and one line under the title links the project directory. No path with a part named sealed, no path
+it, and one line under the title links the project directory. A relative link of the page is read from the
+directory of the page and becomes an editor link if it names a file or a directory of the project. A link
+that is absolute, has a scheme or is a fragment stays as it is. No path with a part named sealed, no path
 outside the project and no missing file is linked. From its data block on, the served page is byte for
 byte the file, so its style, its script and the hash that the answers carry are unchanged. It has a policy
 for this route alone that allows exactly its own inline style and script by their hashes, and the form of the page to post
@@ -92,6 +94,7 @@ evaluations = [
     "test_serving_the_page_of_a_gate_asks_the_engine_and_writes_nothing",
     "test_the_page_of_a_gate_is_open_from_its_seal_to_its_rating",
     "test_a_served_review_page_links_the_files_that_it_names_and_nothing_sealed",
+    "test_a_relative_link_of_a_served_review_page_opens_in_the_editor",
     "test_a_review_page_is_served_with_a_policy_of_its_own_by_the_hashes_of_its_own_inline_code",
     "test_a_page_text_with_crlf_is_hashed_the_way_a_browser_hashes_it",
     "test_a_damaged_record_is_a_409_for_a_page_with_no_path_in_it",

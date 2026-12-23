@@ -114,7 +114,7 @@ def test_the_served_page_is_the_file_with_a_policy_of_hashes(tmp_path):
         other = web.get("/study")
     on_disk = (flow.dir / "gate.html").read_bytes()
     served = review_pages.with_editor_links(
-        on_disk.decode("utf-8"), flow.root.resolve()
+        on_disk.decode("utf-8"), flow.root.resolve(), flow.dir.resolve()
     )
     assert status == 200 and body == served.encode("utf-8")
     page = on_disk.decode("utf-8")

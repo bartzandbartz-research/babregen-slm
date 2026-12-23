@@ -39,7 +39,7 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import cast
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from babregen._tools import ConfigurationError
 from babregen.review import gate
@@ -488,15 +488,37 @@ def _verified(
 
 
 _NAMED_FILE = re.compile(r"<code>([^<>]+)</code>(, lines? ([0-9]+))?")
+_HREF = re.compile(r'<a href="([^"]*)"([^<>]*)>([^<>]*)</a>')
 _DATA_BLOCK = '<script type="application/json"'
 
 
-def with_editor_links(page: str, root: Path) -> str:
+def _linked_file(href: str, root: Path, directory: Path) -> Path | None:
+    """The file or directory that the relative `href` of a page in `directory` names, if
+    it is below `root` and no part of it is ``sealed``; ``None`` for every other address."""
+    found = urlsplit(href)
+    if found.scheme or found.netloc or found.query or found.fragment:
+        return None
+    if not found.path or found.path.startswith("/"):
+        return None
+    try:
+        target = (directory / found.path).resolve()
+        below = target.relative_to(root.resolve())
+        if "sealed" in (*PurePosixPath(found.path).parts, *below.parts):
+            return None
+        return target if target.exists() else None
+    except (OSError, ValueError):
+        return None
+
+
+def with_editor_links(page: str, root: Path, directory: Path) -> str:
     """A review page in which every file of the project that it names opens in the editor.
 
     A path in a ``code`` element becomes a link if it is a file below `root` and no part of
-    it is ``sealed``; a line number that follows it is the line that the editor opens. One
-    line under the title links the project directory. Only the markup above the data block
+    it is ``sealed``; a line number that follows it is the line that the editor opens. A
+    relative link of the page is read from `directory`, the directory of the page, because
+    the interface serves no file there. It becomes an editor link if it names a file or a
+    directory below `root` and no part of it is ``sealed``. One line under the title links
+    the project directory. Only the markup above the data block
     is touched: the data, the style and the script stay as they are, so the hash that the
     answers carry stays the hash of the file, and the policy of the page still holds. The
     links hold the absolute path of this machine and exist only in the served copy.
@@ -514,9 +536,18 @@ def with_editor_links(page: str, root: Path) -> str:
         opened = html.editor_link(file, line, text=str(rel))
         return f"{opened}{found[2] or ''}"
 
-    head = _NAMED_FILE.sub(link, head)
+    def relative(found: re.Match[str]) -> str:
+        target = _linked_file(unescape(found[1]), root, directory)
+        if target is None:
+            return found[0]
+        opened = str(html.editor_link(target, text=unescape(found[3])))
+        return opened.replace("<a", f"<a{found[2]}", 1)
+
+    # the relative links first: the links that `link` makes are not relative
+    head = _NAMED_FILE.sub(link, _HREF.sub(relative, head))
     note = (
-        '<p class="small">A file name on this page opens the file in the editor. '
+        '<p class="small">A file name or a link to a file on this page opens it in the '
+        "editor. "
         f"{html.editor_link(root, text='Open the project directory')}. The links exist "
         "only while the interface serves this page.</p>"
     )
@@ -535,7 +566,8 @@ def serve_page(request: Request) -> Response:
     got = _verified(request)
     if isinstance(got, Response):
         return got
-    text = with_editor_links(got[3].decode("utf-8"), request.app.project.root)
+    root = request.app.project.root
+    text = with_editor_links(got[3].decode("utf-8"), root, root / got[1].path)
     data = text.encode("utf-8")
     return Response(200, data, "text/html; charset=utf-8", policy=page_policy(data))
 

@@ -62,7 +62,9 @@ def test_a_review_page_with_the_name_of_the_person_is_served_as_the_file_is(
     on_disk = (flow.dir / f"{kind}.html").read_text(encoding="utf-8")
     assert fields(on_disk) == [f' value="{esc(NAME)}"']
     assert NAME not in on_disk and esc(NAME) in on_disk
-    assert page == review_pages.with_editor_links(on_disk, flow.root.resolve())
+    assert page == review_pages.with_editor_links(
+        on_disk, flow.root.resolve(), flow.dir.resolve()
+    )
 
 
 def test_the_page_with_a_name_is_served_and_its_submission_is_taken_in(tmp_path):
