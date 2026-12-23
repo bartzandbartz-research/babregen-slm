@@ -7,9 +7,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Each row of the table of the changes holds the diff of its patch, folded, with the added and the removed lines marked. It stands before the change is made, while the part runs, and after it. A file that a patch creates and that is not there yet reads "(new file)". The fold of the next patch alone is removed.
+- The page of a finished study keeps the filled table of the changes, folded.
+- The coach is told whether the study is finished and whether the branch has an upstream.
 - The page `/coach` shows the last exchange of the panel in the section "The last answer of the panel": the question, the answer, the model, the time, and the link to the page of the answer. The rule is that of the panel: after the study has moved on, one line names the action at which the answer was asked.
 
+### Changed
+- While the part Change runs, its sentence and its bar count the changes and nothing else, such as "change 2 of 4: regenerating cmaregen.recombination". The list of finished items below the bar is gone, the table holds it. The page of a job still names the step inside its change.
+
 ### Fixed
+- The links of a served coding page to the files of a run gave 404. A relative link to a file or a directory of the project now opens it in the editor.
+- The page for an unknown address keeps the name of the project and the bar, and leads back to the study.
+- The details of the page Study showed "Run only this step" with no button in the part Change. The block is shown only for a step that has a control of its own.
+- The coach no longer has to guess whether steps remain and whether a commit can be pushed.
 - While the coach answers, the panel of a page with fields (the setup page, the form of a step) no longer says that the page loads again. Such a page never reloads itself, so the answer stayed unseen until a reload by hand. The note now reads "This page holds fields and does not load itself again. The answer is shown after a reload", with the link "load this page again".
 - "load it yourself" in the note of a page that reloads itself is a link to the page itself. It pointed to `#coach` and was shown as plain text.
 - The sentence "This page loads itself again, so it holds no field for a question" is shown only on a page that reloads itself. While an answer is awaited on a page with fields, the panel holds no field for a question, because a second question is refused until the first is answered.

@@ -443,8 +443,9 @@ So the part needs one press and no terminal.
 
 1. The page says "Next: Change". Its sentence names the change `1-outside`, its patch, the
    file `regen/runs/study/change/1-outside/stale.json`, the seed, and the commits and the
-   push. Below the sentence, "The patch templates/study/changes/1-outside.patch" opens the
-   patch, so that you can read what the press will change.
+   push. Below the sentence, a table holds one row for each change. In the row,
+   "The diff of templates/study/changes/1-outside.patch" opens the diff of the patch, so
+   that you can read what the press will change.
 2. Press "Change". For each change the press applies the patch and commits the files that
    the patch names. It stores what `babregen stale --order --format json` names and
    regenerates every unit that the file names once with seed 1, the first seed of the

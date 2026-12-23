@@ -251,10 +251,13 @@ The part Change
     exactly the units that must be rebuilt after a change of the knowledge. A table holds
     one row for each change of the plan, with the files that its patch changes, the units
     that the plan expects to be stale, the units that `babregen stale` named, and the
-    verdict of each rebuild. The row of a change that is not made yet is empty. The part
-    takes six steps for each change and three for the report after the last change, so
-    its place names the change: "Part 8 of 8, change 2 of 3, step 3 of 6", and then
-    "Part 8 of 8, the report after the changes, step 1 of 3".
+    verdict of each rebuild. The last two cells of a change that is not made yet are
+    empty. A file that a patch creates and that is not there yet reads "(new file)". The
+    fold "The diff of" and the name of the patch shows what the patch does, before and
+    after the change is made, with the added and the removed lines marked. While the part
+    runs, one sentence and one bar count the changes and nothing else: "Part 8 of 8,
+    change 2 of 3: regenerating" and the unit, and after the last change "after the 3
+    changes" with what runs. The bar has one segment for each change.
 
 A finished study
 :   Below the block "Done: the study is finished" a list says what is left to do. The
@@ -279,7 +282,8 @@ The study that is finished
     `REPORT.html` the block has the editor links only. It has no filled control, so the press of the part Report is not
     offered again. A second press that arrives anyway is refused with one sentence, and
     nothing is written. If the branch has no upstream, one quiet sentence says that the
-    study is not published and how to publish it in a terminal. The setup page shows the
+    study is not published and how to publish it in a terminal. Below the block, if the plan
+    names changes, a fold holds the filled table of the changes. The setup page shows the
     same block.
 
 The next action is decided by `babregen_slm.ui.guide.next_action`, from the same facts as
@@ -392,8 +396,12 @@ directory.
 
 The interface serves the page that babregen wrote, with one addition: a file of the project
 that the page names is a link that opens it in VS Code, at the line that the page gives, and
-one line under the title opens the project directory. The links are added when the page is
-served. They are not in the file, and no file below a directory named `sealed` is linked.
+one line under the title opens the project directory. The page of a coding also links the
+files of a run relative to its directory, such as "module of attempt 2". The interface
+serves no file at these addresses, so each such link to a file or a directory of the project
+opens it in VS Code too. A link that is absolute, has a scheme or is a fragment stays as it
+is. The links are added when the page is served. They are not in the file, and no file below
+a directory named `sealed` is linked.
 The data, the style and the script of the page are served byte for byte. It serves only the page
 that is open for answers, and only if the file is the page that the files of the directory give.
 The field of the name starts with the name of the row "person" of the setup page (`git config user.name`), and the person can change it. The page is served from the seal until the
@@ -607,8 +615,8 @@ these values.
 ## The coach beside every page {#sec-ui-coach}
 
 The coach is a small language model on this machine. It explains and decides nothing. It is
-told the next action of the study, excerpts of the documentation and what the person types.
-It opens no file of a study ([the coach](coach.qmd)).
+told the next action of the study, whether the study is finished, whether the branch has an
+upstream, excerpts of the documentation and what the person types. It opens no file of a study ([the coach](coach.qmd)).
 
 | state | what the panel shows |
 |:--|:--|
@@ -650,6 +658,10 @@ any page in the same browser and by any local process. These rules hold.
 The address
 :   The server binds `127.0.0.1` only and refuses a request whose `Host` header is not
     exactly its own address.
+
+An unknown address
+:   It is answered with 404 by a page like every other: it holds the name of the project and
+    the bar, and it leads back to the page "Study".
 
 The session
 :   The launch token is valid once and sets the session cookie, which a script cannot read

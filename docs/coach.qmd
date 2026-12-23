@@ -20,6 +20,8 @@ also given excerpts of the documentation. The situation is what the page "Study"
 interface says:
 
 - the name of the project directory, the study directory, and the id of the protocol record,
+- in a project with a study, whether the study is finished, and the upstream of the branch
+  or that the branch has none and nothing is pushed,
 - the next action with its lead ("Next", "Stop" and so on), who acts, and the sentences of
   the page on what is expected,
 - the command line of the action, if it has one,
