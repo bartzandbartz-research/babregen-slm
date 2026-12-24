@@ -26,7 +26,7 @@ def test_a_babregen_that_is_missing_or_too_old_is_refused(
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "2.0.1")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"2\.0\.1 .* no module babregen\.commands\.improve.* >=3\.0\.0",
+        match=r"2\.0\.1 .* no module babregen\.commands\.improve.* >=3\.1\.0",
     ):
         preflight.require_babregen()
     monkeypatch.undo()

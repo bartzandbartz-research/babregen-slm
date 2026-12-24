@@ -38,7 +38,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (3, 0, 0)
+MINIMUM_BABREGEN = (3, 1, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 

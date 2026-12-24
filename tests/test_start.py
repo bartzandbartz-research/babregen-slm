@@ -199,7 +199,7 @@ def test_a_babregen_that_is_too_old_is_the_third_remedy(
     monkeypatch.setitem(sys.modules, "babregen.commands.improve", None)
     assert main(["--root", str(git_repo), "start"]) == 2
     io = capsys.readouterr()
-    assert "needs babregen >=3.0.0" in io.err and "ok uv" in io.out
+    assert "needs babregen >=3.1.0" in io.err and "ok uv" in io.out
     assert served == []
 
 

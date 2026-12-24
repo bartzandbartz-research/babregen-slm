@@ -54,7 +54,7 @@ The package `ui` has one module per concern.
 
 ## What is called from babregen
 
-The package has one runtime dependency, `babregen>=3.0.0`. Everything else is the standard
+The package has one runtime dependency, `babregen>=3.1.0`. Everything else is the standard
 library, and `make guard` fails if the list of dependencies names anything else. Four parts
 of babregen are called and never copied:
 

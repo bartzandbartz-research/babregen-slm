@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-24
+
+The part Change stands before the part Report, the next study gets the units and the seeds that the person chooses, and lists of runs follow the numbers in their names. This version needs babregen 3.1.0.
+
 ### Added
 - The page "The next study" has a block "The units and the seeds" before the freeze. It has one box for each unit of the plan of the template. The units that an applied suggestion touched are marked, or all units if none is known. The seeds are new seeds, which are marked, or the seeds of the study before. New seeds are the next block of the same size after the largest seed of the study before, such as 11 to 20 after 1 to 10. The plan holds the marked units, their controls, and the chosen seeds. A repetition is kept if its unit is marked, and with new seeds it moves to the first of them. The closing clause of the protocol record states the units, the seeds, and the number of runs. The preview shows the plan and the record of the choice before anything is written.
 
