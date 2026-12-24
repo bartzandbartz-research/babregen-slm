@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from babregen_slm.ui.jobs import Job, Outcome
-from babregen_slm.ui.project import read_toml
+from babregen_slm.ui.project import by_number, read_toml
 
 __all__ = [
     "MAX_DIFFS",
@@ -396,13 +396,16 @@ def collect_local(
     or without one the run directories that are new since `before`."""
     if out:
         return lambda code: _run_outcome(root, [out] if (root / out).is_dir() else [])
-    return lambda code: _run_outcome(root, sorted(run_dirs(root) - before))
+    return lambda code: _run_outcome(
+        root, sorted(run_dirs(root) - before, key=by_number)
+    )
 
 
 def collect_rescore(root: Path, study: str, out: str) -> Callable[[int], Outcome]:
     """The collector of a ``rescore`` job that was told to keep the rescored runs of the
     study directory `study` below `out`: one row for each rescored run, with the verdict
-    that the run recorded and the verdict of its rescored copy. Whether every run is
+    that the run recorded and the verdict of its rescored copy, in the order of the names
+    of the runs with digits as numbers. Whether every run is
     reproduced is the exit code of the command, which also compares the counts."""
 
     def verdict(path: Path) -> str:
@@ -410,7 +413,7 @@ def collect_rescore(root: Path, study: str, out: str) -> Callable[[int], Outcome
         return {True: "accepted", False: "rejected"}.get(data.get("accepted"), "none")
 
     def collect(code: int) -> Outcome:
-        kept = sorted((root / out).glob("*/run.toml"))
+        kept = sorted((root / out).glob("*/run.toml"), key=by_number)
         if not kept:
             return Outcome(message="The command kept no rescored run.")
         rows = [

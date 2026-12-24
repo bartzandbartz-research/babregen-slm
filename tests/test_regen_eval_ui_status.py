@@ -690,6 +690,23 @@ def test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats(sub):
     )
 
 
+def test_the_tenth_row_of_the_runs_is_the_tenth_run(sub):
+    """The order of the characters puts seed 10 before seed 2. The runs are listed in the
+    order in which they started, and the rescored runs in the order of their names with
+    digits as numbers, so the number of a row is the number of the run."""
+    seeds = list(range(1, 11))
+    for seed in seeds:
+        name = f"core.calc-seed{seed}-try1"
+        run(sub, name, seed, started=f"2026-01-01T00:{seed:02d}:00+00:00")
+        run_toml(sub / STUDY / "rescore" / name, accepted=True)
+    # a second try of seed 2 started after seed 10: it is the eleventh run
+    run(sub, "core.calc-seed2-try2", 2, started="2026-01-01T00:30:00+00:00")
+    rows = status.study_rows(studyfacts.find_results(sub, STUDY), STUDY)
+    names = [f"core.calc-seed{seed}-try1" for seed in seeds]
+    assert [r[1] for r in rows if r[0] == "run"] == [*names, "core.calc-seed2-try2"]
+    assert [r[1] for r in rows if r[0] == "rescore"] == names
+
+
 def test_the_page_study_lists_what_the_study_holds_and_links_its_steps(sub):
     fixture_report(sub, f"{STUDY}/mutation/core.calc.toml", survivors=2)
     run_toml(sub / STUDY / "controls" / "calc-negative")

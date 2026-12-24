@@ -215,7 +215,7 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
     """``rescore``, ``gate prepare``, ``coding prepare`` and ``report`` take their words
     from the table. The Gate and the Coding are the same one step."""
     monkeypatch.setattr(steps, "_study_reports", lambda c: ["a.toml", "b.toml"])
-    monkeypatch.setattr(steps, "rejected_runs", lambda c: [("r2", ""), ("r1", "")])
+    monkeypatch.setattr(steps, "rejected_runs", lambda c: [("r1", ""), ("r2", "")])
     monkeypatch.setattr(
         agents, "command_of",
         lambda root, role, found: (SimpleNamespace(timeout_s=1), ["prop", "{pass}"]),

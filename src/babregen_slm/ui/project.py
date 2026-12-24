@@ -98,6 +98,28 @@ def plain(text: object, *places: Path) -> str:
     return out
 
 
+_DIGITS = re.compile(r"([0-9]+)")
+
+
+def by_number(name: object) -> tuple[tuple[int, int | str], ...]:
+    """A sort key for names in which digits count as numbers: ``unit-seed2-try1`` comes
+    before ``unit-seed10-try1``, which the order of the characters puts first. Every list
+    of run directories of the interface is ordered by it.
+
+    Examples:
+        ```{python}
+        from babregen_slm.ui.project import by_number
+
+        print(sorted(["u-seed10-try1", "u-seed2-try1", "u-seed1-try1"], key=by_number))
+        ```
+    """
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in _DIGITS.split(str(name))
+        if part
+    )
+
+
 def read_toml(path: Path) -> dict:
     """Read a TOML file of the project as a table.
 

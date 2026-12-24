@@ -15,6 +15,18 @@ from conftest import git, write
 from babregen_slm.ui import project
 
 
+def test_names_are_ordered_with_digits_as_numbers():
+    """Seed 2 comes before seed 10, a second try after the first, and a name without a
+    number is ordered by its characters."""
+    names = ["u-seed10-try1", "u-seed2-try2", "u-seed2-try1", "u-seed1-try1", "canary"]
+    assert sorted(names, key=project.by_number) == [
+        "canary", "u-seed1-try1", "u-seed2-try1", "u-seed2-try2", "u-seed10-try1",
+    ]  # fmt: skip
+    assert sorted(["a/9/run.toml", "a/10/run.toml"], key=project.by_number) == [
+        "a/9/run.toml", "a/10/run.toml",
+    ]  # fmt: skip
+
+
 def test_a_project_needs_a_git_repository(repo):
     with pytest.raises(ConfigurationError, match="needs a git repository"):
         project.Project.open(repo)

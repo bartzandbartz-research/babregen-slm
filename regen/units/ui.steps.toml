@@ -195,7 +195,8 @@ mutation/<unit>.toml, score to controls/<candidate>/, the canary of local to can
 local to <unit>-seed<seed>-try<k>/ with the first k that is free, gate-prepare to gate/ and
 coding-prepare to coding/. A run names its seed. rescore scores the runs of the study again and
 keeps them below rescore/; it needs a study and runs with a verdict, and it is refused only when
-every such run has its rescored copy, so a rescoring that was stopped goes on. Nothing is
+every such run has its rescored copy, so a rescoring that was stopped goes on. The table of the
+rescored runs is in the order of their names with digits as numbers. Nothing is
 overwritten. A candidate may also be a
 Python file of controls/candidates/ of the study, tracked or not, and no symbolic link. The
 gate is made from the reports of the study that hold survivors and the coding from every rejected
@@ -324,7 +325,8 @@ id = "UISTP-11"
 scope = "the preparation of a gate or a coding in a study"
 invariant = """
 The preparation of a gate takes every report of the study with survivors, and the preparation
-of a coding every rejected run of the study. The step has no field to choose from."""
+of a coding every rejected run of the study, in the order of the names with digits as numbers:
+seed 2 before seed 10. The step has no field to choose from."""
 reason = """
 The plan asks for every rejected run and every report with survivors, and a result that is left
 out is a deviation, yet each box was empty and was ticked by hand (study of 2026-12-11)."""

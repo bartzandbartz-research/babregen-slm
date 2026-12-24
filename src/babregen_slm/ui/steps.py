@@ -66,7 +66,13 @@ from babregen_slm.suggest import MAX_COUNT, SYSTEM_PROMPT, request_text, suggest
 from babregen_slm.ui import agents, commit, html, improve_engine, parts, results, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
-from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
+from babregen_slm.ui.project import (
+    by_number,
+    plain,
+    project_modules,
+    read_toml,
+    unit_stem,
+)
 
 __all__ = [
     "ABOUT",
@@ -664,10 +670,11 @@ def _why(c: Context, v: Values, phase: str) -> Outcome:
 
 
 def _event_runs(c: Context) -> list[str]:
-    """The run directories below regen/runs that hold an event file, newest name first."""
+    """The run directories below regen/runs that hold an event file, newest name first,
+    with digits as numbers."""
     runs = c.root / "regen" / "runs"
     found = [p.parent.relative_to(c.root).as_posix() for p in runs.rglob(EVENTS_FILE)]
-    return sorted(found, reverse=True)
+    return sorted(found, key=by_number, reverse=True)
 
 
 _SLOWEST = 10
@@ -1147,7 +1154,7 @@ def _plan_prepare(kind: str) -> Callable[[Context, Values], Plan]:
             if not sources["reports"]:
                 raise ValueError(f"{c.study}/mutation holds no report with survivors")
         else:
-            sources = {"runs": sorted(rel for rel, _ in rejected_runs(c))}
+            sources = {"runs": [rel for rel, _ in rejected_runs(c)]}
             if not sources["runs"]:
                 raise ValueError(f"no run of {c.study} was rejected")
         made = c.generator
@@ -1284,14 +1291,16 @@ def _plan_report(c: Context, v: Values) -> Plan:
 def rejected_runs(c: Context) -> list[tuple[str, str]]:
     """The completed runs of the study that were rejected, for ``coding prepare``. A
     control is no run: the coding of a study, which babregen report reads, holds none.
+    They are in the order of their names, with digits as numbers.
     """
-    return [
+    found = [
         (rel, f"{rel}: {data.get('unit')}")
         for rel, data in studyfacts.find_results(c.root).runs
         if data.get("accepted") is False
         and data.get("status") == "completed"
         and (not c.study or Path(rel).parent.as_posix() == c.study)
     ]
+    return sorted(found, key=lambda run: by_number(run[0]))
 
 
 def _after_machine_part(c: Context, v: Values) -> str:

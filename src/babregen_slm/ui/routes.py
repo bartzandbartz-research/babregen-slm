@@ -62,7 +62,7 @@ from babregen_slm.ui import (
     steps,
 )
 from babregen_slm.ui.jobs import JOB_ID, Busy, Job, Outcome, Runner
-from babregen_slm.ui.project import below_project, load, plain
+from babregen_slm.ui.project import below_project, by_number, load, plain
 from babregen_slm.ui.web import (
     IGNORED_NOTE,
     App,
@@ -1366,7 +1366,9 @@ def _change_table(app: App, st: state.StudyState, part: int | None = None) -> st
             except ConfigurationError:
                 found = "not readable"
             runs = []
-            for record in sorted((base / change.name).glob("*/run.toml")):
+            for record in sorted(
+                (base / change.name).glob("*/run.toml"), key=by_number
+            ):
                 try:
                     data = tomllib.loads(record.read_text(encoding="utf-8"))
                 except (OSError, ValueError):

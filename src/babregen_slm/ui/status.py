@@ -43,7 +43,13 @@ from babregen.studyfacts import (
 from babregen.studyplan import StudyPlan
 
 from babregen_slm.ui import html, improve_engine
-from babregen_slm.ui.project import below_project, plain, project_modules, unit_stem
+from babregen_slm.ui.project import (
+    below_project,
+    by_number,
+    plain,
+    project_modules,
+    unit_stem,
+)
 
 __all__ = [
     "COLUMNS",
@@ -272,6 +278,11 @@ def study_rows(found: Results, study: str) -> list[list[str]]:
     ``rescore``), the name of the directory or file, the unit and the result. The parts
     are the places that ``babregen report`` reads; a run record elsewhere in the
     directory is left out, as the report leaves it out.
+
+    The rows of one part are in the order of their names, in which digits count as
+    numbers (`babregen_slm.ui.project.by_number`) and a repeated result (``-r2``) comes
+    after the one that it repeats. The runs are in the order in which they started, so
+    the tenth row of the runs is the tenth run.
     """
     parts = {
         study: "run",
@@ -279,6 +290,7 @@ def study_rows(found: Results, study: str) -> list[list[str]]:
         f"{study}/rescore": "rescore",
     }
     rows: list[list[str]] = []
+    started: dict[str, str] = {}
     for rel, data in found.mutations:
         if rel.startswith(f"{study}/mutation/"):
             killed, planted = data.get("killed"), data.get("planted")
@@ -300,9 +312,16 @@ def study_rows(found: Results, study: str) -> list[list[str]]:
         elif part == "run":
             seed = data.get("generator", {}).get("seed", "")
             result = f"seed {seed}: {result}"
+            started[Path(rel).name] = str(data.get("started", ""))
         rows.append([part, Path(rel).name, str(data.get("unit", "")), result])
     order = ("control", "mutation", "canary", "run", "rescore")
-    return sorted(rows, key=lambda row: (order.index(row[0]), in_order(row[1])))
+
+    def place(row: list[str]) -> tuple:
+        stem, k = in_order(row[1])
+        when = started.get(row[1], "") if row[0] == "run" else ""
+        return order.index(row[0]), when, by_number(stem), k
+
+    return sorted(rows, key=place)
 
 
 @dataclass(frozen=True)

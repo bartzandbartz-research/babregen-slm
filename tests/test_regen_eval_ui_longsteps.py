@@ -985,6 +985,12 @@ def test_the_rescored_runs_become_a_table(sub):
     assert f"{STUDY}/rescore/core.calc-seed1-try1/run.toml" in outcome.files
     assert collect(1).summary.endswith("at least one run differs")
     assert results.collect_rescore(sub, STUDY, f"{STUDY}/none")(2).files == ()
+    # the rows are in the order of the numbers: seed 2 before seed 10
+    for seed in (10, 2):
+        run_toml(sub / STUDY / "rescore" / f"core.calc-seed{seed}-try1")
+    assert [row[0] for row in collect(0).tables[0]["rows"]] == [
+        f"core.calc-seed{seed}-try1" for seed in (1, 2, 10)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1157,6 +1163,11 @@ def test_the_coding_of_a_study_is_prepared_from_every_rejected_run(sub):
     assert [v for v, _ in steps.rejected_runs(context(sub, study=STUDY))] == [
         f"{STUDY}/core.calc-seed1-try1",
         f"{STUDY}/core.calc-seed2-try1",
+    ]
+    # seed 10 comes after seed 2, although the order of the characters puts it first
+    run_toml(sub / STUDY / "core.calc-seed10-try1", accepted=False)
+    assert [v for v, _ in steps.rejected_runs(context(sub, study=STUDY))] == [
+        f"{STUDY}/core.calc-seed{seed}-try1" for seed in (1, 2, 10)
     ]
 
 

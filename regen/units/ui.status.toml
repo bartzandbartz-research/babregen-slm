@@ -219,7 +219,9 @@ the codings. A repeated report (-r2, -r3) comes after the one that it repeats, s
 the page Study shows the newest result of the study. study_rows lists what
 the study holds by the places that babregen report reads: the controls, the mutation reports,
 the canaries, the runs and the rescored runs. A run record elsewhere and a score run in the
-place of the runs are left out."""
+place of the runs are left out. The runs are listed in the order in which they started, and the
+other rows of a part in the order of their names with digits as numbers, so seed 10 comes after
+seed 9 and the tenth row of the runs is the tenth run."""
 reason = """
 A person who runs a study in the browser must see which controls and which seeds are done. A
 table that followed another rule than the report would promise a report that the command does
@@ -228,6 +230,7 @@ evaluations = [
     "test_the_reports_and_the_reviews_of_a_study_are_found_and_come_last",
     "test_a_repeated_report_of_a_study_comes_after_the_one_that_it_repeats",
     "test_the_page_study_lists_what_the_study_holds_and_links_its_steps",
+    "test_the_tenth_row_of_the_runs_is_the_tenth_run",
 ]
 decisions = ["interface-from-babregen"]
 
