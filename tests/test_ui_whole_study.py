@@ -969,6 +969,13 @@ def test_the_suggestions_go_from_the_finished_study_to_commits_and_a_next_study(
         said = text_of(page)
         assert "regen/runs/study-2" in said and "my-study-2-v1" in said
         assert "study-improve" in said and plain_git(root, "status", "--short") == ""
+        # the unit of the applied suggestions and new seeds are marked
+        choice = page.split('<section id="next-choice">', 1)[1].split("</section>")[0]
+        assert re.findall(r'value="([^"]+)" checked', choice) == [UNIT, "new"]
+        assert "an applied suggestion of regen/runs/study-improve touched" in (
+            text_of(choice)
+        )
+        assert "Its seeds are 4 to 6 for each unit, 3 runs." in said
         assert 'name="digest"' in page, said[:2500]
         block = page[page.index('name="digest"') - 400 :]
         reply = web.post(
@@ -987,6 +994,7 @@ def test_the_suggestions_go_from_the_finished_study_to_commits_and_a_next_study(
     now = studyplan.load_ui(root)
     assert (now.protocol, now.study) == ("my-study-2", "study-2")
     assert now.plan is not None and now.plan.changes == ()
+    assert (now.plan.units, now.plan.seeds) == ((UNIT,), (4, 5, 6))
     assert now.plan.follows == studyplan.Follows("study", "study-improve")
     assert plain_git(root, "tag", "--points-at", "HEAD") == "my-study-2-v1"
     assert plain_git(root, "status", "--short") == ""
@@ -1059,6 +1067,7 @@ def test_without_an_accepted_suggestion_nothing_is_applied_and_the_study_can_go_
         assert 'href="/study/next"' in page
         said = text_of(web.get("/study/next").body)
         assert "it follows regen/runs/study" in said and "study-improve" not in said
+        assert "All units are marked, because no applied suggestion" in said
 
 
 @pytest.mark.parametrize("lacks", ["proposer", "findings"])

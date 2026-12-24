@@ -105,3 +105,8 @@ note = "the leads and the block of the part Improve"
 ref = "src/babregen_slm/ui/freeze_pages.py"
 kind = "code"
 note = "what the plan of the next study says of the finished one"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_freeze.py"
+kind = "test"
+note = "a finished study with an applied suggestion, for the page of the next study"

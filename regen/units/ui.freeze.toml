@@ -30,6 +30,10 @@ public = [
     "NEXT_HREF",
     "next_template",
     "unfinished_next",
+    "Choice",
+    "chosen_plan",
+    "new_seeds",
+    "seed_words",
 ]
 depends_on = [
     "babregen_slm.lmstudio",
@@ -205,7 +209,8 @@ invariant = """
 A study after a finished one is frozen by the same press with the names of the template and the
 first free number from 2 on: the directory study-2, the record <id>-2 and its tag. A number is
 free if no tag, no committed record and no committed file of the directory has it. The plan is
-that of the template with the table [plan.follows], without the changes after the runs, and with
+that of the template with the table [plan.follows], without the changes after the runs, with the
+units and the seeds of UIFRZ-11, and with
 the model and the hash of the finished study; another loaded model offers no press. The press
 replaces the plan of the finished study in regen/ui.toml and changes no file of that study. Its
 check allows the warnings PROV08 and PROV09 and no other. A freeze that stopped before its tag
@@ -218,6 +223,39 @@ evaluations = [
     "test_a_next_study_has_a_directory_a_record_and_a_tag_of_its_own",
     "test_a_next_study_whose_freeze_stopped_goes_on_with_the_same_names",
     "test_a_next_study_asks_for_the_model_of_the_study_before",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-11"
+scope = "Choice, chosen_plan, new_seeds, seed_words, next_template, the page of the next study"
+invariant = """
+Before the freeze of a study after a finished one the person chooses its units and its seeds.
+The page offers one box for each unit of the plan of the template. The units that an applied
+suggestion of the study before touched are marked. If no such unit is known, all are marked. The
+seeds are new seeds or the seeds of the study before, and new seeds are marked. New seeds are the
+next block of the same size after the largest seed of the study before, such as 11 to 20 after 1
+to 10. The page says what each choice means for the comparison, and that a unit that is not
+chosen is taken as it is in the project. The plan holds the chosen units, their controls and the
+chosen seeds. A repetition stays if its unit is chosen, and one whose seed is not among the seeds
+moves to the first seed. The closing clause of the record states the units, the seeds and the
+number of runs, and says that they hold where the text above names others. The preview shows the
+plan and the record of the choice before anything is written. The choice is kept in the state
+directory with the name of the study before, and a choice for another study is not used. A press
+without a unit of the template, with an unknown unit or with another value of the seeds is refused
+and changes nothing. A freeze that stopped before its tag goes on with the units and the seeds
+that it wrote, and takes no other choice."""
+reason = """
+On 2026-12-24 a person wanted to run only the unit that an accepted suggestion touched, with new
+seeds, and the page froze all units of the template with the seeds of the study before. A record
+whose clauses name other units or seeds than the plan would not state what was run."""
+evaluations = [
+    "test_the_plan_of_a_next_study_keeps_the_chosen_units_and_gets_the_chosen_seeds",
+    "test_the_record_of_a_next_study_states_its_units_its_seeds_and_its_runs",
+    "test_the_page_of_the_next_study_offers_its_units_and_new_seeds",
+    "test_only_the_chosen_units_are_planned_and_a_repetition_moves_to_a_new_seed",
+    "test_without_a_touched_unit_all_units_are_marked_and_an_old_choice_is_not_used",
+    "test_a_freeze_of_a_next_study_that_stopped_goes_on_with_its_units_and_seeds",
 ]
 decisions = ["interface-from-babregen"]
 

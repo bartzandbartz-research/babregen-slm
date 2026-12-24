@@ -18,12 +18,18 @@ The one value that a person enters is the context length of the plan (``POST
 /freeze/context``). It is a positive whole number, kept in the file ``context-length`` of the
 state directory, which is below the git directory and is never committed. The preview is
 built with it, so the press of the freeze still carries only the digest.
+
+On the page of the next study the person also chooses the units and the seeds of its plan
+(``POST /study/next/choice``). The choice is kept in the file ``next-study`` of the state
+directory, with the name of the study that it follows. The preview is built with it too.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from babregen import studyplan
@@ -62,6 +68,7 @@ __all__ = [
     "approval_lead",
     "approval_notice",
     "block",
+    "choice_press",
     "chosen_context",
     "context_press",
     "hash_press",
@@ -154,15 +161,37 @@ def offer(app: App) -> freeze.Offer:
     return freeze.look(app.project.root, endpoint, chosen_context(app))
 
 
-def _before(
-    request: Request,
-) -> tuple[studyplan.UiConfig, studyplan.Follows] | str:
+@dataclass(frozen=True)
+class Before:
+    """The finished study that a next one follows.
+
+    Attributes:
+        ui (studyplan.UiConfig): ``regen/ui.toml`` of the finished study, or that of the
+            next study if its freeze stopped before its tag.
+        follows (studyplan.Follows): What the plan of the next study says of it.
+        touched (tuple[str, ...]): The units of the suggestions that were applied.
+        stopped (bool): Whether the freeze of the next study stopped before its tag. Its
+            units and seeds are then those that it wrote.
+    """
+
+    ui: studyplan.UiConfig
+    follows: studyplan.Follows
+    touched: tuple[str, ...] = ()
+    stopped: bool = False
+
+    @property
+    def seeds(self) -> tuple[int, ...]:
+        """The seeds of the plan of `ui`."""
+        return self.ui.plan.seeds if self.ui.plan else ()
+
+
+def _before(request: Request) -> Before | str:
     """The finished study that a next one follows, or why there is no next study now: the
     study is not finished, or its suggestions wait. A freeze that stopped midway goes on
     with what it wrote."""
     left = freeze.unfinished_next(request.app.project.root)
     if left is not None and left.plan is not None and left.plan.follows is not None:
-        return left, left.plan.follows
+        return Before(left, left.plan.follows, stopped=True)
     st = state.of_request(request)
     if st is None or not st.finished or st.improve is None:
         return (
@@ -172,30 +201,161 @@ def _before(
         return (
             "The suggestions of the finished study wait. The page Study says for what."
         )
-    return st.ui, improve.follows(st.ui, st.improve)
+    done = {item for item, _, _ in st.improve.commits}
+    touched = dict.fromkeys(a.unit for a in st.improve.accepted if a.item in done)
+    return Before(st.ui, improve.follows(st.ui, st.improve), tuple(touched))
 
 
-def next_offer(
-    request: Request, before: tuple[studyplan.UiConfig, studyplan.Follows]
-) -> freeze.Offer:
+CHOICE_FILE = "next-study"
+"""The file of the state directory that keeps the units and the seeds that the person
+chose for the next study, with the name of the study that it follows."""
+
+CHOICE_TITLE = "The units and the seeds"
+CHOICE_HREF = "/study/next/choice"
+NEW, SAME = "new", "same"
+"""The two values of the field ``seeds``: the next block of seeds, or those of the study
+before."""
+
+
+def _kept_choice(app: App, before: Before) -> tuple[tuple[str, ...], str] | None:
+    """The units and the value of ``seeds`` that the person chose for the study after
+    `before`; ``None`` if they chose nothing for it or the file cannot be read."""
+    try:
+        kept = json.loads((app.project.state_dir / CHOICE_FILE).read_text("utf-8"))
+        units, seeds = kept["units"], kept["seeds"]
+        if kept["follows"] != before.follows.study or seeds not in (NEW, SAME):
+            return None
+        if not isinstance(units, list) or not all(isinstance(u, str) for u in units):
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return tuple(units), seeds
+
+
+def _choice(app: App, before: Before) -> freeze.Choice:
+    """The units and the seeds of the next study: those of a freeze that stopped, else what
+    the person chose, else the units that an applied suggestion touched and new seeds.
+    """
+    if before.stopped and before.ui.plan is not None:
+        return freeze.Choice(before.ui.plan.units, before.seeds)
+    units, seeds = _kept_choice(app, before) or (before.touched, NEW)
+    return freeze.Choice(
+        units, freeze.new_seeds(before.seeds) if seeds == NEW else before.seeds
+    )
+
+
+def next_offer(request: Request, before: Before) -> freeze.Offer:
     """What the page of the next study may offer. The context length is the one that the
-    person chose, or that of the study before if they chose none."""
+    person chose, or that of the study before if they chose none. The units and the seeds
+    are those of `_choice`."""
     app = request.app
     machine, _ = detected.read_machine(app)
-    made = before[0].plan.generator if before[0].plan else None
+    made = before.ui.plan.generator if before.ui.plan else None
     kept = (app.project.state_dir / CONTEXT_FILE).is_file()
     length = made.context_length if made is not None and not kept else 0
     return freeze.look(
         app.project.root,
         machine.local.endpoint or config.DEFAULT_ENDPOINT,
         length or chosen_context(app),
-        before,
+        (before.ui, before.follows),
+        _choice(app, before),
     )
 
 
+UNCHOSEN = (
+    "The controls, the mutation analysis and the runs are planned for the chosen units "
+    "only. A unit that is not chosen is not regenerated. It is taken as it is in the "
+    "project, also where a chosen unit builds on it."
+)
+"""What the page of the next study says of a unit that is not chosen."""
+
+NEW_MEANING = (
+    "No run has a seed of the study before. The two studies are then two separate "
+    "samples, and a difference of their counts can come from the changes between them "
+    "or from the seeds."
+)
+SAME_MEANING = (
+    "Each run pairs with the run of the same seed in the study before. A pair differs in "
+    "what was changed between the studies and not in the seed. The report compares the "
+    "counts of each unit and lists no pairs."
+)
+"""What each choice of the seeds means for the comparison with the study before."""
+
+
+def _choice_block(request: Request, before: Before, t: freeze.Template) -> str:
+    """The block that shows the units and the seeds of the plan and takes others. It is no
+    lead, like the block of the context length."""
+    chosen = t.choice or freeze.Choice()
+    if before.stopped:
+        return (
+            f'<section id="next-choice"><h2>{CHOICE_TITLE}</h2><p>The freeze of this '
+            "study stopped before its tag. It goes on with the units and the seeds that "
+            f"it wrote: {html.esc(', '.join(chosen.units))}, with the seeds "
+            f"{html.esc(freeze.seed_words(chosen.seeds))}.</p></section>"
+        )
+    if _kept_choice(request.app, before) is not None:
+        why = "The marked units are those that you chose."
+    elif set(before.touched) & set(t.offered):
+        why = (
+            "The marked units are those that an applied suggestion of "
+            f"regen/runs/{before.follows.improve} touched."
+        )
+    else:
+        why = (
+            "All units are marked, because no applied suggestion of the study before "
+            "names a unit of the template."
+        )
+    boxes = "".join(
+        f'<label><input type="checkbox" name="unit" value="{html.esc(unit)}"'
+        f"{' checked' if unit in chosen.units else ''}> {html.esc(unit)}</label><br>"
+        for unit in t.offered
+    )
+    fields = (
+        f"<fieldset><legend>Units</legend>{boxes}"
+        f'<span class="note">{html.esc(why)} {html.esc(UNCHOSEN)}</span></fieldset>'
+    )
+    if before.seeds:
+        new = chosen.seeds != before.seeds
+        options = (
+            (NEW, new, "New seeds", freeze.new_seeds(before.seeds), NEW_MEANING),
+            (SAME, not new, "The same seeds as the study before", before.seeds,
+             SAME_MEANING),
+        )  # fmt: skip
+        fields += (
+            "<fieldset><legend>Seeds</legend>"
+            + "".join(
+                f'<label><input type="radio" name="seeds" value="{value}"'
+                f"{' checked' if on else ''}> {words}, "
+                f"{html.esc(freeze.seed_words(seeds))}</label>"
+                f'<span class="note">{html.esc(meaning)}</span>'
+                for value, on, words, seeds, meaning in options
+            )
+            + (
+                '<span class="note">The new seeds are the next block of the same size after '
+                "the largest seed of the study before. A repetition of the template is kept "
+                "if its unit is chosen. With new seeds it moves to the first of them.</span>"
+                "</fieldset>"
+            )
+        )
+    else:
+        fields += (
+            '<p class="note">The plan of the study before names no seeds, so the seeds '
+            "are those of the template.</p>"
+        )
+    said = (
+        f"<p>The plan of this study gets the units {html.esc(', '.join(chosen.units))} "
+        f"and the seeds {html.esc(freeze.seed_words(chosen.seeds))}. To accept them, go "
+        "on with the freeze below. To change them, mark the units and the seeds and "
+        "press the button. Nothing is written into the project before the freeze.</p>"
+    )
+    form = html.form(CHOICE_HREF, request.token, fields, "Use these units and seeds")
+    return f'<section id="next-choice"><h2>{CHOICE_TITLE}</h2>{said}{form}</section>'
+
+
 def next_block(request: Request) -> str:
-    """The body of the page of the next study: the names that it gets, and the block of the
-    freeze with everything that the press writes."""
+    """The body of the page of the next study: the names that it gets, the block of its
+    units and seeds, and the block of the freeze with everything that the press writes.
+    """
     before = _before(request)
     back = f"<p>{html.link('/study', 'Back to the study')}</p>"
     if isinstance(before, str):
@@ -211,16 +371,18 @@ def next_block(request: Request) -> str:
     said = (
         f"<p>The next study is regen/runs/{html.esc(t.study)}, with the protocol record "
         f"{html.esc(t.id)} and the tag {html.esc(t.tag)}. Its plan is that of the template "
-        f"and says that it follows regen/runs/{html.esc(before[1].study)}"
+        f'with the units and the seeds of the block "{CHOICE_TITLE}" below, '
+        f"and says that it follows regen/runs/{html.esc(before.follows.study)}"
         + (
-            f", after the suggestions of regen/runs/{html.esc(before[1].improve)}"
-            if before[1].improve
+            f", after the suggestions of regen/runs/{html.esc(before.follows.improve)}"
+            if before.follows.improve
             else ""
         )
         + ". The changes after the runs that a template names are left out. The press "
         "starts no run, and the files of the finished study do not change.</p>"
     )
-    return said + block(request, found, ())[0] + back
+    choice = "" if found.state == "frozen" else _choice_block(request, before, t)
+    return said + choice + block(request, found, ())[0] + back
 
 
 def _pre(text: str) -> str:
@@ -575,6 +737,47 @@ def context_press(request: Request) -> Response:
     return redirect(f"{page}#context-length")
 
 
+def choice_press(request: Request) -> Response:
+    """``POST /study/next/choice``: keep the units and the seeds that the person chose for
+    the plan of the next study. A press without a unit of the template, with a unit that
+    the template does not name or with another value of the seeds, and a press when no
+    next study can be frozen, are refused with 409 and change nothing."""
+    app = request.app
+    before = _before(request)
+    if isinstance(before, str):
+        return problem(request, 409, CHOICE_TITLE, before)
+    found = next_offer(request, before)
+    t = found.template
+    if before.stopped or t is None or t.follows is None or found.state == "frozen":
+        return problem(
+            request,
+            409,
+            CHOICE_TITLE,
+            "The units and the seeds are chosen before the freeze of the next study "
+            "starts. After that they are those of the plan in regen/ui.toml.",
+        )
+    units = request.form.get("unit", [])
+    seeds = request.one("seeds") or NEW
+    if not units or set(units) - set(t.offered) or seeds not in (NEW, SAME):
+        return problem(
+            request,
+            409,
+            CHOICE_TITLE,
+            "Mark at least one unit of the plan of the template "
+            f"({', '.join(t.offered)}) and one choice of the seeds. Nothing was changed.",
+        )
+    kept = {
+        "follows": before.follows.study,
+        "units": [u for u in t.offered if u in units],
+        "seeds": seeds,
+    }
+    app.project.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (app.project.state_dir / CHOICE_FILE).write_text(
+        json.dumps(kept) + "\n", encoding="utf-8"
+    )
+    return redirect(f"{freeze.NEXT_HREF}#next-choice")
+
+
 def hash_press(
     request: Request, files: tuple[Path, ...], digest_of: Callable[[Path], str]
 ) -> Response:
@@ -765,6 +968,7 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", re.compile(r"/freeze"), press),
     Route("POST", re.compile(r"/freeze/branch"), branch_press),
     Route("POST", re.compile(r"/freeze/context"), context_press),
+    Route("POST", re.compile(r"/study/next/choice"), choice_press),
 )
 """The routes of the presses that need no model file; `POST /freeze/hash` is in the table
 of `babregen_slm.ui.routes`, which knows the model files."""

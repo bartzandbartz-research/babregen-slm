@@ -20,7 +20,9 @@ nothing. No push is made here: `publish` is the second press.
 
 A study after a finished one goes the same way with another template: `next_template` gives
 the names of the next study and its table ``[plan.follows]``, and `look` and `run` take it.
-Its freeze replaces the plan of the finished study in ``regen/ui.toml`` and leaves the files
+The person chooses its units and its seeds (`Choice`): `chosen_plan` makes the plan of the
+template smaller, and the closing clause of the record states the choice. Its freeze
+replaces the plan of the finished study in ``regen/ui.toml`` and leaves the files
 of that study as they are.
 
 The templates are read at fixed names only. No path comes from a request, and no file below
@@ -61,17 +63,21 @@ __all__ = [
     "COPIES",
     "NEXT_HREF",
     "STUDY",
+    "Choice",
     "Freeze",
     "Offer",
     "Template",
     "already",
+    "chosen_plan",
     "create_branch",
     "look",
+    "new_seeds",
     "next_template",
     "publish",
     "read_template",
     "record_tags",
     "run",
+    "seed_words",
     "tag_commit",
     "templates_present",
     "unfinished_next",
@@ -132,6 +138,58 @@ _HIDDEN = "(a file below a review directory)"
 
 
 @dataclass(frozen=True)
+class Choice:
+    """What the person chose for a study after a finished one.
+
+    Attributes:
+        units (tuple[str, ...]): The units of the plan; of the units of the template only
+            these stay. Empty, or without a unit of the template, for all of them.
+        seeds (tuple[int, ...]): The seeds of the plan; empty for those of the template.
+    """
+
+    units: tuple[str, ...] = ()
+    seeds: tuple[int, ...] = ()
+
+
+def new_seeds(seeds: tuple[int, ...]) -> tuple[int, ...]:
+    """The next block of the same size after the largest of `seeds`: 11 to 20 after 1 to
+    10. Empty if `seeds` is empty."""
+    return tuple(range(max(seeds) + 1, max(seeds) + 1 + len(seeds))) if seeds else ()
+
+
+def seed_words(seeds: tuple[int, ...]) -> str:
+    """Seeds as a text names them: ``1 to 10`` for a block without a gap, else a list."""
+    if len(seeds) > 2 and seeds == tuple(range(seeds[0], seeds[0] + len(seeds))):
+        return f"{seeds[0]} to {seeds[-1]}"
+    return ", ".join(str(seed) for seed in seeds)
+
+
+def chosen_plan(plan: studyplan.StudyPlan, choice: Choice) -> studyplan.StudyPlan:
+    """The plan of a template for the study after a finished one, with the units and the
+    seeds of `choice`.
+
+    A control stays if its unit is chosen. A repetition stays if its unit is chosen, and
+    one whose seed is not among the seeds moves to the first seed. The changes after the
+    runs are left out: they were made after the study before.
+    """
+    units = tuple(u for u in plan.units if u in choice.units) or plan.units
+    seeds = choice.seeds or plan.seeds
+    again = dict.fromkeys(
+        (unit, seed if seed in seeds else seeds[0])
+        for unit, seed in plan.repetitions
+        if unit in units
+    )
+    return replace(
+        plan,
+        units=units,
+        seeds=seeds,
+        controls=tuple(c for c in plan.controls if c.unit in units),
+        repetitions=tuple(again),
+        changes=(),
+    )
+
+
+@dataclass(frozen=True)
 class Template:
     """``templates/study/protocol.toml`` and ``plan.toml``, as read.
 
@@ -151,6 +209,10 @@ class Template:
         study (str): The study directory below ``regen/runs/``.
         follows (studyplan.Follows | None): For a study after a finished one, what its plan
             says of that one; ``None`` for the first study.
+        choice (Choice | None): For a study after a finished one, its units and seeds as
+            the plan gets them; ``None`` for the first study.
+        offered (tuple[str, ...]): For a study after a finished one, the units of the plan
+            of the template, among which the person chooses.
     """
 
     id: str
@@ -165,6 +227,8 @@ class Template:
     copies: tuple[tuple[str, str], ...]
     study: str = STUDY
     follows: studyplan.Follows | None = None
+    choice: Choice | None = None
+    offered: tuple[str, ...] = ()
 
     @property
     def back(self) -> str:
@@ -340,9 +404,34 @@ NEXT_CLAUSE = (
 )
 """What the protocol of a next study adds to the decision text of the template."""
 
+CHOICE_CLAUSE = (
+    "The units of this study are {units}. Its seeds are {seeds} for each unit{again}, "
+    "{runs}. Where the text above names other units, other seeds or another number of "
+    "runs, these hold. The controls and the mutation analysis are made for these units "
+    "only. A unit that is not named here is not regenerated and is taken as it is in the "
+    "project."
+)
+"""What the protocol of a next study says of its units and seeds, after `NEXT_CLAUSE`."""
+
+
+def _choice_clause(plan: studyplan.StudyPlan) -> str:
+    """`CHOICE_CLAUSE` for the plan that the person chose."""
+    again = "".join(
+        f", and seed {seed} of {unit} a second time" for unit, seed in plan.repetitions
+    )
+    runs = "1 run" if plan.planned == 1 else f"{plan.planned} runs"
+    return CHOICE_CLAUSE.format(
+        units=" and ".join(plan.units), seeds=seed_words(plan.seeds), again=again,
+        runs=runs,
+    )  # fmt: skip
+
 
 def next_template(
-    root: Path, template: Template, ui: studyplan.UiConfig, follows: studyplan.Follows
+    root: Path,
+    template: Template,
+    ui: studyplan.UiConfig,
+    follows: studyplan.Follows,
+    choice: Choice | None = None,
 ) -> Template:
     """The template of the study after the one that `follows` names.
 
@@ -350,7 +439,15 @@ def next_template(
     record ``<id>-2`` and the tag of the template with the id replaced. A number is taken
     if its tag, its record or a file of its directory is in git. The one exception is a
     freeze that stopped before its tag: ``regen/ui.toml``, `ui`, names its record then.
+
+    The closing clause of its decision text states the units, the seeds and the number of
+    runs that `choice` gives (`chosen_plan`).
+
+    Raises:
+        ConfigurationError: If the plan of the template cannot be read.
     """
+    whole = studyplan.load_plan(template.plan, "templates/study/plan.toml")
+    plan = chosen_plan(whole, choice or Choice())
     number = 1
     while True:
         number += 1
@@ -382,7 +479,7 @@ def next_template(
         id=name,
         tag=tag,
         title=f"{template.title} (study {number})",
-        decision=f"{template.decision.rstrip()} {clause}",
+        decision=f"{template.decision.rstrip()} {clause} {_choice_clause(plan)}",
         copies=tuple(
             (source, f"regen/runs/{study}/{source}")
             for source, _ in template.copies
@@ -390,6 +487,8 @@ def next_template(
         ),
         study=study,
         follows=follows,
+        choice=Choice(plan.units, plan.seeds),
+        offered=whole.units,
     )
 
 
@@ -542,8 +641,10 @@ def _build(
             made, model=model, model_sha256=sha256, context_length=context
         ),
     )
-    if template.follows is not None:  # the changes were made after the study before
-        plan = replace(plan, follows=template.follows, changes=())
+    if template.follows is not None:
+        plan = replace(
+            chosen_plan(plan, template.choice or Choice()), follows=template.follows
+        )
     if gap := generator_gap(plan):
         raise ConfigurationError(f"templates/study/plan.toml: {gap}")
     for unit in dict.fromkeys([*plan.units, *(c.unit for c in plan.controls)]):
@@ -718,6 +819,7 @@ def look(
     endpoint: str,
     context: int = DEFAULT_CONTEXT_LENGTH,
     before: tuple[studyplan.UiConfig, studyplan.Follows] | None = None,
+    choice: Choice | None = None,
 ) -> Offer:
     """What the setup page offers: reads the project, git and the model server, writes
     nothing and loads no model.
@@ -730,6 +832,8 @@ def look(
         before: For a study after a finished one, the ``regen/ui.toml`` that names that
             study and what the new plan says of it. The model is then the one of the
             finished study with its hash, so that the two can be compared.
+        choice: For a study after a finished one, the units and the seeds that the person
+            chose; the plan of the template if left out.
     """
     if not templates_present(root):
         return Offer("absent")
@@ -738,7 +842,10 @@ def look(
     except ConfigurationError as exc:
         return Offer("broken", str(exc))
     if before is not None:
-        template = next_template(root, template, *before)
+        try:
+            template = next_template(root, template, *before, choice)
+        except ConfigurationError as exc:
+            return Offer("broken", str(exc), template)
     tags, at = record_tags(root, template.id)
     if tags:
         return Offer("frozen", template=template, tags=tags, commit=at)

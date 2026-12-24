@@ -13,16 +13,21 @@ from __future__ import annotations
 import html as _html
 import re
 import subprocess
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from babregen import load_spec, new_decision, studyplan
+from babregen._tools import ConfigurationError
+from conftest import UNIT_NAME as UNIT
 from conftest import git
 from freeze_project import (
     COMMITTED,
     COPIED,
     HASH_FILE,
     MODEL,
+    PLAN,
     PROTOCOL,
     RECORD,
     SHA,
@@ -45,6 +50,8 @@ from freeze_project import (
 from babregen_slm import lmstudio
 from babregen_slm.lmstudio import DEFAULT_CONTEXT_LENGTH, EARLIER_CONTEXT_LENGTH
 from babregen_slm.ui import config, freeze, freeze_pages, guide, routes
+from babregen_slm.ui.improve import ImproveState
+from babregen_slm.ui.improve_engine import Accepted
 
 pytestmark = pytest.mark.regen
 
@@ -951,3 +958,295 @@ def test_a_next_study_asks_for_the_model_of_the_study_before(after_one):
         reply = web.post("/freeze", {"digest": "0" * 64, "next": "on"})
         assert reply.status == 409
     assert not git(root, "status", "--porcelain")
+
+
+# --- UIFRZ-11: the units and the seeds of the study after a finished one ---------------
+
+OTHER = "samplepkg.core.other"
+
+TWO = (
+    PLAN.replace(
+        'units = ["samplepkg.core.calc"]', f'units = ["samplepkg.core.calc", "{OTHER}"]'
+    )
+    + f"""
+[[plan.controls]]
+name = "other-positive"
+unit = "{OTHER}"
+expected = "accepted"
+
+[[plan.repetitions]]
+unit = "samplepkg.core.calc"
+seed = 1
+
+[[plan.repetitions]]
+unit = "{OTHER}"
+seed = 2
+
+[[plan.changes]]
+name = "1-unit"
+stale = ["{OTHER}"]
+"""
+)
+"""The plan of the templates with a second unit, a control and a repetition of it, and a
+change after the runs."""
+
+
+def test_the_plan_of_a_next_study_keeps_the_chosen_units_and_gets_the_chosen_seeds():
+    plan = studyplan.load_plan(TWO, "plan.toml")
+    assert freeze.new_seeds(plan.seeds) == (4, 5, 6)
+    assert freeze.new_seeds(tuple(range(1, 11))) == tuple(range(11, 21))
+    assert freeze.new_seeds((3, 7)) == (8, 9) and freeze.new_seeds(()) == ()
+    assert freeze.seed_words(tuple(range(11, 21))) == "11 to 20"
+    assert freeze.seed_words((1, 2)) == "1, 2" and freeze.seed_words((1, 3, 4)) == (
+        "1, 3, 4"
+    )
+    one = freeze.chosen_plan(plan, freeze.Choice((UNIT,), (4, 5, 6)))
+    assert (one.units, one.seeds) == ((UNIT,), (4, 5, 6))
+    assert [c.name for c in one.controls] == ["calc-positive", "calc-negative"]
+    # the repetition of the chosen unit moves to the first new seed, the other one goes
+    assert one.repetitions == ((UNIT, 4),) and one.planned == 4
+    assert one.changes == () and one.generator == plan.generator
+    same = freeze.chosen_plan(plan, freeze.Choice((OTHER,), plan.seeds))
+    assert (same.units, same.repetitions) == ((OTHER,), ((OTHER, 2),))
+    assert [c.name for c in same.controls] == ["other-positive"]
+    # no choice, and a choice without a unit of the template, keep all units and seeds
+    for choice in (freeze.Choice(), freeze.Choice(("samplepkg.none",))):
+        whole = freeze.chosen_plan(plan, choice)
+        assert (whole.units, whole.seeds) == (plan.units, plan.seeds)
+        assert whole.repetitions == plan.repetitions and whole.changes == ()
+
+
+def test_the_record_of_a_next_study_states_its_units_its_seeds_and_its_runs(after_one):
+    root, follows = after_one
+    ui = studyplan.load_ui(root)
+    template = freeze.read_template(root)
+    two = freeze.next_template(
+        root, replace(template, plan=TWO), ui, follows,
+        freeze.Choice((UNIT,), (4, 5, 6)),
+    )  # fmt: skip
+    assert two.offered == (UNIT, OTHER) and two.choice == freeze.Choice(
+        (UNIT,), (4, 5, 6)
+    )
+    assert two.decision.endswith(
+        f"The units of this study are {UNIT}. Its seeds are 4 to 6 for each unit, and "
+        f"seed 4 of {UNIT} a second time, 4 runs. Where the text above names other "
+        "units, other seeds or another number of runs, these hold. The controls and the "
+        "mutation analysis are made for these units only. A unit that is not named here "
+        "is not regenerated and is taken as it is in the project."
+    )
+    both = freeze.next_template(root, replace(template, plan=TWO), ui, follows)
+    assert (
+        f"are {UNIT} and {OTHER}. Its seeds are 1 to 3 for each unit, and seed 1 of "
+        in (both.decision)
+    )
+    assert "8 runs" in both.decision
+    with browsing(root) as web:
+        machine = config.load_machine(web.server.app.project.state_dir)
+        found = freeze.look(
+            root, machine.local.endpoint, DEFAULT_CONTEXT_LENGTH, (ui, follows),
+            freeze.Choice((), (4, 5, 6)),
+        )  # fmt: skip
+        assert found.freeze is not None, found.why
+        done = freeze.run(root, found.freeze)
+    assert done.exit_class == "ok", done.message  # babregen check --strict passed
+    now = studyplan.load_ui(root)
+    assert now.plan is not None and (now.plan.units, now.plan.seeds) == (
+        (UNIT,),
+        (4, 5, 6),
+    )
+    said = " ".join(load_spec(root).decisions[f"{RECORD}-2"].decision.split())
+    assert f"The units of this study are {UNIT}. Its seeds are 4 to 6" in said
+    assert f"{now.plan.planned} runs. Where the text above names other units" in said
+    broken = replace(template, plan="[plan\n")
+    with pytest.raises(ConfigurationError):
+        freeze.next_template(root, broken, ui, follows)
+
+
+def suggestion(item: str, unit: str) -> Accepted:
+    return Accepted(item, "sentence", unit, "CALC-1", "test_add", (), "", "0001.patch")
+
+
+@pytest.fixture
+def next_page(after_one, monkeypatch):
+    """The project of `after_one` as a finished study whose one applied suggestion
+    touched the unit, so that the page of the next study is offered. The attribute
+    ``improve`` of the result is the state of the suggestions that the pages see."""
+    root, _ = after_one
+    found = SimpleNamespace(
+        root=root,
+        improve=ImproveState(
+            begun=True,
+            # I2 is accepted and not applied
+            accepted=(suggestion("I1", UNIT), suggestion("I2", OTHER)),
+            commits=(("I1", "abc1234", "test: a suggestion"),),
+        ),
+    )
+    real = freeze_pages.state.of_request
+
+    def finished(request):
+        return replace(real(request), finished=True, improve=found.improve)
+
+    monkeypatch.setattr(freeze_pages.state, "of_request", finished)
+    return found
+
+
+def choice_block(page: str) -> str:
+    return page.split('<section id="next-choice">', 1)[1].split("</section>", 1)[0]
+
+
+def marked(block: str) -> list[str]:
+    """The values of the boxes and of the choice that are marked."""
+    return re.findall(r'value="([^"]+)" checked', block)
+
+
+def press_next(web) -> str:
+    digest = digest_of(web.get("/study/next").body)
+    return job_of(web, web.post("/freeze", {"digest": digest, "next": "on"}))
+
+
+def test_the_page_of_the_next_study_offers_its_units_and_new_seeds(next_page):
+    """The unit of the applied suggestion and new seeds are marked. The page says what
+    each choice means, and the preview holds what is marked before anything is written.
+    """
+    root = next_page.root
+    with browsing(root) as web:
+        page = web.get("/study/next").body
+        block = choice_block(page)
+        said = text(block)
+        assert "<h2>The units and the seeds</h2>" in block
+        assert marked(block) == [UNIT, "new"]
+        assert "an applied suggestion of regen/runs/study-improve touched" in said
+        assert "New seeds, 4 to 6" in said
+        assert "The same seeds as the study before, 1 to 3" in said
+        for words in (
+            freeze_pages.UNCHOSEN,
+            freeze_pages.NEW_MEANING,
+            freeze_pages.SAME_MEANING,
+        ):
+            assert words in said
+        assert "Use these units and seeds" in block
+        assert "seeds = [4, 5, 6]" in _html.unescape(page)
+        assert "Its seeds are 4 to 6 for each unit, 3 runs." in text(page)
+        assert not git(root, "status", "--porcelain")
+
+        reply = web.post("/study/next/choice", {"unit": [UNIT], "seeds": "same"})
+        assert reply.status == 303
+        assert reply.headers["location"] == "/study/next#next-choice"
+        page = web.get("/study/next").body
+        assert marked(choice_block(page)) == [UNIT, "same"]
+        assert "The marked units are those that you chose." in text(choice_block(page))
+        assert "seeds = [1, 2, 3]" in _html.unescape(page)
+        assert "Its seeds are 1 to 3 for each unit, 3 runs." in text(page)
+        assert not git(root, "status", "--porcelain")
+
+        kept = web.server.app.project.state_dir / freeze_pages.CHOICE_FILE
+        before = kept.read_text()
+        for fields in (
+            {"seeds": "new"},
+            {"unit": [UNIT, OTHER], "seeds": "new"},
+            {"unit": [UNIT], "seeds": "7 8 9"},
+        ):
+            refused = web.post("/study/next/choice", fields)
+            assert refused.status == 409, fields
+            assert "Nothing was changed." in text(refused.body)
+        assert kept.read_text() == before
+
+        done = press_next(web)
+        assert "study: protocol my-study-2 and plan" in text(done), text(done)[:800]
+    now = studyplan.load_ui(root)
+    assert now.study == "study-2" and now.plan is not None
+    assert now.plan.seeds == (1, 2, 3) and now.plan.units == (UNIT,)
+
+
+def two_units(root: Path) -> None:
+    """The plan of the templates names a second unit, which has no unit record."""
+    (root / "templates" / "study" / "plan.toml").write_text(TWO, encoding="utf-8")
+    git(root, "commit", "-q", "-am", "test: a second unit in the plan of the template")
+
+
+def test_only_the_chosen_units_are_planned_and_a_repetition_moves_to_a_new_seed(
+    next_page,
+):
+    """The template names two units. The unit of the applied suggestion is marked alone,
+    and the plan holds its controls, its runs and its repetition only."""
+    root = next_page.root
+    two_units(root)
+    with browsing(root) as web:
+        page = web.get("/study/next").body
+        assert re.findall(r'name="unit" value="([^"]+)"', page) == [UNIT, OTHER]
+        assert marked(choice_block(page)) == [UNIT, "new"]
+        said = text(page)
+        assert (
+            f"Its seeds are 4 to 6 for each unit, and seed 4 of {UNIT} a second time, "
+            "4 runs."
+        ) in said
+        shown = _html.unescape(page).split("regen/ui.toml as it is written", 1)[1]
+        shown = shown.split("</pre>", 1)[0]
+        assert OTHER not in shown and "other-positive" not in shown
+        assert "1-unit" not in shown
+
+        # both units: the second one has no unit record, so no press is offered
+        reply = web.post("/study/next/choice", {"unit": [OTHER, UNIT], "seeds": "new"})
+        assert reply.status == 303
+        page = web.get("/study/next").body
+        assert marked(choice_block(page)) == [UNIT, OTHER, "new"]
+        assert f"names the unit {OTHER}, which has no unit record" in text(page)
+        assert 'name="digest"' not in page
+
+        web.post("/study/next/choice", {"unit": [UNIT], "seeds": "new"})
+        done = press_next(web)
+        assert "study: protocol my-study-2 and plan" in text(done), text(done)[:800]
+    plan = studyplan.load_ui(root).plan
+    assert plan is not None and plan.units == (UNIT,) and plan.seeds == (4, 5, 6)
+    assert [c.name for c in plan.controls] == ["calc-positive", "calc-negative"]
+    assert plan.repetitions == ((UNIT, 4),) and plan.planned == 4
+    assert plan.changes == ()
+
+
+def test_without_a_touched_unit_all_units_are_marked_and_an_old_choice_is_not_used(
+    next_page,
+):
+    root = next_page.root
+    two_units(root)
+    next_page.improve = replace(next_page.improve, commits=())
+    with browsing(root) as web:
+        kept = web.server.app.project.state_dir / freeze_pages.CHOICE_FILE
+        for text_of_file in (
+            '{"follows": "study-0", "units": ["samplepkg.core.calc"], "seeds": "same"}',
+            "no json",
+            '{"follows": "study", "units": "samplepkg.core.calc", "seeds": "same"}',
+        ):
+            kept.write_text(text_of_file)
+            block = choice_block(web.get("/study/next").body)
+            assert marked(block) == [UNIT, OTHER, "new"], text_of_file
+            assert "All units are marked, because no applied suggestion" in text(block)
+
+
+def test_a_freeze_of_a_next_study_that_stopped_goes_on_with_its_units_and_seeds(
+    next_page,
+):
+    """The check stops the freeze after the plan is written. The page then shows what was
+    written and takes no other choice, and the next press completes the freeze."""
+    root = next_page.root
+    broken = root / "src" / "samplepkg" / "core" / "bad.py"
+    with browsing(root) as web:
+        broken.write_text("from samplepkg.app import main\n", encoding="utf-8")
+        press_next(web)
+        left = freeze.unfinished_next(root)
+        assert left is not None and left.plan is not None
+        assert left.plan.seeds == (4, 5, 6)
+        broken.unlink()
+        page = web.get("/study/next").body
+        block = choice_block(page)
+        assert "<form" not in block
+        assert (
+            f"It goes on with the units and the seeds that it wrote: {UNIT}, with the "
+            "seeds 4 to 6."
+        ) in text(block)
+        reply = web.post("/study/next/choice", {"unit": [UNIT], "seeds": "same"})
+        assert reply.status == 409
+        done = press_next(web)
+        assert "study: protocol my-study-2 and plan" in text(done), text(done)[:800]
+    assert freeze.unfinished_next(root) is None
+    plan = studyplan.load_ui(root).plan
+    assert plan is not None and plan.seeds == (4, 5, 6)
