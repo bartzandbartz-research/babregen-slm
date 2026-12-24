@@ -538,7 +538,10 @@ leads from there back to the records.
    the accepted suggestions". Each one becomes a commit of its own. The page then lists
    what `babregen check` finds and which units are stale.
 4. "Start the next study" shows a second study that names this one: its directory, its
-   record, its tag, and its plan. The press there freezes it. It starts no run.
+   record, its tag, and its plan. The block "The units and the seeds" marks the units that
+   an applied suggestion touched, and new seeds. Change the marks there if you want other
+   units or the seeds of the study before. The press of the freeze then freezes the study.
+   It starts no run.
 
 A project without a proposer for the suggestions gets a sentence that says what is missing.
 [A study of your own project](study.qmd#sec-run-improve) names the files. This part has not

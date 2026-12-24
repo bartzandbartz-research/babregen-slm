@@ -6,7 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- The page "The next study" has a block "The units and the seeds" before the freeze. It has one box for each unit of the plan of the template. The units that an applied suggestion touched are marked, or all units if none is known. The seeds are new seeds, which are marked, or the seeds of the study before. New seeds are the next block of the same size after the largest seed of the study before, such as 11 to 20 after 1 to 10. The plan holds the marked units, their controls, and the chosen seeds. A repetition is kept if its unit is marked, and with new seeds it moves to the first of them. The closing clause of the protocol record states the units, the seeds, and the number of runs. The preview shows the plan and the record of the choice before anything is written.
+
+### Fixed
+- Finished runs are listed in the order of their numbers. The progress of a running part, the results of the study, and the table of the rescored runs put seed 10 after seed 9. Before, the order of the characters put seed 10 between seed 1 and seed 2, so row 10 showed seed 9. The runs are listed in the order in which they started. The rejected runs that the coding is prepared from are in the same order.
+
 ### Changed
+- The plan of a next study has new seeds unless you choose the seeds of the study before. Before, it had the seeds of the template.
 - The part Change stands before the part Report: the parts of a study are Prepare, Calibrate, Run, Reproduce, Gate, Coding, Change, Report, and Improve. The changes of the plan are made after the gate and the coding. The report is written once, after the last change, or after the coding if the plan names no change. The part Change no longer writes the report: its steps "write the report again", "commit the report" and "push the commit" are gone, and it ends with the push of the commit of the last change.
 - A change counts as made once a commit follows the last commit of the study directory. Before, the commit had to follow the last commit of the report or of a change.
 - A running part Change reads "Part 7 of 9".

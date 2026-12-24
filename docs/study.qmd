@@ -374,11 +374,42 @@ the first, and nothing is written before its press.
 - The plan is that of `templates/study/plan.toml` with the table `[plan.follows]`. It names
   the finished study and, if a suggestion was applied, the directory of the suggestions. The
   report of the next study compares the two.
+- The units and the seeds of the plan are those of the block "The units and the seeds",
+  which the next paragraphs describe.
 - Changes after the runs are left out: the finished study made them already.
 - The model and its hash are those of the finished study. If another model is loaded, the
   page names the command that loads the right one.
 - The strict check of this freeze allows the warnings `PROV08` and `PROV09`, which say that a
   unit is stale. Any other finding stops the freeze.
+
+The block "The units and the seeds" stands before the freeze. It has one box for each unit
+of the plan of the template. The units that an applied suggestion touched are marked. If
+no applied suggestion names a unit of the template, all units are marked. The controls, the
+mutation analysis, and the runs are planned for the marked units only. A unit that is not
+marked is not regenerated. It is taken as it is in the project, also where a marked unit
+builds on it.
+
+The seeds are a choice of two.
+
+- "New seeds" is marked at first. The seeds are the next block of the same size after the
+  largest seed of the study before, such as 11 to 20 after 1 to 10. No run has a seed of
+  the study before. The two studies are then two separate samples, and a difference of
+  their counts can come from the changes between them or from the seeds.
+- "The same seeds as the study before" pairs each run with the run of the same seed. A
+  pair differs in what was changed between the studies and not in the seed. The report
+  compares the counts of each unit and lists no pairs.
+
+A repetition of the template, such as seed 1 of a unit a second time, is kept if its unit
+is marked. With new seeds it moves to the first of them. To accept what is marked, go on
+with the freeze. To change it, mark the units and the seeds and press "Use these units and
+seeds". The choice is kept in the state directory and writes nothing into the project. The
+preview below then shows the plan and the record of the choice.
+
+The record of the next study is the text of the template with a closing clause. The clause
+names the study before, the directory, and the tag. It also names the units, the seeds, and
+the number of runs, and says that these hold where the text above names others. Read the
+record before the press: the clauses of the template still name the units and the seeds of
+the first study, and only the closing clause states the choice.
 
 The press starts no run. The page "Study" then leads through the next study from the part
 Prepare on. The finished study stays as it is, and its report stays in its directory.
