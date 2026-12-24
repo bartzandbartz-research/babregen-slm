@@ -295,12 +295,12 @@ invariant = """
 While the part Run or Reproduce runs, the block of the page Study holds the progress of the runs of the
 plan from babregen_slm.ui.progress, and for another part of several steps the steps that are finished
 and the step that runs, with the same count as the sentence above it. The sentence and the bar of the
-running part Change count changes and nothing else: "change 2 of 3: regenerating" and the unit, and
-after the last change "after the 3 changes" with what runs. The bar has one segment for each change of
-the plan and no list, and a change is finished when a later change or the report after them runs. The
+running part Change count changes and nothing else: "change 2 of 3: regenerating" and the unit. The
+bar has one segment for each change of the plan and no list, and a change is finished when a later
+change runs. The part ends with the last change, and the report is no step of it. The
 table stands from the first step of the first change on. The details of the page Study hold the block
-"Run only this step" only if the step has a control of its own: the steps of the part Change before the
-report have none, because only the press of the part takes them. While the gate or the coding is
+"Run only this step" only if the step has a control of its own: the steps of the part Change
+have none, because only the press of the part takes them. While the gate or the coding is
 prepared, the block names the things that the preparation makes (the honest proposals, for a coding the
 items, the draw, the planted proposals and the seal), always the same ones, and says only whether the
 seal is made: it marks none of them as made, counts none and shows no time, because each of these would
@@ -346,7 +346,7 @@ id = "UIRTE-15"
 scope = "the page of a job, the link to the report"
 invariant = """
 The page of a job of the study holds one line about the study: for a job that a part took its place, such
-as "Part 4 of 8: Reproduce, step 2 of 5", then what the study does now in the words of the heading of the
+as "Part 4 of 9: Reproduce, step 2 of 5", then what the study does now in the words of the heading of the
 page Study, and one link back to that page. It holds no block of the study: no list of the parts, no table
 of the part Change, no press of a part, no Stop after this step and no Stop the interface. On the page of
 a result the link back is the one highlighted control, unless the result has one of its own: a push that

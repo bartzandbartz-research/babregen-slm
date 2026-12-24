@@ -508,9 +508,6 @@ CHANGE_KINDS = {
     "home": "change-home",
     "commit": "change-commit",
     "push": "push",
-    "report": "long",
-    "report-commit": "report-commit",
-    "report-push": "push",
 }
 """What the chain does at each step of the part Change. A change that waits for the person,
 and a stop, have no step: the page shows their action."""
@@ -563,25 +560,18 @@ def _in_chain(st: state.StudyState, key: str) -> dict[str, int | str]:
 
 
 def _place(index: int, key: str, change: str = "") -> str:
-    """Where the step `key` stands in the part `index`, to follow "Part 2 of 8": ``, step 3
+    """Where the step `key` stands in the part `index`, to follow "Part 2 of 9": ``, step 3
     of 4``, and nothing for a part of one step or a key that the part does not have.
 
-    The part Change takes its first steps once for each change and its last steps once,
-    for the report. A count over all its steps would stand still from change to change, so
-    the place names the change, `change` as ``2 of 3``, and counts inside it.
+    The part Change takes its steps once for each change. A count over them would stand
+    still from change to change, so the place names the change, `change` as ``2 of 3``,
+    and counts inside it.
     """
     keys = parts.PARTS[index].keys
     if key not in keys or len(keys) < 2:
         return ""
-    at = keys.index(key)
-    if index != parts.CHANGE:
-        return f", step {at + 1} of {len(keys)}"
-    cut = keys.index("report")
-    if at >= cut:
-        return (
-            f", the report after the changes, step {at - cut + 1} of {len(keys) - cut}"
-        )
-    return (f", change {change}" if change else "") + f", step {at + 1} of {cut}"
+    named = f", change {change}" if index == parts.CHANGE and change else ""
+    return f"{named}, step {keys.index(key) + 1} of {len(keys)}"
 
 
 def _wait_for(app: App, job: Job) -> Job:
@@ -742,14 +732,14 @@ REPORT_COMMIT = "Commit the report"
 
 def _report_commit_step(app: App, st: state.StudyState) -> chain.Step:
     root, study = app.project.root, st.ui.study_dir
-    # the files that differ from HEAD: a report that is written again leaves a chart that
-    # did not change as it is and removes the file of a chart that it no longer draws
+    # the files that differ from HEAD: a new report in the place of an older one leaves a
+    # chart that did not change as it is and removes the file of a chart that it no longer
+    # draws
     files = tuple(changes.report_changes(root, study, app.project.prefix))
     made = Job("-", "report", "", {}, "", files=files, exit_class="ok")
     digest = commit.plan_commit(root, made).digest
-    key = st.step if st.part == parts.CHANGE else "commit"
     return _inprocess(
-        app, st, key, "commit", REPORT_COMMIT, {"study": study},
+        app, st, "commit", "commit", REPORT_COMMIT, {"study": study},
         lambda: commit.run_commit(root, made, digest),
     )  # fmt: skip
 
@@ -862,9 +852,8 @@ def _push_step(app: App, st: state.StudyState) -> chain.Step | chain.Halt:
         plan = commit.plan_push(root)
     except ConfigurationError as exc:
         return chain.Halt(f"The push cannot start: {exc}", True)
-    key = st.step if st.part == parts.CHANGE else "push"
     return _inprocess(
-        app, st, key, "push", f"Push to {plan.upstream}", {},
+        app, st, "push", "push", f"Push to {plan.upstream}", {},
         lambda: commit.run_push(root, plan.head),
     )  # fmt: skip
 
@@ -1127,20 +1116,14 @@ CHANGE_DOES = {
     "home": "replacing the home directory in its files",
     "commit": "committing its folder",
     "push": "pushing the last commit",
-    "report": "writing the report again",
-    "report-commit": "committing the report",
-    "report-push": "pushing the report",
 }
 """What each step of the part Change does, to follow the change that it belongs to."""
 
 
 def _change_at(st: state.StudyState, running: chain.Chain) -> tuple[list[str], int]:
     """The changes of the plan and how many of them are made, for the part Change that
-    runs. A change is made once a later change or the report after them runs."""
+    runs. A change is made once a later change runs."""
     planned = [c.name for c in st.ui.plan.changes] if st.ui.plan else []
-    keys = parts.PARTS[parts.CHANGE].keys
-    if running.key in keys[keys.index("report") :]:
-        return planned, len(planned)
     # without a state of the changes none is stored yet: the first one is open
     name = st.change.name if st.change is not None else ""
     return planned, planned.index(name) if name in planned else 0
@@ -1154,8 +1137,6 @@ def _change_now(st: state.StudyState, running: chain.Chain) -> str:
         return ""
     # the title of the step that regenerates ends with the unit
     does = CHANGE_DOES[running.key].format(unit=running.title.rsplit(" ", 1)[-1])
-    if made == len(planned):
-        return f"after the {html.counted(made, 'change')}: {does}"
     return f"change {made + 1} of {len(planned)}: {does}"
 
 
@@ -1166,9 +1147,8 @@ def _changes_progress(st: state.StudyState, running: chain.Chain) -> str:
     if not planned or running.key not in CHANGE_DOES:
         return ""
     items = [progress.Item(f"change {n}", "done") for n in planned[:made]]
-    now = planned[made] if made < len(planned) else ""
     return progress.progress_html(
-        items, len(planned), now, what="change", bar_only=True
+        items, len(planned), planned[made], what="change", bar_only=True
     )
 
 
@@ -1363,9 +1343,8 @@ def _change_table(app: App, st: state.StudyState, part: int | None = None) -> st
     that the plan expects to be stale, the units that babregen stale named, and the verdict
     of each regeneration. The last two cells of a change that is not made yet are empty.
 
-    The table stands where `part`, the part of `st` if not given, is the part Change. A
-    part that runs is given: during the first step of its first change the study still
-    stands at the report.
+    The table stands where `part`, the part of `st` if not given, is the part Change. The
+    part of a chain that runs is given, and so is the part Change for a finished study.
     """
     shown = st.part if part is None else part
     if shown != parts.CHANGE or not st.ui.plan or not st.ui.plan.changes:
@@ -1728,7 +1707,7 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
 def _finished_changes(app: App, st: state.StudyState) -> str:
     """The filled table of the changes of a finished study, folded; ``""`` if the plan
     names no change."""
-    table = _change_table(app, st)
+    table = _change_table(app, st, parts.CHANGE)
     return (
         "<details><summary>The changes: what was expected, what babregen stale named, "
         f"what was rebuilt</summary>{table}</details>"
@@ -1850,8 +1829,8 @@ def study_page(request: Request) -> Response:
         else ""
     )
     lead = lead_html(request, st)
-    # a step that only the press of its part takes, as the steps of the part Change before
-    # the report, has no control of its own and so no block
+    # a step that only the press of its part takes, as the steps of the part Change, has
+    # no control of its own and so no block
     single = (
         "<h2>Run only this step</h2>"
         + _action_html(

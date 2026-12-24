@@ -46,23 +46,14 @@ DRIFT = {
     ("Reproduce", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Gate", "prepare"): "test_the_steps_that_the_table_builds_run_as_it_says",
     ("Coding", "prepare"): "test_the_steps_that_the_table_builds_run_as_it_says",
-    ("Report", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
-    ("Report", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
-    ("Report", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Change", "apply"): "test_the_steps_of_a_change_run_as_the_table_says",
     ("Change", "stale"): "test_the_steps_of_a_change_run_as_the_table_says",
     ("Change", "runs"): "test_the_steps_of_a_change_run_as_the_table_says",
     ("Change", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Change", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
-    ("Change", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
-    (
-        "Change",
-        "report-commit",
-    ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
-    (
-        "Change",
-        "report-push",
-    ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Report", "report"): "test_the_steps_that_the_table_builds_run_as_it_says",
+    ("Report", "commit"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Report", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
     ("Improve", "prepare"): "test_the_steps_of_the_suggestions_run_as_the_table_says",
     ("Improve", "apply"): "test_the_steps_of_the_suggestions_run_as_the_table_says",
     ("Improve", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
@@ -102,7 +93,7 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
     rows = parts.table()
     expected = [(p.name, s.key) for p in parts.PARTS for s in p.steps]
     assert [(r["part"], r["step"]) for r in rows] == expected
-    assert len(rows) == len(set(expected)) == 29
+    assert len(rows) == len(set(expected)) == 26
     for row in rows:
         assert set(row) == {"part", "step", "title", "kind", "command"}
         assert row["command"].strip() and row["title"].strip(), row
@@ -267,10 +258,9 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
     assert real(report.argv, sub) == parts.fill(
         parts.step("Report", "report").commands[0], study=STUDY
     )
-    # the part Change writes the report again with the same step and the same words
-    assert parts.step("Change", "report").commands == (
-        parts.step("Report", "report").commands
-    )
+    # the report is written by the part Report alone, which follows the part Change
+    assert "report" not in keys["Change"]
+    assert parts.CHANGE + 1 == parts.REPORT
 
 
 def test_the_steps_of_the_suggestions_run_as_the_table_says(sub, monkeypatch):
@@ -387,7 +377,6 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
         ("Reproduce", "commit", routes.STUDY_MESSAGE),
         ("Report", "commit", "docs(study): write the report of the study"),
         ("Change", "commit", changes.message("2-unit")),
-        ("Change", "report-commit", "docs(study): write the report of the study"),
     )
     for part, key, message in kinds:
         commands = parts.step(part, key).commands
@@ -407,8 +396,8 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
         "study: change 2-unit, what was stale and the regenerated units"
     )
     pushes = (
-        ("Reproduce", "push"), ("Report", "push"),
-        ("Change", "push"), ("Change", "report-push"), ("Improve", "push"),
+        ("Reproduce", "push"), ("Change", "push"),
+        ("Report", "push"), ("Improve", "push"),
     )  # fmt: skip
     for part, key in pushes:
         seen.clear()

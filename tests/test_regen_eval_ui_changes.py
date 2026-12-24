@@ -3,10 +3,11 @@
 
 """Durable evaluations of the unit babregen_slm.ui.changes (regen/units/ui.changes.toml).
 
-A study whose plan names changes after the runs is built from fixture files, with its report
-committed. The tests then make a change as a person does, press the part Change and look at
-what the study directory and git hold. No model is called: the one step that needs a model,
-the regeneration, is compared with the table of the parts and placed as fixture files.
+A study whose plan names changes after the runs is built from fixture files, with every
+stage done and no report. The tests then make a change as a person does, press the part
+Change and look at what the study directory and git hold. The part Report follows the last
+change. No model is called: the one step that needs a model, the regeneration, is compared
+with the table of the parts and placed as fixture files.
 """
 
 from __future__ import annotations
@@ -40,14 +41,24 @@ STEM = "core.calc"
 ENDPOINT = "http://127.0.0.1:1234"
 
 
-def reported(sub, *planned: studyplan.Change, seeds: tuple[int, ...] = (7, 8)) -> None:
-    """The study of `sub` with its report committed, and `planned` as the changes of its
-    plan."""
+def closed(sub, *planned: studyplan.Change, seeds: tuple[int, ...] = (7, 8)) -> None:
+    """The study of `sub` with every stage done and no report, and `planned` as the changes
+    of its plan. The plan lies in the last commit of the study directory, as after a
+    freeze."""
     machine_part(sub, survivors=0)
     plan = studyplan.StudyPlan(
         units=(UNIT,), seeds=seeds, generator=GENERATOR, changes=planned
     )
     studyplan.write_ui(sub, studyplan.UiConfig(study="study", plan=plan))
+    git(sub, "add", "-A")
+    git(sub, "commit", "-q", "--amend", "--no-edit")
+
+
+def reported(sub, *planned: studyplan.Change) -> None:
+    """The study of `closed` with a report committed: a finished study if the plan names
+    no change, and a study of the old order otherwise, whose report came before its
+    changes."""
+    closed(sub, *planned)
     (sub / STUDY / "figures").mkdir()
     (sub / STUDY / "REPORT.md").write_text("# report\n")
     (sub / STUDY / "REPORT.html").write_text("<p>report</p>\n")
@@ -111,8 +122,31 @@ def test_without_planned_changes_the_study_is_finished_after_the_report(sub):
     assert "Change: not needed" in body
 
 
-def test_a_planned_change_is_the_persons_until_a_commit_follows_the_report(sub):
-    reported(sub, OUTSIDE, OF_UNIT)
+def test_without_planned_changes_the_report_follows_the_coding(sub):
+    closed(sub)
+    found = now(sub)
+    assert (found.part, found.step, found.change) == (parts.REPORT, "report", None)
+    assert not found.finished
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+    assert "Next: Report" in text_of(body)
+    assert "Change: not needed" in body
+
+
+def test_the_part_change_stands_before_the_part_report():
+    names = [part.name for part in parts.PARTS]
+    assert names.index("Coding") < names.index("Change") < names.index("Report")
+    assert names[-1] == "Improve"
+    assert "report" not in " ".join(parts.PARTS[parts.CHANGE].keys)
+
+
+def test_a_planned_change_is_the_persons_until_a_commit_follows_the_study(sub):
+    closed(sub, OUTSIDE, OF_UNIT)
+    assert not (
+        sub / STUDY / "REPORT.md"
+    ).exists()  # the changes come before the report
     found = now(sub)
     assert not found.finished and found.part == parts.CHANGE and found.step == ""
     assert found.change is not None
@@ -131,7 +165,7 @@ def test_a_planned_change_is_the_persons_until_a_commit_follows_the_report(sub):
 
 
 def test_a_file_that_is_not_committed_keeps_the_change_with_the_person(sub):
-    reported(sub, OUTSIDE)
+    closed(sub, OUTSIDE)
     (sub / "regen" / "note.md").write_text("not committed\n")
     found = now(sub).change
     assert found is not None and found.step == "edit"
@@ -145,7 +179,7 @@ def test_a_file_that_is_not_committed_keeps_the_change_with_the_person(sub):
 
 
 def test_the_press_stores_what_stale_names_and_commits_the_folder_of_the_change(sub):
-    reported(sub, OUTSIDE, OF_UNIT)
+    closed(sub, OUTSIDE, OF_UNIT)
     edit(sub)
     asked = subprocess.run(
         changes.stale_command(sub), cwd=sub, capture_output=True, check=True
@@ -178,7 +212,7 @@ def test_the_press_stores_what_stale_names_and_commits_the_folder_of_the_change(
 
 
 def test_a_unit_that_stale_named_is_regenerated_before_the_commit(sub):
-    reported(sub, OF_UNIT)
+    closed(sub, OF_UNIT)
     edit(sub)
     stale_json(sub, "2-unit", UNIT)
     found = now(sub).change
@@ -198,7 +232,7 @@ def test_a_unit_that_stale_named_is_regenerated_before_the_commit(sub):
 
 
 def test_an_aborted_regeneration_stops_the_part_until_a_deviation_names_it(sub):
-    reported(sub, OF_UNIT)
+    closed(sub, OF_UNIT)
     edit(sub)
     stale_json(sub, "2-unit", UNIT)
     run_toml(
@@ -218,7 +252,7 @@ def test_an_aborted_regeneration_stops_the_part_until_a_deviation_names_it(sub):
 
 
 def test_a_run_directory_without_a_record_is_no_result_of_a_change(sub):
-    reported(sub, OF_UNIT)
+    closed(sub, OF_UNIT)
     edit(sub)
     stale_json(sub, "2-unit", UNIT)
     left = sub / STUDY / changes.CHANGES / "2-unit" / STEM
@@ -257,7 +291,7 @@ def test_the_regeneration_runs_as_the_table_says(sub):
 
 
 def test_the_files_of_a_change_are_no_files_of_the_machine_part(sub):
-    reported(sub, OUTSIDE)
+    closed(sub, OUTSIDE)
     edit(sub)
     stale_json(sub, "1-outside")
     assert changes.machine_changes(sub, STUDY) == []
@@ -267,35 +301,61 @@ def test_the_files_of_a_change_are_no_files_of_the_machine_part(sub):
     assert not any(s.next for s in found.stages)
 
 
-def test_after_the_last_change_the_report_is_written_again(sub):
-    reported(sub, OUTSIDE)
+def test_after_the_last_change_the_report_is_written_once(sub):
+    closed(sub, OUTSIDE)
     edit(sub)
     stale_json(sub, "1-outside")
     commit_all(sub, changes.message("1-outside"))
     found = now(sub)
-    assert (found.part, found.step, found.finished) == (parts.CHANGE, "report", False)
+    assert (found.part, found.step, found.finished) == (parts.REPORT, "report", False)
+    assert found.change is None and found.action.state == "done"
     assert found.action.href == "/step/report"
     with running(sub) as server:
         web = Client(server)
         web.login()
-        said = text_of(web.get("/study").body.split('<div class="lead', 1)[1])
-    assert "Continue: Change" in said
-    assert "writes the report of the study again" in said
+        body = web.get("/study").body
+    said = text_of(body.split('<div class="lead', 1)[1])
+    assert "Next: Report" in said and "Change &#10003;" in body
+    assert "after the last change of the plan" in said
     (sub / STUDY / "REPORT.md").write_text("# report\n\nRQ5: 1 of 1\n")
-    assert now(sub).step == "report-commit"
+    assert now(sub).step == "commit"
     commit_all(sub, "docs(study): write the report of the study")
     found = now(sub)
-    assert found.finished and found.step == "" and found.part == parts.CHANGE
+    assert found.finished and found.step == "" and found.part == parts.REPORT
     with running(sub) as server:
         web = Client(server)
         web.login()
         body = web.get("/study").body
     assert "Done: the study is finished" in text_of(body)
-    assert "Change &#10003;" in body
+    assert "Change &#10003;" in body and "Report &#10003;" in body
+    # the finished study keeps the table of its changes
+    assert "The changes: what was expected" in body
+    assert "1-outside" in body.split("The changes: what was expected", 1)[1]
+
+
+def test_the_changes_of_a_plan_are_made_before_the_report_is_offered(sub):
+    """With a planned change open, no press writes the report."""
+    closed(sub, OUTSIDE)
+    edit(sub)
+    found = now(sub)
+    assert (found.part, found.step) == (parts.CHANGE, "stale")
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        body = web.get("/study").body
+        assert "Next: Change" in text_of(body)
+        press(web, body)
+        jobs = [j.kind for j in reversed(server.app.store.all())]
+        ended = server.app.ended
+    # the press of the part Change ends with the last change and writes no report
+    assert jobs == ["change-stale", "commit"]
+    assert ended is not None and ended.part == parts.CHANGE and not ended.failed
+    assert not (sub / STUDY / "REPORT.md").exists()
+    assert (now(sub).part, now(sub).step) == (parts.REPORT, "report")
 
 
 def test_with_an_upstream_the_commit_of_a_change_is_pushed(sub, tmp_path):
-    reported(sub, OUTSIDE, OF_UNIT)
+    closed(sub, OUTSIDE, OF_UNIT)
     bare = tmp_path / "upstream.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     git(sub, "remote", "add", "origin", str(bare))
@@ -304,7 +364,7 @@ def test_with_an_upstream_the_commit_of_a_change_is_pushed(sub, tmp_path):
     edit(sub)
     assert (
         now(sub).change.step == "stale"
-    )  # the commit of the person is not the report's
+    )  # the commit of the person follows the last commit of the study
     with running(sub) as server:
         web = Client(server)
         web.login()
@@ -315,6 +375,28 @@ def test_with_an_upstream_the_commit_of_a_change_is_pushed(sub, tmp_path):
     assert jobs == [("change-stale", "ok"), ("commit", "ok"), ("push", "ok")]
     assert git(sub, "rev-parse", "HEAD") == git(sub, "rev-parse", "origin/main")
     assert now(sub).change.step == "edit"
+
+
+def test_the_commit_of_the_last_change_is_pushed_before_the_report(sub, tmp_path):
+    closed(sub, OUTSIDE)
+    bare = tmp_path / "upstream.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    git(sub, "remote", "add", "origin", str(bare))
+    git(sub, "push", "-q", "-u", "origin", "main")
+    edit(sub)
+    stale_json(sub, "1-outside")
+    commit_all(sub, changes.message("1-outside"))
+    found = now(sub)
+    assert (found.part, found.step) == (parts.CHANGE, "push")
+    assert (found.change.name, found.change.position) == ("1-outside", 1)
+    with running(sub) as server:
+        web = Client(server)
+        web.login()
+        press(web, web.get("/study").body)
+        jobs = [(j.kind, j.exit_class) for j in reversed(server.app.store.all())]
+    assert jobs == [("push", "ok")]
+    assert git(sub, "rev-parse", "HEAD") == git(sub, "rev-parse", "origin/main")
+    assert (now(sub).part, now(sub).step) == (parts.REPORT, "report")
 
 
 WRITE_A_RUN = """
@@ -335,7 +417,7 @@ def test_the_press_regenerates_the_named_unit_and_commits_its_run(sub, monkeypat
     """
     from babregen_slm.ui import results, routes, steps
 
-    reported(sub, OF_UNIT)
+    closed(sub, OF_UNIT)
     edit(sub)
     stale_json(sub, "2-unit", UNIT)
     asked = []
@@ -360,41 +442,56 @@ def test_the_press_regenerates_the_named_unit_and_commits_its_run(sub, monkeypat
         press(web, body)
         jobs = [(j.kind, j.exit_class) for j in reversed(server.app.store.all())]
         ended = server.app.ended
-    assert asked == [("2-unit", UNIT)]
-    assert jobs == [
-        ("run", "ok"), ("commit", "ok"), ("report", "ok"), ("commit", "ok"),
-    ]  # fmt: skip
-    assert (sub / STUDY / "change" / "2-unit" / STEM / "run.toml").is_file()
-    assert git(sub, "status", "--porcelain") == ""
-    assert git(sub, "log", "-1", "--format=%s", "--", f"{STUDY}/change") == (
-        changes.message("2-unit")
-    )
-    # the last change is made, so the same press wrote the report again and committed it
+        assert asked == [("2-unit", UNIT)]
+        assert jobs == [("run", "ok"), ("commit", "ok")]
+        assert (sub / STUDY / "change" / "2-unit" / STEM / "run.toml").is_file()
+        assert git(sub, "status", "--porcelain") == ""
+        assert git(sub, "log", "-1", "--format=%s") == changes.message("2-unit")
+        # the last change is made: the part Change is complete and wrote no report
+        assert ended is not None and ended.part == parts.CHANGE and not ended.failed
+        assert not (sub / STUDY / "REPORT.md").exists()
+        assert (now(sub).part, now(sub).step) == (parts.REPORT, "report")
+        # the press of the part Report writes the one report of the study and commits it
+        body = web.get("/study").body
+        assert "Next: Report" in text_of(body)
+        press(web, body)
+        jobs = [(j.kind, j.exit_class) for j in reversed(server.app.store.all())]
+        ended = server.app.ended
+    assert jobs[2:] == [("report", "ok"), ("commit", "ok")]
     assert git(sub, "log", "-1", "--format=%s") == (
         "docs(study): write the report of the study"
     )
+    assert git(sub, "rev-list", "--count", "HEAD", "--", f"{STUDY}/REPORT.md") == "1"
     report = (sub / STUDY / "REPORT.md").read_text()
     assert "RQ5" in report and "2-unit" in report
     found = now(sub)
-    assert found.finished and found.part == parts.CHANGE
-    assert ended is not None and ended.part == parts.CHANGE and not ended.failed
+    assert found.finished and found.part == parts.REPORT
+    assert ended is not None and ended.part == parts.REPORT and not ended.failed
 
 
-def test_a_report_that_is_written_again_commits_the_files_that_differ(sub):
-    """The fault of the first walk on a real study: a chart that did not change and a chart
-    that the new report no longer draws made the commit of the report fail."""
+def test_a_report_that_is_older_than_the_changes_is_written_again(sub):
+    """A study of the old order: its report was committed before its changes. The page says
+    so, and the new report takes the place of the old one. Its commit takes the files that
+    differ: a chart that did not change and a chart that the new report no longer draws
+    made the commit of a report fail on a real study."""
     reported(sub, OUTSIDE)
     (sub / STUDY / "figures" / "runs.svg").write_text("<svg>old</svg>\n")
     commit_all(sub, "docs(study): write the report of the study")
+    assert now(sub).part == parts.CHANGE  # a change is open, whatever the report says
     edit(sub)
     stale_json(sub, "1-outside")
     commit_all(sub, changes.message("1-outside"))
-    assert now(sub).step == "report"
+    assert changes.report_outdated(sub, STUDY)
+    found = now(sub)
+    assert (found.part, found.step, found.finished) == (parts.REPORT, "report", False)
+    assert found.action.state == "report-outdated"
+    assert found.action.title == "the report is older than the changes"
+    assert found.action.href == "/step/report"
     (sub / STUDY / "REPORT.md").write_text("# report\n\nRQ5: 1 of 1\n")
     (sub / STUDY / "figures" / "runs.svg").unlink()
     found = now(sub)
-    assert found.step == "report-commit"
-    assert set(found.change.files) == {
+    assert found.step == "commit"
+    assert set(changes.report_changes(sub, STUDY)) == {
         f"{STUDY}/REPORT.md",
         f"{STUDY}/figures/runs.svg",
     }
@@ -409,19 +506,25 @@ def test_a_report_that_is_written_again_commits_the_files_that_differ(sub):
         f"demo/{STUDY}/REPORT.md",
         f"demo/{STUDY}/figures/runs.svg",
     ]
+    assert not changes.report_outdated(sub, STUDY)
     assert now(sub).finished
 
 
 def test_while_a_step_of_a_change_runs_the_part_is_change_and_offers_no_press(sub):
     from babregen_slm.ui.jobs import Job
 
-    reported(sub, OF_UNIT)
+    closed(sub, OF_UNIT)
     edit(sub)
     stale_json(sub, "2-unit", UNIT)
-    job = Job("j1", "run", "Change 2-unit: regenerate", {}, "")
+    inputs = {"part": parts.CHANGE + 1, "step": "runs", "change": "2-unit"}
+    job = Job("j1", "run", "Change 2-unit: regenerate", inputs, "")
     found = state.study_state(Project.open(sub), job)
     assert found is not None and found.part == parts.CHANGE
     assert (found.step, found.action.state, found.finished) == ("", "running", False)
+    # the job that writes the report is a step of the part Report
+    job = Job("j2", "report", "Write the report", {"part": parts.REPORT + 1}, "")
+    found = state.study_state(Project.open(sub), job)
+    assert found is not None and found.part == parts.REPORT and found.change is None
 
 
 PATCH = """\
@@ -468,7 +571,7 @@ def test_a_patch_must_match_the_tagged_freeze(sub, case):
     if case != "untagged":
         patch(sub, text=PATCH.replace("a change", "a later change"))
         commit_all(sub, "revise patches after freeze")
-    reported(sub, OUTSIDE)
+    closed(sub, OUTSIDE)
     head = git(sub, "rev-parse", "HEAD")
     found = now(sub).change
     assert found is not None and found.step == "edit"
@@ -483,7 +586,7 @@ def test_a_patch_must_match_the_tagged_freeze(sub, case):
 def test_patch_rollback_depends_on_whether_git_committed(sub, case):
     patch(sub)
     freeze_study(sub)
-    reported(sub, OUTSIDE)
+    closed(sub, OUTSIDE)
     hooks = sub.parent / ".git/hooks"
     git(sub, "config", "core.hooksPath", str(hooks))
     hook = hooks / ("commit-msg" if case == "message" else "pre-commit")
@@ -515,7 +618,7 @@ def test_patch_rollback_depends_on_whether_git_committed(sub, case):
 def test_a_change_with_a_patch_is_made_by_the_press(sub):
     rel = patch(sub)
     freeze_study(sub)
-    reported(sub, OUTSIDE, OF_UNIT)
+    closed(sub, OUTSIDE, OF_UNIT)
     found = now(sub)
     assert found.step == "apply" and found.change is not None
     assert found.change.files == ("regen/note.md",)
@@ -555,7 +658,7 @@ def test_the_press_goes_on_with_every_change_that_has_a_patch(sub):
     patch(sub)
     patch(sub, "3-other", PATCH.replace("note.md", "other.md"))
     freeze_study(sub)
-    reported(sub, OUTSIDE, studyplan.Change("3-other"))
+    closed(sub, OUTSIDE, studyplan.Change("3-other"))
     with running(sub) as server:
         web = Client(server)
         web.login()
@@ -588,7 +691,7 @@ def test_a_patch_that_is_refused_leaves_the_change_with_the_person(
     if track:
         rel = patch(sub, text=text)
     freeze_study(sub)
-    reported(sub, OUTSIDE)
+    closed(sub, OUTSIDE)
     if not track:
         rel = patch(sub, text=text)
     if edited:
@@ -608,7 +711,7 @@ def test_a_patch_that_is_refused_leaves_the_change_with_the_person(
 
 
 def test_a_plan_without_patches_is_as_before(sub):
-    reported(sub, OUTSIDE)
+    closed(sub, OUTSIDE)
     assert changes.patch_of(sub, "1-outside") == ""
     assert now(sub).change.step == "edit"
     assert "from its patch" not in now(sub).change.action.text

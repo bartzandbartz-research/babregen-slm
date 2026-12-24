@@ -51,7 +51,7 @@ def test_after_the_freeze_the_page_has_the_parts_and_one_press_that_says_what_it
         names = re.findall(r"<li[^>]*>(.*?)</li>", steps)
         assert [re.sub(r"<.*?>|&#10003;", "", n).strip() for n in names] == [
             "Prepare", "Calibrate", "Run", "Reproduce", "Gate",
-            "Coding, only if a run was rejected", "Report", "Change: not needed",
+            "Coding, only if a run was rejected", "Change: not needed", "Report",
             "Improve: optional",
         ]  # fmt: skip
         assert '<li class="here" aria-current="step">Prepare</li>' in steps

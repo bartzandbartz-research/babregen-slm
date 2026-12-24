@@ -225,7 +225,8 @@ def test_the_page_of_a_job_holds_one_line_about_the_study_and_no_block_of_it(sub
 
 def test_a_job_of_a_change_names_the_change_and_counts_inside_it(tmp_path):
     """ "Part 8 of 9, step 3 of 9" stood for the second change and for the third (study of
-    2026-12-22): the count ran over all the steps of the part and did not move."""
+    2026-12-22): the count ran over all the steps of the part and did not move. The part
+    Change is the seventh part since the report follows the changes."""
     from babregen import studyplan
 
     from babregen_slm.ui import routes
@@ -237,21 +238,26 @@ def test_a_job_of_a_change_names_the_change_and_counts_inside_it(tmp_path):
     alone = next(i for i, part in enumerate(parts.PARTS) if len(part.keys) == 1)
     assert place(alone, parts.PARTS[alone].keys[0]) == ""
     assert place(parts.CALIBRATE, "no-such-step") == ""
-    # the six steps of a change are counted inside the change, the three of the report apart
+    # the six steps of a change are counted inside the change
+    assert parts.PARTS[parts.CHANGE].keys == [
+        "apply", "stale", "runs", "home", "commit", "push",
+    ]  # fmt: skip
     assert place(parts.CHANGE, "apply", "1 of 3") == ", change 1 of 3, step 1 of 6"
     assert place(parts.CHANGE, "runs", "2 of 3") == ", change 2 of 3, step 3 of 6"
     assert place(parts.CHANGE, "runs", "3 of 3") == ", change 3 of 3, step 3 of 6"
-    after = ", the report after the changes, step"
-    assert place(parts.CHANGE, "report") == f"{after} 1 of 3"
-    assert place(parts.CHANGE, "report-push") == f"{after} 3 of 3"
+    assert place(parts.CHANGE, "push", "3 of 3") == ", change 3 of 3, step 6 of 6"
+    assert place(parts.CHANGE, "report") == ""  # the report is no step of the part
+    assert place(parts.REPORT, "report") == ", step 1 of 3"
     # the page of a job of a change
     plan = SimpleNamespace(
         changes=tuple(studyplan.Change(n, ()) for n in ("1-outside", "2-unit", "3"))
     )
     st = SimpleNamespace(ui=SimpleNamespace(plan=plan))
-    job = SimpleNamespace(inputs={"part": 8, "step": "runs", "change": "2-unit"})
+    job = SimpleNamespace(
+        inputs={"part": parts.CHANGE + 1, "step": "runs", "change": "2-unit"}
+    )
     assert routes._in_part_html(job, st) == (  # type: ignore[arg-type]
-        "Part 8 of 9: Change, change 2-unit (2 of 3), step 3 of 6: "
+        "Part 7 of 9: Change, change 2-unit (2 of 3), step 3 of 6: "
         "regenerate every unit that it names."
     )
 
@@ -290,22 +296,23 @@ def test_the_running_part_change_counts_changes_and_nothing_else(tmp_path):
         return html, text_of(html)
 
     html, lead = shown()
-    assert "Part 8 of 9, change 2 of 3: regenerating pkg.calc." in lead
+    assert "Part 7 of 9, change 2 of 3: regenerating pkg.calc." in lead
     assert 'aria-label="1 of 3 finished"' in html
     assert html.count('<span class="seg now"') == 2  # the running change and the legend
     assert "step 3" not in lead and "finished change" not in lead
     assert "Finished, the newest first" not in lead
-    # during the first step of the first change the study still stands at the report
+    # without a state of the changes the first change is the open one
     ongoing.key, ongoing.title = "apply", "Make the change 1-outside from its patch"
-    st.part, st.change = parts.REPORT, None
+    st.change = None
     html, lead = shown()
     assert "change 1 of 3: applying its patch." in lead and "1-outside" in html
-    # after the last change every segment is filled
-    ongoing.key, ongoing.title = "report", "write the report"
-    st.part = parts.CHANGE
+    # the part ends with the push of the last change, and the report is no step of it
+    ongoing.key, ongoing.title = "push", "Push to origin/main"
+    st.change = SimpleNamespace(name="3", position=3, total=3)
     html, lead = shown()
-    assert "Part 8 of 9, after the 3 changes: writing the report again." in lead
-    assert 'aria-label="3 of 3 finished"' in html
+    assert "Part 7 of 9, change 3 of 3: pushing the last commit." in lead
+    assert 'aria-label="2 of 3 finished"' in html
+    assert "report" not in routes.CHANGE_DOES and "report" not in routes.CHANGE_KINDS
 
 
 def test_the_report_is_linked_from_the_page_study_and_from_its_jobs(sub):
@@ -453,5 +460,5 @@ def test_the_details_offer_one_step_only_where_it_has_a_control_of_its_own(sub):
     assert "Run only this step" not in details()  # babregen stale has no form
     stale_json(sub, "1-outside")
     commit_all(sub, "study: change 1-outside")
-    # the report that is written again has its own form
+    # a report that is older than the changes is written again, with its own form
     assert 'action="/step/report"' in details().split("Run only this step")[1]

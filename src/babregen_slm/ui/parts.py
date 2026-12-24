@@ -308,34 +308,6 @@ PARTS = (
         "{upstream}.",
     ),
     Part(
-        "Report",
-        (
-            Step(
-                "report",
-                "write the report with its figures",
-                (
-                    (
-                        "babregen",
-                        "report",
-                        "{study}",
-                        "--html",
-                        "--figures",
-                        "{study}/figures",
-                    ),
-                ),
-            ),
-            Step(
-                "commit",
-                "commit the report",
-                _commit("docs(study): write the report of the study"),
-                "git",
-            ),
-            Step("push", "push the commit", _PUSH, "git"),
-        ),
-        "writes the report with its figures, commits the report files on {branch} and "
-        "pushes to {upstream}.",
-    ),
-    Part(
         "Change",
         (
             Step(
@@ -379,9 +351,45 @@ PARTS = (
                 "git",
             ),
             Step("push", "push the commit", _PUSH, "git"),
+        ),
+        "takes the change {change} ({position} of {total}), which you made and committed: "
+        "it stores what babregen stale names in {study}/change/{change}/stale.json, "
+        "regenerates every unit that it names once with seed {seed}, commits the folder "
+        "of the change on {branch} and pushes to {upstream}. It stops where the next "
+        "change is yours. The report is written after the last change, by the part "
+        "Report.",
+        goes_on=(
+            (
+                ("apply",),
+                (
+                    "makes the change {change} ({position} of {total}) from its patch "
+                    "templates/study/changes/{change}.patch and commits it. It then "
+                    "stores what babregen stale names in "
+                    "{study}/change/{change}/stale.json, regenerates every unit that it "
+                    "names once with seed {seed}, commits the folder of the change on "
+                    "{branch} and pushes to {upstream}. It goes on with every later "
+                    "change that has a patch and stops where a change is yours. The "
+                    "report is written after the last change, by the part Report."
+                ),
+            ),
+            (
+                ("runs", "home", "commit", "push"),
+                (
+                    "goes on with the change {change} ({position} of {total}): it "
+                    "regenerates every unit that babregen stale named and has no run yet, "
+                    "once with seed {seed}, commits the folder of the change on {branch} "
+                    "and pushes to {upstream}. It stops where the next change is yours."
+                ),
+            ),
+        ),
+        fresh=2,  # a change begins with its patch, or with the question to babregen stale
+    ),
+    Part(
+        "Report",
+        (
             Step(
                 "report",
-                "write the report again",
+                "write the report with its figures",
                 (
                     (
                         "babregen",
@@ -394,52 +402,16 @@ PARTS = (
                 ),
             ),
             Step(
-                "report-commit",
+                "commit",
                 "commit the report",
                 _commit("docs(study): write the report of the study"),
                 "git",
             ),
-            Step("report-push", "push the commit", _PUSH, "git"),
+            Step("push", "push the commit", _PUSH, "git"),
         ),
-        "takes the change {change} ({position} of {total}), which you made and committed: "
-        "it stores what babregen stale names in {study}/change/{change}/stale.json, "
-        "regenerates every unit that it names once with seed {seed}, commits the folder "
-        "of the change on {branch} and pushes to {upstream}. It stops where the next "
-        "change is yours. After the last change it writes the report again and commits "
-        "it.",
-        goes_on=(
-            (
-                ("apply",),
-                (
-                    "makes the change {change} ({position} of {total}) from its patch "
-                    "templates/study/changes/{change}.patch and commits it. It then "
-                    "stores what babregen stale names in "
-                    "{study}/change/{change}/stale.json, regenerates every unit that it "
-                    "names once with seed {seed}, commits the folder of the change on "
-                    "{branch} and pushes to {upstream}. It goes on with every later "
-                    "change that has a patch and stops where a change is yours. After "
-                    "the last change it writes the report again and commits it."
-                ),
-            ),
-            (
-                ("runs", "home", "commit", "push"),
-                (
-                    "goes on with the change {change} ({position} of {total}): it "
-                    "regenerates every unit that babregen stale named and has no run yet, "
-                    "once with seed {seed}, commits the folder of the change on {branch} "
-                    "and pushes to {upstream}. It stops where the next change is yours."
-                ),
-            ),
-            (
-                ("report", "report-commit", "report-push"),
-                (
-                    "writes the report of the study again, now with what babregen stale "
-                    "named after each change, commits the report files on {branch} and "
-                    "pushes to {upstream}."
-                ),
-            ),
-        ),
-        fresh=2,  # a change begins with its patch, or with the question to babregen stale
+        "writes the report with its figures, commits the report files on {branch} and "
+        "pushes to {upstream}. The report is written once, after the last change of "
+        "the plan, or after the coding if the plan names no change.",
     ),
     Part(
         "Improve",
@@ -481,8 +453,8 @@ PARTS = (
     ),
 )  # fmt: skip
 """The parts of a study in order. The freeze comes before the first and is done on the setup
-page. The part Change exists only if the plan names changes after the runs, and the part
-Improve is optional."""
+page. The part Change exists only if the plan names changes after the runs. Without one the
+part Report follows the part Coding. The part Improve is optional."""
 
 
 def _index(name: str) -> int:
@@ -508,12 +480,14 @@ GATE = _index("Gate")
 CODING = _index("Coding")
 """The index of the part Coding."""
 
-REPORT = _index("Report")
-"""The index of the part Report. With it the study is finished if the plan names no change."""
-
 CHANGE = _index("Change")
-"""The index of the part Change: the changes after the runs that the plan names. A state of
-the guide never names it. `babregen_slm.ui.state` enters it once the report is published."""
+"""The index of the part Change: the changes after the runs that the plan names. They are made
+after the gate and the coding and before the report. A state of the guide never names the
+part. `babregen_slm.ui.state` enters it once every stage of the study is done."""
+
+REPORT = _index("Report")
+"""The index of the part Report. It follows the last change, or the coding if the plan names
+no change. With it the study is finished."""
 
 IMPROVE = _index("Improve")
 """The index of the part Improve: the suggestions made from what the finished study found. As

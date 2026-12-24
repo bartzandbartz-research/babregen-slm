@@ -3,12 +3,13 @@
 
 """The changes after the runs: where the part Change of a study is.
 
-The plan of a study can name changes of the records that are made after the report is
-written (``[[plan.changes]]`` of ``regen/ui.toml``), each with the units that it must make
-stale. A person makes a change and commits it. The press of the part Change then stores what
-``babregen stale`` names in ``<study>/change/<name>/stale.json``, regenerates every unit that
-it names once, commits the folder of the change and pushes. After the last change the report
-is written again, so that it states what the tool named.
+The plan of a study can name changes of the records (``[[plan.changes]]`` of
+``regen/ui.toml``), each with the units that it must make stale. They are made after the gate
+and the coding and before the report. A person makes a change and commits it. The press of the
+part Change then stores what ``babregen stale`` names in ``<study>/change/<name>/stale.json``,
+regenerates every unit that it names once, commits the folder of the change and pushes. The
+part Report follows the last change, so the one report of the study states what the tool
+named. `report_outdated` says whether a report is older than the changes.
 
 A project can hold a change as a patch, ``templates/study/changes/<name>.patch``. The press
 then makes the change itself: it applies the patch and commits the files that the patch
@@ -58,6 +59,7 @@ __all__ = [
     "patch_problem",
     "plan_regeneration",
     "report_changes",
+    "report_outdated",
     "seed_of",
     "stale_command",
     "stale_work",
@@ -86,10 +88,10 @@ class ChangeState:
         step (str): The key of the step of the part Change that is open; ``edit`` if the
             change is the person's to make and commit, ``apply`` if the press makes it
             from its patch, ``stop`` if a person must decide,
-            and ``""`` if every change is made and the report is written again, committed
-            and pushed.
+            and ``""`` if every change is made, committed and pushed.
         action (guide.Action): The action of that step, for the page Study.
-        name (str): The change that is open; ``""`` once every change is made.
+        name (str): The change that is open, and the last change while its commit waits
+            for the push; ``""`` once every change is made.
         position (int): Its place among the changes of the plan, from 1.
         total (int): How many changes the plan names.
         unit (str): The unit that the step ``runs`` regenerates next.
@@ -137,9 +139,10 @@ def _folder_changes(root: Path, study: str, name: str, inside: str | None) -> li
 
 def report_changes(root: Path, study: str, inside: str | None = None) -> list[str]:
     """The files of the report that are new, changed or removed and not committed:
-    ``REPORT.md``, ``REPORT.html`` and the files below ``figures/``. A report that is
-    written again leaves a chart that did not change as it is, and it removes the file of a
-    chart that it no longer draws. The commit of the report takes exactly these files.
+    ``REPORT.md``, ``REPORT.html`` and the files below ``figures/``. A new report in the
+    place of an older one leaves a chart that did not change as it is, and it removes the
+    file of a chart that it no longer draws. The commit of the report takes exactly these
+    files.
 
     Raises:
         ConfigurationError: If git fails.
@@ -399,6 +402,16 @@ def _edit(
     )
 
 
+def _push(pending: int) -> guide.Action:
+    return guide.Action(
+        "change-push",
+        f"push {html.counted(pending, 'commit')} of the study",
+        "browser",
+        "The upstream lacks the newest commit of the study. The press pushes it, so that "
+        "what follows starts from a state that is published.",
+    )
+
+
 def _apply_action(root: Path, change: Change, count: str, rel: str, inside) -> guide.Action:  # type: ignore[no-untyped-def]
     files = patch_files(root, change.name, inside)
     return guide.Action(
@@ -411,66 +424,20 @@ def _apply_action(root: Path, change: Change, count: str, rel: str, inside) -> g
     )
 
 
-def _report_state(
-    root: Path, study: str, inside: str | None, pending: int, common: dict[str, Any]
-) -> ChangeState:
-    """The state once every change is made: the report is written again, committed and
-    pushed."""
-    files = tuple(report_changes(root, study, inside))
-    if files:
-        return ChangeState(
-            "report-commit",
-            guide.Action(
-                "change-report-commit",
-                "commit the report that was written again",
-                "browser",
-                "The report holds what babregen stale named after each change. The "
-                "press commits the report files that changed.",
-            ),
-            files=files,
-            **common,
-        )
+def report_outdated(root: Path, study: str) -> bool:
+    """Whether the committed report of the study is older than a change: the newest commit
+    of ``<study>/change/`` does not lie before the newest commit of ``REPORT.md``. Such a
+    report does not state what ``babregen stale`` named, and it must be written again.
+    ``False`` without a committed report and without a committed change.
+    """
     report = _last(root, f"{study}/REPORT.md")
     changed = _last(root, f"{study}/{CHANGES}")
+    if not report or not changed:
+        return False
+    if report == changed:
+        return True
     after = commit.run_git(root, "merge-base", "--is-ancestor", changed, report)
-    written = bool(report and changed and report != changed and after.returncode == 0)
-    if not written:
-        return ChangeState(
-            "report",
-            guide.Action(
-                "change-report",
-                "write the report again",
-                "browser",
-                "Every change of the plan is made. The report of the study is written "
-                "once more, so that it states what babregen stale named and which "
-                "regenerated candidates were accepted.",
-                "write the report",
-                "/step/report",
-            ),
-            **common,
-        )
-    if pending:
-        return ChangeState(
-            "report-push",
-            guide.Action(
-                "change-report-push",
-                "push the report",
-                "browser",
-                "The report with the changes is committed and not pushed.",
-            ),
-            **common,
-        )
-    return ChangeState(
-        "",
-        guide.Action(
-            "change-done",
-            "every change of the plan is made",
-            "nobody",
-            "The report states what babregen stale named after each change.",
-            lead="Done",
-        ),
-        **common,
-    )
+    return after.returncode != 0
 
 
 def change_state(
@@ -480,12 +447,12 @@ def change_state(
     change or the project names no study.
 
     The changes are taken in the order of the plan. A change without ``stale.json`` is
-    the person's until a commit follows the last commit of the report or of a change, and
-    until no file outside the study directory waits for a commit. A change with
-    ``stale.json`` is open until every unit that the file names has a run directory with a
-    record, and until the files of its folder are committed. A regeneration that was
-    aborted stops the part until a deviation names its directory. After the last change
-    the report is written again, committed and pushed.
+    the person's until a commit follows the last commit of the study directory, and until
+    no file outside the study directory waits for a commit. A change with ``stale.json``
+    is open until every unit that the file names has a run directory with a record, and
+    until the files of its folder are committed. A regeneration that was aborted stops the
+    part until a deviation names its directory. The part ends with the push of the commit
+    of the last change. The report is no step of it.
 
     Raises:
         ConfigurationError: If git fails.
@@ -507,20 +474,9 @@ def change_state(
         }  # fmt: skip
         if not (folder / STALE_FILE).is_file():
             dirty = _outside(root, study, inside)
-            moved = _since(
-                root, _last(root, f"{study}/REPORT.md", f"{study}/{CHANGES}")
-            )
+            moved = _since(root, _last(root, study))
             if not dirty and not moved and pending:
-                return ChangeState(
-                    "push",
-                    guide.Action(
-                        "change-push",
-                        "push the commit of the last change",
-                        "browser",
-                        "The folder of the last change is committed and not pushed.",
-                    ),
-                    **common,
-                )
+                return ChangeState("push", _push(pending), **common)
             if dirty or not moved:
                 rel = "" if dirty else patch_of(root, change.name)
                 problem = patch_problem(root, study, change.name, inside) if rel else ""
@@ -654,10 +610,26 @@ def change_state(
                 files=files,
                 **common,
             )
-    return _report_state(
-        root, study, inside, pending,
-        {"total": total, "position": total, "begun": begun},
-    )  # fmt: skip
+    if pending and not _since(root, _last(root, f"{study}/{CHANGES}")):
+        last = plan.changes[-1]
+        return ChangeState(
+            "push", _push(pending), name=last.name, position=total, total=total,
+            expected=last.stale, begun=begun,
+        )  # fmt: skip
+    return ChangeState(
+        "",
+        guide.Action(
+            "change-done",
+            "every change of the plan is made",
+            "nobody",
+            "The folders of the changes hold what babregen stale named after each change. "
+            "The report of the study states it.",
+            lead="Done",
+        ),
+        total=total,
+        position=total,
+        begun=begun,
+    )
 
 
 def _rollback_patch(

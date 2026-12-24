@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The part Change stands before the part Report, and the report of a study is written once"""
+date = 2026-12-24
+status = "active"
+driver = """
+Since the record change-part the part Report came before the part Change. The first report of a
+study with planned changes said not done for the fifth research question. After the last change
+the part Change wrote the report a second time and committed it, so a study held two commits of
+one report, and a person read a report first that was not the report of the study."""
+decision = """
+The parts of a study are Prepare, Calibrate, Run, Reproduce, Gate, Coding, Change, Report and
+Improve. The part Change follows the gate and the coding, because a change edits records and
+test files that the pages of the gate and the coding link. It ends with the push of the commit
+of the last change and writes no report. The part Report follows the last change, or the coding
+if the plan names no change, so the report is written once. A change counts as made once a
+commit follows the last commit of the study directory. The part Improve stays last. A study of
+the earlier order is not kept apart: a committed report that is older than a change is said to
+be older than the changes, and the press of the part Report writes it again. This replaces the
+order and the second report of the record change-part. The other rules of that record hold."""
+approved_by = "the maintainer decided this order on 2026-12-24, for release 3.1.0"
+evidence = ["file:regen/decisions/change-part.toml", "file:src/babregen_slm/ui/parts.py"]
+
+[[alternatives]]
+option = "The part Change comes before the gate and the coding"
+rejected_because = """
+A change edits test files and modules. The pages of the gate and the coding link these files
+by line, and a rater would read a file that is no longer the one that the runs were scored
+with."""
+
+[[alternatives]]
+option = "Both orders stay, chosen by a field of the plan"
+rejected_because = """
+A switch keeps the second report and its three steps in the code for studies that are over.
+One sentence for a report that is older than the changes covers them."""

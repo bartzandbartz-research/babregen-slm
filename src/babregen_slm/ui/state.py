@@ -52,15 +52,15 @@ class StudyState:
         step (str): The key of the step of that part that the action is; ``""`` if none.
         pushing (bool): Whether the commit of the machine part waits for its push.
         words (dict[str, str]): The counts and names that the sentence of the part holds.
-        finished (bool): Whether the report is written, committed and pushed and, if the
-            plan names changes after the runs, every change is made and the report is
-            written again, committed and pushed. The suggestions after the study do not
-            change it before they are sealed. From then on the study is finished again once
-            the accepted ones are committed and pushed.
+        finished (bool): Whether the report is written, committed and pushed. If the plan
+            names changes after the runs, every change is made before the report is
+            written. The suggestions after the study do not change it before they are
+            sealed. From then on the study is finished again once the accepted ones are
+            committed and pushed.
         improve (ImproveState | None): Where the suggestions after the study are;
             ``None`` before the study is finished.
-        change (changes.ChangeState | None): Where the changes after the runs are, once the
-            part Change is current; ``None`` before that and without planned changes.
+        change (changes.ChangeState | None): Where the changes after the runs are, while
+            the part Change is current; ``None`` otherwise.
     """
 
     spec: RegenSpec
@@ -139,9 +139,22 @@ def _words(
     }
 
 
+OUTDATED = guide.Action(
+    "report-outdated",
+    "the report is older than the changes",
+    "browser",
+    "The report was written before the last change of the plan was made, so it does not "
+    "state what babregen stale named. Write the report again, in the place of this one.",
+    "write the report",
+    "/step/report",
+)
+"""The action of a study whose committed report is older than a change."""
+
+
 def _report_step(project: Project, study: str, reported: bool, waiting: int) -> str:
     """The step of the report that is open: ``report``, ``commit``, ``push``; ``""`` if
-    the report is written, committed and pushed."""
+    the report is written, committed and pushed. A committed report that is older than a
+    change is not written: its step is ``report``."""
     if not reported:
         return "report"
     try:
@@ -149,19 +162,9 @@ def _report_step(project: Project, study: str, reported: bool, waiting: int) -> 
             return "commit"
     except ConfigurationError:
         return "commit"
+    if changes.report_outdated(project.root, study):
+        return "report"
     return "push" if waiting or unpushed(project.root) else ""
-
-
-def _report_published(root: Path, study: str) -> bool:
-    """Whether the upstream holds the newest commit of the report, or the branch has no
-    upstream to hold it: the commits that are not pushed are then not the report's."""
-    if not commit.repository(root).upstream:
-        return True
-    last = commit.git_text(root, "rev-list", "-1", "HEAD", "--", f"{study}/REPORT.md")
-    if not last:
-        return False
-    held = commit.run_git(root, "merge-base", "--is-ancestor", last, "@{u}")
-    return held.returncode == 0
 
 
 def _change_state(
@@ -169,34 +172,29 @@ def _change_state(
     spec: RegenSpec,
     ui: studyplan.UiConfig,
     done: bool,
-    step: str,
-    running: bool,
+    running: Job | None,
 ) -> changes.ChangeState | None:
     """Where the changes after the runs are, if the part Change is current: the plan
-    names changes, and the report is published or a change has its ``stale.json``.
+    names changes, and every stage of the study is done and a change is open, or a step of
+    the part runs.
 
     Args:
         project: The project.
         spec: Its records.
         ui: The tracked file of the interface.
         done: Whether the guide says that every stage of the study is done.
-        step: The step of the part Report that is open then.
-        running: Whether a job runs. A step of a change that runs leaves the study in
-            the part Change, once a change is stored.
+        running: The job that runs, if one does.
     """
+    current = running is not None and running.inputs.get("part") == parts.CHANGE + 1
+    if not done and not current:
+        return None
     try:
         found = changes.change_state(project.root, spec, ui, project.prefix)
     except ConfigurationError:
         return None
-    if found is None:
+    if found is None or not (current or found.step):
         return None
-    if not done:
-        return found if found.begun and running else None
-    if found.begun or not step:
-        return found
-    if step == "push" and _report_published(project.root, ui.study_dir):
-        return found  # what waits for a push is a change that a person committed
-    return None
+    return found
 
 
 def _in_improve(running: Job | None) -> bool:
@@ -238,17 +236,12 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
     pushing = bool(waiting) and not reviews and not reported
     part = parts.part_of(action.state, upcoming, pushing)
     step = parts.step_of(action.state, guide.missing_setup(root, study, ui.plan))
+    done = part == parts.REPORT and action.state == "done"  # every stage is done
     if pushing:
         step = "push"
-    elif part == parts.REPORT and action.state == "done":
+    elif done:
         step = _report_step(project, study, reported, waiting)
-    change = None
-    if reported:
-        change = _change_state(
-            project, loaded.spec, ui,
-            part == parts.REPORT and action.state == "done", step,
-            action.state == "running",
-        )  # fmt: skip
+    change = _change_state(project, loaded.spec, ui, done, running)
     if change is not None:
         part = parts.CHANGE
         stages = tuple(replace(s, next=False) for s in stages)
@@ -258,11 +251,9 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
             step, action = change.step, change.action
             if change.step in ("edit", "stop"):
                 step = ""
-    finished = (
-        not change.step and action.state != "running"
-        if change is not None
-        else part == parts.REPORT and action.state == "done" and not step
-    )
+    elif done and step == "report" and reported:
+        action = OUTDATED
+    finished = change is None and done and not step
     suggested = None
     sealed = review_dir(reviews, study, "improve")
     if _in_improve(running):

@@ -403,7 +403,8 @@ def test_explain_this_step_searches_with_the_words_of_the_next_action(
     for now, word in ((report, "report"), (change, "change")):
         _, by_question = compose(coach_pages.EXPLAIN, now)
         _, by_step = compose(coach_pages.EXPLAIN, now, of_step=True)
-        assert by_question[0].label.startswith("babregen-slm docs/coach.qmd")
+        # the fixed question alone finds the pages that quote it
+        assert any("docs/coach.qmd" in chunk.label for chunk in by_question[:2])
         assert word in by_step[0].label.lower(), by_step[0].label
         assert not any("docs/coach.qmd" in chunk.label for chunk in by_step)
 

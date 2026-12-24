@@ -22,6 +22,7 @@ public = [
     "patch_problem",
     "plan_regeneration",
     "report_changes",
+    "report_outdated",
     "seed_of",
     "stale_command",
     "stale_work",
@@ -46,19 +47,25 @@ unit_tests = []
 id = "UICHG-1"
 scope = "change_state"
 invariant = """
-A study whose plan names no change is finished with its report, as before. A study whose plan
-names changes is not finished until every change has its stale.json and its regenerated units
-in a commit and the report is written again, committed and pushed. The changes are taken in
-the order of the plan."""
+The part Change stands before the part Report. A study whose plan names no change has no part
+Change: its part Report follows the coding, and the study is finished with its report. A study
+whose plan names changes offers no report while a change is open. The part Change is complete
+once every change has its stale.json and its regenerated units in a commit that is pushed, and
+it writes no report. The part Report follows, so the report is written once. The changes are
+taken in the order of the plan."""
 reason = """
-The report answers the fifth research question from the folders of the changes. A page that
-said Done after the first report would end the study before that question is asked."""
+The report answers the fifth research question from the folders of the changes. A report that
+was written before the changes said not done for that question and had to be written a second
+time, so a study held two commits of one report."""
 evaluations = [
     "test_without_planned_changes_the_study_is_finished_after_the_report",
-    "test_a_planned_change_is_the_persons_until_a_commit_follows_the_report",
-    "test_after_the_last_change_the_report_is_written_again",
+    "test_without_planned_changes_the_report_follows_the_coding",
+    "test_the_part_change_stands_before_the_part_report",
+    "test_a_planned_change_is_the_persons_until_a_commit_follows_the_study",
+    "test_the_changes_of_a_plan_are_made_before_the_report_is_offered",
+    "test_after_the_last_change_the_report_is_written_once",
 ]
-decisions = ["change-part"]
+decisions = ["change-part", "change-before-report"]
 
 [[intent]]
 id = "UICHG-2"
@@ -66,14 +73,14 @@ scope = "change_state"
 invariant = """
 The interface makes a change only from a patch of the project (UICHG-8) and writes no text
 of its own into a record. Without such a patch a change is the person's until a commit follows the last
-commit of the report or of a change and no file outside the study directory is new or changed
+commit of the study directory and no file outside the study directory is new or changed
 without a commit. Until then the page offers no press and writes nothing."""
 reason = """
 Only the protocol record says what a change is. A question to babregen stale before the commit
 would store the state before the change under the name of the change, and a regenerated unit
 would name a base commit that does not hold the change."""
 evaluations = [
-    "test_a_planned_change_is_the_persons_until_a_commit_follows_the_report",
+    "test_a_planned_change_is_the_persons_until_a_commit_follows_the_study",
     "test_a_file_that_is_not_committed_keeps_the_change_with_the_person",
     "test_a_plan_without_patches_is_as_before",
 ]
@@ -86,8 +93,8 @@ invariant = """
 The press stores the output of babregen stale --order --format json byte for byte as
 <study>/change/<name>/stale.json and never replaces a file that is there. The commit of a
 change takes the files of its folder and nothing else, with the message of the table of the
-parts. With an upstream the commit is pushed. A list that differs from the plan is no failure
-of the step."""
+parts. With an upstream the commit is pushed, and the commit of the last change is pushed
+before the part Report begins. A list that differs from the plan is no failure of the step."""
 reason = """
 babregen report reads this file and these folders. A file in another form, or a commit that
 took a file of the person along, would make the archive differ from the one that the tutorial
@@ -95,6 +102,7 @@ leaves."""
 evaluations = [
     "test_the_press_stores_what_stale_names_and_commits_the_folder_of_the_change",
     "test_with_an_upstream_the_commit_of_a_change_is_pushed",
+    "test_the_commit_of_the_last_change_is_pushed_before_the_report",
 ]
 decisions = ["change-part"]
 
@@ -135,25 +143,29 @@ decisions = ["change-part"]
 
 [[intent]]
 id = "UICHG-6"
-scope = "report_changes"
+scope = "report_changes, report_outdated"
 invariant = """
-The commit of a report takes the report files that differ from HEAD and no other: a page or a
-chart that is new or changed, and the removal of a chart that the report no longer draws. A
-chart that did not change is not named."""
+A committed report is older than the changes if the newest commit of the folder change/ of the
+study does not lie before the newest commit of REPORT.md. The study is then not finished: the
+page says that the report is older than the changes, and the press of the part Report writes
+the report again, in the place of the old one. The commit of a report takes the report files
+that differ from HEAD and no other: a page or a chart that is new or changed, and the removal
+of a chart that the report no longer draws. A chart that did not change is not named."""
 reason = """
-A report that is written again leaves some files as they are. A commit that names a file
-without a change does not hold it, and the check of the commit then calls the commit wrong.
-This happened in the first walk on a real study."""
-evaluations = ["test_a_report_that_is_written_again_commits_the_files_that_differ"]
-decisions = ["change-part"]
+A study that was begun under the earlier order has a report from before its changes, and that
+report does not state what babregen stale named. A report that is written again leaves some
+files as they are. A commit that names a file without a change does not hold it, and the check
+of the commit then calls the commit wrong. This happened in the first walk on a real study."""
+evaluations = ["test_a_report_that_is_older_than_the_changes_is_written_again"]
+decisions = ["change-part", "change-before-report"]
 
 [[intent]]
 id = "UICHG-7"
 scope = "change_state"
 invariant = """
-Once a change of the plan has its stale.json, the part Change stays the part of the study while
-a job runs. The job is the action then, no step waits for a press, and no stage is marked as
-next."""
+While a job runs that is a step of the part Change, the part Change stays the part of the
+study. The job is the action then, no step waits for a press, and no stage is marked as next.
+A job that writes the report is a step of the part Report."""
 reason = """
 The guide names the job that runs and no part. The list of the parts would mark the part Report
 as current during a regeneration, which takes minutes."""
@@ -193,7 +205,7 @@ decisions = ["change-from-template"]
 [[consumers]]
 ref = "src/babregen_slm/ui/state.py"
 kind = "code"
-note = "enters the part Change once the report is published"
+note = "enters the part Change once every stage of the study is done, and the part Report after the last change"
 
 [[consumers]]
 ref = "src/babregen_slm/ui/routes.py"

@@ -77,7 +77,7 @@ evaluations = [
     "test_the_steps_of_the_suggestions_run_as_the_table_says",
     "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
 ]
-decisions = ["interface-from-babregen", "change-part"]
+decisions = ["interface-from-babregen", "change-part", "change-before-report"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/steps.py"
