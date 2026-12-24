@@ -196,12 +196,10 @@ def test_a_missing_git_is_the_first_remedy_and_a_missing_uv_the_second(
 def test_a_babregen_that_is_too_old_is_the_third_remedy(
     git_repo, served, monkeypatch, capsys
 ):
-    import babregen.review.coding
-
-    monkeypatch.delattr(babregen.review.coding, "prepare")
+    monkeypatch.setitem(sys.modules, "babregen.commands.improve", None)
     assert main(["--root", str(git_repo), "start"]) == 2
     io = capsys.readouterr()
-    assert "needs babregen >=2.0.0" in io.err and "ok uv" in io.out
+    assert "needs babregen >=3.0.0" in io.err and "ok uv" in io.out
     assert served == []
 
 

@@ -5,35 +5,28 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 import pytest
 
 from babregen_slm import preflight
 
 
-def test_a_babregen_that_is_missing_or_whose_coding_is_not_one_step_is_refused(
+def test_a_babregen_that_is_missing_or_too_old_is_refused(
     monkeypatch,
 ):
     assert preflight.require_babregen()  # the babregen of this environment
     # there is no upper bound: a later babregen is accepted
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "7.1.0")
     assert preflight.require_babregen() == "7.1.0"
-    import sys
 
-    import babregen.review.coding
-
-    # a babregen before 2.0.0 has every module, and its coding has two stages
-    monkeypatch.delattr(babregen.review.coding, "prepare")
-    monkeypatch.setattr(preflight.metadata, "version", lambda name: "1.0.1")
+    # a babregen before 3.0.0 makes no suggestions after a study
+    monkeypatch.setitem(sys.modules, "babregen.commands.improve", None)
+    monkeypatch.setattr(preflight.metadata, "version", lambda name: "2.0.1")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"1\.0\.1 .* its coding is not one step. .* needs babregen >=2\.0\.0",
-    ):
-        preflight.require_babregen()
-    monkeypatch.undo()
-    monkeypatch.setitem(sys.modules, "babregen.review.coding", None)
-    monkeypatch.setattr(preflight.metadata, "version", lambda name: "0.11.1")
-    with pytest.raises(
-        preflight.UnsupportedBabregen, match=r"no module .* needs babregen >=2\.0\.0"
+        match=r"2\.0\.1 .* no module babregen\.commands\.improve.* >=3\.0\.0",
     ):
         preflight.require_babregen()
     monkeypatch.undo()
@@ -146,3 +139,19 @@ def test_a_server_without_a_list_of_loaded_models_is_asked_what_it_offers():
 
 def test_an_endpoint_that_is_not_of_this_machine_is_a_reason_and_no_error():
     assert "did not answer" in " ".join(preflight.ready("m", 1, "http://example.org"))
+
+
+def test_the_command_line_imports_with_a_babregen_that_makes_no_suggestions():
+    """Without this the start would end in a traceback before it names the version that the
+    package needs."""
+    code = (
+        "import sys, babregen.studyplan as plan\n"
+        "sys.modules['babregen.commands.improve'] = None\n"
+        "sys.modules['babregen.review.improve'] = None\n"
+        "del plan.Follows\n"
+        "import babregen_slm.cli\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr

@@ -38,7 +38,7 @@ __all__ = [
     "setup_hash_gap",
 ]
 
-MINIMUM_BABREGEN = (2, 0, 0)
+MINIMUM_BABREGEN = (3, 0, 0)
 """The first version of babregen that this package supports. There is no upper bound: a
 later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
 
@@ -156,14 +156,14 @@ def _range() -> str:
 def require_babregen() -> str:
     """The version of the installed babregen, if this package supports it.
 
-    There is no upper bound. The lower bound is what this package calls: the coding of one
-    step, ``babregen.review.coding.prepare``, from 2.0.0 on. A babregen that has it has
-    every older part that this package calls, the gate of one step included. The check looks
+    There is no upper bound. The lower bound is what this package calls: the suggestions
+    after a study, ``babregen.commands.improve``, from 3.0.0 on. A babregen that has them has
+    every older part that this package calls, the grouped gate included. The check looks
     at what is there and not at the number, so that a checkout of babregen before its
     release is accepted too.
 
     Raises:
-        UnsupportedBabregen: If babregen is not installed or its coding is not one step.
+        UnsupportedBabregen: If babregen is not installed or has no suggestions.
     """
     try:
         text = metadata.version("babregen")
@@ -177,17 +177,12 @@ def require_babregen() -> str:
             ) from exc
         text = str(getattr(babregen, "__version__", "of a source tree"))
     try:
-        import babregen.review.coding
+        import babregen.commands.improve
     except ImportError as exc:
         raise UnsupportedBabregen(
             f"babregen {text} is installed, and it has no module {exc.name}. This "
             f"package needs babregen {_range()}."
         ) from exc
-    if not hasattr(babregen.review.coding, "prepare"):
-        raise UnsupportedBabregen(
-            f"babregen {text} is installed, and its coding is not one step. This package "
-            f"needs babregen {_range()}."
-        )
     return text
 
 

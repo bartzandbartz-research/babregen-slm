@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The page `/coach` shows the last exchange of the panel in the section "The last answer of the panel": the question, the answer, the model, the time, and the link to the page of the answer. The rule is that of the panel: after the study has moved on, one line names the action at which the answer was asked.
 
 ### Changed
+- babregen 3.0.0 is the first supported version. The start names it in one line if an older babregen is installed.
 - The gate of babregen 3.0.0 asks one question for the survivors of one place with the same proposed verdict. The pages say so: "3 survivors in 2 questions" stands on the page of the gate, the texts of the press and of the preparation speak of questions, and the result of a submission counts the survivors by verdict, names each planted question with its survivors, and says how many survivors got a verdict of their own. The coding uses the word question too.
 - A gate directory that an earlier babregen wrote names the last version that reads it.
 - While the part Change runs, its sentence and its bar count the changes and nothing else, such as "change 2 of 4: regenerating cmaregen.recombination". The list of finished items below the bar is gone, the table holds it. The page of a job still names the step inside its change.

@@ -59,8 +59,8 @@ own takes the package into its environment, as [the page on a study](study.qmd#s
 shows.
 
 Every command checks the installed babregen first. The check looks at what babregen has
-and not at its number. If babregen is missing or its coding is not one step, the command
-stops with one line and the exit code 2. The coding of one step exists from babregen 2.0.0 on.
+and not at its number. If babregen is missing or makes no suggestions after a study, the command
+stops with one line and the exit code 2. The suggestions exist from babregen 3.0.0 on.
 A newer babregen is accepted. The pages of a gate and a coding start with the
 field of the name filled with the name of the row "person" of the setup page, and you can
 change it.

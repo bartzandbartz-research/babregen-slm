@@ -28,7 +28,7 @@ the first directory upwards that holds a record, else the current directory. `--
 prints the version.
 
 Every start checks the installed babregen first. The check refuses a missing babregen
-and one whose coding is not one step, which exists from babregen 2.0.0 on.
+and one that makes no suggestions after a study, which exist from babregen 3.0.0 on.
 
 | exit code | meaning |
 |:--|:--|

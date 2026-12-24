@@ -77,10 +77,9 @@ a finished study as not started and offered to run it again. Since 0.2.0 one set
 functions states where a study stands, for the terminal and for the interface.
 
 `babregen_slm.preflight.require_babregen` runs at every start of the command line. It
-refuses a missing babregen and one whose coding is not one step, which it tells from
-`prepare` in `babregen.review.coding`. The check looks at what babregen has and not at its
-number. The coding of one step exists from babregen 2.0.0 on, and a newer babregen is
-accepted.
+refuses a missing babregen and one that makes no suggestions after a study, which it tells
+from the module `babregen.commands.improve`. The check looks at what babregen has and not at
+its number. The module exists from babregen 3.0.0 on, and a newer babregen is accepted.
 
 ## The rules of the server
 

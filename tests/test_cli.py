@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import io
+import sys
 
 import pytest
 from ui_client import running
@@ -68,11 +69,9 @@ def test_a_problem_is_one_line_with_exit_code_2_and_no_traceback(
 
 
 def test_a_babregen_that_is_too_old_stops_every_command(git_repo, capsys, monkeypatch):
-    import babregen.review.coding
-
-    monkeypatch.delattr(babregen.review.coding, "prepare")
+    monkeypatch.setitem(sys.modules, "babregen.commands.improve", None)
     assert main(["--root", str(git_repo), "start", "--check"]) == 2
-    assert "This package needs babregen >=2.0.0" in capsys.readouterr().err
+    assert "This package needs babregen >=3.0.0" in capsys.readouterr().err
 
 
 def test_diagnose_opens_nothing_below_sealed(git_repo, capsys):
