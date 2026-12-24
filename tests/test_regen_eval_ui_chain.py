@@ -80,7 +80,7 @@ def test_prepare_writes_both_setup_files_with_one_press_and_ends_at_calibrate(
         first = web.server.app.store.all()[-1]
         assert first.inputs["part"] == 1 and first.inputs["step"] == "pytest"
         page = web.get(f"/jobs/{first.id}").body
-        assert "Part 1 of 8: Prepare, step 1 of 2" in text_of(page)
+        assert "Part 1 of 9: Prepare, step 1 of 2" in text_of(page)
         assert 'href="/study"' in page
 
 

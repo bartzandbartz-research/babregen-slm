@@ -106,7 +106,7 @@ def test_the_parts_stand_above_the_action_and_on_the_page_of_a_result(sub):
         after = web.get("/study").body
     strip = first.split('<ol class="steps parts">')[-1].split("</ol>")[0]
     assert '<li class="here" aria-current="step">Calibrate' in strip
-    assert strip.count("<li") == 8 and "Report" in strip
+    assert strip.count("<li") == 9 and "Report" in strip
     assert "Change: not needed" in strip
     assert "The study now: Next: Calibrate." in text_of(result)
     for body in (first, result):

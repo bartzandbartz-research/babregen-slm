@@ -200,7 +200,7 @@ def test_a_run_that_ended_aborted_is_called_aborted_and_not_failed(monkeypatch):
         chain=None,
     )
     now = SimpleNamespace(
-        part=2, finished=False, step="runs", changed=0, pushing=False, rows=(),
+        part=2, finished=False, closed=False, step="runs", changed=0, pushing=False, rows=(),
         action=SimpleNamespace(state="runs", title="t"), stages=(0,),
     )  # fmt: skip
     monkeypatch.setattr("babregen_slm.ui.state.study_state", lambda project, cur: now)

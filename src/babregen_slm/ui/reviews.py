@@ -65,8 +65,14 @@ class Step:
 
 
 def prepare_text(kind: str) -> str:
-    """What the page of a gate or a coding says at a step that the preparation takes."""
+    """What the page of a review says at a step that the preparation takes."""
     review = REVIEWS[kind]
+    if kind == "improve":
+        return (
+            f"The {review.noun} is not ready to be answered. The page Study has the button "
+            f"{review.press}: it lets the proposer write a suggestion for the findings of "
+            "the study, lets babregen check each one, seals and builds the page."
+        )
     return (
         f"The {kind} is not ready to be answered. The page Study has the button Prepare "
         f"the {kind}: it lets the proposer write a {review.proposal} for every "
@@ -91,9 +97,10 @@ def who(kind: str, step: str) -> Step:
             f"Commit the {review.answers} with the page, {review.result}, the seal and "
             "the sealed files.",
         ),
-        "check": Step("person", f"Run the check of the {kind}."),
+        "check": Step("person", f"Run the check of the {review.noun}."),
         "none": Step(
-            "person", f"Nothing: the {kind} is complete. Run the check to see it."
+            "person",
+            f"Nothing: the {review.noun} is complete. Run the check to see it.",
         ),
     }
     return steps.get(step, Step("person", step))
@@ -108,9 +115,9 @@ def open_page(info: ReviewDir) -> str:
 
 
 def unit_label(info: ReviewDir) -> str:
-    """The unit names of a directory for a commit message, as ``a`` or ``a,b``. A gate
-    names modules, whose package is left out; a coding names units."""
-    cut = 1 if info.kind == "gate" else 0
+    """The unit names of a directory for a commit message, as ``a`` or ``a,b``. A coding
+    names units; a gate and the suggestions name modules, whose package is left out."""
+    cut = 0 if info.kind == "coding" else 1
     names = [n.split(".", cut)[-1] for n in info.units]
     return ",".join(names[:3]) or PurePosixPath(info.path).name
 
@@ -235,7 +242,7 @@ def candidates(info: ReviewDir) -> tuple[list[str], str]:
     """The names below the directory that its one commit may take, and its message.
 
     Beside the rating and the result file these are the seal, the page, the manifest and
-    the brief, and the sealed files. A commit may be one of a terminal, which names one
+    the brief, and the sealed files, and the patches of accepted suggestions. A commit may be one of a terminal, which names one
     file only, so every commit names them all: a file that is committed and unchanged is
     left out. ``.gitignore`` is gone after the intake and counts only if it was committed.
     """
@@ -243,6 +250,7 @@ def candidates(info: ReviewDir) -> tuple[list[str], str]:
     files = [
         "rating.toml", REVIEWS[kind].result, "seal.toml", f"{kind}.html", f"{kind}.toml",
         "BRIEF.md", ".gitignore", *(f"sealed/{name}" for name in SEALED_FILES),
+        *info.patches,
     ]  # fmt: skip
     return files, f"{kind}({unit_label(info)}): rating"
 

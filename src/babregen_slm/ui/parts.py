@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 bartzbeielstein
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The eight parts of a study and the steps of each.
+"""The nine parts of a study and the steps of each.
 
 A person does a study in parts, and one press does a part: the page Study offers the press of
 the current part, and the server takes the steps of that part one after the other. This module
@@ -21,6 +21,7 @@ __all__ = [
     "CHANGE",
     "CODING",
     "GATE",
+    "IMPROVE",
     "KINDS",
     "PARTS",
     "PREPARE",
@@ -440,9 +441,48 @@ PARTS = (
         ),
         fresh=2,  # a change begins with its patch, or with the question to babregen stale
     ),
-)
+    Part(
+        "Improve",
+        (
+            Step(
+                "prepare",
+                "prepare the suggestions",
+                (
+                    (
+                        "babregen", "improve", "prepare", "{study}-improve", "{study}",
+                        "[--rater {rater}]", "--", "{proposer}",
+                    ),
+                ),
+            ),
+            Step(
+                "apply",
+                "apply and commit the accepted suggestions",
+                (("babregen", "improve", "apply", "{study}-improve"),),
+            ),
+            Step("push", "push the commits", _PUSH, "git"),
+        ),
+        "lets the proposer suggest an evaluation for each gap of the study and a sentence "
+        "for each evaluation that first candidates fail, lets babregen check every "
+        "suggestion, and builds the page on which you decide. It stops there. Submitting "
+        "the page takes your answers in, commits them on {branch} and pushes to {upstream}. "
+        "The part is optional: the study is finished without it.",
+        goes_on=(
+            (
+                ("apply",),
+                (
+                    "applies each accepted suggestion and commits it alone, which makes "
+                    "{commits} on {branch}. It then lists what babregen check finds and "
+                    "which units babregen stale names, and pushes to {upstream}. The files "
+                    "of the study do not change."
+                ),
+            ),
+            (("push",), "pushes the commits of the suggestions to {upstream}."),
+        ),
+    ),
+)  # fmt: skip
 """The parts of a study in order. The freeze comes before the first and is done on the setup
-page. The part Change exists only if the plan names changes after the runs."""
+page. The part Change exists only if the plan names changes after the runs, and the part
+Improve is optional."""
 
 
 def _index(name: str) -> int:
@@ -469,11 +509,15 @@ CODING = _index("Coding")
 """The index of the part Coding."""
 
 REPORT = _index("Report")
-"""The index of the part Report, the last part of a study whose plan names no change."""
+"""The index of the part Report. With it the study is finished if the plan names no change."""
 
 CHANGE = _index("Change")
 """The index of the part Change: the changes after the runs that the plan names. A state of
 the guide never names it. `babregen_slm.ui.state` enters it once the report is published."""
+
+IMPROVE = _index("Improve")
+"""The index of the part Improve: the suggestions made from what the finished study found. As
+for the part Change, `babregen_slm.ui.state` enters it."""
 
 _OF_STATE = {
     "setup": PREPARE,
@@ -542,7 +586,8 @@ def sentence(index: int, key: str = "", **fields: object) -> str:
     """What the press of the part `index` does, as one sentence that begins with the name
     of the part. `fields` fill the counts and the names that the sentence holds: ``controls``,
     ``units``, ``runs``, ``files``, ``branch``, ``upstream``, ``tests`` (the command of the test suite, for the part Prepare) and,
-    for the part Change, ``change``, ``position``, ``total``, ``seed`` and ``study``.
+    for the part Change, ``change``, ``position``, ``total``, ``seed`` and ``study``, and for
+    the part Improve ``commits``.
 
     With `key`, the step that is open or the state ``aborted``, a part that has begun says
     what the press does from there (`Part.goes_on`), and the whole text of the part otherwise.

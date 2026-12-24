@@ -1158,3 +1158,43 @@ def test_the_coding_of_a_study_is_prepared_from_every_rejected_run(sub):
         f"{STUDY}/core.calc-seed1-try1",
         f"{STUDY}/core.calc-seed2-try1",
     ]
+
+
+def test_suggestions_are_prepared_once_after_the_report_and_applied_while_one_waits(
+    sub,
+):
+    """The preparation is refused without a report and after the answers, and the press
+    that applies is refused when no accepted suggestion waits for its commit. Its result
+    counts the commits and holds the findings and the stale units."""
+    ctx = context(sub, protocol="why-add", study=STUDY, plan=WITH_GENERATOR)
+    prepare, apply = steps.STEPS["improve-prepare"], steps.STEPS["improve-apply"]
+    where = sub / f"{STUDY}-improve"
+    assert "has no report yet" in prepare.refuses(ctx, {})
+    (sub / STUDY).mkdir(parents=True, exist_ok=True)
+    (sub / STUDY / "REPORT.md").write_text("# The study\n")
+    assert prepare.refuses(ctx, {}) == ""
+    assert "holds no accepted suggestion" in apply.refuses(ctx, {})
+    where.mkdir()
+    (where / "rating.toml").write_text("")
+    (where / "decisions.toml").write_text(
+        '[[suggestion]]\nitem = "I1"\nkind = "evaluation"\nunit = "u"\nintent = "C-1"\n'
+        'function = "test_a"\nkills = []\nreason = "r"\npatch = "patches/1-a.patch"\n'
+    )
+    assert "holds your answers already" in prepare.refuses(ctx, {})
+    assert apply.refuses(ctx, {}) == ""
+    git(sub, "add", ".")
+    git(sub, "commit", "-q", "-m", "improve(u): rating")
+    collect = apply.plan(ctx, {}).collect()
+    failed = collect(2)
+    assert failed.summary == "0 of 1 accepted suggestion committed"
+    assert "press again on the page Study" in failed.message
+    (sub / "a.txt").write_text("a\n")
+    git(sub, "add", ".")
+    text = f"test: add test_a for u C-1\n\nSuggestion I1 of {STUDY}-improve, by m.\n"
+    git(sub, "commit", "-q", "-m", text)
+    assert "holds no accepted suggestion" in apply.refuses(ctx, {})
+    done = collect(0)
+    assert done.summary == "1 of 1 accepted suggestion committed"
+    assert "babregen check: " in done.message and "babregen stale: " in done.message
+    assert done.tables[0]["title"] == "The commits"
+    assert done.tables[0]["rows"][0][::2] == ["I1", "test: add test_a for u C-1"]

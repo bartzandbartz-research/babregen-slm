@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- The page Study has a ninth part, Improve, which is optional. After the report, "Prepare the suggestions" lets a proposer suggest an evaluation for each gap of the gate and a sentence for each evaluation that first candidates fail. You decide on a page as in the gate. "Apply and commit the accepted suggestions" shows each patch first and makes one commit for each. The page then names what `babregen check` finds and which units are stale. The proposer is the entry with the role `improve-propose` of `regen/agents.toml`.
+- "Start the next study" prepares a study after a finished one: a directory, a protocol record and a tag with the next free number, and a plan that names the finished study. The page shows everything that is written, one press freezes it, and no run is started.
 - Each row of the table of the changes holds the diff of its patch, folded, with the added and the removed lines marked. It stands before the change is made, while the part runs, and after it. A file that a patch creates and that is not there yet reads "(new file)". The fold of the next patch alone is removed.
 - The page of a finished study keeps the filled table of the changes, folded.
 - The coach is told whether the study is finished and whether the branch has an upstream.

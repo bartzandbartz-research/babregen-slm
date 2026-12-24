@@ -18,7 +18,7 @@ import re
 import shlex
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -63,7 +63,7 @@ from babregen.write import (
 from babregen_slm.lmstudio import LmStudioClient
 from babregen_slm.preflight import generator_gap, setup_hash_gap
 from babregen_slm.suggest import MAX_COUNT, SYSTEM_PROMPT, request_text, suggest_intent
-from babregen_slm.ui import agents, commit, html, parts, results, status
+from babregen_slm.ui import agents, commit, html, improve_engine, parts, results, status
 from babregen_slm.ui.config import DEFAULT_ENDPOINT, MachineConfig
 from babregen_slm.ui.jobs import Outcome
 from babregen_slm.ui.project import plain, project_modules, read_toml, unit_stem
@@ -226,6 +226,7 @@ LISTS: dict[str, Callable[[Context], list[tuple[str, str]]]] = {
     "candidates": lambda c: _pairs(_candidates(c)),
     "gate_dirs": lambda c: _dirs(c, "gate"),
     "coding_dirs": lambda c: _dirs(c, "coding"),
+    "improve_dirs": lambda c: _dirs(c, "improve"),
     "bases": lambda c: _bases(c.root),
     "event_runs": lambda c: _pairs(_event_runs(c)),
     "paces": lambda c: _pairs(PACES),
@@ -299,10 +300,23 @@ ABOUT: dict[str, str] = {
     "page. What is made already is not made again. The command prints counts only, and "
     "the output of the proposer is kept below coding/sealed/, where nobody reads it "
     "before the answers are submitted.",
+    "improve-prepare": "Takes the suggestions after the study to their page in one command: "
+    "babregen collects the gaps of the gate and the evaluations that first candidates fail, "
+    "the proposer of regen/agents.toml suggests an evaluation or a sentence for them, and "
+    "babregen checks each suggestion before it is shown. An evaluation must pass with the "
+    "module, fail with the mutant that it names, and is run against the accepted rebuilds. "
+    "Then babregen seals the suggestions and builds the page on which you decide. The files "
+    "of the study are only read.",
+    "improve-apply": "Applies the patch of each accepted suggestion and commits it alone. The "
+    "project must hold no change that is not committed. After the last commit babregen "
+    "check and babregen stale say what the commits changed. A press after a failure goes "
+    "on with the suggestions that are left.",
     "gate-check": "Verifies what the gate directory holds as far as it has come. "
     "Nothing is written.",
     "coding-check": "Verifies what the coding directory holds as far as it has come. "
     "Nothing is written.",
+    "improve-check": "Verifies what the directory of the suggestions holds as far as it has "
+    "come. Nothing is written.",
     "unit": "Drafts the record of a module that has none yet.",
     "add-intent": "Appends one intent item to the record of a unit: a scope, an invariant, "
     "a reason and the evaluations that hold it.",
@@ -382,6 +396,14 @@ def _where(c: Context, step: str) -> list[str]:
                 f"The {kind} goes to {s}/{kind}, from {source}. The proposer is the entry "
                 f"{kind}-propose of regen/agents.toml, approved in a terminal. A {kind} "
                 "that was started and has no page is taken on where it stopped."
+            )
+        ]
+    if step == "improve-prepare" and s:
+        return [
+            (
+                f"The suggestions go to {status.place_of(s, 'improve')}, beside the study. The "
+                f"proposer is the entry {agents.IMPROVE_ROLE} of regen/agents.toml, approved "
+                "in a terminal."
             )
         ]
     return []
@@ -1149,6 +1171,104 @@ def _plan_prepare(kind: str) -> Callable[[Context, Values], Plan]:
     return plan
 
 
+def _plan_suggest(c: Context, v: Values) -> Plan:
+    """The plan of ``improve prepare`` for the study: the directory ``<study>-improve`` and
+    the approved command of the role ``improve-propose``. Its time limit is two calls of
+    the proposer: one for its pass, one for the checks of what it suggests."""
+    made, review = c.generator, status.REVIEWS["improve"]
+    agent, proposer = agents.command_of(
+        c.root, agents.IMPROVE_ROLE, {"model": made.model if made is not None else ""}
+    )
+    out = status.place_of(c.study, "improve")
+    argv = _from_data(
+        c, "Improve", "prepare", study=c.study, proposer=proposer,
+        rater=commit.repository(c.root).person,
+    )  # fmt: skip
+    return Plan(
+        tuple(argv), out,
+        lambda: results.collect_prepare(
+            review.noun, review.rate, out,
+            f"/review/{status.review_id(review.kind, out)}/{review.kind}.html",
+        ),
+        timeout=2 * agent.timeout_s, results=False,
+    )  # fmt: skip
+
+
+def _plan_apply(c: Context, v: Values) -> Plan:
+    """The plan of ``improve apply`` for the suggestions of the study."""
+    argv = _from_data(c, "Improve", "apply", study=c.study)
+    where = status.place_of(c.study, "improve")
+    return Plan(tuple(argv), where, lambda: _collect_apply(c), results=False)
+
+
+def _collect_apply(c: Context) -> Callable[[int], Outcome]:
+    """The collector of ``babregen improve apply``: the commits, what ``babregen check``
+    finds now and which units ``babregen stale`` names, as tables. The records are loaded
+    again, because the commits changed them."""
+    root, where = c.root, status.place_of(c.study, "improve")
+
+    def collect(code: int) -> Outcome:
+        rows, made = improve_engine.accepted(root, where), improve_engine.applied(
+            root, where
+        )
+        table = {
+            "title": "The commits",
+            "headers": ["suggestion", "commit", "subject"],
+            "rows": [list(one) for one in made],
+        }
+        done = (
+            f"{len(made)} of {html.counted(len(rows), 'accepted suggestion')} committed"
+        )
+        if code != 0:
+            return Outcome(
+                summary=done,
+                message=f"{done}. What is committed stays. The end of the log says what "
+                "stopped the rest. Put that right and press again on the page Study: the "
+                "press goes on with the suggestions that are left. The study is finished "
+                "without them, so you can also leave them.",
+                tables=(table,) if made else (),
+            )
+        now = replace(c, spec=load_spec(root))
+        checked, stale = _check(now, {"strict": False}, "run"), _stale(now, {}, "run")
+        tables = [table]
+        tables += [t for t in (*checked.tables, *stale.tables) if t["rows"]]
+        return Outcome(
+            summary=done,
+            message=f"{done}, one commit for each. babregen check: {checked.summary}. "
+            f"babregen stale: {stale.summary}. A stale unit was rebuilt before the "
+            "suggestions, so only new runs show what they change: the next study makes "
+            "them.",
+            tables=tuple(tables),
+        )
+
+    return collect
+
+
+def _suggest_refusal(c: Context, v: Values) -> str:
+    """Why the suggestions of the study cannot be prepared: they are answered already, or
+    the study has no report yet."""
+    where = status.place_of(c.study, "improve")
+    if (c.root / where / "rating.toml").exists():
+        return f"{where} holds your answers already, and suggestions are answered once."
+    if c.study and not (c.root / c.study / "REPORT.md").is_file():
+        return (
+            "The suggestions are made from what the finished study found, and "
+            f"{c.study} has no report yet."
+        )
+    return ""
+
+
+def _apply_refusal(c: Context, v: Values) -> str:
+    """Why no suggestion can be applied: none waits for its commit."""
+    if not c.study:
+        return ""  # the form names what is missing
+    where = status.place_of(c.study, "improve")
+    done = {item for item, _, _ in improve_engine.applied(c.root, where)}
+    if all(row.item in done for row in improve_engine.accepted(c.root, where)):
+        return f"{where} holds no accepted suggestion that waits for its commit."
+    return ""
+
+
 def _plan_report(c: Context, v: Values) -> Plan:
     """``report`` reads the study directory and writes ``REPORT.md`` and ``REPORT.html``
     into it, in the place of a report that is there, and the charts as SVG and PDF into
@@ -1469,8 +1589,10 @@ STEPS: dict[str, Step] = {
         Step("deletion-test", "Deletion test", _fields(_UNIT), _deletion),
         Step("context", "Context", _fields(_UNIT, "save|Save it below regen/runs/context/|check||*"), _context),
         Step("compact", "Compaction", (), _compact),
-        *(Step(f"{kind}-prepare", f"Prepare the {kind}", (), _never, plan=_plan_prepare(kind), blockers=_study_missing, refuses=_prepare_refusal(kind)) for kind in status.REVIEWS),
-        *(Step(f"{kind}-check", f"Check a {kind}", _fields(f"dir|{kind.title()} directory|select|{kind}_dirs"), _review_check(kind)) for kind in status.REVIEWS),
+        *(Step(f"{kind}-prepare", f"Prepare the {kind}", (), _never, plan=_plan_prepare(kind), blockers=_study_missing, refuses=_prepare_refusal(kind)) for kind in ("gate", "coding")),
+        Step("improve-prepare", "Prepare the suggestions", (), _never, plan=_plan_suggest, blockers=_study_missing, refuses=_suggest_refusal),
+        Step("improve-apply", "Apply and commit the accepted suggestions", (), _never, plan=_plan_apply, blockers=_study_missing, refuses=_apply_refusal),
+        *(Step(f"{kind}-check", f"Check a {review.noun}", _fields(f"dir|{kind.title()} directory|select|{kind}_dirs"), _review_check(kind)) for kind, review in status.REVIEWS.items()),
         Step("measures", "Measures", (), _measures),
         Step("why", "Nodes of a bundle", _fields(_UNIT), _why),
         Step("stale", "Stale units", (), _stale),

@@ -42,7 +42,7 @@ from babregen.studyfacts import (
 )
 from babregen.studyplan import StudyPlan
 
-from babregen_slm.ui import html
+from babregen_slm.ui import html, improve_engine
 from babregen_slm.ui.project import below_project, plain, project_modules, unit_stem
 
 __all__ = [
@@ -56,6 +56,7 @@ __all__ = [
     "ReviewDir",
     "Stage",
     "UnitRow",
+    "place_of",
     "review_dirs",
     "review_id",
     "study_gaps",
@@ -71,10 +72,10 @@ NOT_READ = "not read"
 read, it blinds nothing, and the study goes on without it."""
 
 PAGE_MISSING = (
-    "The page {kind}.html is missing. A press of Prepare the {kind} on the page Study "
+    "The page {kind}.html is missing. A press of {press} on the page Study "
     "writes it again; the proposer does not run again."
 )
-"""What the interface says of a sealed gate or coding without its page, in the place of the
+"""What the interface says of a sealed review without its page, in the place of the
 sentence of babregen, which names a command of the terminal."""
 
 
@@ -84,8 +85,9 @@ class Review:
     the same procedure, so every page and every step is written once and reads this.
 
     Attributes:
-        kind (str): ``gate`` or ``coding``: the name of the directory in a study, of the
-            manifest, of the page and of the commands.
+        kind (str): ``gate``, ``coding`` or ``improve``: the name of the manifest, of the
+            page and of the commands (`place_of` gives the directory).
+        noun (str): What the review is called in a sentence.
         engine (ModuleType): The module of babregen with ``status``, ``page_problem``,
             ``intake`` and ``check``.
         result (str): The file that the intake writes beside ``rating.toml``.
@@ -101,6 +103,7 @@ class Review:
     """
 
     kind: str
+    noun: str
     engine: ModuleType
     result: str
     item: str
@@ -112,20 +115,25 @@ class Review:
     asks: str
     old: Callable[[Path], str]
 
+    @property
+    def press(self) -> str:
+        """The label of the press that prepares the review."""
+        return f"Prepare the {'suggestions' if self.kind == 'improve' else self.noun}"
+
     def next(self, step: str) -> str:
         """What a next step of a directory means, in plain words."""
         return {
-            "prepare": f"prepare the {self.kind}",
+            "prepare": self.press[:1].lower() + self.press[1:],
             "intake": self.intake,
             "commit": f"commit the {self.answers}, {self.result} and sealed/",
             "check": f"run {self.kind} check",
-            "none": f"nothing: the {self.kind} is complete",
+            "none": f"nothing: the {self.noun} is complete",
         }.get(step, step)
 
 
 REVIEWS = {
     "gate": Review(
-        "gate", gate, "verdicts.toml", "survivor", "Rate the survivors",
+        "gate", "gate", gate, "verdicts.toml", "survivor", "Rate the survivors",
         "rate the page and submit the answers", "rating", "proposal", "verdict",
         "Survivors of one place for which the proposer proposes the same verdict are one "
         "question. One answer holds for all of them, and a survivor that you judge "
@@ -133,14 +141,30 @@ REVIEWS = {
         _engine.old_gate,
     ),
     "coding": Review(
-        "coding", coding, "categories.toml", "rejected run", "Code the rejected runs",
+        "coding", "coding", coding, "categories.toml", "rejected run", "Code the rejected runs",
         "answer on the page and submit the answers", "answers", "suggestion", "category",
         "Runs of one unit that fail in the same way and have the same suggested category "
         "are one question.",
         lambda path: _engine.OLD_CODING if _engine.old_coding(path) else "",
     ),
+    "improve": Review(
+        "improve", "review of the suggestions", improve_engine, "decisions.toml",
+        "finding", "Decide on the suggestions",
+        "decide on each suggestion and submit the answers", "answers", "suggestion",
+        "decision",
+        "Each question shows one suggestion that passed the checks of babregen. You accept "
+        "it, change it or refuse it, and give a reason.",
+        lambda path: "",
+    ),
 }  # fmt: skip
-"""The gate and the coding, by the kind of their directory."""
+"""The gate, the coding and the review of the suggestions, by the kind of their directory."""
+
+
+def place_of(study: str, kind: str) -> str:
+    """The directory of the review `kind` of the study directory `study`: the gate and the
+    coding lie in the study, and the suggestions beside it, because the finished study is
+    only read."""
+    return f"{study}-improve" if kind == "improve" else f"{study}/{kind}"
 
 
 @dataclass(frozen=True)
@@ -193,17 +217,17 @@ class UnitRow:
 
 
 def review_id(kind: str, path: str) -> str:
-    """The address of a review directory: ``gate-`` or ``coding-`` and ten hex digits of the
-    hash of its path below the project."""
+    """The address of a review directory: its kind, ``-`` and ten hex digits of the hash of
+    its path below the project."""
     return f"{kind}-{hashlib.sha256(path.encode('utf-8')).hexdigest()[:10]}"
 
 
 @dataclass(frozen=True)
 class ReviewDir:
-    """A gate or a coding directory of the project, as its ``status`` reports it.
+    """A review directory of the project, as the ``status`` of its engine reports it.
 
     Attributes:
-        kind (str): ``gate`` or ``coding``.
+        kind (str): ``gate``, ``coding`` or ``improve``.
         path (str): The directory below the project root.
         units (tuple[str, ...]): The units the directory is about, as its manifest names them.
         stage (str): The stage reached; ``unreadable`` if the status could not be made,
@@ -213,6 +237,8 @@ class ReviewDir:
         facts (tuple[str, ...]): Counts that the pages show too.
         raw (ReviewStatus | None): The status itself, for the page of the directory; ``None``
             if it could not be made.
+        patches (tuple[str, ...]): For suggestions, the files below ``patches/`` that the
+            intake wrote, named from the directory.
     """
 
     kind: str
@@ -223,6 +249,7 @@ class ReviewDir:
     blocked: str = ""
     facts: tuple[str, ...] = ()
     raw: gate.ReviewStatus | None = None
+    patches: tuple[str, ...] = ()
 
     @property
     def id(self) -> str:
@@ -578,18 +605,23 @@ def _names_of(found: Results, root: Path, path: Path, table: str) -> tuple[str, 
 
 
 def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDir, ...]:
-    """Every gate and coding directory below ``regen/runs/`` with its status.
+    """Every gate, coding and suggestions directory below ``regen/runs/`` with its status.
 
-    The stage, the next step and the reason come from the two ``status`` functions of the
-    review engine. A directory whose status cannot be made shows as ``unreadable`` with
+    The stage, the next step and the reason come from the ``status`` function of each
+    engine. A directory whose status cannot be made shows as ``unreadable`` with
     the reason, and a directory of an earlier babregen as `NOT_READ` with the sentence of
     babregen. A sealed directory without its page gets the reason `PAGE_MISSING`.
     """
     found = found or find_results(spec.root)
     out = []
+    runs = spec.root / "regen" / "runs"
+    suggested = sorted(
+        p.parent.relative_to(spec.root).as_posix() for p in runs.glob("*/improve.toml")
+    )
     for review, paths, table in (
         (REVIEWS["gate"], found.gates, "report"),
         (REVIEWS["coding"], found.codings, "run"),
+        (REVIEWS["improve"], suggested, "intent"),
     ):
         kind = review.kind
         for rel in paths:
@@ -603,9 +635,15 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
                 )
                 continue
             if s.stage == "sealed" and s.next_step == "prepare":
-                s = replace(s, blocked=PAGE_MISSING.format(kind=kind))
+                s = replace(
+                    s, blocked=PAGE_MISSING.format(kind=kind, press=review.press)
+                )
             count = s.survivors if kind == "gate" else s.runs
             noun = "survivor" if kind == "gate" else "run"
+            if kind == "improve" and s.stage != "started":
+                manifest = spec.root / rel / "improve.toml"
+                listed = (read_found(found, spec.root, manifest) or {}).get("item", [])
+                count, noun = len(listed), "suggestion"
             facts = () if count is None else (html.counted(count, noun),)
             sealed = spec.root / rel / "seal.toml"
             asked = None
@@ -617,6 +655,10 @@ def review_dirs(spec: RegenSpec, found: Results | None = None) -> tuple[ReviewDi
                 ReviewDir(
                     kind, rel, units, s.stage, review.next(s.next_step),
                     s.blocked or "", facts, s,
+                    tuple(
+                        f"patches/{p.name}"
+                        for p in sorted((spec.root / rel / "patches").glob("*.patch"))
+                    ),
                 )
             )  # fmt: skip
     return tuple(out)

@@ -474,13 +474,14 @@ def write_candidates(
 
 def _candidate(root: Path, study: str, name: str) -> str:
     """The candidate file of the control `name`: the file of the study directory, or the
-    one tracked Python file of the project with this name; ``""`` if neither is there.
-    """
+    one tracked Python file of the project with this name; ``""`` if neither is there. A
+    file below ``regen/runs/`` belongs to another study and does not count."""
     own = f"{study}/controls/candidates/{name}.py"
     if (root / own).is_file():
         return own
     done = _git.run(root, "ls-files", "-z", "--", f"{name}.py", f"*/{name}.py")
-    tracked = [n for n in done.stdout.split("\0") if n] if done.returncode == 0 else []
+    listed = done.stdout.split("\0") if done.returncode == 0 else []
+    tracked = [n for n in listed if n and not n.startswith("regen/runs/")]
     return tracked[0] if len(tracked) == 1 else ""
 
 
@@ -962,7 +963,7 @@ def _review(
 ) -> Action:
     """The gate or the coding: its preparation, the answers on its page, or the page of
     its directory."""
-    mine = next((r for r in reviews if r.path == f"{study}/{kind}"), None)
+    mine = next((r for r in reviews if r.path == status.place_of(study, kind)), None)
     step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
     if mine is None or step == "prepare":
         return _prepare(kind, root, ui, stage.holds, mine is not None)
@@ -1005,7 +1006,17 @@ def freeze_action(root: Path) -> Action | None:
     except ConfigurationError:
         return None
     if freeze.record_tags(root, template.id)[0]:
-        return None
+        if (left := freeze.unfinished_next(root)) is None:
+            return None
+        return Action(
+            "freeze",
+            "go on with the freeze of the next study",
+            "browser",
+            f"The freeze of {left.study_dir} stopped before its tag, so no part of it can "
+            "start. The page shows what is left to write.",
+            "open the freeze of the next study",
+            freeze.NEXT_HREF,
+        )
     return Action(
         "freeze",
         "Freeze the study",

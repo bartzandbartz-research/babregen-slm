@@ -44,7 +44,7 @@ from freeze_project import (
 
 from babregen_slm import lmstudio
 from babregen_slm.lmstudio import DEFAULT_CONTEXT_LENGTH, EARLIER_CONTEXT_LENGTH
-from babregen_slm.ui import freeze, freeze_pages, routes
+from babregen_slm.ui import config, freeze, freeze_pages, guide, routes
 
 pytestmark = pytest.mark.regen
 
@@ -855,3 +855,96 @@ def test_the_heading_of_the_hash_block_names_the_hash(project, tmp_path, monkeyp
     assert "<h2>Next: Hash the model file</h2>" in page
     assert "Next: Freeze the study" not in page
     assert STEPS in text(main_of(page))
+
+
+# --- UIFRZ-10: the study after a finished one -------------------------------------
+
+
+@pytest.fixture
+def after_one(project):
+    """A frozen study whose evaluation is changed and committed after it, as an accepted
+    suggestion is, and what the plan of the next study says of it."""
+    with browsing(project) as web:
+        job_of(web, press(web))
+    path = project / "tests" / "test_regen_eval_calc.py"
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    git(project, "add", ".")  # with the hash file, as the part Prepare commits it
+    git(project, "commit", "-q", "-m", "test: a suggestion")
+    return project, studyplan.Follows("study", "study-improve")
+
+
+def offer_next(root: Path, web, follows) -> freeze.Offer:
+    machine = config.load_machine(web.server.app.project.state_dir)
+    before = freeze.unfinished_next(root) or studyplan.load_ui(root)
+    return freeze.look(
+        root, machine.local.endpoint, DEFAULT_CONTEXT_LENGTH, (before, follows)
+    )
+
+
+def test_a_next_study_has_a_directory_a_record_and_a_tag_of_its_own(after_one):
+    root, follows = after_one
+    study = snapshot(root / "regen" / "runs" / "study")
+    with browsing(root) as web:
+        found = offer_next(root, web, follows)
+        assert found.freeze is not None, found.why
+        assert not git(root, "status", "--porcelain")  # the preview writes nothing
+        done = freeze.run(root, found.freeze)
+    assert done.exit_class == "ok", done.message
+    ui = studyplan.load_ui(root)
+    assert (ui.protocol, ui.study) == (f"{RECORD}-2", "study-2")
+    assert ui.plan is not None and ui.plan.follows == follows
+    assert ui.plan.generator is not None and ui.plan.generator.model_sha256 == SHA
+    assert git(root, "tag", "--points-at", "HEAD") == f"{RECORD}-2-v1"
+    assert git(root, "show", "--name-only", "--format=", "HEAD").split() == sorted(
+        [
+            f"regen/decisions/{RECORD}-2.toml",
+            "regen/architecture.toml",
+            "regen/runs/study-2/README.md",
+            "regen/runs/study-2/deviations.toml",
+            "regen/ui.toml",
+        ]
+    )
+    said = " ".join(load_spec(root).decisions[f"{RECORD}-2"].decision.split())
+    assert "follows regen/runs/study, after the accepted suggestions" in said
+    assert snapshot(root / "regen" / "runs" / "study") == study
+    template = freeze.read_template(root)
+    third = freeze.next_template(root, template, ui, studyplan.Follows("study-2"))
+    assert (third.id, third.study) == (f"{RECORD}-3", "study-3")
+
+
+def test_a_next_study_whose_freeze_stopped_goes_on_with_the_same_names(after_one):
+    """The check stops the freeze after the record and the plan are written. The guide then
+    names the page of the next study, and a press there completes it."""
+    root, follows = after_one
+    broken = root / "src" / "samplepkg" / "core" / "bad.py"
+    with browsing(root) as web:
+        found = offer_next(root, web, follows)
+        assert found.freeze is not None
+        assert freeze.unfinished_next(root) is None
+        broken.write_text("from samplepkg.app import main\n", encoding="utf-8")
+        done = freeze.run(root, found.freeze)
+        assert done.exit_class == "failed" and done.next[0]["href"] == "/study/next"
+        left = freeze.unfinished_next(root)
+        assert left is not None and left.study == "study-2"
+        action = guide.freeze_action(root)
+        assert action is not None and action.href == "/study/next"
+        broken.unlink()
+        again = offer_next(root, web, follows)
+        assert again.freeze is not None, again.why
+        assert again.freeze.template.id == f"{RECORD}-2"
+        assert freeze.run(root, again.freeze).exit_class == "ok"
+    assert freeze.unfinished_next(root) is None
+    assert git(root, "tag", "--points-at", "HEAD") == f"{RECORD}-2-v1"
+
+
+def test_a_next_study_asks_for_the_model_of_the_study_before(after_one):
+    root, follows = after_one
+    with browsing(root, loaded=(("another-model", DEFAULT_CONTEXT_LENGTH),)) as web:
+        found = offer_next(root, web, follows)
+        assert found.freeze is None and found.state == "model"
+        assert "the study before was made with fake-model" in found.why
+        page = text(web.get("/study/next").body)
+        assert "is not finished, so no study can follow it yet" in page
+        reply = web.post("/freeze", {"digest": "0" * 64, "next": "on"})
+        assert reply.status == 409
+    assert not git(root, "status", "--porcelain")

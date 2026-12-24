@@ -63,6 +63,9 @@ DRIFT = {
         "Change",
         "report-push",
     ): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
+    ("Improve", "prepare"): "test_the_steps_of_the_suggestions_run_as_the_table_says",
+    ("Improve", "apply"): "test_the_steps_of_the_suggestions_run_as_the_table_says",
+    ("Improve", "push"): "test_a_commit_and_a_push_run_the_git_commands_of_the_table",
 }
 """The steps that run a subprocess, and the test that builds their real argument list."""
 
@@ -99,7 +102,7 @@ def test_the_table_has_a_row_with_a_command_for_every_step_of_every_part():
     rows = parts.table()
     expected = [(p.name, s.key) for p in parts.PARTS for s in p.steps]
     assert [(r["part"], r["step"]) for r in rows] == expected
-    assert len(rows) == len(set(expected)) == 26
+    assert len(rows) == len(set(expected)) == 29
     for row in rows:
         assert set(row) == {"part", "step", "title", "kind", "command"}
         assert row["command"].strip() and row["title"].strip(), row
@@ -270,6 +273,38 @@ def test_the_steps_that_the_table_builds_run_as_it_says(sub, facts, monkeypatch)
     )
 
 
+def test_the_steps_of_the_suggestions_run_as_the_table_says(sub, monkeypatch):
+    """``improve prepare`` and ``improve apply`` take their words from the table, with the
+    directory beside the study and the command of the role ``improve-propose``."""
+    asked = []
+
+    def command(root, role, found):
+        asked.append((role, found))
+        return SimpleNamespace(timeout_s=7), ["prop", "{pass}", "{dir}"]
+
+    monkeypatch.setattr(agents, "command_of", command)
+    monkeypatch.setattr(
+        commit, "repository", lambda root: SimpleNamespace(person="Ada")
+    )
+    plan = studyplan.StudyPlan(units=(UNIT,), seeds=(5,), generator=GENERATOR)
+    ctx = planned(sub, plan=plan)
+    prepare, apply = steps.STEPS["improve-prepare"], steps.STEPS["improve-apply"]
+    planned_ = prepare.plan(ctx, {})
+    assert asked == [("improve-propose", {"model": GENERATOR.model})]
+    assert planned_.timeout == 14
+    assert real(planned_.argv, sub) == (
+        "babregen", "improve", "prepare", f"{STUDY}-improve", STUDY, "--rater", "Ada",
+        "--", "prop", "{pass}", "{dir}",
+    )  # fmt: skip
+    assert real(planned_.argv, sub) == parts.fill(
+        parts.step("Improve", "prepare").commands[0], study=STUDY, rater="Ada",
+        proposer=["prop", "{pass}", "{dir}"],
+    )  # fmt: skip
+    assert real(apply.plan(ctx, {}).argv, sub) == (
+        "babregen", "improve", "apply", f"{STUDY}-improve"
+    )  # fmt: skip
+
+
 def test_the_steps_of_a_change_run_as_the_table_says(sub):
     """``stale`` and the regeneration of a unit take their words from the table."""
     change = studyplan.Change("2-unit", (UNIT,))
@@ -373,7 +408,7 @@ def test_a_commit_and_a_push_run_the_git_commands_of_the_table(clone, seen):
     )
     pushes = (
         ("Reproduce", "push"), ("Report", "push"),
-        ("Change", "push"), ("Change", "report-push"),
+        ("Change", "push"), ("Change", "report-push"), ("Improve", "push"),
     )  # fmt: skip
     for part, key in pushes:
         seen.clear()

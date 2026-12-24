@@ -358,6 +358,21 @@ sent, reads each suggestion as a record of its own, and decides item by item."""
 evaluations = ["test_suggest_previews_then_writes_suggestion_records_only"]
 decisions = ["suggestions-by-the-model"]
 
+[[intent]]
+id = "UISTP-13"
+scope = "improve-prepare, improve-apply"
+invariant = """
+The suggestions of a study go to the directory <study>-improve beside it. improve-prepare runs
+the approved command of the role improve-propose and is refused before the study has a report
+and after the suggestions are answered. improve-apply is refused if no accepted suggestion
+waits for its commit. After it the result names the commits, what babregen check finds and which
+units babregen stale names, and after a failure how many suggestions are committed."""
+reason = """
+Suggestions are answered once, and an applied one is a commit in the records of the project. The
+person has to see what the commits changed without a terminal."""
+evaluations = ["test_suggestions_are_prepared_once_after_the_report_and_applied_while_one_waits"]
+decisions = ["interface-from-babregen"]
+
 [[consumers]]
 ref = "src/babregen_slm/ui/changes.py"
 kind = "code"

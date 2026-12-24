@@ -183,3 +183,8 @@ note = "the default endpoint of a regeneration"
 ref = "tests/test_regen_eval_ui_changes.py"
 kind = "test"
 note = ""
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_freeze.py"
+kind = "test"
+note = "the freeze of the study after a finished one"

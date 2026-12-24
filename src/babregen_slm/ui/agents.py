@@ -43,6 +43,7 @@ __all__ = [
     "APPROVE_COMMAND",
     "CODING_ROLE",
     "GATE_ROLE",
+    "IMPROVE_ROLE",
     "PASSED",
     "PLACEHOLDERS",
     "RESTART_SENTENCE",
@@ -72,15 +73,19 @@ GATE_ROLE = "gate-propose"
 CODING_ROLE = "coding-propose"
 """The role of the proposer of a coding, which the step "Prepare the coding" runs."""
 
-ROLES = (GATE_ROLE, CODING_ROLE)
+IMPROVE_ROLE = "improve-propose"
+"""The role of the proposer of the suggestions after a study, which the step "Prepare the
+suggestions" runs."""
+
+ROLES = (GATE_ROLE, CODING_ROLE, IMPROVE_ROLE)
 """The roles that the file may hold."""
 
 PLACEHOLDERS = ("{pass}", "{dir}", "{model}")
 """The words of an argument that are replaced, for every role."""
 
 PASSED = ("{pass}", "{dir}")
-"""The words that the interface leaves as they are: ``babregen gate prepare`` and ``babregen
-coding prepare`` fill them."""
+"""The words that the interface leaves as they are: the command ``prepare`` of
+``babregen gate``, ``babregen coding`` and ``babregen improve`` fills them."""
 
 APPROVE_COMMAND = "babregen-slm start"
 """The command of a terminal that asks to approve the commands of ``regen/agents.toml``."""

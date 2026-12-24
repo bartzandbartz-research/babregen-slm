@@ -18,6 +18,11 @@ and one annotated tag. A step whose result exists already and is identical is sk
 press after a failure goes on where it stopped, and a press after a whole freeze changes
 nothing. No push is made here: `publish` is the second press.
 
+A study after a finished one goes the same way with another template: `next_template` gives
+the names of the next study and its table ``[plan.follows]``, and `look` and `run` take it.
+Its freeze replaces the plan of the finished study in ``regen/ui.toml`` and leaves the files
+of that study as they are.
+
 The templates are read at fixed names only. No path comes from a request, and no file below
 a review directory is read or named.
 """
@@ -35,6 +40,7 @@ from pathlib import Path, PurePosixPath
 
 from babregen import load_spec, new_decision, studyplan
 from babregen._tools import ConfigurationError
+from babregen.checks import run_checks
 from babregen.spec import SpecError
 
 from babregen_slm.lmstudio import (
@@ -53,6 +59,7 @@ __all__ = [
     "BRANCH",
     "CHECK_TIMEOUT",
     "COPIES",
+    "NEXT_HREF",
     "STUDY",
     "Freeze",
     "Offer",
@@ -60,12 +67,14 @@ __all__ = [
     "already",
     "create_branch",
     "look",
+    "next_template",
     "publish",
     "read_template",
     "record_tags",
     "run",
     "tag_commit",
     "templates_present",
+    "unfinished_next",
     "write_model_hash",
 ]
 
@@ -84,6 +93,7 @@ COPIES = (
     ("deviations.toml", "regen/runs/{study}/deviations.toml"),
     ("propose_gate.py", "regen/runs/{study}/propose_gate.py"),
     ("propose_coding.py", "regen/runs/{study}/propose_coding.py"),
+    ("propose_improve.py", "regen/runs/{study}/propose_improve.py"),
     ("agents.toml", "regen/agents.toml"),
 )
 """The files that the tutorial copies, from the folder of the templates to their places.
@@ -94,6 +104,17 @@ BACK_LEAD = "The freeze block of the setup page goes on from here."
 
 CHECK_TIMEOUT = 600
 """Seconds that ``babregen check --strict`` may take."""
+
+NEXT_HREF = "/study/next"
+"""The page that shows the freeze of the study after a finished one."""
+
+NEXT_COPIES = ("README.md", "deviations.toml")
+"""The files of `COPIES` that a next study gets. The scripts of the proposers stay those that
+``regen/agents.toml`` names."""
+
+STALE_CHECKS = ("PROV08", "PROV09")
+"""The warnings that the freeze of a next study allows: a unit is stale. The study was
+finished before the records changed, and the runs of the next study rebuild its units."""
 
 _KEYS = {
     "format": int,
@@ -127,6 +148,9 @@ class Template:
         plan (str): The text of ``plan.toml``.
         copies (tuple[tuple[str, str], ...]): Each file to copy, as its name in the folder
             and its place below the project root; only files that exist.
+        study (str): The study directory below ``regen/runs/``.
+        follows (studyplan.Follows | None): For a study after a finished one, what its plan
+            says of that one; ``None`` for the first study.
     """
 
     id: str
@@ -139,6 +163,13 @@ class Template:
     decision: str
     plan: str
     copies: tuple[tuple[str, str], ...]
+    study: str = STUDY
+    follows: studyplan.Follows | None = None
+
+    @property
+    def back(self) -> str:
+        """The page that shows the freeze of this study."""
+        return NEXT_HREF if self.follows else "/#freeze"
 
 
 @dataclass(frozen=True)
@@ -300,6 +331,80 @@ def read_template(root: Path) -> Template:
     )  # fmt: skip
 
 
+NEXT_CLAUSE = (
+    "This study follows regen/runs/{before}{applied}. Its directory is regen/runs/{study} "
+    "and its tag is {tag}, and where the text above names "
+    "another directory or tag, these hold. The proposers are the commands that "
+    "regen/agents.toml names. No change of the records is made after the runs. The files of "
+    "regen/runs/{before} do not change."
+)
+"""What the protocol of a next study adds to the decision text of the template."""
+
+
+def next_template(
+    root: Path, template: Template, ui: studyplan.UiConfig, follows: studyplan.Follows
+) -> Template:
+    """The template of the study after the one that `follows` names.
+
+    Its names have the first number from 2 on that is free: the directory ``study-2``, the
+    record ``<id>-2`` and the tag of the template with the id replaced. A number is taken
+    if its tag, its record or a file of its directory is in git. The one exception is a
+    freeze that stopped before its tag: ``regen/ui.toml``, `ui`, names its record then.
+    """
+    number = 1
+    while True:
+        number += 1
+        study, name = f"{STUDY}-{number}", f"{template.id}-{number}"
+        tag = (
+            template.tag.replace(template.id, name)
+            if template.id in template.tag
+            else f"{template.tag}-{number}"
+        )
+        held = commit.git_text(
+            root,
+            "ls-files",
+            "--",
+            f"regen/runs/{study}",
+            f"regen/decisions/{name}.toml",
+        )
+        if not tag_commit(root, tag) and (not held or ui.protocol == name):
+            break
+    clause = NEXT_CLAUSE.format(
+        before=follows.study, study=study, tag=tag,
+        applied=(
+            f", after the accepted suggestions of regen/runs/{follows.improve} were applied"
+            if follows.improve
+            else ""
+        ),
+    )  # fmt: skip
+    return replace(
+        template,
+        id=name,
+        tag=tag,
+        title=f"{template.title} (study {number})",
+        decision=f"{template.decision.rstrip()} {clause}",
+        copies=tuple(
+            (source, f"regen/runs/{study}/{source}")
+            for source, _ in template.copies
+            if source in NEXT_COPIES
+        ),
+        study=study,
+        follows=follows,
+    )
+
+
+def unfinished_next(root: Path) -> studyplan.UiConfig | None:
+    """``regen/ui.toml`` if it names a study after another one whose freeze stopped before
+    its tag; ``None`` otherwise."""
+    try:
+        ui = studyplan.load_ui(root)
+    except ConfigurationError:
+        return None
+    if ui.plan is None or ui.plan.follows is None or record_tags(root, ui.protocol)[0]:
+        return None
+    return ui
+
+
 def _fill(text: str, model: str, sha256: str, context: int) -> str:
     """The placeholders of a template text replaced; the text is no format string."""
     return (
@@ -437,6 +542,8 @@ def _build(
             made, model=model, model_sha256=sha256, context_length=context
         ),
     )
+    if template.follows is not None:  # the changes were made after the study before
+        plan = replace(plan, follows=template.follows, changes=())
     if gap := generator_gap(plan):
         raise ConfigurationError(f"templates/study/plan.toml: {gap}")
     for unit in dict.fromkeys([*plan.units, *(c.unit for c in plan.controls)]):
@@ -444,7 +551,7 @@ def _build(
             raise ConfigurationError(
                 f"templates/study/plan.toml names the unit {unit}, which has no unit record"
             )
-    config = studyplan.UiConfig(protocol=template.id, study=STUDY, plan=plan)
+    config = studyplan.UiConfig(protocol=template.id, study=template.study, plan=plan)
     ui_text = studyplan.dump_ui(config)
     decision = _fill(template.decision, model, sha256, context)
     assumes = tuple(_fill(a, model, sha256, context) for a in template.assumes)
@@ -592,7 +699,13 @@ def start_problem(root: Path, fz: Freeze) -> str:
             had = studyplan.load_ui(root)
         except ConfigurationError as exc:
             return f"regen/ui.toml cannot be read: {exc}"
-        if had.plan is not None:
+        before = fz.template.follows
+        replaced = (
+            before is not None
+            and had.study == before.study
+            and _tracked_and_clean(root, "regen/ui.toml")
+        )
+        if had.plan is not None and not replaced:
             return (
                 "regen/ui.toml holds a plan that differs from the plan on the page. The "
                 "freeze never overwrites a plan. Nothing was written."
@@ -600,7 +713,12 @@ def start_problem(root: Path, fz: Freeze) -> str:
     return ""
 
 
-def look(root: Path, endpoint: str, context: int = DEFAULT_CONTEXT_LENGTH) -> Offer:
+def look(
+    root: Path,
+    endpoint: str,
+    context: int = DEFAULT_CONTEXT_LENGTH,
+    before: tuple[studyplan.UiConfig, studyplan.Follows] | None = None,
+) -> Offer:
     """What the setup page offers: reads the project, git and the model server, writes
     nothing and loads no model.
 
@@ -609,6 +727,9 @@ def look(root: Path, endpoint: str, context: int = DEFAULT_CONTEXT_LENGTH) -> Of
         endpoint: The address of the model server (`machine.toml`, or the default).
         context: The context length that the person chose for the plan; the proposal for
             a new study if left out. It replaces the value of the plan template.
+        before: For a study after a finished one, the ``regen/ui.toml`` that names that
+            study and what the new plan says of it. The model is then the one of the
+            finished study with its hash, so that the two can be compared.
     """
     if not templates_present(root):
         return Offer("absent")
@@ -616,6 +737,8 @@ def look(root: Path, endpoint: str, context: int = DEFAULT_CONTEXT_LENGTH) -> Of
         template = read_template(root)
     except ConfigurationError as exc:
         return Offer("broken", str(exc))
+    if before is not None:
+        template = next_template(root, template, *before)
     tags, at = record_tags(root, template.id)
     if tags:
         return Offer("frozen", template=template, tags=tags, commit=at)
@@ -646,8 +769,16 @@ def look(root: Path, endpoint: str, context: int = DEFAULT_CONTEXT_LENGTH) -> Of
         return Offer(
             "model", why, template, model=model, context=loaded, wanted=context
         )
-    study_dir = f"regen/runs/{STUDY}"
-    sha256 = setup_hash(root, study_dir)
+    made = before[0].plan.generator if before and before[0].plan else None
+    if made is not None and model != made.model:
+        return Offer(
+            "model",
+            f"{model} is loaded, and the study before was made with {made.model}. Load that "
+            f"model: {load_command(made.model, context)}",
+            template, model=model, context=loaded, wanted=context,
+        )  # fmt: skip
+    study_dir = f"regen/runs/{template.study}"
+    sha256 = made.model_sha256 if made is not None else setup_hash(root, study_dir)
     if not sha256:
         return Offer(
             "hash",
@@ -690,8 +821,9 @@ def look(root: Path, endpoint: str, context: int = DEFAULT_CONTEXT_LENGTH) -> Of
 # --- the steps -----------------------------------------------------------------------
 
 
-def _check(root: Path) -> tuple[int, str]:
-    """``babregen check --strict`` of the project, with its lines."""
+def _check(root: Path, stale: bool = False) -> tuple[int, str]:
+    """``babregen check --strict`` of the project, with its lines. With `stale` the code is
+    0 as well if nothing but `STALE_CHECKS` was found."""
     command = [
         sys.executable,
         "-m",
@@ -708,7 +840,11 @@ def _check(root: Path) -> tuple[int, str]:
         )  # fmt: skip
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 2, f"babregen check --strict did not end: {exc}"
-    return done.returncode, (done.stdout + done.stderr).strip()
+    code = done.returncode
+    if code == 1 and stale:
+        found = run_checks(load_spec(root))
+        code = int(any(one.id not in STALE_CHECKS for one in found))
+    return code, (done.stdout + done.stderr).strip()
 
 
 def _written(root: Path, files: tuple[str, ...]) -> list[str]:
@@ -747,7 +883,7 @@ def _stop(
     texts = ({"title": "babregen check --strict", "text": lines},) if lines else ()
     return Outcome(
         "failed", f"the freeze stopped at: {step}", message=said, files=tuple(left),
-        texts=texts, next=({"text": "Back to the freeze", "href": "/#freeze"},),
+        texts=texts, next=({"text": "Back to the freeze", "href": fz.template.back},),
     )  # fmt: skip
 
 
@@ -779,7 +915,7 @@ def run(root: Path, fz: Freeze) -> Outcome:
     if problem := start_problem(root, fz):
         return Outcome(
             "failed", "the freeze did not start", message=problem,
-            next=({"text": "Back to the freeze", "href": "/#freeze"},),
+            next=({"text": "Back to the freeze", "href": fz.template.back},),
         )  # fmt: skip
     if tag in record_tags(root, fz.template.id)[0]:
         return already(root, fz.template)
@@ -816,7 +952,7 @@ def run(root: Path, fz: Freeze) -> Outcome:
         studyplan.write_ui(root, fz.config)
     except (ConfigurationError, OSError) as exc:
         return _stop(root, fz, "write regen/ui.toml", str(exc).rstrip("."), head_before)
-    code, lines = _check(root)
+    code, lines = _check(root, stale=fz.template.follows is not None)
     if code != 0:
         return _stop(
             root, fz, "babregen check --strict",
@@ -849,8 +985,13 @@ def run(root: Path, fz: Freeze) -> Outcome:
     return Outcome(
         "ok", f"froze the study: {fz.template.id}, tag {tag}",
         message=f"{fz.message} ({_head(root)[:12]}) on {fz.branch}, and the annotated tag "
-        f"{tag} on that commit. babregen check --strict found 0 errors and 0 warnings. "
-        "Nothing was pushed.",
+        f"{tag} on that commit. babregen check --strict found 0 errors and "
+        + (
+            "no warning but that units are stale, which the runs of this study rebuild. "
+            if STALE_CHECKS[0] in lines or STALE_CHECKS[1] in lines
+            else "0 warnings. "
+        )
+        +        "Nothing was pushed.",
         files=fz.files, texts=({"title": "babregen check --strict", "text": lines},),
         next=({"text": "Back to the study", "href": "/study"},),
     )  # fmt: skip

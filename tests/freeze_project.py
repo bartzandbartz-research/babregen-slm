@@ -89,6 +89,10 @@ COPIED = {
     "deviations.toml": ("format = 1\n", f"{STUDY}/deviations.toml"),
     "propose_gate.py": ('"""The gate proposer."""\n', f"{STUDY}/propose_gate.py"),
     "propose_coding.py": ('"""The coding proposer."""\n', f"{STUDY}/propose_coding.py"),
+    "propose_improve.py": (
+        '"""The proposer of the suggestions."""\n',
+        f"{STUDY}/propose_improve.py",
+    ),
     "agents.toml": ("format = 1\n", "regen/agents.toml"),
 }
 """Template name -> (its text, where the press copies it)."""

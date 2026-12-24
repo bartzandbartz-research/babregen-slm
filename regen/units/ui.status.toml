@@ -4,8 +4,8 @@
 summary = """
 The tables of the setup page and of the page Study: one table of the project with one row per module, the
 state of the record, the check, the deletion test, the mutation report, the gate, the run and
-the coding, what comes next and why it is blocked, and the gate and coding directories of the
-project through the two status functions of the review engine, which are one procedure:
+the coding, what comes next and why it is blocked, and the gate, coding and suggestions
+directories of the project through the status functions of the review engine, one procedure:
 `REVIEWS` holds the words and the engine of each kind. Nothing below sealed/ is read."""
 pace = "slow"
 public = [
@@ -25,6 +25,7 @@ public = [
     "review_dirs",
     "study_rows",
     "study_stages",
+    "place_of",
 ]
 depends_on = [
     "babregen_slm.ui",
@@ -336,3 +337,18 @@ note = "the result file of each kind, by REVIEWS"
 ref = "tests/test_ui_review_blindness.py"
 kind = "test"
 note = "the words of each kind, by REVIEWS"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/improve.py"
+kind = "code"
+note = "the directory of the suggestions and its words"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_longsteps.py"
+kind = "test"
+note = "the place of a review"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_improve.py"
+kind = "test"
+note = "the directory of the suggestions"

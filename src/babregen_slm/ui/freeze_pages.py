@@ -11,7 +11,8 @@ it everything that it does. The presses are ``POST /freeze`` (the freeze), ``POS
 (``git switch -c study`` for a detached head) and, on the result page of the freeze, ``POST
 /push/<job>`` (push the branch and the tag). A request carries the digest of what the page
 showed, never a name, a path or a value: `babregen_slm.ui.freeze` builds everything from the
-project.
+project. The page of the next study (`next_block`) shows the same block for the study after
+a finished one, and its press sends the field ``next`` with it.
 
 The one value that a person enters is the context length of the plan (``POST
 /freeze/context``). It is a positive whole number, kept in the file ``context-length`` of the
@@ -38,7 +39,9 @@ from babregen_slm.ui import (
     freeze,
     guide,
     html,
+    improve,
     prose,
+    state,
 )
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.web import (
@@ -53,6 +56,7 @@ from babregen_slm.ui.web import (
 
 __all__ = [
     "FREEZE_TITLE",
+    "NEXT_TITLE",
     "ROUTES",
     "TUTORIAL",
     "approval_lead",
@@ -63,6 +67,7 @@ __all__ = [
     "hash_press",
     "last_press",
     "leads_back",
+    "next_block",
     "offer",
     "press",
     "push_option",
@@ -70,6 +75,7 @@ __all__ = [
 ]
 
 FREEZE_TITLE = "Freeze the study"
+NEXT_TITLE = "The next study"
 BRANCH_TITLE = "Create the branch study"
 HASH_PRESS = "Hash the model file"
 
@@ -148,6 +154,75 @@ def offer(app: App) -> freeze.Offer:
     return freeze.look(app.project.root, endpoint, chosen_context(app))
 
 
+def _before(
+    request: Request,
+) -> tuple[studyplan.UiConfig, studyplan.Follows] | str:
+    """The finished study that a next one follows, or why there is no next study now: the
+    study is not finished, or its suggestions wait. A freeze that stopped midway goes on
+    with what it wrote."""
+    left = freeze.unfinished_next(request.app.project.root)
+    if left is not None and left.plan is not None and left.plan.follows is not None:
+        return left, left.plan.follows
+    st = state.of_request(request)
+    if st is None or not st.finished or st.improve is None:
+        return (
+            "The study of this project is not finished, so no study can follow it yet."
+        )
+    if st.improve.action is not None and st.improve.step != "prepare":
+        return (
+            "The suggestions of the finished study wait. The page Study says for what."
+        )
+    return st.ui, improve.follows(st.ui, st.improve)
+
+
+def next_offer(
+    request: Request, before: tuple[studyplan.UiConfig, studyplan.Follows]
+) -> freeze.Offer:
+    """What the page of the next study may offer. The context length is the one that the
+    person chose, or that of the study before if they chose none."""
+    app = request.app
+    machine, _ = detected.read_machine(app)
+    made = before[0].plan.generator if before[0].plan else None
+    kept = (app.project.state_dir / CONTEXT_FILE).is_file()
+    length = made.context_length if made is not None and not kept else 0
+    return freeze.look(
+        app.project.root,
+        machine.local.endpoint or config.DEFAULT_ENDPOINT,
+        length or chosen_context(app),
+        before,
+    )
+
+
+def next_block(request: Request) -> str:
+    """The body of the page of the next study: the names that it gets, and the block of the
+    freeze with everything that the press writes."""
+    before = _before(request)
+    back = f"<p>{html.link('/study', 'Back to the study')}</p>"
+    if isinstance(before, str):
+        return f"<p>{html.esc(before)}</p>{back}"
+    found = next_offer(request, before)
+    if found.template is None or found.template.follows is None:
+        why = found.why or (
+            "This project has no templates/study/protocol.toml and plan.toml, so the "
+            "interface cannot prepare a next study."
+        )
+        return f"<p>{html.esc(why)}</p>{back}"
+    t = found.template
+    said = (
+        f"<p>The next study is regen/runs/{html.esc(t.study)}, with the protocol record "
+        f"{html.esc(t.id)} and the tag {html.esc(t.tag)}. Its plan is that of the template "
+        f"and says that it follows regen/runs/{html.esc(before[1].study)}"
+        + (
+            f", after the suggestions of regen/runs/{html.esc(before[1].improve)}"
+            if before[1].improve
+            else ""
+        )
+        + ". The changes after the runs that a template names are left out. The press "
+        "starts no run, and the files of the finished study do not change.</p>"
+    )
+    return said + block(request, found, ())[0] + back
+
+
 def _pre(text: str) -> str:
     return f'<pre class="log">{html.esc(text)}</pre>'
 
@@ -158,7 +233,7 @@ def _items(values: tuple[str, ...]) -> str:
 
 def _sentence(fz: freeze.Freeze) -> str:
     """The words beside the press: everything that it does, with the real names."""
-    folder = f"regen/runs/{freeze.STUDY}/"
+    folder = f"regen/runs/{fz.template.study}/"
     copied = ", ".join(t for _, t, _ in fz.copies) or "no file"
     where = (
         f"{fz.branch}, which has the upstream {fz.upstream}"
@@ -171,7 +246,8 @@ def _sentence(fz: freeze.Freeze) -> str:
         f"{', and cites it in regen/architecture.toml' if fz.template.cite else ''}. It "
         f"writes the plan into regen/ui.toml with babregen plan, with the study directory "
         f"{folder}. It runs babregen check --strict and stops before the commit on any "
-        f"error or warning. It makes one commit on the branch {where}, with the message "
+        f"error or warning{', except that a unit is stale' if fz.template.follows else ''}. "
+        f"It makes one commit on the branch {where}, with the message "
         f"{fz.message}, which holds exactly {', '.join(fz.files)}. It sets the annotated "
         f"tag {fz.template.tag} on that commit. It pushes nothing: the page of the result "
         "offers the push."
@@ -267,6 +343,12 @@ def _hash_form(request: Request, files: tuple[Path, ...]) -> str:
     )  # fmt: skip
 
 
+def _next_field(template: freeze.Template | None) -> str:
+    """The hidden field that tells a press that it is one of the page of the next study."""
+    following = template is not None and template.follows is not None
+    return '<input type="hidden" name="next" value="on">' if following else ""
+
+
 def _context(request: Request, found: freeze.Offer) -> str:
     """The block that shows the context length of the plan and takes another one. It is no
     lead: the page has one highlighted press, and accepting the value needs none."""
@@ -291,7 +373,8 @@ def _context(request: Request, found: freeze.Offer) -> str:
             "from here. Check that the text below names the same context length as the "
             "plan.</p>"
         )
-    field = (
+    following = _next_field(found.template)
+    field = following + (
         "<p><label>Context length in tokens "
         f'<input type="text" name="context_length" inputmode="numeric" value="{n}">'
         "</label></p>"
@@ -304,7 +387,7 @@ def _context(request: Request, found: freeze.Offer) -> str:
         (DEFAULT_CONTEXT_LENGTH, "the proposal for a new study"),
     ):
         if value != n:
-            hidden = f'<input type="hidden" name="context_length" value="{value}">'
+            hidden = f'{following}<input type="hidden" name="context_length" value="{value}">'
             forms += str(
                 html.form(
                     "/freeze/context", request.token, hidden, f"Use {value}, {words}"
@@ -397,6 +480,7 @@ def _freeze_block(
     if state == "blocked":
         return _wrap(f'<p class="error">{html.esc(why)}</p>' + inner, True), True
     field = f'<input type="hidden" name="digest" value="{fz.digest}">'
+    field += _next_field(fz.template)
     label = f"Freeze the study as {fz.approver}"
     return (
         _wrap(
@@ -411,11 +495,22 @@ def _freeze_block(
 # --- the presses -----------------------------------------------------------------------
 
 
+def _pressed(request: Request) -> freeze.Offer | str:
+    """The offer that a press of the block belongs to: that of the page of the next study
+    if the field ``next`` says so, or why there is none now."""
+    if request.one("next") != "on":
+        return offer(request.app)
+    before = _before(request)
+    return before if isinstance(before, str) else next_offer(request, before)
+
+
 def press(request: Request) -> Response:
     """``POST /freeze``: the freeze as one job, if the digest is the one of the page now."""
     app = request.app
     root = app.project.root
-    found = offer(app)
+    found = _pressed(request)
+    if isinstance(found, str):
+        return problem(request, 409, NEXT_TITLE, found)
     if found.state == "frozen":
         template = found.template
         assert template is not None  # the offer "frozen" has read the templates
@@ -439,7 +534,7 @@ def press(request: Request) -> Response:
             FREEZE_TITLE,
             "The page that you pressed on is not what the freeze would write now: the "
             "model, its hash, the templates, the branch or the name of the person changed. "
-            "Nothing was written. Open the setup page again and read the new preview.",
+            "Nothing was written. Open the page again and read the new preview.",
         )
     return start(
         request, "freeze", FREEZE_TITLE, {"tag": fz.template.tag, "record": fz.template.id},
@@ -453,7 +548,8 @@ def context_press(request: Request) -> Response:
     a project whose study is frozen or has no templates, are refused with 409 and change
     nothing."""
     app = request.app
-    if not offer(app).pending:
+    found = _pressed(request)
+    if isinstance(found, str) or not found.pending:
         return problem(
             request,
             409,
@@ -475,7 +571,8 @@ def context_press(request: Request) -> Response:
         )
     app.project.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     (app.project.state_dir / CONTEXT_FILE).write_text(f"{value}\n", encoding="utf-8")
-    return redirect("/#context-length")
+    page = freeze.NEXT_HREF if request.one("next") == "on" else "/"
+    return redirect(f"{page}#context-length")
 
 
 def hash_press(

@@ -50,6 +50,8 @@ from babregen_slm.ui import (
     freeze_pages,
     guide,
     html,
+    improve,
+    improve_engine,
     parts,
     pi_pages,
     progress,
@@ -483,6 +485,7 @@ def _start_form(request: Request, action: guide.Action, spec, ui) -> str:
 
 LONG_STEPS = (
     "score", "mutate", "run", "rescore", "report", "gate-prepare", "coding-prepare",
+    "improve-prepare", "improve-apply",
 )  # fmt: skip
 """The steps of the guide that run as one long job."""
 
@@ -513,11 +516,24 @@ CHANGE_KINDS = {
 and a stop, have no step: the page shows their action."""
 
 
+IMPROVE_KINDS = {"prepare": "long", "apply": "long", "push": "push"}
+"""What the chain does at each step of the part Improve."""
+
+IMPROVE_PRESS = {
+    "prepare": "Prepare the suggestions",
+    "apply": "Apply and commit the accepted suggestions",
+    "push": "Push the commits",
+}
+"""The label of the press at each step of the part Improve."""
+
+
 def _kind(st: state.StudyState) -> str:
     """What the chain does at the state `st`: the key of the executor, ``""`` if the next
     action is the person's."""
-    if st.part < 0 or st.finished:
+    if st.part < 0 or st.closed:
         return ""
+    if st.part == parts.IMPROVE:
+        return IMPROVE_KINDS.get(st.step, "")
     if st.part == parts.CHANGE:
         return CHANGE_KINDS.get(st.step, "")
     last = parts.REPORT
@@ -898,7 +914,7 @@ def post_part(request: Request) -> Response:
     """``POST /study/part``: start the chain of the part that the page showed, if the study
     is still where the page saw it."""
     st = state.of_request(request)
-    if st is not None and st.finished:
+    if st is not None and st.closed:
         return problem(request, 409, "The part", FINISHED_REFUSAL)
     if st is None or not _kind(st):
         return problem(
@@ -997,13 +1013,21 @@ def _action_html(
 
 def _parts_html(st: state.StudyState) -> str:
     """The parts as a short list: done, here (with its count) and to come. The part Change
-    is not needed if the plan names no change after the runs."""
+    is not needed if the plan names no change after the runs, and the part Improve is
+    optional until its suggestions are made."""
     items = []
     planned = bool(st.ui.plan and st.ui.plan.changes)
     for i, part in enumerate(parts.PARTS):
         stage = next((s for s in st.stages if s.name == part.name.lower()), None)
         if i == parts.CHANGE and not planned:
             items.append(f'<li class="done">{part.name}: not needed</li>')
+        elif i == parts.IMPROVE and not (st.improve is not None and st.improve.begun):
+            here = st.part == i and not st.finished  # its first step runs
+            items.append(
+                f'<li class="here" aria-current="step">{part.name}</li>'
+                if here
+                else f"<li>{part.name}: optional</li>"
+            )
         elif i < st.part or st.finished:
             skipped = stage is not None and stage.holds.startswith("none needed")
             text = f"{part.name}: not needed" if skipped else f"{part.name} &#10003;"
@@ -1393,6 +1417,8 @@ def _change_block(app: App, st: state.StudyState, part: int | None = None) -> st
 def _press_lead(request: Request, st: state.StudyState) -> str:
     """The lead that offers the press of the current part."""
     part = parts.PARTS[st.part]
+    if st.part == parts.IMPROVE:
+        return _improve_lead(request, st)
     index = part.keys.index(st.step) if st.step in part.keys else 0
     m = re.match(r"[0-9]+", st.count)
     began = index >= part.fresh or bool(m and int(m.group(0)) > 0)
@@ -1417,13 +1443,127 @@ def _press_lead(request: Request, st: state.StudyState) -> str:
     )
 
 
+def _improve_form(request: Request, st: state.StudyState) -> str:
+    """The press of the part Improve at its open step, with what it does above it."""
+    key = st.step if st.step != "prepare" else ""
+    said = parts.sentence(st.part, key, **st.words)
+    fields = (
+        f'<input type="hidden" name="part" value="{st.part}">'
+        f'<input type="hidden" name="seen" value="{_seen(st)}">'
+    )
+    form = html.form("/study/part", request.token, fields, IMPROVE_PRESS[st.step])
+    return f"{_ended_html(request.app, st)}<p>{html.esc(said)}</p>{form}"
+
+
+def _improve_lead(request: Request, st: state.StudyState) -> str:
+    """The lead of the part Improve once it has begun: before the press that applies, every
+    accepted suggestion with its patch as a diff."""
+    assert st.improve is not None
+    waiting = st.improve.waiting if st.step == "apply" else ()
+    root = request.app.project.root
+    shown = "".join(_suggestion_html(root, row) for row in waiting)
+    title = IMPROVE_PRESS[st.step]
+    return (
+        f'<div class="lead"><h2>Next: {html.esc(title[:1].lower() + title[1:])}</h2>'
+        f"{shown}{_improve_form(request, st)}</div>"
+    )
+
+
+def _suggestion_html(root: Path, row: improve_engine.Accepted) -> str:
+    """One accepted suggestion: what it is, the reason of the person, and its patch."""
+    what = (
+        f"{row.item}: the evaluation {row.function} for {row.unit} {row.intent}"
+        if row.kind == "evaluation"
+        else f"{row.item}: a sentence of {row.unit} for {row.intent}"
+    )
+    kills = f"It kills {', '.join(row.kills)}. " if row.kills else ""
+    try:
+        diff = _diff_html((root / row.patch).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        diff = '<p class="error">The patch cannot be read.</p>'
+    return (
+        f"<h3>{html.esc(what)}</h3>"
+        f"<p>{html.esc(kills)}Your reason: {html.esc(row.reason)}</p>"
+        f"<details open><summary>{html.esc(row.patch)}</summary>{diff}</details>"
+    )
+
+
+def _improve_block(request: Request, st: state.StudyState) -> str:
+    """What the page of a finished study says of the suggestions: the press that prepares
+    them, why there is none, or the commits of the accepted ones with what ``babregen
+    check`` and ``babregen stale`` said after them. Then the way to the next study."""
+    now = st.improve
+    if now is None:
+        return ""
+    if now.step == "prepare":
+        body = _improve_form(request, st)
+    elif now.action is not None:
+        body = f"<p>{html.esc(now.action.text)}</p>"
+    elif now.note:
+        body = f"<p>{html.esc(now.note)}</p>"
+    else:
+        body = _applied_html(request.app, st, now)
+    following = (
+        "<h2>Optional: the next study</h2>"
+        "<p>A new study shows what the changes since this one do. It gets a directory, a "
+        "protocol record and a plan of its own, and its report compares the two. The page "
+        "shows everything before it is written, and it starts no run. The files of this "
+        f"study do not change.</p><p>{html.link(freeze.NEXT_HREF, 'Start the next study')}</p>"
+        if now.action is None
+        else ""
+    )
+    return (
+        f'<div class="about optional" id="improve"><h2>{"" if now.begun else "Optional: "}'
+        f"The suggestions after the study</h2>{body}</div>"
+        + (f'<div class="about optional">{following}</div>' if following else "")
+    )
+
+
+def _applied_html(app: App, st: state.StudyState, now: improve.ImproveState) -> str:
+    """The commits of the accepted suggestions, and the tables of the last press that
+    applied them, while the interface keeps its result."""
+    if not now.accepted:
+        return "<p>No suggestion was accepted, so nothing was applied.</p>"
+    commits = html.table(
+        ["suggestion", "commit", "subject"], [list(row) for row in now.commits]
+    )
+    said = f"<p>{html.counted(len(now.commits), 'accepted suggestion')} applied:</p>{commits}"
+    where = status.place_of(st.ui.study_dir, "improve")
+    job = next(
+        (
+            j
+            for j in app.store.all()
+            if j.kind == "improve-apply"
+            and j.exit_class == "ok"
+            and j.inputs.get("out") == where
+        ),
+        None,
+    )
+    result = app.store.result(job.id) if job is not None else None
+    if job is None or not result:
+        steps_ = " and ".join(
+            str(html.link(f"/step/{name}", f"babregen {name}"))
+            for name in ("check", "stale")
+        )
+        return f"{said}<p>What the commits changed: {steps_}.</p>"
+    said += f"<p>{html.esc(result.get('message', ''))}</p>"
+    for table in result.get("tables", [])[1:]:  # the first one is the commits
+        rows = [[_result_cell(c, app.project.root) for c in r] for r in table["rows"]]
+        said += (
+            f"<details><summary>{html.esc(table['title'])} ({len(rows)})</summary>"
+            f"{html.table(table['headers'], rows)}</details>"
+        )
+    return said + f"<p>{html.link(f'/jobs/{job.id}', 'The log of the press')}</p>"
+
+
 def _rating_action(app: App, st: state.StudyState) -> guide.Action:
     """The action of the study; at the rating of a gate or the answering of a coding its text
     says what the submission of the page does, with the real file names, branch and
     upstream."""
-    if st.part not in (parts.GATE, parts.CODING):
+    kinds = {parts.GATE: "gate", parts.CODING: "coding", parts.IMPROVE: "improve"}
+    if st.part not in kinds:
         return st.action
-    kind = "gate" if st.part == parts.GATE else "coding"
+    kind = kinds[st.part]
     mine = state.review_dir(st.reviews, st.ui.study_dir, kind)
     step = mine.raw.next_step if mine is not None and mine.raw is not None else ""
     if step == "intake" and mine is not None:
@@ -1512,6 +1652,12 @@ def _report_line(app: App, study: str) -> str:
     )
 
 
+def study_next_page(request: Request) -> Response:
+    """``GET /study/next``: what the freeze of the study after the finished one would write,
+    with its one press. Nothing is written before the press."""
+    return render(request, freeze_pages.NEXT_TITLE, freeze_pages.next_block(request))
+
+
 FINISHED_REFUSAL = (
     "The study is finished: its report is written and committed, and no part is left to "
     "press. Nothing was written."
@@ -1575,7 +1721,7 @@ def _finished_lead(request: Request, st: state.StudyState) -> str:
         f'<p class="note">{html.esc(guide.WHO["nobody"])}</p>'
         f"<p>The report of the study is <code>{html.esc(study)}/REPORT.md</code>"
         f"{where}.</p>{main}<p>{way}</p><ul>{links}</ul>{quiet}</div>"
-        f"{_finished_changes(request.app, st)}{closing}"
+        f"{_finished_changes(request.app, st)}{_improve_block(request, st)}{closing}"
     )
 
 
@@ -1773,6 +1919,9 @@ def _back_to_study(request: Request, job: Job) -> dict | None:
     """The link of a result page back to the study, with the action that is next now."""
     if job.kind not in (
         *STUDY_STEPS,
+        "improve-prepare",
+        "improve-apply",
+        "improve-check",
         "check",
         "coding-check",
         "commit",
@@ -2601,7 +2750,7 @@ def _process_section(request: Request, job: Job) -> str:
         else:
             blocks.append(f"<p>{html.counted(done, 'mutant')} done.</p>")
     shown = runner.tail(job.id)
-    if job.kind in PREPARE_JOBS:
+    if job.kind in (*PREPARE_JOBS, "improve-prepare"):
         # babregen ends with a command of the terminal; the result says what to press
         lines = shown.splitlines(keepends=True)
         shown = "".join(x for x in lines if not x.startswith("next: "))
@@ -3074,6 +3223,7 @@ ROUTES: tuple[Route, ...] = (
     _route("POST", r"/study/part", post_part),
     _route("POST", r"/study/chain", post_chain),
     _route("POST", r"/stop", post_stop),
+    _route("GET", r"/study/next", study_next_page),
     _route("GET", r"/study/report\.html", report_page),
     _route("GET", r"/study/setup", study_setup_page),
     _route("POST", r"/study/setup", post_study_setup),

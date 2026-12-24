@@ -198,6 +198,42 @@ rows = [{**row, "reason": f"{mark} {row['id']}: argued for {row['verdict']}."} f
 '''
 
 
+PROPOSE_IMPROVE = '''"""A deterministic stand-in for propose_improve.py (FIXTURE, no model).
+
+Called as ``babregen improve prepare`` calls a proposer: ``python propose_improve.py PASS DIR
+[--model ID]`` in the project root. It suggests a sentence of the unit record for the
+evaluation ``test_add``, and an evaluation that kills the two survivors. They change a private
+function, which an evaluation of a real project would not read.
+"""
+
+import difflib
+import json
+import sys
+from pathlib import Path
+
+record = "regen/units/core.calc.toml"
+text = Path(record).read_text(encoding="utf-8")
+new = text.replace('"arithmetic"', '"arithmetic; a reader of 2 and 3 expects 5"')
+diff = difflib.unified_diff(
+    text.splitlines(True), new.splitlines(True), f"a/{record}", f"b/{record}"
+)
+code = (
+    "def test_the_helper_gives_one():\\n"
+    '    module = pytest.importorskip("samplepkg.core.calc")\\n'
+    '    assert vars(module)["_helper"]() == 1\\n'
+)
+rows = [
+    {"id": "test_add", "kind": "sentence", "code": "".join(diff)},
+    {"id": "M003", "kind": "evaluation", "kills": ["M003", "M004"], "code": code},
+]
+lines = ["format = 1", 'proposed_by = "r5-agent"']
+for row in rows:
+    row |= {"unit": "samplepkg.core.calc", "intent": "C-1", "reason": "R5SUGGESTION"}
+    lines += ["", "[[proposal]]", *(f"{k} = {json.dumps(v)}" for k, v in row.items())]
+Path(sys.argv[2], "sealed", "proposals.toml").write_text("\\n".join(lines) + "\\n")
+'''
+
+
 def _fixed(root: Path, *args: str) -> str:
     """git with the fixed time of the setup."""
     env = {**os.environ, "GIT_AUTHOR_DATE": FIXED_DAY, "GIT_COMMITTER_DATE": FIXED_DAY}
@@ -292,6 +328,7 @@ def freeze(base: Path) -> Path:
     for name, text in (
         ("propose_coding.py", PROPOSE_CODING),
         ("propose_gate.py", PROPOSE_GATE),
+        ("propose_improve.py", PROPOSE_IMPROVE),
     ):
         script = root / A / name
         script.parent.mkdir(parents=True, exist_ok=True)
@@ -316,6 +353,7 @@ def freeze(base: Path) -> Path:
             for kind, role in (
                 ("gate", agents.GATE_ROLE),
                 ("coding", agents.CODING_ROLE),
+                ("improve", agents.IMPROVE_ROLE),
             )
         ),
         encoding="utf-8",
@@ -575,6 +613,34 @@ def coding_download(
     where.mkdir(parents=True, exist_ok=True)
     out = where / f"coding-{digest[:8]}.toml"
     out.write_text(dump("coding-rating", content), encoding="utf-8")
+    return out
+
+
+def improve_download(page: str, where: Path, decisions: tuple[str, ...]) -> Path:
+    """What the download button of the page of the suggestions saves: `decisions` gives the
+    decision on each suggestion, in the order of the page, with the text as it stands.
+    """
+    digest, data = page_facts(page)
+    texts = re.findall(r'class="code"[^>]*>(.*?)</textarea>', page, re.DOTALL)
+    now = utc_now()
+    rows = [
+        {
+            "item": item["consts"]["item"],
+            "decision": decision,
+            "reason": f"R5DECISION {item['consts']['item']}",
+            "code": _html.unescape(text),
+            "shown_at": now,
+            "rated_at": now,
+            "proposal": item["consts"]["kind"],
+        }
+        for item, text, decision in zip(data["items"], texts, decisions, strict=True)
+    ]
+    content = {
+        "rater": RATER, "page_sha256": digest, "exported_at": now, "rating": rows,
+    }  # fmt: skip
+    where.mkdir(parents=True, exist_ok=True)
+    out = where / f"improve-{digest[:8]}.toml"
+    out.write_text(dump("improve-rating", content), encoding="utf-8")
     return out
 
 

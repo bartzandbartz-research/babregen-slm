@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+summary = """
+The suggestions after a finished study: whether the study gives anything to suggest for, which
+step of the part Improve is open and whose it is, the accepted suggestions and the commits that
+applied them, and what the plan of the next study says of this one. It only reads."""
+pace = "medium"
+public = [
+    "PROPOSER",
+    "ImproveState",
+    "findings",
+    "follows",
+    "improve_state",
+    "open_files",
+]
+depends_on = [
+    "babregen_slm.ui.agents",
+    "babregen_slm.ui.guide",
+    "babregen_slm.ui.html",
+    "babregen_slm.ui.improve_engine",
+    "babregen_slm.ui.project",
+    "babregen_slm.ui.reviews",
+    "babregen_slm.ui.status",
+]
+evaluations = ["tests/test_regen_eval_ui_improve.py"]
+unit_tests = []
+
+[[intent]]
+id = "UIIMP-1"
+scope = "improve_state, findings, PROPOSER"
+invariant = """
+The part Improve is optional. It is offered after the report if a survivor has the verdict gap or
+the report names an evaluation that first candidates fail. If the study found neither, or if
+regen/agents.toml has no entry with the role improve-propose, one sentence says so, no press is
+offered and the study stays finished. An entry that is not approved is a stop, not a missing
+one."""
+reason = """
+A project of an earlier version has no proposer, and a study without a gap has nothing to
+improve. Neither may keep a study from its end."""
+evaluations = [
+    "test_the_press_is_offered_for_gaps_and_for_evaluations_that_fail_first",
+    "test_a_study_that_found_nothing_says_so_and_offers_no_press",
+    "test_a_project_without_a_proposer_gets_a_sentence_that_says_what_is_missing",
+    "test_a_proposer_that_is_not_approved_is_a_stop_that_offers_no_press",
+]
+decisions = ["part-by-press"]
+
+[[intent]]
+id = "UIIMP-2"
+scope = "improve_state, ImproveState"
+invariant = """
+From the moment at which the suggestions are sealed the part is open until every accepted one is
+applied and the commits are pushed. The person decides on the page of the suggestions. Which
+suggestion is applied is read from git: a commit after the one of the decisions whose text names
+the suggestion and this directory. So a press after a failure goes on with the rest."""
+reason = """
+babregen improve apply commits each suggestion alone and can stop between two. A state that the
+interface kept itself would be lost with a restart or be wrong after a commit in a terminal."""
+evaluations = [
+    "test_sealed_suggestions_wait_for_the_person_and_keep_the_part_open",
+    "test_the_accepted_suggestions_are_applied_once_each_in_the_order_of_the_patches",
+]
+decisions = ["part-by-press"]
+
+[[intent]]
+id = "UIIMP-3"
+scope = "improve_state, open_files"
+invariant = """
+While a file of the project is new, changed or removed without a commit, no press applies a
+suggestion, and the page names the files."""
+reason = """
+babregen improve apply refuses such a tree. The person should read the reason before the press
+and not in the log of a failed job."""
+evaluations = [
+    "test_a_file_that_is_not_committed_stops_the_apply_and_is_named",
+]
+decisions = ["part-by-press"]
+
+[[intent]]
+id = "UIIMP-4"
+scope = "follows"
+invariant = """
+The plan of the next study names the finished study, and it names the directory of the
+suggestions only if a commit applied one of them."""
+reason = """
+The report of the next study compares the two studies and counts the applied suggestions. A
+directory without an applied suggestion explains no difference."""
+evaluations = [
+    "test_the_next_study_names_the_suggestions_only_if_one_was_applied",
+]
+decisions = ["part-by-press"]
+
+[[consumers]]
+ref = "src/babregen_slm/ui/state.py"
+kind = "code"
+note = "enters the part Improve once the study is finished"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/routes.py"
+kind = "code"
+note = "the leads and the block of the part Improve"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "what the plan of the next study says of the finished one"

@@ -67,8 +67,8 @@ __all__ = [
     "with_editor_links",
 ]
 
-_ID = r"((?:gate|coding)-[0-9a-f]{10})"
-_PAGE = r"(gate|coding)"
+_ID = r"((?:gate|coding|improve)-[0-9a-f]{10})"
+_PAGE = r"(gate|coding|improve)"
 
 
 # --- the content security policy of a review page --------------------------------------------
@@ -239,6 +239,8 @@ def submit_sentence(app: App, info: status.ReviewDir, root: Path | None = None) 
     if got is None or not got[0] or not repo.branch:
         return ""
     files = _names(got[0])
+    if info.kind == "improve":
+        files += ", with a patch for each accepted suggestion,"
     head = f"Submitting the answers on that page takes them in, commits {files} on {repo.branch}"
     if repo.upstream:
         return f"{head} and pushes to {repo.upstream}."
@@ -379,7 +381,7 @@ def _study_press(
     if (
         st.next_step in ("intake", "commit")
         or now is None
-        or info.path != f"{now.ui.study_dir}/{info.kind}"
+        or info.path != status.place_of(now.ui.study_dir, info.kind)
     ):
         return ""
     text = "Nothing is left to do on this page. The page Study says what comes next."
@@ -405,7 +407,9 @@ def directory_page(request: Request) -> Response:
     root, st = request.app.project.root, info.raw
     title = f"{info.kind.title()} {info.path}"
     parts = [_facts(root, info)]
-    if info.stage != status.NOT_READ:
+    if (
+        info.stage != status.NOT_READ and info.kind != "improve"
+    ):  # nothing is drawn there
         parts.append(f'<p class="note">{html.esc(SEALED_NOTE)}</p>')
     if st is None or st.stage == "other-version":
         why = info.blocked or "The state of this directory could not be made."
@@ -490,8 +494,8 @@ def _verified(
             f"The page file {rel} is not the page that the records give; it is not "
             "served. It was changed after it was built, or a record that it is built from "
             "was. Nothing is lost with the file: your answers are kept by the browser, not "
-            f"in it. Delete it in a terminal with: rm {rel} Then press Prepare the "
-            f"{info.kind} on the page Study.",
+            f"in it. Delete it in a terminal with: rm {rel} Then press "
+            f"{status.REVIEWS[info.kind].press} on the page Study.",
         )  # fmt: skip
     return spec, info, name, data
 
@@ -696,7 +700,7 @@ def _commit_and_push(
             f"The commit failed: {plain(exc, root)} The directory page has the commit "
             "button for what was taken in.",
         )
-    where = f"{made.message} The {info.kind} is complete."
+    where = f"{made.message} The {status.REVIEWS[info.kind].noun} is complete."
     done = replace(taken, files=made.files, next=back)
     try:
         pushing = commit.plan_push(root)
@@ -835,6 +839,8 @@ def _intake(
         return refused(exc.problems)
     except ConfigurationError as exc:
         return Outcome("failed", words(exc), message=words(exc), next=back)
+    if info.kind == "improve":
+        return _decided(taken, info, back)
     return _taken(review, taken, info, back)
 
 
@@ -914,6 +920,45 @@ def _taken(
         message=message,
         tables=tables,
         files=(f"{info.path}/rating.toml", f"{info.path}/{review.result}"),
+        next=back,
+    )
+
+
+def _decided(
+    rows: list[dict], info: status.ReviewDir, back: tuple[dict[str, str], ...]
+) -> Outcome:
+    """The result of the intake of the suggestions: one row for each, with what the person
+    decided. Nothing is applied by it, and the message says so."""
+    given = html.counted(len(rows), "answer")
+    patches = [f"{info.path}/{row['patch']}" for row in rows if row["patch"]]
+    counts = ", ".join(
+        f"{word} {n}"
+        for word in ("accept", "change", "refuse")
+        if (n := sum(1 for row in rows if row["decision"] == word))
+    )
+    after = (
+        f"{html.counted(len(patches), 'patch', 'patches')} written. Nothing is applied yet: the page "
+        "Study shows each patch and has the press that applies and commits them."
+        if patches
+        else "No suggestion was accepted, so nothing is left to apply."
+    )
+    table = {
+        "title": "The suggestions",
+        "headers": ["suggestion", "kind", "unit", "intent item", "decision", "kills"],
+        "rows": [
+            [
+                f"{row['item']} {row['function']}", row["kind"], row["unit"],
+                row["intent"], row["decision"], ", ".join(row["kills"]) or "-",
+            ]
+            for row in rows
+        ],
+    }  # fmt: skip
+    return Outcome(
+        "ok",
+        f"taken in: {given}",
+        message=f"Taken in: {given} ({counts}). {after}",
+        tables=(table,),
+        files=(f"{info.path}/rating.toml", f"{info.path}/decisions.toml", *patches),
         next=back,
     )
 

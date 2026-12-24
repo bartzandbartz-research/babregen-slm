@@ -21,7 +21,7 @@ from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui import changes, commit, config, guide, html, parts, status
+from babregen_slm.ui import changes, commit, config, guide, html, improve, parts, status
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import Request
@@ -44,7 +44,7 @@ class StudyState:
         action (guide.Action): The next action of the study.
         changed (int): How many files of the machine part are not committed.
         stages (tuple[status.Stage, ...]): The stages with what the study holds of each.
-        reviews (tuple[status.ReviewDir, ...]): The gate and coding directories.
+        reviews (tuple[status.ReviewDir, ...]): The gate, coding and suggestions directories.
         rows (tuple[tuple[str, ...], ...]): The results of the study, one row each.
         part (int): The index in `parts.PARTS` of the part that the action belongs to; ``-1``
             before the first part.
@@ -53,7 +53,11 @@ class StudyState:
         words (dict[str, str]): The counts and names that the sentence of the part holds.
         finished (bool): Whether the report is written, committed and pushed and, if the
             plan names changes after the runs, every change is made and the report is
-            written again, committed and pushed.
+            written again, committed and pushed. The suggestions after the study do not
+            change it before they are sealed. From then on the study is finished again once
+            the accepted ones are committed and pushed.
+        improve (improve.ImproveState | None): Where the suggestions after the study are;
+            ``None`` before the study is finished.
         change (changes.ChangeState | None): Where the changes after the runs are, once the
             part Change is current; ``None`` before that and without planned changes.
     """
@@ -71,6 +75,13 @@ class StudyState:
     words: dict[str, str] = field(default_factory=dict)
     finished: bool = False
     change: changes.ChangeState | None = None
+    improve: improve.ImproveState | None = None
+
+    @property
+    def closed(self) -> bool:
+        """Whether no press of a part is open: the study is finished, and its suggestions
+        are not prepared by a press."""
+        return self.finished and not (self.improve is not None and self.improve.step)
 
     @property
     def count(self) -> str:
@@ -91,9 +102,10 @@ def unpushed(root: Path) -> int:
 def review_dir(
     reviews: tuple[status.ReviewDir, ...], study: str, name: str
 ) -> status.ReviewDir | None:
-    """The review directory ``<study>/<name>`` (``gate`` or ``coding``) among `reviews`;
-    ``None`` if it is not started."""
-    return next((r for r in reviews if r.path == f"{study}/{name}"), None)
+    """The directory of the review `name` (``gate``, ``coding`` or ``improve``) of the study
+    among `reviews`; ``None`` if it is not started."""
+    where = status.place_of(study, name)
+    return next((r for r in reviews if r.path == where), None)
 
 
 def _words(
@@ -186,6 +198,11 @@ def _change_state(
     return None
 
 
+def _in_improve(running: Job | None) -> bool:
+    """Whether the job that runs is a step of the part Improve."""
+    return running is not None and running.inputs.get("part") == parts.IMPROVE + 1
+
+
 def study_state(project: Project, running: Job | None = None) -> StudyState | None:
     """The state of the study of `project`; ``None`` if the records do not load or the
     project names no study. `running` is the job that runs, if one does."""
@@ -240,17 +257,30 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
             step, action = change.step, change.action
             if change.step in ("edit", "stop"):
                 step = ""
+    finished = (
+        not change.step and action.state != "running"
+        if change is not None
+        else part == parts.REPORT and action.state == "done" and not step
+    )
+    suggested = None
+    sealed = review_dir(reviews, study, "improve")
+    if _in_improve(running):
+        part, step, finished = parts.IMPROVE, "", False
+    elif action.state != "running" and (
+        finished or (reported and sealed is not None and sealed.stage != "started")
+    ):
+        suggested = improve.improve_state(root, ui, reviews, lambda: unpushed(root))
+        finished = not suggested.open
+        if suggested.action is not None:
+            part, step, action = parts.IMPROVE, suggested.step, suggested.action
+            stages = tuple(replace(s, next=False) for s in stages)
+    words = _words(root, ui, changed, change) if part >= 0 else {}
+    if suggested is not None:
+        words["commits"] = html.counted(len(suggested.waiting), "commit")
     return StudyState(
         loaded.spec, ui, action, changed, stages, reviews,
         tuple(tuple(row) for row in status.study_rows(found, study)),
-        part, step, pushing,
-        _words(root, ui, changed, change) if part >= 0 else {},
-        (
-            not change.step and action.state != "running"
-            if change is not None
-            else part == parts.REPORT and action.state == "done" and not step
-        ),
-        change,
+        part, step, pushing, words, finished, change, suggested,
     )  # fmt: skip
 
 

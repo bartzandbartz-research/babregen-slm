@@ -3,7 +3,7 @@
 
 summary = """
 The state of a study for one request: the next action of the guide, the stages, the review
-directories, the changed files and the part that is current, made once and never changed, so
+directories, the changed files, the suggestions after the study and the part that is current, made once and never changed, so
 that the page, the lead of a job page and the coach tell the same."""
 pace = "medium"
 public = ["StudyState", "of_request", "review_dir", "study_state"]
@@ -12,6 +12,7 @@ depends_on = [
     "babregen_slm.ui.commit",
     "babregen_slm.ui.config",
     "babregen_slm.ui.guide",
+    "babregen_slm.ui.improve",
     "babregen_slm.ui.jobs.Job",
     "babregen_slm.ui.project",
     "babregen_slm.ui.parts",
@@ -75,3 +76,8 @@ note = ""
 ref = "tests/test_regen_eval_ui_changes.py"
 kind = "test"
 note = "the state of a study with planned changes"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/freeze_pages.py"
+kind = "code"
+note = "the page of the next study asks whether the study is finished"

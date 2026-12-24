@@ -28,7 +28,7 @@ def _job(exit_class: str = "ok") -> SimpleNamespace:
 
 def _now(part: int = 0, action: str = "setup", marker: int = 0):
     return SimpleNamespace(
-        part=part, finished=False, step="s", changed=0, pushing=False, rows=(),
+        part=part, finished=False, closed=False, step="s", changed=0, pushing=False, rows=(),
         action=SimpleNamespace(state=action, title="t"), stages=(marker,),
     )  # fmt: skip
 

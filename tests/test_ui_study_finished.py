@@ -206,7 +206,7 @@ def test_the_page_of_a_job_holds_one_line_about_the_study_and_no_block_of_it(sub
         during = web.get(f"/jobs/{job.id}").body
         server.app.chain = None
     place = f"step {part.keys.index('home') + 1} of {len(part.keys)}"
-    line = f"Part 4 of 8: Reproduce, {place}: {part.title_of('home')}."
+    line = f"Part 4 of 9: Reproduce, {place}: {part.title_of('home')}."
     assert f"{line} The study now: Done: the study is finished." in main(ended)
     said = "The study now: Running: Change, Change 3-shared: regenerate x."
     assert f"{line} {said}" in main(during)
@@ -224,7 +224,7 @@ def test_the_page_of_a_job_holds_one_line_about_the_study_and_no_block_of_it(sub
 
 
 def test_a_job_of_a_change_names_the_change_and_counts_inside_it(tmp_path):
-    """ "Part 8 of 8, step 3 of 9" stood for the second change and for the third (study of
+    """ "Part 8 of 9, step 3 of 9" stood for the second change and for the third (study of
     2026-12-22): the count ran over all the steps of the part and did not move."""
     from babregen import studyplan
 
@@ -251,7 +251,7 @@ def test_a_job_of_a_change_names_the_change_and_counts_inside_it(tmp_path):
     st = SimpleNamespace(ui=SimpleNamespace(plan=plan))
     job = SimpleNamespace(inputs={"part": 8, "step": "runs", "change": "2-unit"})
     assert routes._in_part_html(job, st) == (  # type: ignore[arg-type]
-        "Part 8 of 8: Change, change 2-unit (2 of 3), step 3 of 6: "
+        "Part 8 of 9: Change, change 2-unit (2 of 3), step 3 of 6: "
         "regenerate every unit that it names."
     )
 
@@ -290,7 +290,7 @@ def test_the_running_part_change_counts_changes_and_nothing_else(tmp_path):
         return html, text_of(html)
 
     html, lead = shown()
-    assert "Part 8 of 8, change 2 of 3: regenerating pkg.calc." in lead
+    assert "Part 8 of 9, change 2 of 3: regenerating pkg.calc." in lead
     assert 'aria-label="1 of 3 finished"' in html
     assert html.count('<span class="seg now"') == 2  # the running change and the legend
     assert "step 3" not in lead and "finished change" not in lead
@@ -304,7 +304,7 @@ def test_the_running_part_change_counts_changes_and_nothing_else(tmp_path):
     ongoing.key, ongoing.title = "report", "write the report"
     st.part = parts.CHANGE
     html, lead = shown()
-    assert "Part 8 of 8, after the 3 changes: writing the report again." in lead
+    assert "Part 8 of 9, after the 3 changes: writing the report again." in lead
     assert 'aria-label="3 of 3 finished"' in html
 
 

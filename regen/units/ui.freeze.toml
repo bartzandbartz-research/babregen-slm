@@ -27,6 +27,9 @@ public = [
     "tag_commit",
     "templates_present",
     "write_model_hash",
+    "NEXT_HREF",
+    "next_template",
+    "unfinished_next",
 ]
 depends_on = [
     "babregen_slm.lmstudio",
@@ -192,6 +195,29 @@ reason = """
 A gate and a coding keep the contents and the names of their sealed files and proposals from the page."""
 evaluations = [
     "test_a_changed_file_below_a_review_directory_is_not_named",
+]
+decisions = ["interface-from-babregen"]
+
+[[intent]]
+id = "UIFRZ-10"
+scope = "next_template, look, unfinished_next, NEXT_HREF"
+invariant = """
+A study after a finished one is frozen by the same press with the names of the template and the
+first free number from 2 on: the directory study-2, the record <id>-2 and its tag. A number is
+free if no tag, no committed record and no committed file of the directory has it. The plan is
+that of the template with the table [plan.follows], without the changes after the runs, and with
+the model and the hash of the finished study; another loaded model offers no press. The press
+replaces the plan of the finished study in regen/ui.toml and changes no file of that study. Its
+check allows the warnings PROV08 and PROV09 and no other. A freeze that stopped before its tag
+goes on with the same names, and the guide leads to its page."""
+reason = """
+The plan and the record of a study are fixed by its tag, so a second study needs names of its
+own. The accepted suggestions make the units of the finished study stale, which is why the next
+study is made: its runs rebuild them. Every other warning stops the freeze as before."""
+evaluations = [
+    "test_a_next_study_has_a_directory_a_record_and_a_tag_of_its_own",
+    "test_a_next_study_whose_freeze_stopped_goes_on_with_the_same_names",
+    "test_a_next_study_asks_for_the_model_of_the_study_before",
 ]
 decisions = ["interface-from-babregen"]
 

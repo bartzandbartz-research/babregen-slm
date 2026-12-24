@@ -149,3 +149,8 @@ note = "the rating that a part stops at, by open_page"
 ref = "tests/test_regen_eval_ui_reviews.py"
 kind = "test"
 note = ""
+
+[[consumers]]
+ref = "src/babregen_slm/ui/improve.py"
+kind = "code"
+note = "whether the page of the suggestions is open"

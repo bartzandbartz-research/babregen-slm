@@ -119,7 +119,7 @@ def test_a_gate_directory_shows_stage_next_step_and_the_reason_of_status(tmp_pat
         missing = (stage, step) == ("sealed", "prepare")
         # a missing page: the interface names its button, not the command of babregen
         assert review.blocked == (
-            status.PAGE_MISSING.format(kind="gate")
+            status.PAGE_MISSING.format(kind="gate", press="Prepare the gate")
             if missing
             else (truth.blocked or "")
         )

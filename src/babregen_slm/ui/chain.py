@@ -167,7 +167,7 @@ def _loop(app: App, chain: Chain, advance: Advance) -> None:
             now = state.study_state(app.project, app.store.current())
             if now is None:
                 ended = end("The records of the project do not load.", True)
-            elif now.part != chain.part or now.finished:
+            elif now.part != chain.part or now.closed:
                 ended = end("")
             elif now.action.state == "running":
                 chain.title = "waiting for the step that runs"

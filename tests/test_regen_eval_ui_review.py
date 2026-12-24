@@ -698,7 +698,7 @@ def test_approve_needs_a_terminal_shows_everything_and_refuses_a_repository_as_i
         ("format = 2\n", "format must be 1"),
         (
             'format = 1\n[[agent]]\nrole = "gate-first"\nargv = ["x"]\ntimeout_s = 5\n',
-            "role must be one of gate-propose, coding-propose",
+            "role must be one of gate-propose, coding-propose, improve-propose",
         ),
         (
             'format = 1\n[[agent]]\nrole = "gate-propose"\nargv = ["x", "{pass}", "{dir}", "{model}"]\ntimeout_s = 5\n',
@@ -794,7 +794,7 @@ def test_the_template_of_babregen_example_agents_loads_and_names_only_the_two_wo
     (tmp_path / "regen").mkdir()
     (tmp_path / "regen" / "agents.toml").write_text(template)
     found = agents.load_agents(tmp_path)
-    assert tuple(a.role for a in found) == agents.ROLES
+    assert tuple(a.role for a in found) == (agents.GATE_ROLE, agents.CODING_ROLE)
     for agent in found:
         assert agents.expand(agent, {})[2:] == ["{pass}", "{dir}"]
 

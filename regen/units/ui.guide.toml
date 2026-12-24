@@ -344,3 +344,13 @@ kind = "test"
 ref = "src/babregen_slm/ui/changes.py"
 kind = "code"
 note = "the actions of the part Change and the home directory in its files"
+
+[[consumers]]
+ref = "src/babregen_slm/ui/improve.py"
+kind = "code"
+note = "the actions of the part Improve"
+
+[[consumers]]
+ref = "tests/test_regen_eval_ui_freeze.py"
+kind = "test"
+note = "the freeze of the study after a finished one"

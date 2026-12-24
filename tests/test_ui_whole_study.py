@@ -29,10 +29,12 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+import freeze_project
 import pytest
 from babregen import load_spec, studyplan
 from babregen.review import gate, load, vocab
 from conftest import git_available
+from fake_server import FakeServer
 from study_walk import (
     CONTROLS,
     MACHINE_MESSAGE_TERMINAL,
@@ -55,9 +57,11 @@ from study_walk import (
     copy_frozen,
     files_that_no_command_writes,
     fixed_draws_in_children,
+    form_values,
     free_port,
     freeze,
     history,
+    improve_download,
     interface,
     lead_heading,
     lean_plan,
@@ -70,6 +74,7 @@ from study_walk import (
     submit,
     text_of,
     tree,
+    wait_chain,
     walk_browser,
     walk_terminal,
     whole_part,
@@ -827,6 +832,259 @@ def test_the_report_is_one_press_that_writes_it_with_figures_commits_it_and_push
         )
         page = web.get("/study").body
         assert page.count("&#10003;") == 7 or "Report &#10003;" in page
+
+
+# --- the part Improve and the next study -------------------------------------------------------
+
+I = f"{A}-improve"
+
+
+@pytest.fixture(scope="module")
+def reported(walks, tmp_path_factory) -> Path:
+    """The study of the browser walk with its report committed, the templates of a study,
+    and an upstream that holds everything: a finished study."""
+    base = tmp_path_factory.mktemp("r5-reported")
+    shutil.copytree(walks["browser"].root.parent, base / "outer", symlinks=True)
+    root = base / "outer" / "demo"
+    freeze_project.add_templates(root, commit=False)
+    plain_git(root, "add", "templates")
+    plain_git(root, "commit", "-q", "-m", "chore: the templates of a study")
+    if not (root / A / "REPORT.md").is_file():
+        assert babregen(root, "report", A)[0] == 0
+    plain_git(root, "add", A)
+    plain_git(root, "commit", "-q", "-m", "docs(study): write the report of the study")
+    assert plain_git(root, "status", "--short") == ""
+    with_upstream(root, base)
+    return base
+
+
+@pytest.fixture
+def finished(reported, tmp_path, home) -> Path:
+    """A copy of the finished study with an upstream of its own."""
+    shutil.copytree(reported / "outer", tmp_path / "work" / "outer", symlinks=True)
+    shutil.copytree(reported / "upstream.git", tmp_path / "work" / "upstream.git")
+    root = tmp_path / "work" / "outer" / "demo"
+    plain_git(root, "remote", "set-url", "origin", str(tmp_path / "work/upstream.git"))
+    approve(root)
+    return root
+
+
+def improve_block(page: str) -> str:
+    """The block of the page Study on the suggestions after a finished study."""
+    return page.split('id="improve"', 1)[1].split("<h2>To finish", 1)[0]
+
+
+def press_block(web, block: str) -> None:
+    """Press the one form of `block` and wait for the chain."""
+    action = re.search(r'<form method="post" action="([^"]+)"', block).group(1)
+    reply = web.post(action, form_values(block))
+    assert reply.status == 303, text_of(reply.body)[:600]
+    wait_chain(web)
+
+
+def suggest(web) -> None:
+    """The press "Prepare the suggestions" of the finished study."""
+    block = improve_block(web.get("/study").body)
+    assert re.findall(r"<button[^>]*>(.*?)</button>", block) == [
+        "Prepare the suggestions"
+    ]
+    press_block(web, block)
+
+
+def decide(web, where: Path, *decisions: str):
+    """The answers on the page of the suggestions, submitted from that page."""
+    served_at = f"{address_of(web, 'improve')}improve.html"
+    served = web.get(served_at)
+    assert served.status == 200, served.body[:300]
+    answers = improve_download(served.body, where, decisions)
+    return wait_job(web, submit(web, served_at, served.body, answers))
+
+
+def held(root: Path) -> dict[str, bytes]:
+    """The files of the finished study."""
+    return tree(root)
+
+
+def test_the_suggestions_go_from_the_finished_study_to_commits_and_a_next_study(
+    finished, tmp_path
+):
+    """The part Improve with a fake proposer: a press prepares, the person decides on the
+    page, a press shows each accepted patch and commits it, and the page of the next study
+    freezes a second study that names this one. No file of the finished study changes.
+    """
+    root, before = finished, held(finished)
+    commits = int(plain_git(root, "rev-list", "--count", "HEAD"))
+    loaded = ((MODEL, 32768),)
+    with FakeServer({}, loaded=loaded) as model, interface(root) as web:
+        point_at_the_model(web, model.url)
+        page = web.get("/study").body
+        assert "Improve: optional" in page and "Done: the study is finished" in text_of(
+            page
+        )
+        said = text_of(improve_block(page))
+        assert "lets the proposer suggest an evaluation for each gap" in said
+        assert (
+            "Start the next study" not in said
+        )  # its press comes first or is left out
+        suggest(web)
+        page = web.get("/study").body
+        assert "Decide on the suggestions" in study_lead(page), text_of(page)[:1500]
+        assert "Optional" not in study_lead(page)
+        assert plain_git(root, "status", "--short").strip().endswith("study-improve/")
+
+        done = decide(web, tmp_path / "answers", "accept", "accept")
+        assert done.exit_class == "ok", done.summary
+        assert int(plain_git(root, "rev-list", "--count", "HEAD")) == commits + 1
+        assert plain_git(root, "log", "-1", "--format=%s") == (
+            "improve(core.calc): rating"
+        )
+        patches = sorted(p.name for p in (root / I / "patches").iterdir())
+        assert len(patches) == 2 and plain_git(root, "status", "--short") == ""
+
+        page = web.get("/study").body
+        lead = page.split('<div class="lead', 1)[1].split("</form>", 1)[0]
+        said = text_of(lead)
+        assert "Next: apply and commit the accepted suggestions" in said
+        assert "which makes 2 commits on study" in said, said
+        for patch in patches:
+            assert f"{I}/patches/{patch}" in said
+        assert "a reader of 2 and 3 expects 5" in said  # the diff is on the page
+        assert "It kills M003, M004." in said and "R5DECISION I1" in said
+        press_block(web, lead)
+
+        assert int(plain_git(root, "rev-list", "--count", "HEAD")) == commits + 3
+        assert plain_git(root, "status", "--short") == ""
+        assert plain_git(root, "rev-parse", "HEAD") == plain_git(
+            root, "rev-parse", "@{upstream}"
+        )
+        page = web.get("/study").body
+        said = text_of(improve_block(page))
+        assert "Done: the study is finished" in text_of(page)
+        assert "2 accepted suggestions applied" in said, said
+        assert "PROV08" in said and UNIT in said  # babregen check and babregen stale
+        assert 'href="/study/next"' in page
+        assert held(root) == before
+
+        page = web.get("/study/next").body
+        said = text_of(page)
+        assert "regen/runs/study-2" in said and "my-study-2-v1" in said
+        assert "study-improve" in said and plain_git(root, "status", "--short") == ""
+        assert 'name="digest"' in page, said[:2500]
+        block = page[page.index('name="digest"') - 400 :]
+        reply = web.post(
+            "/freeze",
+            {
+                "digest": re.search(r'name="digest" value="([^"]+)"', block).group(1),
+                "next": "on",
+            },
+        )
+        done = wait_job(web, reply)
+        assert done.exit_class == "ok", web.get(f"/jobs/{done.id}").body[:4000]
+        page = web.get("/study").body
+        assert "Prepare" in lead_heading(page)  # a new study, and no run was started
+    assert held(root) == before
+    assert not list((root / "regen/runs/study-2").glob("*-try*"))
+    now = studyplan.load_ui(root)
+    assert (now.protocol, now.study) == ("my-study-2", "study-2")
+    assert now.plan is not None and now.plan.changes == ()
+    assert now.plan.follows == studyplan.Follows("study", "study-improve")
+    assert plain_git(root, "tag", "--points-at", "HEAD") == "my-study-2-v1"
+    assert plain_git(root, "status", "--short") == ""
+
+
+def test_a_failed_commit_of_a_suggestion_is_told_and_the_next_press_goes_on(
+    finished, tmp_path
+):
+    """The first commit is made and the second one is refused by a hook: the page keeps the
+    part open and says what is left. After the cause is gone, one press applies the rest.
+    """
+    root = finished
+    with interface(root) as web:
+        suggest(web)
+        decide(web, tmp_path / "answers", "accept", "accept")
+        hook = Path(plain_git(root, "rev-parse", "--absolute-git-dir")) / "hooks"
+        hook.mkdir(exist_ok=True)
+        hook = hook / "pre-commit"
+        hook.write_text(
+            "#!/bin/sh\ngit log -1 --format=%b | grep -q '^Suggestion I' && exit 1\nexit 0\n"
+        )
+        hook.chmod(0o755)
+        head = plain_git(root, "rev-parse", "HEAD")
+        page = web.get("/study").body
+        press_block(web, page.split('<div class="lead', 1)[1])
+        assert plain_git(root, "rev-list", "--count", f"{head}..HEAD") == "1"
+        page = web.get("/study").body
+        said = text_of(page)
+        assert "which makes 1 commit on study" in said, said[:3000]
+        job = next(j for j in web.server.app.store.all() if j.kind == "improve-apply")
+        result = text_of(web.get(f"/jobs/{job.id}").body)
+        assert "1 of 2 accepted suggestions committed" in result
+        assert "press again on the page Study" in result
+        hook.unlink()
+        press_block(web, page.split('<div class="lead', 1)[1])
+        assert plain_git(root, "rev-list", "--count", f"{head}..HEAD") == "2"
+        assert "2 accepted suggestions applied" in text_of(web.get("/study").body)
+
+
+def test_files_that_are_not_committed_are_named_before_the_suggestions_are_applied(
+    finished, tmp_path
+):
+    """``babregen improve apply`` needs a clean tree: the page names the files and offers
+    no press until they are gone."""
+    with interface(finished) as web:
+        suggest(web)
+        decide(web, tmp_path / "answers", "accept", "refuse")
+        (finished / "notes.txt").write_text("mine\n")
+        page = web.get("/study").body
+        assert "notes.txt" in study_lead(page) and "<form" not in study_lead(page)
+        (finished / "notes.txt").unlink()
+        said = text_of(web.get("/study").body)
+        assert "which makes 1 commit on study" in said
+
+
+def test_without_an_accepted_suggestion_nothing_is_applied_and_the_study_can_go_on(
+    finished, tmp_path
+):
+    """If the person refuses every suggestion the part is done at once. The plan of the
+    next study then names this study and no suggestions."""
+    loaded = ((MODEL, 32768),)
+    with FakeServer({}, loaded=loaded) as model, interface(finished) as web:
+        point_at_the_model(web, model.url)
+        suggest(web)
+        done = decide(web, tmp_path / "answers", "refuse", "refuse")
+        said = text_of(web.get(f"/jobs/{done.id}").body)
+        assert "No suggestion was accepted" in said and "refuse 2" in said
+        page = web.get("/study").body
+        assert "No suggestion was accepted, so nothing was applied." in page
+        assert 'href="/study/next"' in page
+        said = text_of(web.get("/study/next").body)
+        assert "it follows regen/runs/study" in said and "study-improve" not in said
+
+
+@pytest.mark.parametrize("lacks", ["proposer", "findings"])
+def test_a_study_without_a_proposer_or_a_finding_ends_without_the_part(finished, lacks):
+    """One plain sentence says what is missing, no press is offered, the study stays
+    finished and the next study can start."""
+    root = finished
+    if lacks == "proposer":
+        path = root / "regen" / "agents.toml"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text[: text.rindex("[[agent]]")], encoding="utf-8")
+        expected = "no entry with the role improve-propose"
+    else:
+        verdicts = root / G / "verdicts.toml"
+        verdicts.write_text(verdicts.read_text().replace('"gap"', '"output"'))
+        report = root / A / "REPORT.md"
+        report.write_text(report.read_text().replace("first candidates", "runs"))
+        expected = "There is nothing to suggest for"
+    plain_git(root, "commit", "-q", "-am", "test: the case")
+    plain_git(root, "push", "-q")
+    with interface(root) as web:
+        page = web.get("/study").body
+    said = text_of(improve_block(page))
+    assert "Done: the study is finished" in text_of(page)
+    assert expected in said and "<form" not in improve_block(page)
+    assert 'href="/study/next"' in page
 
 
 # --- the proposer and the python of a virtual environment ----------------------------------------

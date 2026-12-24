@@ -72,7 +72,7 @@ def test_a_job_page_inside_a_chain_never_offers_a_step_of_the_chain(study):
             time.sleep(0.05)
         job = app.store.all()[-1]
         page = web.get(f"/jobs/{job.id}").body
-        assert "Part 2 of 8: Calibrate" in text_of(page)
+        assert "Part 2 of 9: Calibrate" in text_of(page)
         assert page.count('<div class="lead') <= 1
         assert "/study/part" not in page
         wait_chain(web)
