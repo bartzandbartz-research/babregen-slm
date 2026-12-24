@@ -4,7 +4,7 @@ subtitle: "What the project needs, the presses in their order, and what is commi
 ---
 
 This page leads through a study of your own project with the interface. The walk is the
-one of [the tutorial](tutorial.qmd): the freeze on the setup page, then the eight parts of
+one of [the tutorial](tutorial.qmd): the freeze on the setup page, then the nine parts of
 the page "Study". This page adds what a project must bring, where a project differs from
 the example, and what each press commits and pushes. Walk the tutorial once before a study
 that is meant to be published.
@@ -17,7 +17,7 @@ that is meant to be published.
 | the environment of the project | `pyproject.toml` or `uv.lock`, and `.venv` | babregen scores candidates with `.venv/bin/python` |
 | a name in git | `git config user.name` | the approver of the protocol record |
 | the templates of the study | `templates/study/protocol.toml` and `templates/study/plan.toml` | the freeze by presses |
-| the agent commands | `templates/study/agents.toml`, or `regen/agents.toml` | the parts Gate and Coding |
+| the agent commands | `templates/study/agents.toml`, or `regen/agents.toml` | the parts Gate, Coding, and Improve |
 | the model | LM Studio, with one model loaded | the freeze, the canary, the runs, and the proposals |
 | a remote, if the study is published | `git remote` | every push |
 
@@ -70,9 +70,10 @@ The decision text and the assumptions of `protocol.toml` take three placeholders
 ### The other template files
 
 The freeze copies these files of `templates/study/` if they exist: `README.md`,
-`deviations.toml`, `propose_gate.py`, and `propose_coding.py` to `regen/runs/study/`, and
-`agents.toml` to `regen/agents.toml`. The file `agents.toml` holds one command for each
-role, `gate-propose` and `coding-propose` ([reference](reference.qmd#sec-ref-agents)).
+`deviations.toml`, `propose_gate.py`, `propose_coding.py`, and `propose_improve.py` to
+`regen/runs/study/`, and `agents.toml` to `regen/agents.toml`. The file `agents.toml` holds
+one command for each role, `gate-propose`, `coding-propose`, and, for the optional part
+Improve, `improve-propose` ([reference](reference.qmd#sec-ref-agents)).
 
 ## The interface in the environment of the project {#sec-run-install}
 
@@ -172,7 +173,7 @@ Do so before the part Gate. The terminal shows each command in full and asks
 `Approve this command for this project? [y/N]`. [The reference](reference.qmd#sec-ref-agents)
 says what an approval is bound to.
 
-## The eight parts {#sec-run-parts}
+## The nine parts {#sec-run-parts}
 
 After the freeze, the page "Study" offers one filled button, the press of the part that is
 next. The sentence beside it names what the press runs and which commit and push it ends
@@ -188,11 +189,13 @@ with, with the real numbers, the branch, and the upstream.
 | Coding | `babregen coding prepare` with the role `coding-propose`: the suggestions, the items, the sealed draw, the seal, and the page of the coding | every category, on the page of the coding |
 | Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push | nothing |
 | Change | after each change that you committed: `babregen stale --order --format json`, stored as `stale.json`, one `babregen run` for every unit that it names, the commit of the folder of the change, and its push. After the last change the report again, its commit, and its push. | what each change is, and its commit |
+| Improve, optional | `babregen improve prepare` with the role `improve-propose`: the suggestions, their checks, and the page. A second press after your answers: `babregen improve apply`, which commits each accepted suggestion, and the push. | which suggestion is accepted, on the page of the suggestions, and whether you take the part at all |
 
-: The eight parts of a study. {#tbl-run-parts}
+: The nine parts of a study. {#tbl-run-parts}
 
 The part Gate exists only if a mutant survived, the part Coding only if a run was
-rejected, and the part Change only if the plan names changes (@sec-run-change).
+rejected, and the part Change only if the plan names changes (@sec-run-change). The part
+Improve is always optional (@sec-run-improve).
 
 ### Where a part stops
 
@@ -321,6 +324,58 @@ and taken in by one version.
 A plan without `[[plan.changes]]` has no part Change. The list of the parts then shows
 "Change: not needed", and the study is finished after the part Report.
 
+## The suggestions after the study {#sec-run-improve}
+
+A finished study names what its records lack: a gap is a surviving mutant that no
+evaluation sees, and an evaluation that many first candidates fail can point to a sentence
+that the records do not state plainly. The part Improve makes suggestions for both. It is
+optional, and the study is finished without it.
+
+The project needs a proposer: the script `templates/study/propose_improve.py` and an entry
+of `templates/study/agents.toml`.
+
+```toml
+[[agent]]
+role = "improve-propose"
+argv = ["uv", "run", "python", "regen/runs/study/propose_improve.py", "{pass}", "{dir}", "--model", "{model}"]
+timeout_s = 3600
+```
+
+The freeze copies both, and you approve the command in the terminal as the other two. For a
+study that was frozen without them, add the script and the entry of `regen/agents.toml` by
+hand, commit them, and start the interface again. Without a proposer the page says what is
+missing. If the study found no gap and no such evaluation, the page says so. In both cases
+nothing waits.
+
+"Prepare the suggestions" writes the directory `regen/runs/study-improve` beside the study.
+Babregen checks each suggestion before you see it. You accept, change, or refuse each one
+with a reason, and the submission commits your answers. The page "Study" then shows the
+patch of every accepted suggestion, and "Apply and commit the accepted suggestions" makes
+one commit for each. The project must hold no other uncommitted change: the page names such
+files. If a commit fails, the ones before it stay. Put the cause right and press again: the
+press goes on with the rest. No file of the study changes.
+
+### The next study {#sec-run-next}
+
+An applied suggestion makes its unit stale, and only new runs show what it changed. After
+the part Improve, or without it, the page of the finished study links "Start the next
+study". The page `/study/next` shows the freeze of a second study as the setup page showed
+the first, and nothing is written before its press.
+
+- The directory is `regen/runs/study-2`, the record `<id>-2`, and the tag that of the
+  template with the new id. If the number is taken, the next one is used.
+- The plan is that of `templates/study/plan.toml` with the table `[plan.follows]`. It names
+  the finished study and, if a suggestion was applied, the directory of the suggestions. The
+  report of the next study compares the two.
+- Changes after the runs are left out: the finished study made them already.
+- The model and its hash are those of the finished study. If another model is loaded, the
+  page names the command that loads the right one.
+- The strict check of this freeze allows the warnings `PROV08` and `PROV09`, which say that a
+  unit is stale. Any other finding stops the freeze.
+
+The press starts no run. The page "Study" then leads through the next study from the part
+Prepare on. The finished study stays as it is, and its report stays in its directory.
+
 ## What is committed and pushed when {#sec-run-commits}
 
 Nothing is committed between the freeze and the commit of the machine part. A run records
@@ -340,6 +395,9 @@ another base.
 | a change, by you in a terminal | your commit of the change | with the next push of the part Change |
 | Change, after each change | `study: change <name>, what was stale and the regenerated units`: the folder `change/<name>/` | yes |
 | Change, after the last change | `docs(study): write the report of the study`: the report files again | yes |
+| Improve, "Submit the answers" of its page | `improve(<units>): rating`: the rating, the decisions, the page, the brief, the sealed files, and a patch for each accepted suggestion | yes |
+| Improve, "Apply and commit the accepted suggestions" | `test: add <function> for <unit> <intent>` or `docs: change a sentence of <unit> for <intent>`: one commit for each accepted suggestion | yes |
+| the press of the freeze of the next study | `study: protocol <id>-2 and plan`, with the annotated tag | no |
 
 : The commits of a study and their pushes. {#tbl-run-commits}
 

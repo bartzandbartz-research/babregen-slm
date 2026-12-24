@@ -279,8 +279,9 @@ approval, the row "agents" of the setup page has the state `ok` with the word "a
 
 ## The page "Study" {#sec-tut-study}
 
-Open "Study" in the bar. The page shows the eight parts as a short list: Prepare,
-Calibrate, Run, Reproduce, Gate, Coding, Report, and Change. The part that is next is marked, with
+Open "Study" in the bar. The page shows the nine parts as a short list: Prepare,
+Calibrate, Run, Reproduce, Gate, Coding, Report, Change, and Improve. The last one is
+optional. The part that is next is marked, with
 a count where there is one, such as "Run: 17 of 41".
 
 Below the list stands one highlighted block with one filled button, the press of the part
@@ -502,7 +503,7 @@ directory and commit it ([a study of your own project](study.qmd#sec-run-change)
 A patch must match the file at the tagged freeze of the active protocol, have no
 uncommitted edits and apply to the current files. Otherwise the page explains why. Make it and
 commit it in a terminal, and load the page again. This is also the way of a project that
-holds no patches (@sec-run-change).
+holds no patches ([the section of that page](study.qmd#sec-run-change)).
 
 The three changes were walked once with the model Qwen4-35B-A3B, on 2026-12-18, on a copy
 of a finished study of this example. A script made the three commits and pressed the part.
@@ -517,6 +518,27 @@ a copy of the study of the tag `mathregen-study-v8` at the commit of its report,
 the other, each with a commit. `babregen stale` of that study, babregen 0.28.1, named no
 unit, then `mathregen.fibonacci`, then both units. The step that applies a patch is tested
 with a small project and no model.
+
+### Improve, if you like {#sec-tut-improve}
+
+The study is finished, and its report says where an evaluation is missing and which
+evaluation first candidates fail. The block "Optional: The suggestions after the study"
+leads from there back to the records.
+
+1. Press "Prepare the suggestions". The proposer of `regen/agents.toml` suggests an
+   evaluation for each gap of the gate and a sentence for each such evaluation, and
+   babregen checks every suggestion.
+2. Press "Decide on the suggestions". On that page accept, change, or refuse each one, give
+   a reason, and submit.
+3. The page "Study" shows the patch of every accepted suggestion. Press "Apply and commit
+   the accepted suggestions". Each one becomes a commit of its own. The page then lists
+   what `babregen check` finds and which units are stale.
+4. "Start the next study" shows a second study that names this one: its directory, its
+   record, its tag, and its plan. The press there freezes it. It starts no run.
+
+A project without a proposer for the suggestions gets a sentence that says what is missing.
+[A study of your own project](study.qmd#sec-run-improve) names the files. This part has not
+been walked with a real model in the browser.
 
 ## How long the parts take
 

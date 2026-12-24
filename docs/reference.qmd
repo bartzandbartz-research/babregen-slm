@@ -229,7 +229,7 @@ stands in for a collector. It was not opened in a trace viewer.
 
 ## The file regen/agents.toml {#sec-ref-agents}
 
-`regen/agents.toml` holds the commands of the proposers that the parts Gate and Coding run. It
+`regen/agents.toml` holds the commands of the proposers that the parts Gate, Coding, and Improve run. It
 belongs to the project, it is committed, and only a person writes it. A command in a
 repository means that a cloned repository can bring a command with it, so a command runs only
 after the person approved it once in a terminal, which `babregen-slm start` asks for. The
@@ -249,12 +249,13 @@ timeout_s = 3600
 | key | meaning |
 |:--|:--|
 | `format` | `1`. |
-| `role` | `gate-propose` or `coding-propose`. Each role is given at most once. |
+| `role` | `gate-propose`, `coding-propose`, or `improve-propose`. Each role is given at most once. |
 | `argv` | the program and its arguments, a non-empty list of non-empty strings. No shell is involved. |
 | `timeout_s` | the time limit in seconds, from 1 to 86400. The process group is stopped after it. |
 
 : The keys of an entry `[[agent]]`. {#tbl-ref-agents}
 
+`improve-propose` is the proposer of the press "Prepare the suggestions" and is optional.
 `gate-propose` is the proposer of the step "Prepare the gate" and `coding-propose` the one of
 the step "Prepare the coding". An argument of either may hold three words in braces: `{model}`,
 `{pass}`, and `{dir}`.

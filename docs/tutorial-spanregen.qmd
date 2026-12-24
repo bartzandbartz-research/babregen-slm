@@ -303,8 +303,9 @@ You decide for each command. An agent command runs with your rights, without a s
 
 ## Step 5: the page "Study" {#sec-span-study}
 
-Open "Study" in the bar. The page lists the eight parts: Prepare, Calibrate, Run,
-Reproduce, Gate, Coding, Report, and Change. The plan of `spanregen` names no change after
+Open "Study" in the bar. The page lists the nine parts: Prepare, Calibrate, Run,
+Reproduce, Gate, Coding, Report, Change, and Improve. The last one is optional
+([the tutorial](tutorial.qmd#sec-tut-improve) describes it). The plan of `spanregen` names no change after
 the runs, so the list shows "Change: not needed" (the pictures of the walk are older and
 show seven parts). Below the list stands one block with one filled
 button, the press of the part that is next. A part never goes on into the next part by

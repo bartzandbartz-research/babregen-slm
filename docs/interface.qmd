@@ -22,11 +22,12 @@ run of a step, with an address that still works after the server was restarted.
 | page | address | what it holds |
 |:--|:--|:--|
 | Setup | `/` | the table of the detected values, the block of the freeze, and the tables of the project |
-| Study | `/study` | the eight parts, the one press of the part that is next, and the details |
+| Study | `/study` | the nine parts, the one press of the part that is next, and the details |
+| The next study | `/study/next` | the freeze of the study after a finished one, with everything that it writes |
 | History | `/jobs` | every action that the interface took, each with its result |
 | a job | `/jobs/<id>` | the result of one action |
-| a gate or coding directory | `/review/<id>/` | the stage of the directory and its next action |
-| a rating page or coding page | `/review/<id>/<page>.html` | the page that babregen wrote, served unchanged |
+| a gate, coding, or suggestions directory | `/review/<id>/` | the stage of the directory and its next action |
+| the page of a gate, a coding, or the suggestions | `/review/<id>/<page>.html` | the page that babregen wrote, served unchanged |
 | Coach | `/coach` | what the coach is told, its three forms, and the proposals of pi |
 
 : The pages of the interface. {#tbl-ui-pages}
@@ -242,9 +243,9 @@ record. While the study is not frozen, the page leads to the block of the freeze
 
 ### The parts and the press {#sec-ui-chain}
 
-The eight parts stand as a short list: the parts that are done, the part that is next with
+The nine parts stand as a short list: the parts that are done, the part that is next with
 its count, such as "Run: 17 of 41", and the parts to come. A part that the study does not
-need reads "not needed".
+need reads "not needed". The part Improve reads "optional" until its suggestions are made.
 
 | part | steps of the press |
 |:--|:--|
@@ -256,6 +257,7 @@ need reads "not needed".
 | Coding | prepare the coding: the suggestions, the items, the sealed draw, the seal, and the page of the coding |
 | Report | write the report with its figures, commit the report, and push the commit |
 | Change | make the change from its patch and commit it, if the project holds one; store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit. After the last change write the report again, commit it, and push the commit. |
+| Improve | prepare the suggestions: the proposals, their checks, and the page. After your answers, apply and commit each accepted suggestion, and push the commits. |
 
 : The parts of a study and their steps. {#tbl-ui-parts}
 
@@ -270,7 +272,7 @@ The press of the part that is next
 
 The part that runs
 :   The heading reads "Running:" and the name of the part. The block names the place, such
-    as "Part 2 of 8, step 3 of 4", and the progress: how many items are finished, what runs
+    as "Part 2 of 9, step 3 of 4", and the progress: how many items are finished, what runs
     now, the time so far, an estimate of the time that is left, and one segment for each
     item. For the parts Run and Reproduce an item is a run of the plan, and its segment
     holds a check mark for an accepted run, a cross for a rejected one, and the number of
@@ -289,9 +291,22 @@ The part Change
     empty. A file that a patch creates and that is not there yet reads "(new file)". The
     fold "The diff of" and the name of the patch shows what the patch does, before and
     after the change is made, with the added and the removed lines marked. While the part
-    runs, one sentence and one bar count the changes and nothing else: "Part 8 of 8,
+    runs, one sentence and one bar count the changes and nothing else: "Part 8 of 9,
     change 2 of 3: regenerating" and the unit, and after the last change "after the 3
     changes" with what runs. The bar has one segment for each change.
+
+The part Improve
+:   It stands on the page of a finished study as an optional block with the press "Prepare the
+    suggestions". The suggestions are answered on their page as a gate is
+    (@sec-ui-gate). Then the page shows every accepted suggestion with the reason and the
+    patch, its added and removed lines marked, and says how many commits the press "Apply
+    and commit the accepted suggestions" makes. Files that are not committed are named, and
+    the press waits for them. Which suggestion is applied is read from git, so a press after a
+    failure goes on with the rest. Afterwards the block holds the commits, the findings of
+    `babregen check`, and the units that `babregen stale` names. A sentence takes the place
+    of the press if the study found nothing to suggest for or the project has no proposer.
+    [A study of your own project](study.qmd#sec-run-improve) says what a proposer is and how
+    the next study starts.
 
 A finished study
 :   Below the block "Done: the study is finished" a list says what is left to do. The
@@ -536,7 +551,8 @@ job that committed it, and in the block of the finished study.
 
 ## The agents and their approval {#sec-ui-agents}
 
-`regen/agents.toml` holds one command for each role, `gate-propose` and `coding-propose`.
+`regen/agents.toml` holds one command for each role: `gate-propose`, `coding-propose`, and
+`improve-propose` for the optional part Improve.
 A command line that lies in a repository and runs on a button means that a cloned
 repository can bring a command with it. So a command runs only after a person approved it
 once, on the terminal of `babregen-slm start`, which shows each command that is not
@@ -563,7 +579,7 @@ never runs a step twice. The page shows what the step wrote and what follows. On
 says what the study does now, such as "The study now: Next: Gate" or "The study now:
 Running: Change, Change 3-shared: regenerate mathregen.fibonacci", and links back to the
 page "Study". For a job inside a part
-the line begins with its place, "Part 2 of 8: Calibrate, step 3 of 4". The page of a job
+the line begins with its place, "Part 2 of 9: Calibrate, step 3 of 4". The page of a job
 holds no control of the study: the press of a part and "Stop after this step" are on the
 page "Study" alone. On the page of a result the link back is the one filled control,
 unless the result has a control of its own: a push that waits, or the page of a gate to
@@ -765,7 +781,8 @@ One file of the interface lies outside the project: the approvals of the agent c
 
 - One project per server, on this machine only, for one user. There are no accounts.
 - The interface runs on macOS and Linux.
-- The interface does not edit records or source files.
+- The interface does not edit records or source files by itself. The patch of a planned
+  change, an accepted suggestion, and a proposal of pi are applied by a press.
 - The roles of a gate are not enforced. A process of the same user can read `sealed/`, the
   logs, and the files of the server. Blindness rests on the interface showing nothing
   sealed and on the rater not opening these files.
