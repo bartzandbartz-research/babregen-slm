@@ -10,6 +10,8 @@ the check of an edited suggestion, which only the command makes. The four functi
 the three reviews one shape. They hold no rule of their own: each calls the function of
 babregen that the command calls. Three names of babregen that are not public are used here and
 nowhere else: the session and the check of a suggestion, and the functions of a sealed review.
+They are imported at the call, because babregen-slm must start with an older babregen to say
+which version it needs.
 
 `accepted` and `applied` read what a directory of suggestions says once it is answered: the
 suggestions that have a patch, and the commits that applied them.
@@ -20,17 +22,16 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
-from babregen.commands.improve import _checker
-from babregen.review import _sealed
 from babregen.review.gate import ReviewStatus
-from babregen.review.improve import _Session
-from babregen.review.improve import check as _check
-from babregen.review.improve import intake as _intake
 from babregen.spec import RegenSpec
 
 from babregen_slm.ui.project import read_toml
+
+if TYPE_CHECKING:
+    from babregen.review._sealed import Checked, Session
 
 __all__ = [
     "EVALUATION_TIMEOUT",
@@ -48,18 +49,28 @@ EVALUATION_TIMEOUT = 120.0
 default of ``babregen improve intake``."""
 
 
+def _session(spec: RegenSpec, directory: Path) -> Session:
+    from babregen.review.improve import _Session
+
+    return _Session(spec.root, directory, None)
+
+
 def status(spec: RegenSpec, directory: Path) -> ReviewStatus:
     """Where a directory of suggestions stands and what moves it on.
 
     Raises:
         ConfigurationError: If the directory holds no ``improve.toml``.
     """
-    return _sealed.status(_Session(spec.root, directory, None))
+    from babregen.review import _sealed
+
+    return _sealed.status(_session(spec, directory))
 
 
 def page_problem(spec: RegenSpec, directory: Path) -> str | None:
     """Why ``improve.html`` is not the page that the files give; ``None`` if it is."""
-    return _sealed.page_problem(_Session(spec.root, directory, None))
+    from babregen.review import _sealed
+
+    return _sealed.page_problem(_session(spec, directory))
 
 
 def intake(spec: RegenSpec, directory: Path, file: Path) -> list[dict]:
@@ -69,12 +80,19 @@ def intake(spec: RegenSpec, directory: Path, file: Path) -> list[dict]:
         Failed: If the file is invalid or an edited suggestion fails its check.
         ConfigurationError: If the answers were taken in already or an input changed.
     """
-    return _intake(spec.root, directory, file, _checker(spec, EVALUATION_TIMEOUT))
+    from babregen.commands.improve import _checker
+    from babregen.review import improve
+
+    return improve.intake(
+        spec.root, directory, file, _checker(spec, EVALUATION_TIMEOUT)
+    )
 
 
-def check(spec: RegenSpec, directory: Path) -> _sealed.Checked:
+def check(spec: RegenSpec, directory: Path) -> Checked:
     """Verify a directory of suggestions as far as it has come."""
-    return _check(spec.root, directory)
+    from babregen.review import improve
+
+    return improve.check(spec.root, directory)
 
 
 # --- a directory that is answered -----------------------------------------------------

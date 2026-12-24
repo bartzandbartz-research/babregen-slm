@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import babregen._git as _git  # noqa: PLR0402 - the check reads "from babregen import" as the root package
+from babregen import studyplan
 from babregen._tools import ConfigurationError
-from babregen.studyplan import Follows, UiConfig
 
 from babregen_slm.ui import agents, guide, html, reviews, status
 from babregen_slm.ui.improve_engine import Accepted, accepted, applied
@@ -121,11 +121,13 @@ def open_files(root: Path) -> list[str]:
     return sorted({path.removeprefix(inside) for _, path in listed})
 
 
-def follows(ui: UiConfig, state: ImproveState) -> Follows:
+def follows(ui: studyplan.UiConfig, state: ImproveState) -> studyplan.Follows:
     """What the plan of the next study says of this one: the name of the finished study,
     and the directory of the suggestions if one of them was applied."""
     where = status.place_of(ui.study_dir, "improve")
-    return Follows(Path(ui.study_dir).name, Path(where).name if state.commits else "")
+    return studyplan.Follows(
+        Path(ui.study_dir).name, Path(where).name if state.commits else ""
+    )
 
 
 # --- the step that is open -------------------------------------------------------------
@@ -149,7 +151,9 @@ def _missing_proposer(root: Path, model: str) -> str:
     return ""
 
 
-def _prepare_action(root: Path, ui: UiConfig, gaps: int, failing: int) -> guide.Action:
+def _prepare_action(
+    root: Path, ui: studyplan.UiConfig, gaps: int, failing: int
+) -> guide.Action:
     """The preparation of the suggestions, or the Stop that says why its command cannot
     run, such as an approval that is missing."""
     made = ui.plan.generator if ui.plan is not None else None
@@ -238,7 +242,7 @@ def _apply_action(root: Path, waiting: int) -> guide.Action:
 
 def improve_state(
     root: Path,
-    ui: UiConfig,
+    ui: studyplan.UiConfig,
     reviewed: tuple[status.ReviewDir, ...],
     unpushed: Callable[[], int],
 ) -> ImproveState:

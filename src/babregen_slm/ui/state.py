@@ -21,7 +21,8 @@ from babregen import studyfacts, studyplan
 from babregen._tools import ConfigurationError
 from babregen.spec import RegenSpec
 
-from babregen_slm.ui import changes, commit, config, guide, html, improve, parts, status
+from babregen_slm.ui import changes, commit, config, guide, html, parts, status
+from babregen_slm.ui.improve import ImproveState, improve_state
 from babregen_slm.ui.jobs import Job
 from babregen_slm.ui.project import Project, load
 from babregen_slm.ui.web import Request
@@ -56,7 +57,7 @@ class StudyState:
             written again, committed and pushed. The suggestions after the study do not
             change it before they are sealed. From then on the study is finished again once
             the accepted ones are committed and pushed.
-        improve (improve.ImproveState | None): Where the suggestions after the study are;
+        improve (ImproveState | None): Where the suggestions after the study are;
             ``None`` before the study is finished.
         change (changes.ChangeState | None): Where the changes after the runs are, once the
             part Change is current; ``None`` before that and without planned changes.
@@ -75,7 +76,7 @@ class StudyState:
     words: dict[str, str] = field(default_factory=dict)
     finished: bool = False
     change: changes.ChangeState | None = None
-    improve: improve.ImproveState | None = None
+    improve: ImproveState | None = None
 
     @property
     def closed(self) -> bool:
@@ -269,7 +270,7 @@ def study_state(project: Project, running: Job | None = None) -> StudyState | No
     elif action.state != "running" and (
         finished or (reported and sealed is not None and sealed.stage != "started")
     ):
-        suggested = improve.improve_state(root, ui, reviews, lambda: unpushed(root))
+        suggested = improve_state(root, ui, reviews, lambda: unpushed(root))
         finished = not suggested.open
         if suggested.action is not None:
             part, step, action = parts.IMPROVE, suggested.step, suggested.action
