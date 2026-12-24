@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-24
+
+The interface follows babregen 3.0.0: the gate asks one question for each group of survivors, the page Study has a part Improve that leads from the report back to the records, and a next study can be frozen after a finished one. This version needs babregen 3.0.0.
+
 ### Added
 - The page Study has a ninth part, Improve, which is optional. After the report, "Prepare the suggestions" lets a proposer suggest an evaluation for each gap of the gate and a sentence for each evaluation that first candidates fail. You decide on a page as in the gate. "Apply and commit the accepted suggestions" shows each patch first and makes one commit for each. The page then names what `babregen check` finds and which units are stale. The proposer is the entry with the role `improve-propose` of `regen/agents.toml`.
 - "Start the next study" prepares a study after a finished one: a directory, a protocol record and a tag with the next free number, and a plan that names the finished study. The page shows everything that is written, one press freezes it, and no run is started.
@@ -21,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - While the part Change runs, its sentence and its bar count the changes and nothing else, such as "change 2 of 4: regenerating cmaregen.recombination". The list of finished items below the bar is gone, the table holds it. The page of a job still names the step inside its change.
 
 ### Fixed
+- A link of a served review page that names a line opens the file at that line in the editor.
 - The links of a served coding page to the files of a run gave 404. A relative link to a file or a directory of the project now opens it in the editor.
 - The page for an unknown address keeps the name of the project and the bar, and leads back to the study.
 - The details of the page Study showed "Run only this step" with no button in the part Change. The block is shown only for a step that has a control of its own.
