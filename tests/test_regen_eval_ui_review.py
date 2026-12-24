@@ -975,6 +975,11 @@ def test_a_relative_link_of_a_served_review_page_opens_in_the_editor(tmp_path):
         in served
     )
     assert f'<a href="{base}">the run</a>' in served
+    # a link that names a line opens the file at that line
+    lined = review_pages.with_editor_links(
+        f'<h1>x</h1><a href="{module}" data-line="7">m</a>{block}', root, page_dir
+    )
+    assert f'<a data-line="7" href="{base}/update-2.py:7">m</a>' in lined
     for link in kept:
         assert link in served
     assert served.endswith(block)

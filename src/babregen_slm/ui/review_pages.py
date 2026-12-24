@@ -503,6 +503,8 @@ def _verified(
 _NAMED_FILE = re.compile(r"<code>([^<>]+)</code>(, lines? ([0-9]+))?")
 _HREF = re.compile(r'<a href="([^"]*)"([^<>]*)>([^<>]*)</a>')
 _DATA_BLOCK = '<script type="application/json"'
+_DATA_LINE = re.compile(r'\bdata-line="([0-9]+)"')
+"""The line that a relative link of a page names for the editor."""
 
 
 def _linked_file(href: str, root: Path, directory: Path) -> Path | None:
@@ -531,7 +533,8 @@ def with_editor_links(page: str, root: Path, directory: Path) -> str:
     it is ``sealed``; a line number that follows it is the line that the editor opens. A
     relative link of the page is read from `directory`, the directory of the page, because
     the interface serves no file there. It becomes an editor link if it names a file or a
-    directory below `root` and no part of it is ``sealed``. One line under the title links
+    directory below `root` and no part of it is ``sealed``, at the line of its ``data-line``
+    if it has one. One line under the title links
     the project directory. Only the markup above the data block
     is touched: the data, the style and the script stay as they are, so the hash that the
     answers carry stays the hash of the file, and the policy of the page still holds. The
@@ -554,7 +557,9 @@ def with_editor_links(page: str, root: Path, directory: Path) -> str:
         target = _linked_file(unescape(found[1]), root, directory)
         if target is None:
             return found[0]
-        opened = str(html.editor_link(target, text=unescape(found[3])))
+        at = _DATA_LINE.search(found[2])
+        line = int(at[1]) if at and target.is_file() else None
+        opened = str(html.editor_link(target, line, text=unescape(found[3])))
         return opened.replace("<a", f"<a{found[2]}", 1)
 
     # the relative links first: the links that `link` makes are not relative
