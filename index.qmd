@@ -41,8 +41,8 @@ the interface, and opens the setup page in the browser. Ctrl-C stops it. Without
 
 The setup page shows every value that the interface found and freezes the study by presses.
 The page "Study" then leads through nine parts: Prepare, Calibrate, Run, Reproduce, Gate,
-Coding, Report, Change, and Improve. The part Change exists only if the plan names changes
-after the runs. The part Improve is optional: it turns the findings of the study into
+Coding, Change, Report, and Improve. The part Change exists only if the plan names changes
+after the runs. The report is written once, after the last change. The part Improve is optional: it turns the findings of the study into
 suggestions, which you accept or refuse, and prepares the next study. One press does a part. The sentence beside the press names what it runs
 and which commit and push it ends with.
 

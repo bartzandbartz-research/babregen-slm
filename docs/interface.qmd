@@ -255,8 +255,8 @@ need reads "not needed". The part Improve reads "optional" until its suggestions
 | Reproduce | score every final candidate again, replace the home directory in the logs, check the records strictly, commit the machine part, and push the commit |
 | Gate | prepare the gate: the proposals, the sealed draw, the seal, and the page of the gate |
 | Coding | prepare the coding: the suggestions, the items, the sealed draw, the seal, and the page of the coding |
-| Report | write the report with its figures, commit the report, and push the commit |
-| Change | make the change from its patch and commit it, if the project holds one; store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit. After the last change write the report again, commit it, and push the commit. |
+| Change | make the change from its patch and commit it, if the project holds one; store what `babregen stale` names after the change, regenerate every unit that it names, replace the home directory in the files of the change, commit the folder of the change, and push the commit |
+| Report | write the report with its figures, commit the report, and push the commit. The report is written once, after the last change. |
 | Improve | prepare the suggestions: the proposals, their checks, and the page. After your answers, apply and commit each accepted suggestion, and push the commits. |
 
 : The parts of a study and their steps. {#tbl-ui-parts}
@@ -291,9 +291,9 @@ The part Change
     empty. A file that a patch creates and that is not there yet reads "(new file)". The
     fold "The diff of" and the name of the patch shows what the patch does, before and
     after the change is made, with the added and the removed lines marked. While the part
-    runs, one sentence and one bar count the changes and nothing else: "Part 8 of 9,
-    change 2 of 3: regenerating" and the unit, and after the last change "after the 3
-    changes" with what runs. The bar has one segment for each change.
+    runs, one sentence and one bar count the changes and nothing else: "Part 7 of 9,
+    change 2 of 3: regenerating" and the unit. The bar has one segment for each change.
+    The part ends with the last change. The part Report follows it.
 
 The part Improve
 :   It stands on the page of a finished study as an optional block with the press "Prepare the
@@ -356,7 +356,7 @@ The closed block "Details" holds everything else.
 
 - "Run only this step" holds the step that is next with its whole text and its own button,
   which is never highlighted. It takes one step and no part. A step that only the press of
-  its part takes has no such block: the steps of the part Change before the report.
+  its part takes has no such block: the steps of the part Change.
 - "The stages of the study" is a table with the columns "stage", "the study holds", and
   "go on". One row carries the mark "here". A stage says what the files show against the
   plan, such as "2 of 7 scored". The stages of the gate and the coding say "none needed"
@@ -541,13 +541,16 @@ The press "Report" runs
 `babregen report <study> --html --figures <study>/figures`, commits `REPORT.md`,
 `REPORT.html`, and the files below `figures/` with the message
 `docs(study): write the report of the study`, and pushes to the upstream of the branch.
-Afterwards the page "Study" says "Done: the study is finished" and offers no press of a
-part.
+The part follows the last change of the plan, or the coding if the plan names no change,
+so the report is written once. Afterwards the page "Study" says "Done: the study is
+finished" and offers no press of a part. A committed report that is older than a change of
+the plan is not the report of the study: the page says "the report is older than the
+changes", and the press writes the report again in the place of the old one.
 
 As soon as `REPORT.html` is committed and unchanged, the link "Open the report in the
-browser" leads to it: on the page "Study" below the list of the parts, where it stays while
-the part Change runs, on the page of the job that wrote the report and on the page of the
-job that committed it, and in the block of the finished study.
+browser" leads to it: on the page "Study" below the list of the parts, on the page of the
+job that wrote the report and on the page of the job that committed it, and in the block
+of the finished study.
 
 ## The agents and their approval {#sec-ui-agents}
 

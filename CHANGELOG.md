@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The part Change stands before the part Report: the parts of a study are Prepare, Calibrate, Run, Reproduce, Gate, Coding, Change, Report, and Improve. The changes of the plan are made after the gate and the coding. The report is written once, after the last change, or after the coding if the plan names no change. The part Change no longer writes the report: its steps "write the report again", "commit the report" and "push the commit" are gone, and it ends with the push of the commit of the last change.
+- A change counts as made once a commit follows the last commit of the study directory. Before, the commit had to follow the last commit of the report or of a change.
+- A running part Change reads "Part 7 of 9".
+- A committed report that is older than a change of the plan is not the report of the study. The page Study says "the report is older than the changes", and the press of the part Report writes the report again in the place of the old one. This is how a study of the earlier order goes on.
+
+### Removed
+- The steps `report`, `report-commit` and `report-push` of the part Change in the table of `babregen_slm.ui.parts`.
+
 ## [3.0.0] - 2026-12-24
 
 The interface follows babregen 3.0.0: the gate asks one question for each group of survivors, the page Study has a part Improve that leads from the report back to the records, and a next study can be frozen after a finished one. This version needs babregen 3.0.0.

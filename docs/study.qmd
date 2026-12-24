@@ -187,15 +187,16 @@ with, with the real numbers, the branch, and the upstream.
 | Reproduce | the second scoring of every final candidate, the replacement of the home directory in the logs, `babregen check --strict`, the commit of the machine part, and its push | nothing, unless a file is in the way |
 | Gate | `babregen gate prepare` with the role `gate-propose`: the proposals, the sealed draw, the seal, and the page of the gate | every verdict, on the page of the gate |
 | Coding | `babregen coding prepare` with the role `coding-propose`: the suggestions, the items, the sealed draw, the seal, and the page of the coding | every category, on the page of the coding |
-| Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push | nothing |
-| Change | after each change that you committed: `babregen stale --order --format json`, stored as `stale.json`, one `babregen run` for every unit that it names, the commit of the folder of the change, and its push. After the last change the report again, its commit, and its push. | what each change is, and its commit |
+| Change | after each change that you committed: `babregen stale --order --format json`, stored as `stale.json`, one `babregen run` for every unit that it names, the commit of the folder of the change, and its push | what each change is, and its commit |
+| Report | `babregen report` with `--html` and `--figures`, the commit of the report files, and its push. The report is written once, after the last change. | nothing |
 | Improve, optional | `babregen improve prepare` with the role `improve-propose`: the suggestions, their checks, and the page. A second press after your answers: `babregen improve apply`, which commits each accepted suggestion, and the push. | which suggestion is accepted, on the page of the suggestions, and whether you take the part at all |
 
 : The nine parts of a study. {#tbl-run-parts}
 
 The part Gate exists only if a mutant survived, the part Coding only if a run was
-rejected, and the part Change only if the plan names changes (@sec-run-change). The part
-Improve is always optional (@sec-run-improve).
+rejected, and the part Change only if the plan names changes (@sec-run-change). Without
+changes the part Report follows the part Coding. The part Improve is always optional
+(@sec-run-improve).
 
 ### Where a part stops
 
@@ -250,8 +251,11 @@ name = "2-unit"
 stale = ["mathregen.fibonacci"]
 ```
 
-With such entries the study is not finished after the part Report. The page "Study"
-offers the part Change, which takes the changes in the order of the plan.
+With such entries the page "Study" offers the part Change after the gate and the coding
+and before the part Report. The part takes the changes in the order of the plan. The
+changes come after the gate and the coding because a change edits records and test files
+that the pages of the gate and the coding link. They come before the report, so that the
+one report of the study answers the fifth question too.
 
 A change can be made by the press. Write it as a patch before the freeze: make the change
 in the project, store what `git diff` prints, and take the change back.
@@ -296,20 +300,23 @@ same steps as for a change without a patch.
    because only the protocol record says what a change is. Make it and commit it in a
    terminal.
 2. Load the page again. It offers the press "Change" once a commit follows the last commit
-   of the report or of a change, and once no file outside the study directory is new or
-   changed without a commit. Until then it names the files that wait.
+   of the study directory, and once no file outside the study directory is new or changed
+   without a commit. Until then it names the files that wait.
 3. The press stores the output of `babregen stale --order --format json` as
    `regen/runs/study/change/<name>/stale.json`. It regenerates every unit that the file
    names once, with the generator, the protocol record and the attempts of the plan and
    the first seed of the plan, into `regen/runs/study/change/<name>/<unit>/`. It commits
    the folder of the change and pushes if the branch has an upstream. Then it stops if
    the next change is yours, and goes on if the next change has a patch.
-4. After the last change the same press writes the report again, commits the report files,
-   and pushes. The page then says "Done: the study is finished".
+4. After the last change the part is complete, and the page says "Next: Report". The
+   press "Report" writes the report, commits the report files, and pushes. The page then
+   says "Done: the study is finished".
 
 The part judges nothing. A list of `babregen stale` that differs from the plan and a
 rejected candidate are results of the study, and the report states them in its section
-"RQ5: Changes and regeneration". A stale unit is regenerated once. If a regeneration is
+"RQ5: Changes and regeneration". A report that was committed before a change is older than
+the changes. The page then says so and offers the press "Report" again, which writes the
+report in the place of the old one. A stale unit is regenerated once. If a regeneration is
 aborted, the block reads "Stop" and no second run starts. Write down a deviation that
 names the run directory, such as `change/2-unit/fibonacci`, and commit it. The part then
 goes on.
@@ -322,7 +329,7 @@ built by another version, the page leads to the gate, because the page of a gate
 and taken in by one version.
 
 A plan without `[[plan.changes]]` has no part Change. The list of the parts then shows
-"Change: not needed", and the study is finished after the part Report.
+"Change: not needed", and the part Report follows the part Coding.
 
 ## The suggestions after the study {#sec-run-improve}
 
@@ -391,10 +398,9 @@ another base.
 | Gate and Coding, the press | none | no |
 | Gate, "Submit the answers" of its page | `gate(<units>): rating`: the rating, the verdicts, the seal, the page, the manifest, the brief, and the sealed files | yes |
 | Coding, "Submit the answers" of its page | `coding(<units>): rating`: the same files, with the categories in place of the verdicts | yes |
-| Report | `docs(study): write the report of the study`: `REPORT.md`, `REPORT.html`, and the figures | yes |
 | a change, by you in a terminal | your commit of the change | with the next push of the part Change |
 | Change, after each change | `study: change <name>, what was stale and the regenerated units`: the folder `change/<name>/` | yes |
-| Change, after the last change | `docs(study): write the report of the study`: the report files again | yes |
+| Report | `docs(study): write the report of the study`: `REPORT.md`, `REPORT.html`, and the figures | yes |
 | Improve, "Submit the answers" of its page | `improve(<units>): rating`: the rating, the decisions, the page, the brief, the sealed files, and a patch for each accepted suggestion | yes |
 | Improve, "Apply and commit the accepted suggestions" | `test: add <function> for <unit> <intent>` or `docs: change a sentence of <unit> for <intent>`: one commit for each accepted suggestion | yes |
 | the press of the freeze of the next study | `study: protocol <id>-2 and plan`, with the annotated tag | no |

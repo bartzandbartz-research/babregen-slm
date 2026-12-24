@@ -60,8 +60,9 @@ project.
 ## A study in the browser
 
 The setup page shows what the interface found and freezes the study by presses. The page
-"Study" then shows nine parts: Prepare, Calibrate, Run, Reproduce, Gate, Coding, Report, Change, and Improve.
-The part Change exists only if the plan names changes after the runs. A change that the
+"Study" then shows nine parts: Prepare, Calibrate, Run, Reproduce, Gate, Coding, Change, Report, and Improve.
+The part Change exists only if the plan names changes after the runs. The report is written
+once, after the last change. A change that the
 project holds as a patch, `templates/study/changes/<name>.patch`, is made by the press.
 The part Improve is optional: it leads from the findings of the study to committed
 suggestions and to the next study.

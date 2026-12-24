@@ -1,19 +1,20 @@
 ---
 title: "Tutorial: the example study in the interface"
-subtitle: "The study on mathregen as a walk through the presses, from the first start to the report and the changes after it"
+subtitle: "The study on mathregen as a walk through the presses, from the first start to the changes and the report"
 ---
 
 This page walks through the example study of babregen with the interface. The project is
 `mathregen`, a small package with two units, `mathregen.fibonacci` and `mathregen.primes`.
 Its templates name a study of seven controls, the mutation analysis of both units, one
 canary, and 41 runs: twenty seeds for each unit and one repetition. From the tag
-`babregen-v0.29.0` on they also name three changes of the records that are made after the
-report, and from the tag `babregen-v0.34.0-1` on they hold each change as a patch.
+`babregen-v0.29.0` on they also name three changes of the records, and from the tag
+`babregen-v0.34.0-1` on they hold each change as a patch. The changes are made after the
+coding and before the report.
 
 The walk follows the presses in their order. For each press the page says what it runs and
-what you decide. Up to the report no file is typed in an editor: every file of the study is
-written by a press or copied from a template. The three changes after the report are made
-by a press from the patches of the example (@sec-tut-change).
+what you decide. No file is typed in an editor: every file of the study is written by a
+press or copied from a template. The three changes are made by a press from the patches of
+the example (@sec-tut-change).
 
 ## What is needed
 
@@ -280,7 +281,7 @@ approval, the row "agents" of the setup page has the state `ok` with the word "a
 ## The page "Study" {#sec-tut-study}
 
 Open "Study" in the bar. The page shows the nine parts as a short list: Prepare,
-Calibrate, Run, Reproduce, Gate, Coding, Report, Change, and Improve. The last one is
+Calibrate, Run, Reproduce, Gate, Coding, Change, Report, and Improve. The last one is
 optional. The part that is next is marked, with
 a count where there is one, such as "Run: 17 of 41".
 
@@ -407,8 +408,9 @@ stop the interface with Ctrl-C and run `babregen-slm start` again (@sec-tut-appr
 
 ### Coding {#sec-tut-coding}
 
-The part Coding exists only if a run was rejected. If every run was accepted, Report is
-next. The list of the parts then shows "Coding: not needed".
+The part Coding exists only if a run was rejected. If every run was accepted, Change is
+next, or Report for a plan without changes. The list of the parts then shows "Coding: not
+needed".
 
 The part is the Gate again, for the rejected runs. The press "Coding" is one step,
 `babregen coding prepare` with the command of the role `coding-propose`. The proposer
@@ -423,35 +425,6 @@ generator, evaluation, or unknown), and press "Submit the answers". The one pres
 answers in, commits them with the sealed files as `coding(<units>): rating`, and pushes if
 the branch has an upstream. The result opens the draw as the gate did, by item. A run that
 the tool aborted is counted as a tool failure and is not asked.
-
-### Report {#sec-tut-report}
-
-The press "Report" runs
-`babregen report regen/runs/study --html --figures regen/runs/study/figures`. It writes
-`REPORT.md`, `REPORT.html`, and the figures below `figures/`. Then it commits these files
-and pushes if the branch has an upstream.
-
-The plan of this study names three changes, so the study is not finished yet: the page
-"Study" goes on with the part Change (@sec-tut-change). For a plan without changes the page
-says "Done: the study is finished" here.
-
-To read the report, open `regen/runs/study/REPORT.html` in a browser. The report of
-babregen 0.29.0 opens with the section "Summary": one paragraph, a table with one row for
-each research question and for the controls, the reproduction, the integrity of the
-archive and the deviations, and a grid with one mark for each run. Each row has a status,
-`clear`, `look at this` or `not done`. Before the changes the row of RQ5 says `not done`.
-The sections "Recommendations" and "Limits" follow: where a change is due, and what the
-counts do not show.
-
-Then one section answers each research question, "RQ1:" to "RQ5:". For RQ1 the command
-deletes each unit record in a temporary worktree of the base commit, drafts it anew from
-the code, and compares the draft with the record field by field. Your working tree is not
-touched. `babregen redraft` prints the same comparison without a study. The section "The
-archive" holds the deviations, the integrity of the archive, the order of the stages in
-time, and the protocol with its freeze. It recomputes the SHA-256 of the archived bundle,
-of the kept module of each attempt, and of the final candidate. A difference is a
-deviation. A repetition that the plan names is no deviation. The appendix holds the tables
-with one row for each run.
 
 ### Change {#sec-tut-change}
 
@@ -485,15 +458,8 @@ So the part needs one press and no terminal.
    Then it goes on with the next change.
 
 The model must be loaded as for the runs, because the second and the third change
-regenerate units. After the third change the same press goes on: it writes the report
-again, commits it, and pushes. The section "RQ5: Changes and regeneration" of the report
-then has one row for each change, with the units that the plan expects, the units that
-the tool named, and whether the regenerated candidates were accepted.
-
-Then the page "Study" says "Done: the study is finished". The block names the report and the
-commit that holds it, links the files, and offers no press. Its first link shows
-`REPORT.html` in a tab of its own. If the branch has no upstream, one quiet sentence says
-that the study is not published. Below the block a list says what is left to do.
+regenerate units. After the third change the part is complete, and the page says "Next:
+Report" (@sec-tut-report). The part Change writes no report.
 
 The part judges nothing. If the tool names other units than the plan expects, or a
 regenerated candidate is rejected, the press goes on, and the report states it. If a
@@ -506,7 +472,8 @@ commit it in a terminal, and load the page again. This is also the way of a proj
 holds no patches ([the section of that page](study.qmd#sec-run-change)).
 
 The three changes were walked once with the model Qwen4-35B-A3B, on 2026-12-18, on a copy
-of a finished study of this example. A script made the three commits and pressed the part.
+of a finished study of this example. At that time the part Change followed the part Report
+and wrote the report a second time. A script made the three commits and pressed the part.
 No person clicked in a browser. `babregen stale` named no unit, then `mathregen.fibonacci`,
 then both units, and the three regenerated candidates were accepted. The second press took
 34 seconds and the third, with two regenerations and the report, 69 seconds. Another model
@@ -519,9 +486,46 @@ the other, each with a commit. `babregen stale` of that study, babregen 0.28.1, 
 unit, then `mathregen.fibonacci`, then both units. The step that applies a patch is tested
 with a small project and no model.
 
+### Report {#sec-tut-report}
+
+The press "Report" runs
+`babregen report regen/runs/study --html --figures regen/runs/study/figures`. It writes
+`REPORT.md`, `REPORT.html`, and the figures below `figures/`. Then it commits these files
+and pushes if the branch has an upstream.
+
+The report is written once. The plan of this study names three changes, so the part Report
+follows the part Change (@sec-tut-change). For a plan without changes it follows the part
+Coding.
+
+Then the page "Study" says "Done: the study is finished". The block names the report and the
+commit that holds it, links the files, and offers no press. Its first link shows
+`REPORT.html` in a tab of its own. If the branch has no upstream, one quiet sentence says
+that the study is not published. Below the block a list says what is left to do.
+
+To read the report, open that link, or `regen/runs/study/REPORT.html` in a browser. The
+report of babregen 0.29.0 opens with the section "Summary": one paragraph, a table with
+one row for each research question and for the controls, the reproduction, the integrity
+of the archive and the deviations, and a grid with one mark for each run. Each row has a
+status,
+`clear`, `look at this` or `not done`. The sections "Recommendations" and "Limits" follow:
+where a change is due, and what the counts do not show.
+
+Then one section answers each research question, "RQ1:" to "RQ5:". The section "RQ5:
+Changes and regeneration" has one row for each change, with the units that the plan
+expects, the units that the tool named, and whether the regenerated candidates were
+accepted. For RQ1 the command
+deletes each unit record in a temporary worktree of the base commit, drafts it anew from
+the code, and compares the draft with the record field by field. Your working tree is not
+touched. `babregen redraft` prints the same comparison without a study. The section "The
+archive" holds the deviations, the integrity of the archive, the order of the stages in
+time, and the protocol with its freeze. It recomputes the SHA-256 of the archived bundle,
+of the kept module of each attempt, and of the final candidate. A difference is a
+deviation. A repetition that the plan names is no deviation. The appendix holds the tables
+with one row for each run.
+
 ### Improve, if you like {#sec-tut-improve}
 
-The study is finished, and its report says where an evaluation is missing and which
+The study is finished with the report. The report says where an evaluation is missing and which
 evaluation first candidates fail. The block "Optional: The suggestions after the study"
 leads from there back to the records.
 
