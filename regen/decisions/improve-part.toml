@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 bartzbeielstein
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+title = """
+The suggestions after a study are a ninth and optional part, and the next study is frozen by the
+press that froze the first"""
+date = 2026-12-24
+status = "active"
+driver = """
+babregen 3.0.0 leads from the findings of a study back to the records: babregen improve lets a
+proposer suggest an evaluation for a gap of the gate and a sentence for an evaluation that first
+candidates fail, a person decides, and each accepted suggestion becomes one commit. A person who
+used the browser alone reached the report and had to go to a terminal for this, and the
+interface could freeze one study for each project."""
+decision = """
+The page Study gets the part Improve after the part Change. It is optional: a finished study is
+finished without it, and a project without a proposer or a study without a finding gets one
+sentence. The part follows the gate and the coding: a press prepares, the page of the review
+takes the answers, which are committed, and a second press applies the accepted suggestions
+after the page has shown each patch. The interface reads from git which suggestions are applied.
+The next study is a page of its own with the preview and the press of the freeze. Its names are
+those of the template with the first free number, its plan names the finished study in
+[plan.follows], and it starts no run. The freeze of a next study allows the two warnings that
+every applied suggestion gives, that a unit is stale. The next study keeps the model of the
+finished one, and it leaves out the changes after the runs, because they are made already."""
+approved_by = "Thomas Bartz-Beielstein, 2026-12-24"
+evidence = ["file:regen/decisions/change-part.toml", "file:src/babregen_slm/ui/improve.py"]
+
+[[alternatives]]
+option = "The suggestions are applied by the submission of the answers"
+rejected_because = """
+The person would not see the patches before they change the records, and a failure of the second
+patch would leave the submission half done."""
+
+[[alternatives]]
+option = "The next study continues in the directory of the finished one"
+rejected_because = """
+The tag of a study fixes its directory, and the report compares two directories."""
+
+[[alternatives]]
+option = "The proposers are copied again for the next study"
+rejected_because = """
+regen/agents.toml names the scripts of the first study, and a changed command needs a new approval in
+a terminal. The scripts are the same."""

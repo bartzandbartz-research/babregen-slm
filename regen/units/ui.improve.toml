@@ -44,7 +44,7 @@ evaluations = [
     "test_a_project_without_a_proposer_gets_a_sentence_that_says_what_is_missing",
     "test_a_proposer_that_is_not_approved_is_a_stop_that_offers_no_press",
 ]
-decisions = ["part-by-press"]
+decisions = ["part-by-press", "improve-part"]
 
 [[intent]]
 id = "UIIMP-2"
@@ -61,7 +61,7 @@ evaluations = [
     "test_sealed_suggestions_wait_for_the_person_and_keep_the_part_open",
     "test_the_accepted_suggestions_are_applied_once_each_in_the_order_of_the_patches",
 ]
-decisions = ["part-by-press"]
+decisions = ["part-by-press", "improve-part"]
 
 [[intent]]
 id = "UIIMP-3"
@@ -75,7 +75,7 @@ and not in the log of a failed job."""
 evaluations = [
     "test_a_file_that_is_not_committed_stops_the_apply_and_is_named",
 ]
-decisions = ["part-by-press"]
+decisions = ["part-by-press", "improve-part"]
 
 [[intent]]
 id = "UIIMP-4"
@@ -89,7 +89,7 @@ directory without an applied suggestion explains no difference."""
 evaluations = [
     "test_the_next_study_names_the_suggestions_only_if_one_was_applied",
 ]
-decisions = ["part-by-press"]
+decisions = ["part-by-press", "improve-part"]
 
 [[consumers]]
 ref = "src/babregen_slm/ui/state.py"
