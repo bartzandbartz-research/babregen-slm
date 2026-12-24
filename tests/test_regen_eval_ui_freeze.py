@@ -215,7 +215,10 @@ def test_the_page_proposes_the_context_length_of_a_new_study_and_says_what_it_me
         "Use 32768, as studies before babregen 3.0",
     ]
     # the value of the template, 8192, is replaced in the plan and in the record
-    assert "context_length = 65536" in _html.unescape(page) and "8192" not in page
+    # (a token or a hash of the page may hold the digits 8192 by chance)
+    shown = _html.unescape(page)
+    assert "context_length = 65536" in shown and "context_length = 8192" not in shown
+    assert "context length 8192" not in shown
     assert "placeholder" not in said
     assert page.index('id="context-length"') < page.index('id="freeze"')
     assert highlighted(page) == ["button Freeze the study as t"]
