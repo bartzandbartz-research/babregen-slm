@@ -3,6 +3,9 @@
 The graphical interface of [babregen](https://advm1.gm.fh-koeln.de/~bartz/babregen/) in the
 browser, with a small local language model as coach.
 
+With babregen 4.0 the interface is part of babregen: type `babregen` in the project, or
+`babregen page` for the page in the browser. This package stays for babregen 3.
+
 The package is on PyPI and needs Python 3.13 or newer:
 
 ```bash
@@ -20,7 +23,7 @@ the next action. babregen-slm drives babregen and never replaces its checks.
 
 ## Install
 
-The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=3.1.0`.
+The package needs Python 3.13 or newer. It has one runtime dependency, `babregen>=3.1.0,<4`.
 Everything else is the standard library.
 
 ```bash
@@ -28,7 +31,7 @@ git clone https://github.com/bartzandbartz-research/babregen-slm.git
 cd babregen-slm
 ```
 
-With a checkout of babregen beside it, the package runs from the two source directories:
+With a checkout of babregen 3 beside it, the package runs from the two source directories:
 
 ```bash
 PYTHONPATH=src:../babregen/src ../babregen/.venv/bin/python -m babregen_slm --version

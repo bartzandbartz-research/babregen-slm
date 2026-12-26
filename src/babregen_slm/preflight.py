@@ -39,8 +39,18 @@ __all__ = [
 ]
 
 MINIMUM_BABREGEN = (3, 1, 0)
-"""The first version of babregen that this package supports. There is no upper bound: a
-later babregen is accepted, as the dependency in ``pyproject.toml`` says."""
+"""The first version of babregen that this package supports."""
+
+NEXT_MAJOR_BABREGEN = 4
+"""babregen from this major version on has its own interface, and this package does not
+work with it. The dependency in ``pyproject.toml`` has the same bound."""
+
+OWN_INTERFACE = (
+    "babregen 4 has its own interface and does not work with babregen-slm. Type babregen "
+    "in the project, or babregen page for the page in the browser. For babregen-slm, "
+    "install babregen 3."
+)
+"""What a person with babregen 4 or later is told."""
 
 NOT_OPENED = ("sealed",)
 """The directory of a gate and of a coding that no check of this package opens."""
@@ -150,20 +160,22 @@ class UnsupportedBabregen(RuntimeError):
 
 
 def _range() -> str:
-    return ">=" + ".".join(map(str, MINIMUM_BABREGEN))
+    return f">={'.'.join(map(str, MINIMUM_BABREGEN))},<{NEXT_MAJOR_BABREGEN}"
 
 
 def require_babregen() -> str:
     """The version of the installed babregen, if this package supports it.
 
-    There is no upper bound. The lower bound is what this package calls: the suggestions
-    after a study, ``babregen.commands.improve``, from 3.0.0 on. A babregen that has them has
-    every older part that this package calls, the grouped gate included. The check looks
-    at what is there and not at the number, so that a checkout of babregen before its
-    release is accepted too.
+    A babregen of major version 4 or later is refused by its number. The lower bound is
+    what this package calls: the suggestions after a study,
+    ``babregen.commands.improve``, from 3.0.0 on. A babregen that has them has every older
+    part that this package calls, the grouped gate included. Below the upper bound the
+    check looks at what is there and not at the number, so that a checkout of babregen
+    before its release is accepted too.
 
     Raises:
-        UnsupportedBabregen: If babregen is not installed or has no suggestions.
+        UnsupportedBabregen: If babregen is not installed, is of version 4 or later, or
+            has no suggestions.
     """
     try:
         text = metadata.version("babregen")
@@ -176,6 +188,9 @@ def require_babregen() -> str:
                 f"babregen is not installed. This package needs babregen {_range()}."
             ) from exc
         text = str(getattr(babregen, "__version__", "of a source tree"))
+    major = re.match(r"\d+", text)
+    if major and int(major[0]) >= NEXT_MAJOR_BABREGEN:
+        raise UnsupportedBabregen(f"babregen {text} is installed. {OWN_INTERFACE}")
     try:
         import babregen.commands.improve
     except ImportError as exc:

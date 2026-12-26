@@ -9,6 +9,9 @@ as pages in a browser. The coach, a small language model on this machine, explai
 action. The server of the interface binds `127.0.0.1` only. The coach asks a model
 server on this machine only.
 
+With babregen 4.0 the interface is part of babregen: type `babregen` in the project, or
+`babregen page` for the page in the browser. This package stays for babregen 3.
+
 ## Two packages, two roles
 
 babregen decides and checks, in a terminal. Its commands validate the records, score a

@@ -13,20 +13,24 @@ import pytest
 from babregen_slm import preflight
 
 
-def test_a_babregen_that_is_missing_or_too_old_is_refused(
+def test_a_babregen_that_is_missing_too_old_or_too_new_is_refused(
     monkeypatch,
 ):
     assert preflight.require_babregen()  # the babregen of this environment
-    # there is no upper bound: a later babregen is accepted
-    monkeypatch.setattr(preflight.metadata, "version", lambda name: "7.1.0")
-    assert preflight.require_babregen() == "7.1.0"
+    # every babregen 3 is accepted, and none from 4 on
+    monkeypatch.setattr(preflight.metadata, "version", lambda name: "3.9.0")
+    assert preflight.require_babregen() == "3.9.0"
+    for later in ("4.0.0", "4.0.0.dev0", "7.1.0"):
+        monkeypatch.setattr(preflight.metadata, "version", lambda name, v=later: v)
+        with pytest.raises(preflight.UnsupportedBabregen, match="its own interface"):
+            preflight.require_babregen()
 
     # a babregen before 3.0.0 makes no suggestions after a study
     monkeypatch.setitem(sys.modules, "babregen.commands.improve", None)
     monkeypatch.setattr(preflight.metadata, "version", lambda name: "2.0.1")
     with pytest.raises(
         preflight.UnsupportedBabregen,
-        match=r"2\.0\.1 .* no module babregen\.commands\.improve.* >=3\.1\.0",
+        match=r"2\.0\.1 .* no module babregen\.commands\.improve.* >=3\.1\.0,<4",
     ):
         preflight.require_babregen()
     monkeypatch.undo()

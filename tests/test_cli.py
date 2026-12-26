@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import io
+import subprocess
 import sys
 
 import pytest
@@ -71,7 +72,23 @@ def test_a_problem_is_one_line_with_exit_code_2_and_no_traceback(
 def test_a_babregen_that_is_too_old_stops_every_command(git_repo, capsys, monkeypatch):
     monkeypatch.setitem(sys.modules, "babregen.commands.improve", None)
     assert main(["--root", str(git_repo), "start", "--check"]) == 2
-    assert "This package needs babregen >=3.1.0" in capsys.readouterr().err
+    assert "This package needs babregen >=3.1.0,<4" in capsys.readouterr().err
+
+
+def test_babregen_4_is_answered_with_one_line_although_its_modules_are_gone():
+    # a process of its own: the check runs while the command line is imported
+    code = (
+        "import importlib.metadata as m, sys\n"
+        "m.version = lambda name: '4.0.0'\n"
+        "sys.modules['babregen.review'] = None\n"
+        "import babregen_slm.cli\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 2
+    assert done.stderr.startswith("babregen-slm: babregen 4.0.0 is installed.")
+    assert len(done.stderr.strip().splitlines()) == 1
 
 
 def test_diagnose_opens_nothing_below_sealed(git_repo, capsys):

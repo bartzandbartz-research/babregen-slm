@@ -16,7 +16,7 @@ one page.
 | requirement | why |
 |:--|:--|
 | Python 3.13 or newer | the package requires it |
-| babregen 3.1.0 or newer | the one runtime dependency, `babregen>=3.1.0` |
+| babregen 3.1.0 or a later babregen 3 | the one runtime dependency, `babregen>=3.1.0,<4` |
 | git | a study is a chain of commits. The interface keeps its state below the git directory |
 | uv | it creates the environment of the project and runs its test suite |
 | a model server on this machine | the freeze names the model that it has loaded. The canary, the runs, and the proposals ask it |
@@ -46,7 +46,7 @@ git clone https://github.com/bartzandbartz-research/babregen-slm.git
 cd babregen-slm
 ```
 
-With a checkout of babregen beside it, the package runs from the two source directories,
+With a checkout of babregen 3 beside it, the package runs from the two source directories,
 with the Python of the environment of babregen:
 
 ```bash
@@ -58,10 +58,9 @@ same command. The rest of this documentation writes `babregen-slm`. A project of
 own takes the package into its environment, as [the page on a study](study.qmd#sec-run-install)
 shows.
 
-Every command checks the installed babregen first. The check looks at what babregen has
-and not at its number. If babregen is missing or makes no suggestions after a study, the command
-stops with one line and the exit code 2. The suggestions exist from babregen 3.0.0 on.
-A newer babregen is accepted. The pages of a gate and a coding start with the
+Every command checks the installed babregen first. If babregen is missing, is babregen 4 or
+later, or makes no suggestions after a study, the command stops with one line and the exit
+code 2. The suggestions exist from babregen 3.0.0 on. The pages of a gate and a coding start with the
 field of the name filled with the name of the row "person" of the setup page, and you can
 change it.
 

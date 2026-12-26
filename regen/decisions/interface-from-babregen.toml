@@ -20,8 +20,9 @@ start commands and commit."""
 approved_by = "bartzbeielstein"
 assumes = [
     """
-    The first supported version of babregen is stated in pyproject.toml, without an upper
-    bound, and checked at every start.""",
+    The supported versions of babregen are stated in pyproject.toml and checked at every
+    start. Since 3.1.1 they end below babregen 4, which has its own interface (approved by
+    the maintainer on 2026-12-26).""",
 ]
 
 [[alternatives]]

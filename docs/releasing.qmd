@@ -51,7 +51,8 @@ version:
 make corpus BABREGEN_SRC=../babregen/src
 ```
 
-`BABREGEN_SRC` names the checkout of babregen, which holds its pages. For a release, the version is set first, then `make corpus` runs, and then
+`BABREGEN_SRC` names the checkout of babregen, which holds its pages. It is a checkout of
+babregen 3, such as the tag of the release that the version needs. For a release, the version is set first, then `make corpus` runs, and then
 `make verify`.
 
 ## A release on PyPI

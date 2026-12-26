@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-26
+
+With babregen 4.0 the interface is part of babregen. This package stays for babregen 3. This version needs babregen 3.1.0 or a later babregen 3.
+
+### Changed
+- The dependency is `babregen>=3.1.0,<4`. Version 3.1.0 had no upper bound, so a fresh install would take babregen 4, which lacks modules that the interface calls.
+
+### Fixed
+- With babregen 4 or later every command stops with one line that says what to do, and the exit code 2.
+
 ## [3.1.0] - 2026-12-24
 
 The part Change stands before the part Report, the next study gets the units and the seeds that the person chooses, and lists of runs follow the numbers in their names. This version needs babregen 3.1.0.

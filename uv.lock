@@ -13,7 +13,7 @@ wheels = [
 
 [[package]]
 name = "babregen-slm"
-version = "3.1.0"
+version = "3.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "babregen" },
@@ -28,7 +28,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "babregen", specifier = ">=3.1.0" }]
+requires-dist = [{ name = "babregen", specifier = ">=3.1.0,<4" }]
 
 [package.metadata.requires-dev]
 dev = [

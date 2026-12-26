@@ -41,8 +41,18 @@ from babregen_slm.live import choose_intent, read_spans, signals_of, statement_o
 from babregen_slm.lmstudio import LmStudioClient, LmStudioError, NonLocalEndpointError
 from babregen_slm.otel import export_file, post_trace
 from babregen_slm.preflight import UnsupportedBabregen, require_babregen
-from babregen_slm.start import DEFAULT_EXAMPLES, start
 from babregen_slm.suggest import MAX_COUNT, suggest_intent
+
+try:
+    from babregen_slm.start import DEFAULT_EXAMPLES, start
+except ImportError:
+    # babregen 4 lacks modules that the interface imports, so the version is checked here
+    try:
+        require_babregen()
+    except UnsupportedBabregen as exc:
+        print(f"babregen-slm: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    raise
 
 __all__ = ["USER_ERRORS", "build_parser", "main"]
 
